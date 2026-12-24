@@ -113,10 +113,10 @@ github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50 h1:PlNWJRxu5APSV0pWqf
 github.com/google/pprof v0.0.0-20261016150608-1facf8f91b50/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232 h1:ugl/0uuWjMmX1rvGaZkPF6a0jLnwETktQBzDNrrPERU=
-github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232/go.mod h1:djqrCkn9CkqWKFzjLI8KDnXfLJDJA7AK2M7Fu+OlVB0=
-github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224160619-7aa662e03fc7 h1:e8rcJujLrqVYsOYtMbMHGvhJLQb7GydDXCSlt3ObCzc=
-github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224160619-7aa662e03fc7/go.mod h1:fNGPsvMUFLk0jwtM5YsBUvhfTc9wIfal3Gvb1fRdLVQ=
+github.com/gratiflow/flint-go v1.0.0-rc.1 h1:ArdZE9oaJpD2OIsCr33LIcdnavc7FSEbNpZendtynF0=
+github.com/gratiflow/flint-go v1.0.0-rc.1/go.mod h1:djqrCkn9CkqWKFzjLI8KDnXfLJDJA7AK2M7Fu+OlVB0=
+github.com/gratiflow/flint-go/integrations/gouploads v0.1.0-rc.1 h1:VIAH6JxcUPL7VAbBuE1gmyZe8nWxAF+UWMRItfpMgCA=
+github.com/gratiflow/flint-go/integrations/gouploads v0.1.0-rc.1/go.mod h1:BSA4u7t5BjsApV8DslxgixhbobOjIfY1acXxeFPKTHQ=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 h1:/Tnpcb2E0Pz/tN9s3bfEY2Q8ePCEX9iuS+cneUwncnw=
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0/go.mod h1:zOBXOsUaBSjKgmH4OGzV1esUpR3oUSCPYVd2cUBjKYY=
 github.com/hashicorp/golang-lru/v2 v2.0.7 h1:a+bsQ5rvGLjzHuww6tVxozPZFVghXaHOwFs4luLUK2k=
