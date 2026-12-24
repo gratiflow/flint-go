@@ -71,7 +71,10 @@
 
   .flint-tags-editor {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .flint-tags-chips {
@@ -104,7 +107,19 @@
 
   .flint-tags-input-row {
     display: flex;
+    align-items: center;
     gap: 0.5rem;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .flint-tags-input-row > input {
+    flex: 1 1 0%;
+    min-width: 0;
+  }
+
+  .flint-tags-input-row > button {
+    flex: none;
   }
 
   .flint-json-repeater {
