@@ -14,7 +14,7 @@ import threading
 from fixture_env import fixture_environment
 from upgrade_client import archive, check_integrity, vite_update
 
-BASE = "129df100c5b99f6f42454e97df076b888647cf99"
+BASE = "aab3523e23e29a2e4bf48cfcb810e5ed4dd24498"
 WEB = Path("examples/starter/web").resolve()
 GO = os.environ.get("GO", "go")
 NPM = os.environ.get("NPM", "npm")
@@ -117,6 +117,10 @@ def recover(work, client):
     # can run when an installed client blocks registration.
     ui = work / "flint-ui" / client
     shutil.copytree(work / "ui/scaffold" / client, ui)
+    for name in ("package.json", "app.ts", "vite.config.ts"):
+        path = ui / name
+        if path.is_file():
+            path.write_text(path.read_text().replace("@assurrussa/flint-", "@gratiflow/flint-"))
     run(work / "prepare", "-client", client, cwd=work)
     # Post-decoupling prepare-ui preserves host files and no longer embeds
     # flint-sdk.tgz; stage the candidate SDK archive locally for npm recovery.

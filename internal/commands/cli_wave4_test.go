@@ -56,8 +56,8 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("flint:install default failed: %v", err)
 	}
-	if !strings.Contains(out2, "flint-assets") {
-		t.Fatalf("expected flint-assets guidance:\n%s", out2)
+	if !strings.Contains(out2, "flint-go-assets") {
+		t.Fatalf("expected flint-go-assets guidance:\n%s", out2)
 	}
 	adminGo, err := os.ReadFile(filepath.Join(dir, "internal/admin/panel.go"))
 	if err != nil {
@@ -66,7 +66,7 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if !strings.Contains(string(adminGo), `flintassets "github.com/gratiflow/flint-go-assets/react"`) {
 		t.Fatalf("expected flint-assets import in panel.go:\n%s", adminGo)
 	}
-	if !strings.Contains(out2, "flint-assets@v1.0.0") {
+	if !strings.Contains(out2, "flint-go-assets@v1.0.0") {
 		t.Fatalf("expected pinned v1.0.0 guidance, got:\n%s", out2)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "flint-ui/vue/.gitignore")); err != nil {
