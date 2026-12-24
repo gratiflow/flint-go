@@ -16,7 +16,7 @@ export async function preview(port = 0) {
     try {
       const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname)
       if (path.startsWith('/flint-go/')) {
-        const name = resolve(dir, path.slice(7) + (path.endsWith('/') ? 'index.html' : ''))
+        const name = resolve(dir, path.slice('/flint-go/'.length) + (path.endsWith('/') ? 'index.html' : ''))
         for (const file of [name, name + '.html']) {
           if (!file.startsWith(dir + sep) || !existsSync(file) || !statSync(file).isFile()) continue
           response.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream')
