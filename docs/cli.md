@@ -26,7 +26,7 @@ even for disabled operations. Being listed does not grant access.
 
 | Command | Use it to |
 | --- | --- |
-| `flint:install` | Scaffold `internal/panel/panel.go` with `flint-assets` or `--ui` custom Vite HMR workspace. |
+| `flint:install` | Scaffold `internal/panel/panel.go` with `flint-go-assets` or `--ui` custom Vite HMR workspace. |
 | `flint:upgrade` | Inspect contract alignment, legacy tarball migration, and apply safe scaffold updates (`--apply`). |
 | `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |

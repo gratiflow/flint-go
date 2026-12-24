@@ -91,7 +91,7 @@ browser E2E stand.
 
 - [Recipes and reusable panels](recipes.md) — Choose between host handlers and resources, or distribute a reusable panel.
 - [Artisan CLI commands](cli.md) — Use Artisan to create accounts, inspect the client manifest and diagnose a deployment.
-- [Upgrading Flint](upgrading.md) — Migrate to the modular Go subpackages and update `flint-assets` and custom clients.
+- [Upgrading Flint](upgrading.md) — Migrate to the modular Go subpackages and update `flint-go-assets` and custom clients.
 
 Contributors can find the release procedure, historical notes and test
 plans in the [contributor guide](../CONTRIBUTING.md#maintainer-notes).

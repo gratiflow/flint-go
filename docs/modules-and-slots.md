@@ -14,7 +14,7 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
 | `flint.New(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | [Standalone grid and form](forms.md) | Use `flint.Prefix`, `Get`, `Menu` and `Child` on ordinary module routes. The host handles submissions |
-| Dashboard, CRUD, Sidebar, Search, Breadcrumbs, Version | Selected routes, navigation, components or model registrations. The host owns its model schema |
+| Dashboard, CRUD, Sidebar, Search, Breadcrumbs, `flint.Version()` | Selected routes, navigation, components or model registrations. The host owns its model schema |
 | [NavigationBadges](#sidebar-icons-counts-and-labels) | Optional icons and host-supplied counts or labels for visible sidebar links |
 | [Workspace](datagrid-advanced.md) | Per-account views, display, navigation and widget settings with one migration |
 | [BackgroundOperations](background-operations.md) | Personal operation history, background exports and imports. Requires a durable Laravel queue, private disk and worker |
@@ -22,7 +22,7 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 | [flintmcp.New](mcp.md) | Personal keys and the local `flint:mcp` command for reads and optional proposals. Requires independent authentication, built-in Access, Settings and registered models |
 | [flintmcp.Remote](mcp.md#embed-the-integration) | OAuth clients over HTTPS, optionally alongside stdio in one module. Requires the same panel features, a token verifier and an account binding. Both transports require the journal and versioned model history for proposals |
 | [RecordNavigation, DashboardWidgets](navigation.md) | Resource search, badge refresh and dashboard providers selected by the host |
-| PersonalTheme, Locale, ProjectAppearance | Independent controls and their own Laravel migrations |
+| `flint.PersonalTheme()`, `flint.Locale()`, `flint.ProjectAppearance(authorize)` | Independent personal color mode, language switcher and shared project appearance with their own Laravel migrations |
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |
 | Access | `access.Module(cfg)` installs the authorization runtime, its schema (with the built-in source) and operator UI (`Headless: true` omits the UI; `Administrators: true` adds the administrator directory) |
 | IndependentAuth | `adminauth.Module(cfg)` adds separate admin accounts, sessions, MFA, invitations, optional SSO and default profile |
@@ -225,6 +225,23 @@ for an Inertia screen that stays within the settings editor. It may supply
 `settingsFormActions` with the paths of POST actions that return to that
 screen. Native links still leave the document. Existing SDKs can render
 project links as ordinary settings links. Rebuild to see the separate groups.
+
+#### What each Settings section requires
+
+`flint.Shell()` does not install storage-backed Settings controls by default.
+Add `flint.Settings()` plus only the modules your panel needs:
+
+| Settings section or control | Group | Module / configuration |
+| --- | --- | --- |
+| Personal color mode | Interface (`SettingInterface`) | `flint.PersonalTheme()` |
+| Interface language | Interface (`SettingInterface`) | `flint.Locale(...)` |
+| My interface (text size & density) | Interface (`SettingInterface`) | `flint.Workspace(...)` |
+| Account & Security | Personal | `adminauth.Module(...)` (or `profile.Module(...)` for Account with host login) |
+| Notification preferences | Personal (`SettingSecurity`) | `inbox.Preferences(...)` (unless `Headless: true`) |
+| MCP keys / Remote MCP clients | Personal (`SettingSecurity`) | `flintmcp.New(...)` / `flintmcp.Remote(...)` from `integrations/mcp` |
+| Project appearance | Project (`SettingAppearance`) | `flint.ProjectAppearance(authorize)` — pass `nil` with `access.Module(...)` to use built-in RBAC, or pass an explicit policy without `access.Module` |
+| Administrator invitations & Recover invitation workflows | Project (`SettingProject`) | `adminauth.Module(adminauth.Config{Invitations: true, Security: adminauth.SecurityConfig{Mail: ...}})` + `access.Module(...)` + `WORKFLOW_STORE=database` + `migrate --force` |
+| Custom module links | Personal or Project | `Module.Settings` with `Group: flint.SettingSecurity` or `Group: flint.SettingProject` |
 
 In the starter, an owner can open invitations from Access or Project settings.
 The same settings groups appear on [mobile in Vue](starter-settings-vue.png).

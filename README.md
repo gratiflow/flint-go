@@ -46,7 +46,7 @@ Flint scales across three adoption tiers without taking over your application:
 
 ## Add Flint to a Laravel Go application
 
-Install `flint` and `flint-assets` (or scaffold directly before wiring Flint with
+Install `flint-go` and `flint-go-assets` (or scaffold directly before wiring Flint with
 `go run github.com/gratiflow/flint-go/cmd/flint install`), keep your site's login
 route, and provide an explicit staff admission policy:
 
@@ -129,7 +129,7 @@ Browse the [complete English guide](docs/index.md), the
 
 ## Build a panel with custom components
 
-When prebuilt `flint-assets` screens are not enough, scaffold a React or Vue
+When prebuilt `flint-go-assets` screens are not enough, scaffold a React or Vue
 workspace with `go run github.com/gratiflow/flint-go/cmd/flint install --ui`
 (or `go run . flint:install --ui`) and run `npm run dev` for Vite HMR in
 `APP_ENV=local`. Place custom pages, fields, table cells and dashboard widgets

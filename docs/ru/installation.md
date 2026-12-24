@@ -90,7 +90,7 @@ go mod tidy
 go run . key:generate
 ```
 
-Установите модули Flint и `flint-assets` в каталоге проекта.
+Установите модули Flint и `flint-go-assets` в каталоге проекта.
 
 ```sh
 go get github.com/gratiflow/flint-go@v1.0.0-rc.1

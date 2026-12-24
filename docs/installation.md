@@ -196,7 +196,7 @@ without building Node assets.
 
 ### Existing site with a staff policy
 
-Install [Flint and `flint-assets`](#install-the-go-module) in your existing
+Install [Flint and `flint-go-assets`](#install-the-go-module) in your existing
 Laravel Go module. Keep your site's login form, session guard and routes. Omit
 `adminauth.Module()`, pass your login route and staff admission policy to
 `flint.Config`, and call `panel.Run(bootstrap.Options())`:
@@ -251,7 +251,7 @@ current local commit against a local file proxy without `replace`.
 
 [Build your first page](first-panel.md) with pure Go, then grow only where needed:
 
-1. **Built-in UI (Go-only).** Declare standalone grids, forms or [model resources](#add-products-to-the-same-panel) using `flint-assets` with zero frontend build.
+1. **Built-in UI (Go-only).** Declare standalone grids, forms or [model resources](#add-products-to-the-same-panel) using `flint-go-assets` with zero frontend build.
 2. **Go modules & generators.** Scaffold resources, grids, forms, actions, cells or modules with Artisan:
    - `go run . flint:make:module --auth=host Catalog`
    - `go run . flint:make:resource Product`

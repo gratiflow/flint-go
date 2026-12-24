@@ -7,7 +7,7 @@ backup before modifying dependencies.
 > **Manual migration boundary from `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
 > RC.1 shipped separate analytics, gouploads, mcp and mediaresizer modules.
 > In RC.3 authhub, locks, notifyhub and oidc are separate modules too.
-> Back up the database, upgrade Laravel Go to `v0.5.0`, adopt `flint-assets`,
+> Back up the database, upgrade Laravel Go to `v0.5.0`, adopt `flint-go-assets`,
 > update Go and SDK imports, and verify `flint:doctor --strict --json`
 > before opening traffic.
 
@@ -152,7 +152,7 @@ the full command list and breaking-change migration notes.
 
 ## Update the Go modules
 
-1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-assets`
+1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-go-assets`
    together (keep versions aligned on `v1.0.0-rc.1`):
    ```sh
    go get go.laravel.com@v0.5.0
@@ -180,7 +180,7 @@ coexist with existing `flint.Route` declarations and `flint.CRUD(...)`. Note:
 
 ## Refresh an existing custom client
 
-Skip this section if you use prebuilt `flint-assets/{react,vue}`. For
+Skip this section if you use prebuilt `flint-go-assets/{react,vue}`. For
 standalone components, see [React and Vue components](ui-components.md#update-a-standalone-package).
 
 Flint publishes compiled ESM + `.d.ts` SDK packages to npm

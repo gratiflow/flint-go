@@ -76,4 +76,4 @@ Flint добавляет модульную Inertia-админку в прило
 
 - [Практические рецепты](recipes.md) — `ExtendResource`, два хоста над одним бэкофисом и отдельная бизнес-БД `Connection`.
 - [Команды Artisan CLI](cli.md) — Автономный `cmd/flint`, `flint:install`, `flint:make:*`, `flint:admin:*`, `flint:doctor` и `flint:upgrade`.
-- [Обновление Flint](upgrading.md) — Миграция на модульные Go-подпакеты, обновление `flint-assets`, адаптеров и кастомных клиентов.
+- [Обновление Flint](upgrading.md) — Миграция на модульные Go-подпакеты, обновление `flint-go-assets`, адаптеров и кастомных клиентов.

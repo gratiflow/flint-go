@@ -8,7 +8,7 @@
 > В RC.1 уже были отдельные модули analytics, gouploads, mcp и mediaresizer.
 > К RC.3 в отдельные модули вынесены также authhub, locks, notifyhub и oidc.
 > Сделайте резервную копию БД, обновите Laravel Go до `v0.5.0`, подключите
-> `flint-assets`, обновите импорты Go и SDK. До открытия трафика выполните
+> `flint-go-assets`, обновите импорты Go и SDK. До открытия трафика выполните
 > `go run . flint:doctor --strict --json`.
 
 ## 1. Зафиксируйте текущее состояние
@@ -22,7 +22,7 @@ go run . flint:upgrade --json
 ## 2. Обновите Go-модули
 
 Обновляйте Laravel Go (`v0.5.0`), ядро `flint` и модуль предсобранных ассетов
-`flint-assets` синхронно на канале `v1.0.0-rc.1`:
+`flint-go-assets` синхронно на канале `v1.0.0-rc.1`:
 
 ```sh
 go get go.laravel.com@v0.5.0
@@ -110,7 +110,7 @@ func WorkflowTotal(ctx context.Context, cfg monitor.WorkflowConfig, journal *db.
 
 ## 3. Обновите кастомный React или Vue клиент
 
-Если вы используете только `flint-assets`, этот шаг можно пропустить.
+Если вы используете только `flint-go-assets`, этот шаг можно пропустить.
 
 Для собственного клиентского каталога примените автоматическую миграцию с
 устаревшего `file:flint-sdk.tgz` на npm-пакеты канала `next` (`1.0.0-rc.1`;

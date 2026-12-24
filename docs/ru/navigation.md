@@ -60,6 +60,56 @@ flint.GetGrid("/invoices", listInvoices).WithNavigation(flint.Navigation{
 При пустом `Title` внутри `flint.RenderGrid`, `flint.RenderForm` и `flint.Info`
 экран автоматически унаследует локализованный заголовок из `Navigation`.
 
+## Динамические бейджи, поиск по записям и виджеты дашборда
+
+Базовая оболочка `flint.Shell()` включает поиск только по разрешённым
+страницам. Чтобы расширить навигацию и стартовый экран, подключите нужные
+опциональные модули:
+
+- **Бейджи в сайдбаре (`flint.NavigationBadges`)** — добавляют динамические
+  счётчики, текстовые метки и переопределение иконок для видимых пунктов меню
+  (для CRUD-ресурсов передавайте ID через `flint.ResourceDestination("orders")`):
+
+```go
+badges := flint.NavigationBadges(func(r *web.Request, id string) flint.NavigationBadge {
+    if id == flint.ResourceDestination("orders") {
+        return flint.NavigationBadge{Icon: "queue", Count: countOpenOrders(r), Tone: "primary"}
+    }
+    return flint.NavigationBadge{}
+})
+```
+
+- **Поиск по записям и автообновление бейджей (`flint.RecordNavigation`)** —
+  добавляет поиск по записям выбранных ресурсов в палитру команд (`Ctrl/⌘ K`)
+  с соблюдением `Scope` и политик, а также периодическое обновление бейджей:
+
+```go
+records := flint.RecordNavigation(flint.RecordNavigationOptions{
+    Resources:     []string{"products", "orders"},
+    BadgeInterval: 60 * time.Second,
+})
+```
+
+- **Виджеты дашборда (`flint.DashboardWidgets`)** — добавляют карточки метрик,
+  графики и быстрые действия на главный экран поверх стандартного списка
+  ресурсов:
+
+```go
+widgets := flint.DashboardWidgets(
+    dashboard.Metric("product-count", "Total products").
+        Titles(map[string]string{"ru": "Всего товаров"}).
+        ForResource("products").Count(),
+    dashboard.Actions("quick-actions", "Quick actions").Items(
+        dashboard.Create("products", "Add product",
+            dashboard.Labels(map[string]string{"ru": "Добавить товар"})),
+        dashboard.Link(flint.ResourceDestination("products"), "All products"),
+    ),
+)
+```
+
+Чтобы сохранять избранное, недавние записи и раскладку виджетов между сессиями,
+дополнительно подключите `flint.Workspace()`.
+
 ## Быстрые ссылки в шапке
 
 Чтобы закрепить отфильтрованный список или важный раздел в верхней панели,

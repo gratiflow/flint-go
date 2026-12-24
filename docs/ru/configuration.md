@@ -9,7 +9,7 @@
 ```go
 cfg := flint.Config{
     Client:          flint.React,          // flint.React (по умолчанию) или flint.Vue
-    ClientFS:        flintreact.FS(),      // предсобранный flint-assets или os.DirFS("flint-ui/react/dist")
+    ClientFS:        flintreact.FS(),      // предсобранный flint-go-assets или os.DirFS("flint-ui/react/dist")
     Vite:            vite.New("flint-ui/react"), // опционально: HMR в APP_ENV=local
     BasePath:        "/office",            // единый префикс панели (по умолчанию "/admin")
     LoginURL:        "/staff/sign-in",     // адрес входа сайта (в режиме хост-логина)
@@ -75,6 +75,41 @@ panel := flint.New(cfg,
 `go.laravel.com/lang`; явные ключи из `LocaleOptions.Messages` перекрывают
 встроенный словарь. Для добавления собственных SVG-иконок с сервера передайте
 их в `flint.Config{Icons: map[string]flint.IconSpec{...}}`.
+
+### Настройки интерфейса, оформление проекта и версия
+
+По умолчанию `flint.Shell()` не включает разделы настроек и не создаёт таблиц в
+БД. Подключите нужные модули настроек явно:
+
+```go
+panel := flint.New(cfg, flint.Shell(
+    adminauth.Module(),
+    access.Module(access.Config{Administrators: true}),
+    flint.Settings(),
+    flint.PersonalTheme(),
+    flint.Locale(),
+    flint.Workspace(),
+    flint.ProjectAppearance(nil),
+    flint.Version(),
+)...)
+```
+
+- `flint.Settings()` открывает общий экран настроек.
+- `flint.PersonalTheme()` и `flint.Locale()` добавляют переключение темы и
+  языка в «Личные настройки → Интерфейс».
+- `flint.Workspace()` добавляет в тот же экран блок «Мой интерфейс» (размер
+  текста и плотность интерфейса), а также сохранение видов таблиц и виджетов.
+- `flint.ProjectAppearance(authorize)` добавляет раздел «Настройки проекта →
+  Оформление проекта» (палитра, бренд, типографика). При подключённом
+  `access.Module(...)` передача `nil` делегирует проверку прав на редактирование
+  встроенному RBAC (владельцы получают право автоматически); без `access.Module`
+  передайте явную функцию `func(context.Context, flint.Principal) error` (при
+  `nil` без `access.Module` редактирование запрещено по принципу fail-closed).
+- `flint.Version()` показывает версию установленного модуля Flint в футере.
+
+После включения этих модулей примените миграции (`go run . migrate --force`).
+Полная таблица соответствия разделов настроек и модулей приведена в разделе
+[Модули, жизненный цикл и слоты](modules-and-slots.md#встроенные-опциональные-модули-и-разделы-настроек).
 
 ### Диагностика перед деплоем (`flint:doctor`)
 

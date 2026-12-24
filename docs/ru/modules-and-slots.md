@@ -19,6 +19,32 @@
 | `Slots` / `Share` | Позиции для клиентских слотов и передача авторизованных данных через `flint.ShareSlot`. |
 | `NavigationBadges` | Динамические счётчики и бейджи на пунктах сайдбара. |
 | `Migrations` | Миграции таблиц, принадлежащих этому модулю. |
+| `Settings` | Ссылки и контролы в центре настроек (`flint.SettingInterface`, `flint.SettingAppearance`, `flint.SettingSecurity`, `flint.SettingProject`). |
+
+## Встроенные опциональные модули и разделы Настроек
+
+`flint.Shell()` подключает только дашборд, сайдбар, хлебные крошки и поиск по
+навигации без таблиц в БД. Дополнительные разделы настроек и сервисы
+подключаются явно в `flint.New(cfg, modules...)`:
+
+| Раздел или функция | Модуль / конфигурация | Что требует |
+| --- | --- | --- |
+| Центр настроек | `flint.Settings()` | Базовая навигация `/admin/settings` |
+| Личный цветовой режим | `flint.PersonalTheme()` | Миграция (добавляется автоматически) |
+| Язык интерфейса | `flint.Locale(...)` | Миграция (по умолчанию `en` и `ru`) |
+| Мой интерфейс (размер текста и плотность) | `flint.Workspace(...)` | Миграция персонального рабочего пространства |
+| Оформление проекта | `flint.ProjectAppearance(authorize)` | Миграция; с `access.Module(...)` можно передать `nil` (права через RBAC), без `access.Module` передайте явную функцию политики |
+| Версия Flint в футере | `flint.Version()` | Ничего дополнительно |
+| Предпросмотр роли | `flint.RolePreview()` | `access.Module(...)` |
+| Учётная запись и Безопасность | `adminauth.Module(...)` | Миграции `adminauth` (при хост-логине профиль даёт `profile.Module(...)`) |
+| Приглашения администраторов и Восстановление запусков | `adminauth.Module(adminauth.Config{Invitations: true, ...})` | `access.Module(...)`, `Security.Mail`, `WORKFLOW_STORE=database` и `migrate --force` |
+| Настройки уведомлений | `inbox.Preferences(...)` | `inbox.Module(...)` (если не указан `Headless: true`) |
+| Ключи MCP / Remote MCP-клиенты | `flintmcp.New(...)` / `flintmcp.Remote(...)` | Адаптер `github.com/gratiflow/flint-go/integrations/mcp`, `adminauth.Module`, `access.Module`, `flint.Settings()` |
+| Бейджи меню, поиск по записям и виджеты | `flint.NavigationBadges(...)`, `flint.RecordNavigation(...)`, `flint.DashboardWidgets(...)` | Подробнее — в [Меню и хлебные крошки](navigation.md) |
+
+После добавления модулей с хранением данных (`PersonalTheme`, `Locale`,
+`Workspace`, `ProjectAppearance`, `adminauth`, `access`, `inbox`) выполните
+`go run . migrate --force` и проверьте схему через `go run . flint:doctor --strict --json`.
 
 ## Жизненный цикл и `panel.Run`
 
