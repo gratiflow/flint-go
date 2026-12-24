@@ -3,7 +3,7 @@ module github.com/gratiflow/flint-go/integrations/analytics
 go 1.27.5
 
 require (
-	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
 	go.laravel.com v0.5.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0

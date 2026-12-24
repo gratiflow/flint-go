@@ -3,7 +3,7 @@ module github.com/gratiflow/flint-go/examples/starter
 go 1.27.5
 
 require (
-	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
 	github.com/gratiflow/flint-go/integrations/analytics v0.0.0
 	github.com/gratiflow/flint-go/integrations/authhub v0.0.0
 	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224135535-89288b057391
