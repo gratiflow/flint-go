@@ -20,8 +20,8 @@ from upgrade_mcp import RC1
 
 MODULE = 'github.com/gratiflow/flint-go'
 CLIENTS = ('react', 'vue')
-PACKAGE_BASE = 'd9aa3f97840c08ef1166b6549f9520a2de4900c7'
-LEGACY_SSO_BASE = '1a962c4ebd8321597efd1eb6f7bc7b5ffddc6caa'
+PACKAGE_BASE = '129df100c5b99f6f42454e97df076b888647cf99'
+LEGACY_SSO_BASE = '8b1978c456c7afb114dffb3ab6be4d541a2f57ce'
 ARCHIVES = {f'@gratiflow/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
             for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')

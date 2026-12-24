@@ -7,7 +7,7 @@ import secrets
 import socket
 import subprocess
 
-RC1 = "1737665ca50577ac4b2c343b6eae7456394a874f"
+RC1 = "ac0598e3f127b682aa694159badcd3f73991ffcc"
 
 
 def build_mcp_checkpoint(run, work, revision, source):

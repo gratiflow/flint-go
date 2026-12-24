@@ -14,7 +14,7 @@ import threading
 from fixture_env import fixture_environment
 from upgrade_client import archive, check_integrity, vite_update
 
-BASE = "1bbc9a73748b26b38672f77e91d7258e7671546c"
+BASE = "129df100c5b99f6f42454e97df076b888647cf99"
 WEB = Path("examples/starter/web").resolve()
 GO = os.environ.get("GO", "go")
 NPM = os.environ.get("NPM", "npm")
