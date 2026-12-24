@@ -6,17 +6,17 @@ Flint публикует четыре скомпилированных npm-па�
 
 | Пакет | Назначение |
 | --- | --- |
-| `@assurrussa/flint-react` | Полный SDK для кастомного React 19 клиента панели |
-| `@assurrussa/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (100% паритет с React) |
-| `@assurrussa/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
-| `@assurrussa/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
+| `@gratiflow/flint-react` | Полный SDK для кастомного React 19 клиента панели |
+| `@gratiflow/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (100% паритет с React) |
+| `@gratiflow/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
+| `@gratiflow/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
 
 Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: ^18.2.0 || ^19.0.0`,
 `vue: ^3.5.0`.
 
 ## Точки входа основных SDK
 
-Оба пакета `@assurrussa/flint-react` и `@assurrussa/flint-vue` предоставляют
+Оба пакета `@gratiflow/flint-react` и `@gratiflow/flint-vue` предоставляют
 следующие точки входа:
 
 - Корневой экспорт `.`: компоненты панели (`Shell`, `ProfileForm`,
@@ -24,7 +24,7 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
   хуки/композаблы (`useWriteState`, `useSectionEditor`, `useCommandEditor`,
   `useDraftGuard`, `useLocale`, `usePanelRequest`), `FieldRenderer`, богатые
   редакторы, запросы, уведомления и контракты.
-- `@assurrussa/flint-react/controllers` (или `vue`): фабрики контроллеров без
+- `@gratiflow/flint-react/controllers` (или `vue`): фабрики контроллеров без
   привязки к фреймворку (`createWriteState`, `createSectionEditorState`,
   `createCommandEditorState`, `createBatchEditor`, `createGalleryEditor`,
   `createProfileForm`, `createTreePicker`), примитивы записи и фокуса
@@ -33,45 +33,45 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
   `restoreFocus`) и чистые вспомогательные функции (`batchEditRowLabel`,
   `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
   `groupProfileFields`, `buildVisibleTreeRows`, `selectedTreeIds`).
-- `@assurrussa/flint-react/form` (или `vue`): контролируемая `Form`.
-- `@assurrussa/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
-- `@assurrussa/flint-react/build` (или `vue`): Vite-плагин `flintBuild`.
+- `@gratiflow/flint-react/form` (или `vue`): контролируемая `Form`.
+- `@gratiflow/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
+- `@gratiflow/flint-react/build` (или `vue`): Vite-плагин `flintBuild`.
 
 ## Точки входа пакетов компонентов
 
-Оба пакета `@assurrussa/flint-{react,vue}-components` предоставляют 4 subpath-точки
+Оба пакета `@gratiflow/flint-{react,vue}-components` предоставляют 4 subpath-точки
 входа, не зависящие от Inertia и ядра панели:
 
-- `@assurrussa/flint-react-components/ui` (или `vue`): UI-примитивы и
+- `@gratiflow/flint-react-components/ui` (или `vue`): UI-примитивы и
   компоненты раскладки (`Alert`, `Badge`, `Button`, `Card`, `Chart`, `Checkbox`,
   `ChoicePicker`, `Columns`, `DescriptionList`, `Drawer`, `DropdownMenu`,
   `EmptyState`, `FormField`, `Icon`, `IconButton`, `Input`, `MetricCard`,
   `Modal`, `Panel`, `Popover`, `Rating`, `RowActions`, `Select`, `Skeleton`,
   `Stack`, `Tabs`, `Tooltip`, `TreePicker`), тип `RowActionsProps`, открытые
   SVG-иконки (`registerIcons`) и автономные хелперы `notify` / `confirmAction`.
-- В основных SDK `@assurrussa/flint-{react,vue}` дополнительно доступны
+- В основных SDK `@gratiflow/flint-{react,vue}` дополнительно доступны
   `FieldRenderer`, богатые редакторы (`MarkdownEditor`, `CodeEditor`,
   `ColorField`, `TagsField`, `KeyValueField`, `JSONRepeaterField`),
   Top-Layer меню `Popover`/`DropdownMenu`/`RowActions` без обрезки внутри
   таблиц и регистрация команд палитры `Cmd/Ctrl+K` через `registerSearchCommands`.
-- `@assurrussa/flint-react-components/datagrid` (или `vue`): презентационный рендерер
+- `@gratiflow/flint-react-components/datagrid` (или `vue`): презентационный рендерер
   `DataGrid` со стилями и элементами управления; сортировку, фильтрацию,
   пагинацию и авторизацию обеспечивает хост-приложение.
-- `@assurrussa/flint-react-components/form` (или `vue`): контролируемая `Form`,
+- `@gratiflow/flint-react-components/form` (или `vue`): контролируемая `Form`,
   `FormField`, `SelectionForm`.
 - Корневой экспорт `.` — все компоненты и типы вместе.
 
 ```tsx
-import { Button, Badge, Panel } from '@assurrussa/flint-react-components/ui'
-import { DataGrid } from '@assurrussa/flint-react-components/datagrid'
-import { Form } from '@assurrussa/flint-react-components/form'
+import { Button, Badge, Panel } from '@gratiflow/flint-react-components/ui'
+import { DataGrid } from '@gratiflow/flint-react-components/datagrid'
+import { Form } from '@gratiflow/flint-react-components/form'
 ```
 
 ```vue
 <script setup lang="ts">
-import { Button, Badge, Panel } from '@assurrussa/flint-vue-components/ui'
-import { DataGrid } from '@assurrussa/flint-vue-components/datagrid'
-import { Form } from '@assurrussa/flint-vue-components/form'
+import { Button, Badge, Panel } from '@gratiflow/flint-vue-components/ui'
+import { DataGrid } from '@gratiflow/flint-vue-components/datagrid'
+import { Form } from '@gratiflow/flint-vue-components/form'
 </script>
 ```
 
@@ -97,12 +97,12 @@ import { Form } from '@assurrussa/flint-vue-components/form'
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.4
+npm install @gratiflow/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `flint-ui/vue` и `@assurrussa/flint-vue@1.0.0-rc.4`.
+Для Vue укажите `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.4`.
 
 Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),

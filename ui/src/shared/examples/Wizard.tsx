@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Wizard, type WizardAction } from '@assurrussa/flint-react/form'
+import { Wizard, type WizardAction } from '@gratiflow/flint-react/form'
 
 const steps = [{ key: 'venue', title: 'Venue' }, { key: 'review', title: 'Review' }]
 

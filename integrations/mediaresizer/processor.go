@@ -18,8 +18,8 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/integrations/gouploads"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/integrations/gouploads"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const routePrefix = "/_flint/media-processing"

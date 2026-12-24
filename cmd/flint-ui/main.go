@@ -8,9 +8,9 @@ import (
 	"os"
 	"os/signal"
 
-	_ "github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/internal/panelweb"
+	_ "github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func main() {

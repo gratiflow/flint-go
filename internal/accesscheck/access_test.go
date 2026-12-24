@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 type allowDecision struct{}

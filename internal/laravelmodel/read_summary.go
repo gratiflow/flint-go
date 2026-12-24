@@ -8,7 +8,7 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ReadSummary reports exact decimal integers. The catalog carries currency and

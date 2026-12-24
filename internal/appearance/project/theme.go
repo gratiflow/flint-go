@@ -3,7 +3,7 @@ package project
 import (
 	"strings"
 
-	"github.com/assurrussa/flint/appearance"
+	"github.com/gratiflow/flint-go/appearance"
 )
 
 const invalidColor = "Enter a color in #RRGGBB format."

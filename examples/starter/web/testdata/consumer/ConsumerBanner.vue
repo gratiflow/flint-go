@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Panel, type SlotProps } from '@assurrussa/flint-vue'
+import { Panel, type SlotProps } from '@gratiflow/flint-vue'
 
 interface BannerData {
   label: string

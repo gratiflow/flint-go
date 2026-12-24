@@ -21,7 +21,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/workflows/admininvite"
+	"github.com/gratiflow/flint-go/workflows/admininvite"
 )
 
 const (

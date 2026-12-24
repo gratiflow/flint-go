@@ -5,11 +5,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func checkScopedOrderCount(t *testing.T, ctx context.Context) {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go/access"
 )
 
 // Compile the actual Artisan output and exercise host, RBAC and panel admission.

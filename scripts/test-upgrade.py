@@ -24,7 +24,7 @@ previous = work / "previous"
 host = work / "shop"
 starter = previous / "examples/starter"
 fixtures = Path("testdata/upgrade")
-module = "github.com/assurrussa/flint"
+module = "github.com/gratiflow/flint-go"
 clients = {"react": "tsx", "vue": "vue"}
 
 
@@ -72,7 +72,7 @@ def rewrite_adapter_mod(text, version):
         if stripped.startswith("replace "):
             continue
         line = re.sub(
-            r"(github\.com/assurrussa/flint(?:/integrations/[a-z0-9_-]+)?)\s+\S+",
+            r"(github\.com/gratiflow/flint-go(?:/integrations/[a-z0-9_-]+)?)\s+\S+",
             rf"\1 {version}",
             line,
         )
@@ -210,7 +210,7 @@ def build_client(client, ext, source, upgrade):
             for dep in list(pkg.get(section, {})):
                 if dep in exact:
                     pkg[section][dep] = exact[dep]
-        pkg["dependencies"][f"@assurrussa/flint-{client}"] = "file:flint-sdk.tgz"
+        pkg["dependencies"][f"@gratiflow/flint-{client}"] = "file:flint-sdk.tgz"
         pkg_path.write_text(json.dumps(pkg, indent=2) + "\n")
     sdk = archive(ui, source, stage)
     if upgrade:
@@ -227,7 +227,7 @@ def build_client(client, ext, source, upgrade):
         with (ui / "app.ts").open("a") as entry:
             print("\ndocument.documentElement.dataset.shop = 'existing'", file=entry)
         (ui / "vite.config.ts").write_text(f"""import {{ defineConfig }} from 'vite'
-import {{ flintBuild }} from '@assurrussa/flint-{client}/build'
+import {{ flintBuild }} from '@gratiflow/flint-{client}/build'
 
 export default defineConfig(() => flintBuild('{client}', {{
   fields: {{ 'shop.code': './Code.{ext}' }},

@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 type grant struct {

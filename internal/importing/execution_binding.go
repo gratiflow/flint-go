@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 type storeObserverKey struct{}

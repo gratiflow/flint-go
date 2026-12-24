@@ -30,7 +30,7 @@ def build(work, output, source):
             archive = source / f'ui/sdk/{name}.tgz'
             if suffix and not archive.exists():  # Archived guides predate the standalone packages.
                 continue
-            target = app / 'node_modules' / '@assurrussa' / name
+            target = app / 'node_modules' / '@gratiflow' / name
             target.mkdir(parents=True)
             subprocess.run(['tar', '-xf', archive, '-C', target, '--strip-components=1'], check=True)
     tools = ui / 'node_modules/.bin'
@@ -42,7 +42,7 @@ def build(work, output, source):
                        cwd=app, check=True)
         if (examples / 'gallery.html').is_file():
             gallery = work / 'dist' / client / 'gallery'
-            (app / 'gallery.ts').write_text(f"import {{ mountFlint }} from '@assurrussa/flint-{client}'\nmountFlint()\n")
+            (app / 'gallery.ts').write_text(f"import {{ mountFlint }} from '@gratiflow/flint-{client}'\nmountFlint()\n")
             subprocess.run([tools / 'vite', 'build', '--config', 'gallery.config.mjs', '--mode', client, '--base', './',
                             '--outDir', gallery], cwd=app, check=True)
             if not (gallery / 'index.html').exists():  # Older guides shipped a single static page.
@@ -58,7 +58,7 @@ def component_app(work, client, minimum):
     app = work / client
     app.mkdir(parents=True)
     deps = component_dependencies(app, client, config, minimum)
-    name = f'@assurrussa/flint-{client}-components'
+    name = f'@gratiflow/flint-{client}-components'
     archive = f'flint-{client}-components.tgz'
     shutil.copyfile(ui / 'sdk' / archive, app / archive)
     (app / 'package.json').write_text(json.dumps({'private': True, 'type': 'module', 'dependencies': deps}))

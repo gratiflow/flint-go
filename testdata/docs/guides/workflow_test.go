@@ -9,9 +9,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/testdata/docs/guides"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go/testdata/docs/guides"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/monitor"
 )
 
 func TestWorkflowTotal(t *testing.T) {

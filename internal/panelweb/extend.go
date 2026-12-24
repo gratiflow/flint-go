@@ -11,10 +11,10 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/modelscope"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/modelscope"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ResourceExtension describes a type-safe, fail-closed extension to a registered resource.

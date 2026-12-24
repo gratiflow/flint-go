@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type choice struct {

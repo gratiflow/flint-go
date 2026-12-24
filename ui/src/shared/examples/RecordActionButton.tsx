@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RecordActionButton, type ActionDescriptor } from '@assurrussa/flint-react'
+import { RecordActionButton, type ActionDescriptor } from '@gratiflow/flint-react'
 
 export default function Example() {
   const stale: ActionDescriptor = {

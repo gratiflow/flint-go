@@ -21,8 +21,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const markerTable = "import_executions"

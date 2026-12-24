@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func authorizeEditor(ctx context.Context) error {

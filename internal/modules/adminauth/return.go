@@ -18,9 +18,9 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
 )
 
 const (

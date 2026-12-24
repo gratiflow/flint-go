@@ -7,7 +7,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Store supplies operations scoped to the current caller and transaction.

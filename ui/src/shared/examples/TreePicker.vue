@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { TreePicker, type TreeSource, type ChoiceValue } from '@assurrussa/flint-vue'
+import { TreePicker, type TreeSource, type ChoiceValue } from '@gratiflow/flint-vue'
 
 const sections: TreeSource = async ({ parent }) => ({
   nodes: parent === '1'

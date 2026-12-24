@@ -1,4 +1,4 @@
-import { Panel } from '@assurrussa/flint-react'
+import { Panel } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

@@ -11,7 +11,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeGridCommand struct {
@@ -37,9 +37,9 @@ var gridGoTemplate = template.Must(template.New("grid-go").Parse(`package {{.Pac
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/form"{{if .Host}}
-	"github.com/assurrussa/flint/resource"{{end}}
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/form"{{if .Host}}
+	"github.com/gratiflow/flint-go/resource"{{end}}
 )
 
 // {{.FuncName}} declares the {{.Title}} standalone DataGrid module (without CRUD).

@@ -3,7 +3,7 @@ package flint
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/modules/rolepreview"
+	"github.com/gratiflow/flint-go/internal/modules/rolepreview"
 )
 
 // RolePreview installs read-only views of the ordinary panel without changing

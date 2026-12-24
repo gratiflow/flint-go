@@ -11,7 +11,7 @@
 
 Please keep technical details private until a fix is released.
 
-1. Preferred: open a private advisory on the [GitHub Security Advisories page](https://github.com/assurrussa/flint/security/advisories/new) using **Report a vulnerability**.
+1. Preferred: open a private advisory on the [GitHub Security Advisories page](https://github.com/gratiflow/flint-go/security/advisories/new) using **Report a vulnerability**.
 2. Alternative: if GitHub Advisories are unavailable, open a minimal issue titled `Private security reporting channel request` with no vulnerability details and wait for a private email/channel from the maintainer.
 
 Never include affected endpoints, reproduction steps, credentials, tokens, connection strings or production data in a public issue or pull request.

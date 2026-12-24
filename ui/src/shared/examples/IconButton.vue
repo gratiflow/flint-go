@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { IconButton } from '@assurrussa/flint-vue'
+import { IconButton } from '@gratiflow/flint-vue'
 
 const saved = ref(false)
 </script>

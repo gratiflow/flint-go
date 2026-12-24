@@ -57,7 +57,7 @@ try {
           if (report && name === 'Form') {
             await source.getByRole('tab', { selected: true }).press(client === 'react' ? 'Home' : 'End')
             await packagePicker.selectOption('standalone')
-            await expect(code).toContainText('@assurrussa/flint-' + client + '-components/form')
+            await expect(code).toContainText('@gratiflow/flint-' + client + '-components/form')
             await demo.getByRole('textbox').fill('Weekend in Kyoto')
             await page.evaluate(() => window.scrollTo(0, 0))
             await page.screenshot({ path: join(report, 'gallery', client + '-form-' + width + '.png'), animations: 'disabled' })
@@ -83,7 +83,7 @@ try {
                 await copy.press('Enter')
                 await expect(source.getByRole('status')).toHaveText('Code copied')
                 const snippet = await page.evaluate(() => window.copied)
-                const pkg = '@assurrussa/flint-' + framework
+                const pkg = '@gratiflow/flint-' + framework
                 assert.equal(snippet, expected.replaceAll(pkg + '/', pkg + '-components/'))
                 copies.set('standalone/' + name + extension, snippet)
                 await packagePicker.selectOption('panel')
@@ -194,7 +194,7 @@ async function testConsumers(browser) {
     for (const client of ['react', 'vue']) {
       const id = target + '-' + client
       const app = join(work, id)
-      const scope = 'node_modules/@assurrussa'
+      const scope = 'node_modules/@gratiflow'
       const pkg = 'flint-' + client + (target === 'standalone' ? '-components' : '')
       await mkdir(join(app, scope), { recursive: true })
       await symlink(join(work, 'app', scope, pkg), join(app, scope, pkg), 'dir')
@@ -209,7 +209,7 @@ async function testConsumers(browser) {
       const components = dialogs ? ['Dialogs'] : portableComponents
       if (dialogs) {
         await writeFile(join(app, 'vite.config.mjs'), `
-          import { flintBuild } from '@assurrussa/${pkg}/build'
+          import { flintBuild } from '@gratiflow/${pkg}/build'
           export default flintBuild('${client}', { entry: './index.html' })
         `)
       }

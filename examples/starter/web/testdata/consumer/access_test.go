@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
 )
 
 type consumerAccessSource struct {

@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 // Apply authorizes and commits one optimistic catalog change on primary.

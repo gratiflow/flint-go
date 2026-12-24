@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/assurrussa/flint/datagrid"
+	"github.com/gratiflow/flint-go/datagrid"
 )
 
 type account struct{ owner bool }

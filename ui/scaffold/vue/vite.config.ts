@@ -1,5 +1,5 @@
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-vue/build'
+import { flintBuild } from '@gratiflow/flint-vue/build'
 // Optional: uncomment after installing @tailwindcss/vite
 // import tailwindcss from '@tailwindcss/vite'
 

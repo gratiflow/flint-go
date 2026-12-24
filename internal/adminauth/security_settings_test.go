@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 type settingsTestSender struct{}

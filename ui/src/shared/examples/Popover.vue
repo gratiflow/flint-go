@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Popover } from '@assurrussa/flint-vue'
+import { Popover } from '@gratiflow/flint-vue'
 </script>
 
 <template>

@@ -42,7 +42,7 @@ before adding services that start and stop with the HTTP process.
 
 ## Declare a section once
 
-This module uses `github.com/assurrussa/flint`, its `dashboard` package
+This module uses `github.com/gratiflow/flint-go`, its `dashboard` package
 and `go.laravel.com/web`. The application supplies a policy and two handlers.
 The landing page uses the built-in text component, so this example needs no
 client build.

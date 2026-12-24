@@ -10,14 +10,14 @@
     "isolatedModules": true,
     "noEmit": true,
     "paths": {
-      "@assurrussa/flint-react": ["./src/react/index.tsx"],
-      "@assurrussa/flint-vue": ["./src/vue/index.ts"],
-      "@assurrussa/flint-react/controllers": ["./src/react/controllers.ts"],
-      "@assurrussa/flint-vue/controllers": ["./src/vue/controllers.ts"],
-      "@assurrussa/flint-react/datagrid": ["./src/datagrid/react/DataGrid.tsx"],
-      "@assurrussa/flint-vue/datagrid": ["./src/datagrid/vue/index.ts"],
-      "@assurrussa/flint-react/form": ["./src/form/react/Form.tsx"],
-      "@assurrussa/flint-vue/form": ["./src/form/vue/index.ts"]
+      "@gratiflow/flint-react": ["./src/react/index.tsx"],
+      "@gratiflow/flint-vue": ["./src/vue/index.ts"],
+      "@gratiflow/flint-react/controllers": ["./src/react/controllers.ts"],
+      "@gratiflow/flint-vue/controllers": ["./src/vue/controllers.ts"],
+      "@gratiflow/flint-react/datagrid": ["./src/datagrid/react/DataGrid.tsx"],
+      "@gratiflow/flint-vue/datagrid": ["./src/datagrid/vue/index.ts"],
+      "@gratiflow/flint-react/form": ["./src/form/react/Form.tsx"],
+      "@gratiflow/flint-vue/form": ["./src/form/vue/index.ts"]
     },
     "skipLibCheck": true,
     "types": ["vite/client", "node"]

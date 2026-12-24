@@ -1,4 +1,4 @@
-import { PageHeader, Panel, useLocale } from '@assurrussa/flint-react'
+import { PageHeader, Panel, useLocale } from '@gratiflow/flint-react'
 
 export default function Guide() {
   const { t } = useLocale()

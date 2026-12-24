@@ -7,7 +7,7 @@ import (
 
 	"go.laravel.com/date"
 
-	"github.com/assurrussa/flint/internal/modules/profile"
+	"github.com/gratiflow/flint-go/internal/modules/profile"
 )
 
 func TestProfileValuesTypedGettersAndSemantics(t *testing.T) {

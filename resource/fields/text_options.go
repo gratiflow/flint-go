@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // LimitMode controls editing only. Both modes reject overlong writes.
 type LimitMode uint8

@@ -8,13 +8,13 @@ import (
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/modules/inbox"
-	"github.com/assurrussa/flint/internal/modules/operations"
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/workspace"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/modules/inbox"
+	"github.com/gratiflow/flint-go/internal/modules/operations"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/workspace"
 )
 
 func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Response {

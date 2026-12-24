@@ -6,9 +6,9 @@ package mcp
 import (
 	laravel "go.laravel.com"
 
-	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
-	"github.com/assurrussa/flint/internal/panelbridge"
-	"github.com/assurrussa/flint/internal/panelweb"
+	mcpmod "github.com/gratiflow/flint-go/internal/modules/mcp"
+	"github.com/gratiflow/flint-go/internal/panelbridge"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

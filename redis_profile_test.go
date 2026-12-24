@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/redis"
 
-	"github.com/assurrussa/flint/internal/rbacredis"
+	"github.com/gratiflow/flint-go/internal/rbacredis"
 )
 
 // TestRedisProfile measures acknowledged commands on a warm Unix socket.

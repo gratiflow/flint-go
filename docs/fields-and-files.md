@@ -328,7 +328,7 @@ fields. The [migration](../examples/starter/database/migrations/migrations.go)
 adds `name_english` with an empty default. Existing names remain in `name`.
 
 For the same setup in [your own product resource](resources.md), import
-`github.com/assurrussa/flint` and `github.com/assurrussa/flint/resource/fields`.
+`github.com/gratiflow/flint-go` and `github.com/gratiflow/flint-go/resource/fields`.
 Declare the field before constructing the resource and use `name` in its
 `Fields` list in place of the previous name declaration.
 

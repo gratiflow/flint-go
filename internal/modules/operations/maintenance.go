@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 )
 
 // The next handoff deadline is committed first. A crash at either side of

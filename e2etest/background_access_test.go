@@ -15,10 +15,10 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/operations"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/operations"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestQueuedExportRevokedBeforeWorker(t *testing.T) {

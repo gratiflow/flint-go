@@ -1,4 +1,4 @@
-import { RowActions } from '@assurrussa/flint-react'
+import { RowActions } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

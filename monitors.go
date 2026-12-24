@@ -7,9 +7,9 @@ import (
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 type (

@@ -10,9 +10,9 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	store "github.com/assurrussa/flint/internal/locale"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelweb"
+	store "github.com/gratiflow/flint-go/internal/locale"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

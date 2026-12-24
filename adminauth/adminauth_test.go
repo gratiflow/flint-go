@@ -3,7 +3,7 @@ package adminauth_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestModuleAndConstants(t *testing.T) {

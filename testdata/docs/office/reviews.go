@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/form"
 )
 
 // Reviews connects a host command without creating a model or resource.

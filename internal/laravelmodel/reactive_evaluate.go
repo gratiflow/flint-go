@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type reactionRun[T any] struct {

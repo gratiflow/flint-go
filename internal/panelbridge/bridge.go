@@ -5,8 +5,8 @@ import (
 	"context"
 	"sync/atomic"
 
-	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
-	"github.com/assurrussa/flint/resource"
+	mcpmod "github.com/gratiflow/flint-go/internal/modules/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // AgentCommand is server-only. Only Changes can be rendered in the browser.

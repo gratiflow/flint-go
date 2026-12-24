@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
 )
 
 func TestStarterMonitorDefaults(t *testing.T) {

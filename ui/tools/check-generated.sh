@@ -40,17 +40,17 @@ for client in react vue; do
     react) extension=tsx ;;
     vue) extension=vue ;;
   esac
-  package="$stage/consumer/node_modules/@assurrussa/flint-$client"
+  package="$stage/consumer/node_modules/@gratiflow/flint-$client"
   mkdir -p "$package"
   tar -xzf "$stage/sdk/flint-$client.tgz" -C "$package" --strip-components=1
-  components="$stage/consumer/node_modules/@assurrussa/flint-$client-components"
+  components="$stage/consumer/node_modules/@gratiflow/flint-$client-components"
   mkdir -p "$components"
   tar -xzf "$stage/sdk/flint-$client-components.tgz" -C "$components" --strip-components=1
   cat > "$stage/consumer/$client-public.ts" <<TS
 import type {
   AlertProps, BadgeProps, ButtonProps, DialogSurfaceProps, FormFieldProps,
   FormGroup, FormLayout, When, GridView, ProfilePageProps, FieldChoice,
-} from '@assurrussa/flint-$client'
+} from '@gratiflow/flint-$client'
 import {
   batchEditRowLabel,
   buildVisibleTreeRows,
@@ -72,10 +72,10 @@ import {
   type ProfileFormController,
   type TreePickerController,
   type WriteEngine,
-} from '@assurrussa/flint-$client/controllers'
-import type { FlintExtension } from '@assurrussa/flint-$client/build'
-import { Form, type FormProps, type FormValues } from '@assurrussa/flint-$client/form'
-import { Button as StandaloneButton, Modal as StandaloneModal } from '@assurrussa/flint-$client-components/ui'
+} from '@gratiflow/flint-$client/controllers'
+import type { FlintExtension } from '@gratiflow/flint-$client/build'
+import { Form, type FormProps, type FormValues } from '@gratiflow/flint-$client/form'
+import { Button as StandaloneButton, Modal as StandaloneModal } from '@gratiflow/flint-$client-components/ui'
 const values: FormValues = { title: 'Draft', published: false }
 const form: FormProps = { fields: [{ kind: 'text', key: 'title', label: 'Title' }], values }
 const writeEngine: WriteEngine = createWriteState({ notifyOnOutcome: false })
@@ -127,9 +127,9 @@ JSON
 
   # Pass 2: Verify exact export parity between monorepo source and compiled npm package declarations.
   cat > "$stage/consumer/$client-parity.ts" <<TS
-import type * as Published from '@assurrussa/flint-$client'
+import type * as Published from '@gratiflow/flint-$client'
 import type * as Source from '../src/$client/index'
-import type * as PublishedControllers from '@assurrussa/flint-$client/controllers'
+import type * as PublishedControllers from '@gratiflow/flint-$client/controllers'
 import type * as SourceControllers from '../src/$client/controllers'
 type AssertNever<T extends never> = T
 type Missing = AssertNever<Exclude<keyof typeof Source, keyof typeof Published>>
@@ -172,7 +172,7 @@ for client in react vue; do
     node --input-type=module - "$client" <<'JS'
 import assert from 'node:assert/strict'
 const client = process.argv[2]
-const mod = await import(`@assurrussa/flint-${client}/controllers`)
+const mod = await import(`@gratiflow/flint-${client}/controllers`)
 const engine = mod.createWriteState({ notifyOnOutcome: false })
 assert.equal(engine.getState().phase, 'idle')
 assert.equal(mod.classifyWriteReply({ status: 200, data: { message: 'Saved' } }).kind, 'ok')

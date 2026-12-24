@@ -7,7 +7,7 @@ import {
   panelRequest,
   type BatchEditDescriptor,
   type BatchEditRowMeta,
-} from '@assurrussa/flint-react'
+} from '@gratiflow/flint-react'
 
 interface PriceDeskData {
   rows: BatchEditRowMeta[]

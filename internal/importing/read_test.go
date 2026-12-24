@@ -15,7 +15,7 @@ import (
 
 	excel "github.com/assurrussa/laravel-go-excel"
 
-	"github.com/assurrussa/flint/internal/importing"
+	"github.com/gratiflow/flint-go/internal/importing"
 )
 
 func columns() []importing.Field {

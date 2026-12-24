@@ -14,8 +14,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Product is a sample host model reused across full-stack E2E tests.

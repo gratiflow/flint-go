@@ -15,10 +15,10 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/internal/flinttest"
-	"github.com/assurrussa/flint/profile"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/internal/flinttest"
+	"github.com/gratiflow/flint-go/profile"
 )
 
 type accessFixtureSource struct {

@@ -9,9 +9,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) permissionKey(operation resource.Operation) string {

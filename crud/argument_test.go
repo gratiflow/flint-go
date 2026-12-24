@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestArgumentEncode(t *testing.T) {

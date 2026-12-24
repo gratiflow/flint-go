@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 func (f *mcpProposalFixture) commandReader(t *testing.T, queued bool) *mcp.Reader {

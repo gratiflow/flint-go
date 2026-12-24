@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Select } from '@assurrussa/flint-vue'
+import { Select } from '@gratiflow/flint-vue'
 
 const mode = ref('draft')
 </script>

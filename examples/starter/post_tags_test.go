@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/tags"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/tags"
 )
 
 func postFieldPath(t *testing.T, page *webtest.Response, key string) string {

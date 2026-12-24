@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Wizard, type WizardAction } from '@assurrussa/flint-react-components/form'
+import { Wizard, type WizardAction } from '@gratiflow/flint-react-components/form'
 
 export default function WizardExample() {
   const [step, setStep] = useState('details')

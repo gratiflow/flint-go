@@ -7,10 +7,10 @@ import (
 
 	"app/bootstrap"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	flintreact "github.com/assurrussa/flint-assets/react"
-	flintvue "github.com/assurrussa/flint-assets/vue"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
+	flintvue "github.com/gratiflow/flint-go-assets/vue"
 )
 
 func main() {

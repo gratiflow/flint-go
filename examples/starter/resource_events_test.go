@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 func TestCategoryResourceNativeEvents(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 // DeveloperAccess is the current grant for a verified developer. The subject

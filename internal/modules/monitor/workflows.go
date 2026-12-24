@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
+	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
 )
 
 const (

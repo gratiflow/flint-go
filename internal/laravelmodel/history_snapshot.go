@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Copy primitives now, while the row is locked. Model.Update may overwrite a

@@ -12,11 +12,11 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/posts"
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/tags"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/posts"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/tags"
 )
 
 const (

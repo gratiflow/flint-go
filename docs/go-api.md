@@ -1,6 +1,6 @@
 # Go API guide
 
-Import `github.com/assurrussa/flint` in the host. The root package
+Import `github.com/gratiflow/flint-go` in the host. The root package
 builds the panel and connects modules to Laravel Go. Use the
 [package index](../reference/packages.md) for exact signatures, fields,
 methods and source locations.
@@ -45,8 +45,8 @@ staff policy receives the context and a verified principal.
 [Resource](../reference/go/flint.md#resource). Pass the registration to
 [CRUD](../reference/go/flint.md#crud) once. See [the product tutorial](resources.md).
 
-Most resources need only `github.com/assurrussa/flint` and
-`github.com/assurrussa/flint/resource/fields`: the root `flint` package focuses
+Most resources need only `github.com/gratiflow/flint-go` and
+`github.com/gratiflow/flint-go/resource/fields`: the root `flint` package focuses
 on panel composition (`New`, `Panel`, `Shell`, `CRUD`, `Model`, `Resource`),
 routing, standalone `Grid` / `Form`, Eloquent lifecycle helpers
 (`ModelPolicy`, `AuthorizeModel`, `AuthorizeOperations`, `AuthorizeRBAC`,
@@ -56,15 +56,15 @@ routing, standalone `Grid` / `Form`, Eloquent lifecycle helpers
 
 | Subpackage | Entry points |
 | --- | --- |
-| `github.com/assurrussa/flint/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
-| `github.com/assurrussa/flint/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.SSO`, `adminauth.MFARequired` |
-| `github.com/assurrussa/flint/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
-| `github.com/assurrussa/flint/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
-| `github.com/assurrussa/flint/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
-| `github.com/assurrussa/flint/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
-| `github.com/assurrussa/flint/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
-| `github.com/assurrussa/flint/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
-| `github.com/assurrussa/flint/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
+| `github.com/gratiflow/flint-go/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
+| `github.com/gratiflow/flint-go/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.SSO`, `adminauth.MFARequired` |
+| `github.com/gratiflow/flint-go/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
+| `github.com/gratiflow/flint-go/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
+| `github.com/gratiflow/flint-go/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
+| `github.com/gratiflow/flint-go/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
+| `github.com/gratiflow/flint-go/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
+| `github.com/gratiflow/flint-go/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| `github.com/gratiflow/flint-go/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
 In `resource/fields`, `fields.EditableFields(...)` and `fields.Merge(...)` group
 writable form fields without repeating `fields.Editable()`, `fields.ColSpan(n)` /
 `fields.ColSpanFull()` control desktop form grid widths, and `fields.Summarize(...)`
@@ -156,7 +156,7 @@ func changePalette(ctx context.Context, app *laravel.App, panel *flint.Panel,
 }
 ```
 
-The public `github.com/assurrussa/flint/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
+The public `github.com/gratiflow/flint-go/appearance` package defines the project, outcome and errors. Use `errors.As` to handle an `*appearance.ConflictError` and inspect `Current` before submitting another edit. A successful save returns the resulting settings and `Changed`. Missing identity returns `flint.ErrUnauthenticated`. Use the registered panel instance and enable the project appearance module before calling these methods.
 
 ### Read a registered resource
 
@@ -213,7 +213,7 @@ permissions, state and revisions as the browser.
 
 ## Coordinate work across replicas
 
-Install the optional `github.com/assurrussa/flint/integrations/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
+Install the optional `github.com/gratiflow/flint-go/integrations/locks` package in your Laravel Go application options. It works in handlers, jobs and commands that receive the application's context.
 
 ```go
 options := laravel.Options{

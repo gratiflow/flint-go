@@ -1,4 +1,4 @@
-import type { ReactFieldProps } from '@assurrussa/flint-react'
+import type { ReactFieldProps } from '@gratiflow/flint-react'
 
 export default function Tags({ id, field, value, choices, onChange, disabled, invalid, errorId }: ReactFieldProps) {
   const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []

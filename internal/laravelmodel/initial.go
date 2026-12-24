@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (map[string]any, error) {

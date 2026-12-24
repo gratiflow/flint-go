@@ -3,7 +3,7 @@ package inbox_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/inbox"
+	"github.com/gratiflow/flint-go/inbox"
 )
 
 func TestModuleAndConstants(t *testing.T) {

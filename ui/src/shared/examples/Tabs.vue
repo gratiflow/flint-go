@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Tabs } from '@assurrussa/flint-vue'
+import { Tabs } from '@gratiflow/flint-vue'
 
 const items = [{ key: 'draft', label: 'Drafts' }, { key: 'live', label: 'Published' }]
 </script>

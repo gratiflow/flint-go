@@ -3,8 +3,8 @@ package accesscheck
 import (
 	"context"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // IndependentOwner requires an unrestricted independent account and a fresh

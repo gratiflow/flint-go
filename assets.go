@@ -13,8 +13,8 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 type clientBundle = clientbundle.Bundle
@@ -34,7 +34,7 @@ var _ = commands.SetDefaultScaffoldFS(scaffoldFiles)
 
 // localClientFS locates a locally built ui/dist/<client> directory in a Flint
 // source checkout or via FLINT_UI_DIST. External Go consumers import
-// github.com/assurrussa/flint-assets/{react,vue} or pass their own ClientFS.
+// github.com/gratiflow/flint-go-assets/{react,vue} or pass their own ClientFS.
 func localClientFS(client Client) (fs.FS, bool) {
 	if !clientbundle.Supported(client) {
 		return nil, false
@@ -78,7 +78,7 @@ func (p *Panel) loadClientBundle(env config.Environment) (clientBundle, error) {
 			return clientbundle.Dev(p.config.Client), nil
 		}
 		return clientBundle{}, fmt.Errorf(
-			"flint: no client assets configured for %q; set Config.ClientFS to github.com/assurrussa/flint-assets/%s.FS() "+
+			"flint: no client assets configured for %q; set Config.ClientFS to github.com/gratiflow/flint-go-assets/%s.FS() "+
 				"or os.DirFS(\"flint-ui/%s/dist\")",
 			p.config.Client, p.config.Client, p.config.Client,
 		)

@@ -26,7 +26,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestStandardModulesAndRunCommand(t *testing.T) {

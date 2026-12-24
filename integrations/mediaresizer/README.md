@@ -1,6 +1,6 @@
 # Optional image and video processing
 
-Install `github.com/assurrussa/flint/integrations/mediaresizer` in an application that uses Media Resizer. Connect it to the GoUploads module once. A resource opts in with a named profile on its upload field.
+Install `github.com/gratiflow/flint-go/integrations/mediaresizer` in an application that uses Media Resizer. Connect it to the GoUploads module once. A resource opts in with a named profile on its upload field.
 
 ```go
 processor, err := mediaresizer.New(mediaresizer.Config{

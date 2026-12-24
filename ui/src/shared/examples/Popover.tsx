@@ -1,4 +1,4 @@
-import { Popover } from '@assurrussa/flint-react'
+import { Popover } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

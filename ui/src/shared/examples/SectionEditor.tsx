@@ -1,4 +1,4 @@
-import { SectionEditor, type SectionRequest } from '@assurrussa/flint-react'
+import { SectionEditor, type SectionRequest } from '@gratiflow/flint-react'
 
 export default function Example() {
   const section = { key: 'delivery', saveUrl: '', snapshot: '1', values: { note: 'Reception' } }

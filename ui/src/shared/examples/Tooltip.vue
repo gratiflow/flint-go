@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { IconButton, Tooltip } from '@assurrussa/flint-vue'
+import { IconButton, Tooltip } from '@gratiflow/flint-vue'
 
 const count = ref(0)
 </script>

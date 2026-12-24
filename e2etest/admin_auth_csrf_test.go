@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 func TestStaleBrowserLoginRedirectsToFreshFormWithNotice(t *testing.T) {

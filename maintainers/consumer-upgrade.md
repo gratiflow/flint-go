@@ -122,7 +122,7 @@ tag. From a later candidate checkout, select its **target** SDK and RC number.
 For example, when testing RC.4 against RC.3, run
 
 ```sh
-FLINT_SDK_VERSION=1.0.0-rc.4 FLINT_CANDIDATE_RC=4 \
+FLINT_SDK_VERSION=1.0.0-rc.1 FLINT_CANDIDATE_RC=1 \
   make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
 ```
 
@@ -243,7 +243,7 @@ The command must deliver the selected SDK and preserve the entry point, Vite
 configuration, package manifest and lockfile. The test adds a host-specific
 attribute in the original entry point and checks it in the upgraded browser.
 The runner also damages its temporary SDK and restores it with
-`go run github.com/assurrussa/flint/cmd/flint-ui -client vue` (or `react`)
+`go run github.com/gratiflow/flint-go/cmd/flint-ui -client vue` (or `react`)
 from the host project. This recovery command works before the host boots.
 For an older client, adopt the new scaffold's [extension check](../docs/modules-and-slots.md#check-installed-extensions)
 and [match its Vite peer](../docs/upgrading.md#refresh-an-existing-custom-client) in the host's own `package.json`. Check any existing

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Card } from '@assurrussa/flint-vue'
+import { Button, Card } from '@gratiflow/flint-vue'
 </script>
 
 <template>

@@ -3,7 +3,7 @@ package project
 import (
 	"slices"
 
-	"github.com/assurrussa/flint/appearance"
+	"github.com/gratiflow/flint-go/appearance"
 )
 
 func validateDesign(fields map[string]string, d *appearance.Design) {

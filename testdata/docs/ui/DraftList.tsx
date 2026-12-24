@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { DataGrid } from '@assurrussa/flint-react-components/datagrid'
-import { Form, type FormField } from '@assurrussa/flint-react-components/form'
+import { DataGrid } from '@gratiflow/flint-react-components/datagrid'
+import { Form, type FormField } from '@gratiflow/flint-react-components/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 const columns = [{ key: 'title', label: 'Drafts' }]

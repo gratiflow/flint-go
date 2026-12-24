@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Drawer } from '@assurrussa/flint-react'
+import { Button, Drawer } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [open, setOpen] = useState(false)

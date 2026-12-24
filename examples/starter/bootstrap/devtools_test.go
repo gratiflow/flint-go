@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func TestStarterInertiaDevToolsIsLocalOptIn(t *testing.T) {

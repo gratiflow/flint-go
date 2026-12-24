@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 // LockInvitationOwner checks the authoritative owner and serializes the

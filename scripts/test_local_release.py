@@ -59,8 +59,8 @@ class LocalReleaseTest(unittest.TestCase):
                         GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='url.bad.insteadOf', GIT_CONFIG_VALUE_0=release.SOURCE,
                         GIT_CONFIG_GLOBAL='bad', GITHUB_TOKEN='secret', GH_TOKEN='secret', FLINT_ASSETS_PUSH_TOKEN='secret',
                         GIT_ASKPASS='other', GIT_EXEC_PATH='other', FLINT_PUBLISH_TOKEN='secret', SSH_AUTH_SOCK='/agent')
-        self.assertEqual(release.SOURCE, 'git@github.com:assurrussa/flint.git')
-        self.assertEqual(release.ASSETS, 'git@github.com:assurrussa/flint-assets.git')
+        self.assertEqual(release.SOURCE, 'git@github.com:gratiflow/flint-go.git')
+        self.assertEqual(release.ASSETS, 'git@github.com:gratiflow/flint-go-assets.git')
         ok = subprocess.CompletedProcess([], 0, '', '')
         with patch.dict(os.environ, injected), patch.object(release.subprocess, 'run', return_value=ok) as proc:
             for url in (release.SOURCE, release.ASSETS):
@@ -92,7 +92,7 @@ class LocalReleaseTest(unittest.TestCase):
         self.assertEqual(remote_calls, [(u, probe) for u in (release.SOURCE, release.ASSETS) for probe in (False, True)])
 
     def test_reject_substituted_remotes_before_use(self):
-        for url in ('https://' + CORE, 'git@github.com:foreign/flint.git', 'git@other:assurrussa/flint.git'):
+        for url in ('https://' + CORE, 'git@github.com:foreign/flint.git', 'git@other:gratiflow/flint-go.git'):
             with self.subTest(url=url), self.assertRaisesRegex(Invalid, 'repository'):
                 release.refs(self.work, url)
             with self.assertRaisesRegex(Invalid, 'repository'):
@@ -220,7 +220,7 @@ class LocalReleaseTest(unittest.TestCase):
         self.assertIn('//registry.npmjs.org/:_authToken=${FLINT_PUBLISH_TOKEN}', config)
 
     def test_registry_missing_matching_and_conflicting_versions(self):
-        name = '@assurrussa/flint-vue'
+        name = '@gratiflow/flint-vue'
         args = name, SDK, 'sha512-ok', 'next'
         with patch.object(release, 'urlopen', side_effect=HTTPError('u', 404, '', {}, None)):
             self.assertFalse(release.package_exists(*args))
@@ -543,10 +543,10 @@ class GitTransportTest(unittest.TestCase):
 set -eu
 for arg do last=$arg; done
 case "$last" in
-  "git-upload-pack 'assurrussa/flint.git'") exec /usr/bin/git-upload-pack ../flint ;;
-  "git-upload-pack 'assurrussa/flint-assets.git'") exec /usr/bin/git-upload-pack ../flint-assets ;;
-  "git-receive-pack 'assurrussa/flint.git'") exec /usr/bin/git-receive-pack ../flint ;;
-  "git-receive-pack 'assurrussa/flint-assets.git'") exec /usr/bin/git-receive-pack ../flint-assets ;;
+  "git-upload-pack 'gratiflow/flint-go.git'") exec /usr/bin/git-upload-pack ../flint ;;
+  "git-upload-pack 'gratiflow/flint-go-assets.git'") exec /usr/bin/git-upload-pack ../flint-assets ;;
+  "git-receive-pack 'gratiflow/flint-go.git'") exec /usr/bin/git-receive-pack ../flint ;;
+  "git-receive-pack 'gratiflow/flint-go-assets.git'") exec /usr/bin/git-receive-pack ../flint-assets ;;
   *) exit 2 ;;
 esac
 """)

@@ -1,7 +1,7 @@
 # Use Flint with Context7
 
-Give your coding assistant the library ID [`/assurrussa/flint`](https://context7.com/assurrussa/flint).
-It identifies the Laravel Go panel published as `github.com/assurrussa/flint`.
+Give your coding assistant the library ID [`/gratiflow/flint-go`](https://context7.com/gratiflow/flint-go).
+It identifies the Laravel Go panel published as `github.com/gratiflow/flint-go`.
 You can ask for installation steps, examples and API declarations before
 you have an application running.
 
@@ -28,7 +28,7 @@ Start with the task and name the part of the application you want to keep.
 Here is a request for the [posts walkthrough](forms.md).
 
 ```text
-Use Context7 /assurrussa/flint for Laravel Go.
+Use Context7 /gratiflow/flint-go for Laravel Go.
 Show a standalone form for editing a post under /office.
 I already have a PATCH handler that validates a typed request and calls
 a use case. Register that handler and show how field errors reach the form.
@@ -74,8 +74,8 @@ Compare the result with [the row actions in the guide](grids.md#offer-row-action
 From the host module directory, check what the application actually builds.
 
 ```sh
-go list -m github.com/assurrussa/flint go.laravel.com
-go doc github.com/assurrussa/flint.RenderForm
+go list -m github.com/gratiflow/flint-go go.laravel.com
+go doc github.com/gratiflow/flint-go.RenderForm
 ```
 
 Context7 indexes the public documentation from `main`. The index updates
@@ -89,19 +89,19 @@ does not register a version in Context7.
 
 | Goal | Tool | Data available |
 | --- | --- | --- |
-| Understand the public Flint API | [Context7](https://context7.com/assurrussa/flint) | Published guides, examples and reference material |
+| Understand the public Flint API | [Context7](https://context7.com/gratiflow/flint-go) | Published guides, examples and reference material |
 | Inspect the pages and components registered by a specific application | [Developer MCP](mcp.md) | Application metadata through `flint:mcp-dev` |
 | Read permitted records as an employee | [Local record tools](mcp.md) or [Remote MCP](mcp.md) | Host-authorized data with separate credentials and consent |
 
 ## Work without a live index
 
 If a lookup fails or the result is stale, open the relevant guide on the
-[documentation site](https://assurrussa.github.io/flint/). Choose **Copy for AI**
+[documentation site](https://gratiflow.github.io/flint-go/). Choose **Copy for AI**
 to copy its Markdown with absolute links. **Markdown** opens the same text
 if clipboard access is unavailable.
 
 An assistant with URL access can start from the
-[chapter list](https://assurrussa.github.io/flint/llms.txt) and fetch
-individual pages. The [complete manual](https://assurrussa.github.io/flint/llms-full.txt)
+[chapter list](https://gratiflow.github.io/flint-go/llms.txt) and fetch
+individual pages. The [complete manual](https://gratiflow.github.io/flint-go/llms-full.txt)
 is also available for indexing. Prefer the smallest relevant chapter for
 a conversation with limited context.

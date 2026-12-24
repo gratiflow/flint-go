@@ -5,12 +5,12 @@ navigation, dashboards, DataGrids, forms, RBAC, independent auth and optional
 model-backed CRUD — while your application keeps ownership of its routes,
 authentication, validation, database transactions and business logic.
 
-[Documentation (EN)](https://assurrussa.github.io/flint/) ·
-[Документация (RU)](https://assurrussa.github.io/flint/ru/) ·
-[Quickstart](https://assurrussa.github.io/flint/docs/installation) ·
-[API reference](https://assurrussa.github.io/flint/reference/packages) ·
-[Context7](https://context7.com/assurrussa/flint) ·
-[llms.txt](https://assurrussa.github.io/flint/llms.txt)
+[Documentation (EN)](https://gratiflow.github.io/flint-go/) ·
+[Документация (RU)](https://gratiflow.github.io/flint-go/ru/) ·
+[Quickstart](https://gratiflow.github.io/flint-go/docs/installation) ·
+[API reference](https://gratiflow.github.io/flint-go/reference/packages) ·
+[Context7](https://context7.com/gratiflow/flint-go) ·
+[llms.txt](https://gratiflow.github.io/flint-go/llms.txt)
 
 ![Flint starter dashboard with orders, metrics and shortcuts](docs/starter-dashboard-react.png)
 
@@ -18,13 +18,13 @@ authentication, validation, database transactions and business logic.
 
 Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients share
 full feature and SDK parity. Prebuilt client bundles live in the
-zero-dependency `github.com/assurrussa/flint-assets` module so Go-only apps need
+zero-dependency `github.com/gratiflow/flint-go-assets` module so Go-only apps need
 no Node.js build.
 
-[Install Flint `v1.0.0-rc.4`](docs/installation.md#install-the-go-module) (current
+[Install Flint `v1.0.0-rc.1`](docs/installation.md#install-the-go-module) (current
 pre-release candidate) and add only the
 [optional adapters](docs/integrations.md#install-matching-versions) you need on
-`v0.1.0-rc.4`.
+`v0.1.0-rc.1`.
 
 | Your starting point | First step |
 | --- | --- |
@@ -47,7 +47,7 @@ Flint scales across three adoption tiers without taking over your application:
 ## Add Flint to a Laravel Go application
 
 Install `flint` and `flint-assets` (or scaffold directly before wiring Flint with
-`go run github.com/assurrussa/flint/cmd/flint install`), keep your site's login
+`go run github.com/gratiflow/flint-go/cmd/flint install`), keep your site's login
 route, and provide an explicit staff admission policy:
 
 ```go
@@ -60,7 +60,7 @@ return panel.Run(bootstrap.Options())
 ```
 
 Pass `ClientFS: flintreact.FS()` (or `Client: flint.Vue, ClientFS: flintvue.FS()`)
-from `github.com/assurrussa/flint-assets/{react,vue}` for zero-Node prebuilt UI,
+from `github.com/gratiflow/flint-go-assets/{react,vue}` for zero-Node prebuilt UI,
 or point `ClientFS` / `Vite` at your own custom client workspace. `flint.Shell()`
 registers the dashboard, sidebar, breadcrumbs and global search under `/admin`
 (configurable via `BasePath`). See [examples/minimal](examples/minimal).
@@ -125,17 +125,17 @@ role-scoped forms.
 Browse the [complete English guide](docs/index.md), the
 [Russian guide](docs/ru/index.md), [Artisan commands](docs/cli.md) and
 [Upgrading Flint](docs/upgrading.md). For AI assistants, use Context7
-`/assurrussa/flint` ([guide](docs/context7.md)).
+`/gratiflow/flint-go` ([guide](docs/context7.md)).
 
 ## Build a panel with custom components
 
 When prebuilt `flint-assets` screens are not enough, scaffold a React or Vue
-workspace with `go run github.com/assurrussa/flint/cmd/flint install --ui`
+workspace with `go run github.com/gratiflow/flint-go/cmd/flint install --ui`
 (or `go run . flint:install --ui`) and run `npm run dev` for Vite HMR in
 `APP_ENV=local`. Place custom pages, fields, table cells and dashboard widgets
 in `pages/`, `fields/`, `cells/` and `widgets/` for automatic discovery.
 
-The `@assurrussa/flint-react` and `@assurrussa/flint-vue` SDKs provide layout
+The `@gratiflow/flint-react` and `@gratiflow/flint-vue` SDKs provide layout
 primitives, form and grid renderers, charts, overlays, icon registration and
 notification helpers so custom screens share the panel shell and styling. See
 [Client SDK](docs/sdk.md#prepare-and-build) and the
@@ -172,7 +172,7 @@ dedicated test databases.
 
 ## Contributing
 
-[Open an issue](https://github.com/assurrussa/flint/issues/new/choose) with your
+[Open an issue](https://github.com/gratiflow/flint-go/issues/new/choose) with your
 Flint version, client (`react` or `vue`) and a minimal reproduction. Report
 security issues privately via [SECURITY.md](SECURITY.md).
 

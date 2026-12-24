@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ProfileForm, Button, type ProfileValues } from '@assurrussa/flint-react'
+import { ProfileForm, Button, type ProfileValues } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [values, setValues] = useState<ProfileValues>({ name: 'Anne' })

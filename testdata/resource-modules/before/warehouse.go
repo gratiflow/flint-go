@@ -1,9 +1,9 @@
 package panel
 
 import (
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/testdata/resource-modules/models"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/testdata/resource-modules/models"
 )
 
 func warehouse(configure func(*flint.Resource[models.Stock])) flint.Module {

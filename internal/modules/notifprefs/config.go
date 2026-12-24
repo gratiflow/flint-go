@@ -14,8 +14,8 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/notification"
 
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 const (

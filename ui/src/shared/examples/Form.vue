@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Form, type FormField } from '@assurrussa/flint-vue/form'
+import { Form, type FormField } from '@gratiflow/flint-vue/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 const title = ref('')

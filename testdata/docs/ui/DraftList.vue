@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { DataGrid } from '@assurrussa/flint-vue-components/datagrid'
-import { Form, type FormField } from '@assurrussa/flint-vue-components/form'
+import { DataGrid } from '@gratiflow/flint-vue-components/datagrid'
+import { Form, type FormField } from '@gratiflow/flint-vue-components/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 const columns = [{ key: 'title', label: 'Drafts' }]

@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func browserFixtureDSN(t *testing.T) string {

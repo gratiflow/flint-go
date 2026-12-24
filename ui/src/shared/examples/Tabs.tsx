@@ -1,4 +1,4 @@
-import { Tabs } from '@assurrussa/flint-react'
+import { Tabs } from '@gratiflow/flint-react'
 
 export default function Example() {
   const items = [{ key: 'draft', label: 'Drafts' }, { key: 'live', label: 'Published' }]

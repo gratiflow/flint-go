@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func importValue(row reflect.Value, b binding) string {

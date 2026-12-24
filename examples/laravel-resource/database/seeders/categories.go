@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/laravel-resource/models"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/models"
 )
 
 var Categories = laravel.Seeder{Name: "categories", Run: func(ctx context.Context) error {

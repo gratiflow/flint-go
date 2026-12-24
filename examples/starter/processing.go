@@ -8,7 +8,7 @@ import (
 	media "github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
 )
 
 type videoProcessing struct {

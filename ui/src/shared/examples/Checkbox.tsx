@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Checkbox } from '@assurrussa/flint-react'
+import { Checkbox } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [subscribed, setSubscribed] = useState(true)

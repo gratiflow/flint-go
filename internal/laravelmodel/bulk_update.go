@@ -12,9 +12,9 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/recordupdate"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/recordupdate"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compileBulkUpdates(in []resource.BulkUpdate, fields []binding, versioned, customWriter bool) ([]resource.BulkUpdate, error) {

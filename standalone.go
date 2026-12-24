@@ -11,10 +11,10 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

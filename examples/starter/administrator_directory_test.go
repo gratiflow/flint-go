@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func TestAdministratorDirectoryFiltersAndPaginatesOnTheServer(t *testing.T) {

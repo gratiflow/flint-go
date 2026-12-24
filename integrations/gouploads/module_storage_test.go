@@ -12,7 +12,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestVideoFinalStorageUsesFieldLocation(t *testing.T) {

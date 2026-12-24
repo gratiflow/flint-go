@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Shell, PageHeader, Button, type ShellProps } from '@assurrussa/flint-vue'
+import { Shell, PageHeader, Button, type ShellProps } from '@gratiflow/flint-vue'
 
 defineProps<{ shell: ShellProps, onBack: () => void }>()
 </script>

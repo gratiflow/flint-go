@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func TestRichTextAttachmentAcrossModules(t *testing.T) {

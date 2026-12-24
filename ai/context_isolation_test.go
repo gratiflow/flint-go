@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 type hostSecretKey struct{}

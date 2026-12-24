@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go/form"
 )
 
 func TestPrepareKeepsHostValuesAndDefaultsPrivate(t *testing.T) {

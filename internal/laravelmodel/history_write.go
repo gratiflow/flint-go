@@ -9,8 +9,8 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const versionRestored = "record.version_restored"

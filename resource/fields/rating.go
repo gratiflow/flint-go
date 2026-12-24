@@ -3,7 +3,7 @@ package fields
 import (
 	"context"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Rating displays an integer as stars. Pass Editable to accept a rating.

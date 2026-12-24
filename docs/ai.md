@@ -1,6 +1,6 @@
 # AI drafts in the panel
 
-Add `github.com/assurrussa/flint/ai` when staff need help drafting text
+Add `github.com/gratiflow/flint-go/ai` when staff need help drafting text
 from a saved record. The host chooses the model, the fields each provider
 may receive and the tasks staff can run. Omit `ai.New` to leave the
 assistant and both routes out of the panel. No MCP key or server is required.
@@ -87,7 +87,7 @@ read the product. The resource scope still limits which records they can use.
 
 This test provider returns fixed text so you can inspect the workflow
 without sending data to an external service. Import `context`,
-`github.com/assurrussa/flint/ai` and `github.com/assurrussa/flint/resource`.
+`github.com/gratiflow/flint-go/ai` and `github.com/gratiflow/flint-go/resource`.
 Append the module to the existing slice passed to `flint.New`.
 
 ```go

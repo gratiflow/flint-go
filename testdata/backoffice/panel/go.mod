@@ -3,6 +3,6 @@ module example.test/backoffice
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-flint.0
+	github.com/gratiflow/flint-go v0.0.0-flint.0
 	go.laravel.com v0.5.0
 )

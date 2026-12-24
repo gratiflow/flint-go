@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { IconButton, Tooltip } from '@assurrussa/flint-react'
+import { IconButton, Tooltip } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [count, setCount] = useState(0)

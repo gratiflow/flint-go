@@ -6,9 +6,9 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
-	"github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/monitor"
 )
 
 func monitoringModules(

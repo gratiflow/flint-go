@@ -1,4 +1,4 @@
-import { DescriptionList } from '@assurrussa/flint-react'
+import { DescriptionList } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

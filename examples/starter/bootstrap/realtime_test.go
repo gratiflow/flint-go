@@ -8,7 +8,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/realtime"
+	"github.com/gratiflow/flint-go/realtime"
 )
 
 func TestCategoryBrowserOrigin(t *testing.T) {

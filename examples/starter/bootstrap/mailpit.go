@@ -10,7 +10,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/assurrussa/flint/authmail"
+	"github.com/gratiflow/flint-go/authmail"
 )
 
 var (

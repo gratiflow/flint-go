@@ -10,9 +10,9 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const customPageProp = "page"

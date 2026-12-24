@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Alert, Button } from '@assurrussa/flint-vue'
+import { Alert, Button } from '@gratiflow/flint-vue'
 
 const ready = ref(false)
 </script>

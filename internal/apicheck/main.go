@@ -15,7 +15,7 @@ import (
 	"strings"
 )
 
-const module = "github.com/assurrussa/flint"
+const module = "github.com/gratiflow/flint-go"
 
 func main() {
 	if err := run(os.Stdin, os.Stdout, len(os.Args) == 2 && os.Args[1] == "--docs"); err != nil {

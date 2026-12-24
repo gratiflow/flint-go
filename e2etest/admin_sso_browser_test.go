@@ -20,11 +20,11 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

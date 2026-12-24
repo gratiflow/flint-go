@@ -24,17 +24,17 @@ ancestor, an omitted preceding stable release, a downgrade or a different
 major fails before the matrix. An empty list is reserved for the first
 release, which has no stable predecessor.
 
-## Version set for `v1.0.0-rc.4` (and `v1.0.0` promotion target)
+## Version set for `v1.0.0-rc.1` (and `v1.0.0` promotion target)
 
 | Component | Version or selection |
 | --- | --- |
 | Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.5.0` and `laravel/go v0.5.0` at `c849ba1` |
-| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.4` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/assurrussa/flint-assets@v1.0.0-rc.4` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
+| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.1` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.1` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.12+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
-| Core (`github.com/assurrussa/flint`) | `v1.0.0-rc.4` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
-| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.4` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
+| Core (`github.com/gratiflow/flint-go`) | `v1.0.0-rc.1` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
+| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.1` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).
@@ -51,7 +51,7 @@ Uncommitted edits are excluded. To run just the proposed installation matrix,
 choose a fresh directory outside the checkout.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.4
+export FLINT_SDK_VERSION=1.0.0-rc.1
 export FLINT_CANDIDATE_RC=4
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
 make ui-build
@@ -107,7 +107,7 @@ a trusted local image, as described in the [fixture guide](../examples/starter/V
 
 ```sh
 export FLINT_REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flint-reports.XXXXXXXX")"
-make verify-release VERSION=1.0.0-rc.4
+make verify-release VERSION=1.0.0-rc.1
 ```
 
 The current default is RC.4. Select a later RC with `VERSION`. The runner
@@ -151,7 +151,7 @@ the same revision, using
 - [Public contracts](api-compatibility.md) and previous consumers use the
   previous supported stable tag. During stable promotion compare only
   with the latest verified RC of that series. Before the first stable tag the initial comparison is
-  [d9aa3f97](https://github.com/assurrussa/flint/commit/d9aa3f97840c08ef1166b6549f9520a2de4900c7).
+  [d9aa3f97](https://github.com/gratiflow/flint-go/commit/d9aa3f97840c08ef1166b6549f9520a2de4900c7).
   For the four [client archives](api-compatibility.md#run-the-checks)
   and `/form`, `PACKAGE_BASE` also starts at `d9aa3f97`. Check both the archive comparison and
   the before/after installations. Each must include React and Vue for

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 func TestMCPGrantLifetime(t *testing.T) {

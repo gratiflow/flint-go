@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the standalone github.com/assurrussa/flint-assets Go module from ui/dist."""
+"""Stage the standalone github.com/gratiflow/flint-go-assets Go module from ui/dist."""
 import argparse
 import hashlib
 import json
@@ -9,7 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 
-GO_MOD = """module github.com/assurrussa/flint-assets
+GO_MOD = """module github.com/gratiflow/flint-go-assets
 
 go 1.24
 """
@@ -42,8 +42,8 @@ import (
 \t"io/fs"
 \t"testing"
 
-\t"github.com/assurrussa/flint-assets/react"
-\t"github.com/assurrussa/flint-assets/vue"
+\t"github.com/gratiflow/flint-go-assets/react"
+\t"github.com/gratiflow/flint-go-assets/vue"
 )
 
 func TestEmbeddedClientsExposeValidManifests(t *testing.T) {
@@ -86,14 +86,14 @@ func TestEmbeddedClientsExposeValidManifests(t *testing.T) {
 
 README_MD = """# flint-assets
 
-Prebuilt embedded React and Vue client bundles for [Flint](https://github.com/assurrussa/flint).
+Prebuilt embedded React and Vue client bundles for [Flint](https://github.com/gratiflow/flint-go).
 
 Zero external Go dependencies (standard library `embed` + `io/fs` only). Import only the client your application uses:
 
 ```go
 import (
-\t"github.com/assurrussa/flint"
-\tflintreact "github.com/assurrussa/flint-assets/react"
+\t"github.com/gratiflow/flint-go"
+\tflintreact "github.com/gratiflow/flint-go-assets/react"
 )
 
 panel := flint.New(flint.Config{
@@ -106,8 +106,8 @@ Or for Vue:
 
 ```go
 import (
-\t"github.com/assurrussa/flint"
-\tflintvue "github.com/assurrussa/flint-assets/vue"
+\t"github.com/gratiflow/flint-go"
+\tflintvue "github.com/gratiflow/flint-go-assets/vue"
 )
 
 panel := flint.New(flint.Config{
@@ -116,7 +116,7 @@ panel := flint.New(flint.Config{
 }, flint.Shell()...)
 ```
 
-Tagged in lockstep with `github.com/assurrussa/flint`.
+Tagged in lockstep with `github.com/gratiflow/flint-go`.
 """
 
 

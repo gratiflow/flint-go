@@ -1,4 +1,4 @@
-import { Panel, type SlotProps } from '@assurrussa/flint-react'
+import { Panel, type SlotProps } from '@gratiflow/flint-react'
 
 interface BannerData {
   label: string

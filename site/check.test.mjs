@@ -39,7 +39,7 @@ test('links use the rendered GitHub heading and skip literal Markdown', () => {
 test('SDK reference pages describe the client contract independently of the release channel', () => {
   for (const client of ['react', 'vue']) {
     const page = read('reference/sdk/' + client + '.md')
-    assert.ok(page.includes('Package `@assurrussa/flint-' + client + '`, client contract `'))
+    assert.ok(page.includes('Package `@gratiflow/flint-' + client + '`, client contract `'))
     assert.ok(page.includes('[SDK guide](../../docs/sdk.md)'))
     assert.doesNotMatch(page, /SDK `\d+\.\d+\.\d+/)
   }
@@ -89,7 +89,7 @@ test('Go, shell and JSON syntax is parsed without executing examples', () => {
 
 test('renamed Go symbols and named SDK subpath imports fail', () => {
   const names = new Map([['flint', new Set(['Get'])], ['vue', new Set(['form.Form'])]])
-  const code = "import { Form as Input } from '@assurrussa/flint-vue/form'"
+  const code = "import { Form as Input } from '@gratiflow/flint-vue/form'"
   const only = (language, code) => references([{ language, code }], names)
   assert.deepEqual([...only('go', 'flint.Get("a", a)')], ['flint.Get'])
   assert.deepEqual([...only('vue', code)], ['vue.form.Form'])
@@ -119,7 +119,7 @@ test('indexing keeps all public pages and omits historical or internal documents
   const { pages } = catalog()
   contextFiles(config, pages)
   assert.equal(config.branch, 'main')
-  assert.equal(config.url, 'https://context7.com/assurrussa/flint')
+  assert.equal(config.url, 'https://context7.com/gratiflow/flint-go')
   assert.match(config.public_key, /^pk_[a-zA-Z0-9_-]+$/)
   assert(!config.disallow && !config.redirect)
   for (const question of JSON.parse(read('testdata/docs/context7.json'))) {

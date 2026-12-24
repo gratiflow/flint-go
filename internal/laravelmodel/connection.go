@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/internal/modelscope"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/modelscope"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type writeAuthorityKey struct{}

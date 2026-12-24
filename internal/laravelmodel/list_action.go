@@ -3,7 +3,7 @@ package laravelmodel
 import (
 	"context"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) ListTitleAction(ctx context.Context, list resource.ListContext) (resource.ListTitleAction, error) {

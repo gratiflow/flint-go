@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type managedTestFiles struct {

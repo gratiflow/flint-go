@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compilePresentation(d *resource.Descriptor, p resource.Presentation, overflow []resource.RowAction) error {

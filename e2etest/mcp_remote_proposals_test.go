@@ -16,9 +16,9 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const grantsBoth = `"proposeCreate":["reports"],"proposeUpdate":["reports"],`

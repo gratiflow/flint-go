@@ -19,7 +19,7 @@ import (
 	browser "github.com/assurrussa/gossoclient"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 // Config pins the authority, OIDC client and durable encryption key.

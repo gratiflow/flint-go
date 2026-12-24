@@ -5,7 +5,7 @@ import (
 	"errors"
 	"reflect"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compileRating[T any](b *binding) error {

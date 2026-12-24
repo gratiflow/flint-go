@@ -7,7 +7,7 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (g *groupBinding[T, R]) prepare(

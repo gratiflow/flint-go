@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const maxEmailBytes = 254

@@ -6,7 +6,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Nested forms resolve ownership from the authorized URL on every request.

@@ -7,7 +7,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 const (

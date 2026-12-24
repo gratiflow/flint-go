@@ -17,8 +17,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	shop "github.com/assurrussa/flint/testdata/docs/orders"
+	"github.com/gratiflow/flint-go"
+	shop "github.com/gratiflow/flint-go/testdata/docs/orders"
 )
 
 type staff string

@@ -1,13 +1,13 @@
 # Flint Distributed Locks Adapter
 
-`github.com/assurrussa/flint/integrations/locks` adds lease-based distributed
+`github.com/gratiflow/flint-go/integrations/locks` adds lease-based distributed
 locks (`github.com/assurrussa/locker`) to a Laravel Go application via
 `laravel.Options.Packages`.
 
 ## Installation
 
 ```sh
-go get github.com/assurrussa/flint/integrations/locks@v0.1.0
+go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0
 ```
 
 ## Registration & Usage
@@ -26,7 +26,7 @@ import (
 
 	"github.com/assurrussa/locker"
 	laravel "go.laravel.com"
-	"github.com/assurrussa/flint/integrations/locks"
+	"github.com/gratiflow/flint-go/integrations/locks"
 )
 
 func appOptions() laravel.Options {
@@ -60,5 +60,5 @@ func runCriticalJob(ctx context.Context) error {
   boot time.
 - **Custom stores:** Pass a custom `locker.Store` in `Package.Store` (mutually
   exclusive with `RedisConnection`) for testing or non-Redis backends.
-- **Zero core coupling:** This module has no dependency on `github.com/assurrussa/flint`
+- **Zero core coupling:** This module has no dependency on `github.com/gratiflow/flint-go`
   and can be used in any Laravel Go application.

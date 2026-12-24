@@ -14,8 +14,8 @@ import (
 
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const (

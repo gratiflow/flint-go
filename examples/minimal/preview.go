@@ -17,7 +17,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 const previewSessionKey = "minimal.preview.operator"

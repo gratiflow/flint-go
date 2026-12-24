@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/invitations"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/invitations"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const invitationSettingsPage = "Flint/Settings/AdminInvitations"

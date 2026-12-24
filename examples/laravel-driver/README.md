@@ -13,7 +13,7 @@ go test -v ./examples/laravel-driver
 
 ## Register the store and the page
 
-Import the example as `reports "github.com/assurrussa/flint/examples/laravel-driver"`.
+Import the example as `reports "github.com/gratiflow/flint-go/examples/laravel-driver"`.
 In your existing bootstrap, keep the host's panel configuration and staff
 policy. Add the module alongside the other modules and register the cache
 package once in Laravel's package list.

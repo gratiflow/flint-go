@@ -14,10 +14,10 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 )
 
 func TestStore(t *testing.T) {

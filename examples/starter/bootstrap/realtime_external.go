@@ -9,7 +9,7 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/realtime"
+	"github.com/gratiflow/flint-go/realtime"
 )
 
 // External mode uses the existing GoWebSockets protected gateway protocol.

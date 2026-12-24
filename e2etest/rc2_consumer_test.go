@@ -13,10 +13,10 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type officeArticle struct {

@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 func TestLaravelBuildsOneTrustedTransportPerApplication(t *testing.T) {

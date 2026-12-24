@@ -4,8 +4,8 @@ import { Link } from '@inertiajs/vue3'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
   useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor, type SectionForm,
-} from '@assurrussa/flint-vue'
-import { DataGrid, type GridLayout } from '@assurrussa/flint-vue/datagrid'
+} from '@gratiflow/flint-vue'
+import { DataGrid, type GridLayout } from '@gratiflow/flint-vue/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
 
 const props = defineProps<PageProps<TrainingData<SectionForm>>>()

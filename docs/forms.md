@@ -7,8 +7,8 @@ authorized route for the write. No CRUD registration is required.
 
 ## Show a form from Go
 
-Import `net/http`, `go.laravel.com/web`, `github.com/assurrussa/flint`
-and `github.com/assurrussa/flint/form` in the host's page file.
+Import `net/http`, `go.laravel.com/web`, `github.com/gratiflow/flint-go`
+and `github.com/gratiflow/flint-go/form` in the host's page file.
 
 <!-- source: testdata/docs/office/posts.go | func newPost -->
 ```go
@@ -331,7 +331,7 @@ The app obtains the author from a verified principal. See how the
 
 [See the mobile edit form on React](starter-host-edit-mobile-react.png).
 
-Import `github.com/assurrussa/flint/form`. A GET handler describes the
+Import `github.com/gratiflow/flint-go/form`. A GET handler describes the
 controls and the endpoint that receives the request.
 
 ```go
@@ -503,8 +503,8 @@ values and option labels stay as supplied by the host.
 ### Control a Wizard
 
 Import `Wizard` and the `WizardAction` type from
-`@assurrussa/flint-react-components/form` or
-`@assurrussa/flint-vue-components/form`. The
+`@gratiflow/flint-react-components/form` or
+`@gratiflow/flint-vue-components/form`. The
 [React example](../testdata/docs/ui/WizardExample.tsx) and
 [Vue example](../testdata/docs/ui/WizardExample.vue) render a venue
 form with an optional phone step and a review. The examples count
@@ -527,13 +527,13 @@ before allowing another submission. For model-backed forms see
 
 ### Use the controls on their own
 
-Import `Form` from `@assurrussa/flint-react/form` or
-`@assurrussa/flint-vue/form`. Pass the field descriptions, current values,
+Import `Form` from `@gratiflow/flint-react/form` or
+`@gratiflow/flint-vue/form`. Pass the field descriptions, current values,
 optional field errors and disabled state. The caller updates values and
 handles submission, including the submit button and any navigation.
 
 ```tsx
-import { Form } from '@assurrussa/flint-react/form'
+import { Form } from '@gratiflow/flint-react/form'
 
 <Form fields={fields} values={values} errors={errors}
   onChange={change} onSubmit={save}>
@@ -543,7 +543,7 @@ import { Form } from '@assurrussa/flint-react/form'
 
 ```vue
 <script setup lang="ts">
-import { Form } from '@assurrussa/flint-vue/form'
+import { Form } from '@gratiflow/flint-vue/form'
 // Supply fields, values, errors, change and save from your component.
 </script>
 

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const fieldReadOnlyCode = "field_readonly"

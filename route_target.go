@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 type panelRoutesKey struct{}

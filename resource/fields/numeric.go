@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // Decimal declares an exact decimal field backed by go.laravel.com/numeric.Decimal or *numeric.Decimal.
 // Keep Integer(..., Currency("...")) for monetary amounts stored in minor units.

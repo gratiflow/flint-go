@@ -8,7 +8,7 @@ workflow stay independent.
 ## Build or verify without credentials
 
 For a local preview, install the UI dependencies and run
-`make release-build VERSION=1.0.0-rc.4`. This builds the clients, packs the
+`make release-build VERSION=1.0.0-rc.1`. This builds the clients, packs the
 four SDKs and tests the generated Go module. The preview requires no release
 credentials. Use [the complete verification procedure](releasing.md#before-a-tag)
 for release acceptance.
@@ -20,7 +20,7 @@ Set `REPORT` to the absolute path of the retained `report.json`. Inspect the
 candidate patches and verify the local inputs again without publishing.
 
 ```sh
-python3 -B scripts/local_release.py --version 1.0.0-rc.4 --report "$REPORT"
+python3 -B scripts/local_release.py --version 1.0.0-rc.1 --report "$REPORT"
 ```
 
 This checks the release evidence and snapshots the four reviewed archives
@@ -35,8 +35,8 @@ every retry. `REPORT` still points to the local stable verification.
 
 ## Configure credentials once
 
-1. Give the GitHub account write access to `assurrussa/flint` and
-   `assurrussa/flint-assets`. Use a GitHub SSH key available to the macOS
+1. Give the GitHub account write access to `gratiflow/flint-go` and
+   `gratiflow/flint-go-assets`. Use a GitHub SSH key available to the macOS
    SSH agent or at a standard OpenSSH identity path. For a custom path,
    load the key into the agent with `ssh-add`. Check loaded identities with
    `ssh-add -l`. GitHub access uses SSH only. No GitHub token is required.
@@ -55,7 +55,7 @@ every retry. `REPORT` still points to the local stable verification.
 
    ```sh
    (
-     for repo in git@github.com:assurrussa/flint.git git@github.com:assurrussa/flint-assets.git
+     for repo in git@github.com:gratiflow/flint-go.git git@github.com:gratiflow/flint-go-assets.git
      do
        /usr/bin/env -i PATH=/usr/bin:/bin HOME="$HOME" SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-}" \
          GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=ssh \
@@ -76,7 +76,7 @@ every retry. `REPORT` still points to the local stable verification.
    paths outside the bundles, links, submodules and
    incomplete layouts stop publication before the first remote write. Each
    client needs its manifest, `app.js` and `style.css`.
-2. Use an npm account allowed to publish to the `@assurrussa` scope. For the
+2. Use an npm account allowed to publish to the `@gratiflow` scope. For the
    first release it must also be allowed to create the four packages. Create a
    [short-lived granular npm token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
    with the minimum write permissions needed for these packages. Check the
@@ -100,7 +100,7 @@ The following command writes public, immutable versions. Check the version,
 commit, remote permissions and intended npm channel before running it.
 
 ```sh
-make release-publish VERSION=1.0.0-rc.4 REPORT="$REPORT"
+make release-publish VERSION=1.0.0-rc.1 REPORT="$REPORT"
 ```
 
 The publisher recreates the dependency-only commits in a temporary clone.

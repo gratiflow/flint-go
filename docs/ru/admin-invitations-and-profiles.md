@@ -3,7 +3,7 @@
 Этот раздел объединяет три связанных сценария управления учётными записями:
 онбординг новых администраторов через Laravel Workflows, расширение профиля
 сотрудника (`ProfileEditor` и `StaffProfiles`) и одноразовые коды подтверждения
-(`github.com/assurrussa/flint/otp`).
+(`github.com/gratiflow/flint-go/otp`).
 
 ## Приглашения администраторов на Laravel Workflows
 
@@ -62,7 +62,7 @@ editor := &profile.Editor{
 
 ## Подтверждение операций по email (`flint/otp` и `authmail`)
 
-Пакет `github.com/assurrussa/flint/otp` позволяет подтверждать критичные
+Пакет `github.com/gratiflow/flint-go/otp` позволяет подтверждать критичные
 действия хоста (смена контактного адреса, подтверждение реквизитов) без
 подключения `IndependentAuth`:
 

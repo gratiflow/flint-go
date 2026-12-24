@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { KeyValueField, type Field } from '@assurrussa/flint-vue'
+import { KeyValueField, type Field } from '@gratiflow/flint-vue'
 
 const field: Field = {
   key: 'meta', label: 'Metadata', kind: 'keyvalue',

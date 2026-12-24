@@ -24,9 +24,9 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const prefsURL = "/admin/settings/notifications"

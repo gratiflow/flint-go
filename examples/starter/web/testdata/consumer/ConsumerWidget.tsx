@@ -1,4 +1,4 @@
-import type { CustomWidgetProps } from '@assurrussa/flint-react'
+import type { CustomWidgetProps } from '@gratiflow/flint-react'
 
 interface ApprovalWidgetData {
   summary: string

@@ -11,13 +11,13 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // MCPUse is the global permission for using MCP.

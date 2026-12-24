@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { SelectionForm, type SelectionField } from '@assurrussa/flint-vue/form'
+import { SelectionForm, type SelectionField } from '@gratiflow/flint-vue/form'
 
 const fields: SelectionField[] = [
   { key: 'title', label: 'Title', kind: 'text' },

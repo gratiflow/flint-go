@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, PageHeader } from '@assurrussa/flint-react'
+import { Button, PageHeader } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [count, setCount] = useState(2)

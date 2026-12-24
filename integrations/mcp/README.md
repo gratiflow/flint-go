@@ -48,7 +48,7 @@ for versioned writes, mixed review, worker batches and custom sections.
 
 ## Local clients
 
-Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`.
+Import `github.com/gratiflow/flint-go/integrations/mcp` as `flintmcp`.
 Add one module to a Flint panel with independent authentication, built-in
 Access, Settings and an existing model-backed resource.
 

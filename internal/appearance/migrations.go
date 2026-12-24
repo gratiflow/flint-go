@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/appearance/project"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/appearance/project"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 // ProjectMigration is registered by the project appearance module.

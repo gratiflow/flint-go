@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { JSONRepeaterField, type Field } from '@assurrussa/flint-react'
+import { JSONRepeaterField, type Field } from '@gratiflow/flint-react'
 
 const field: Field = {
   key: 'items', label: 'Items', kind: 'json_repeater',

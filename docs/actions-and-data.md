@@ -251,7 +251,7 @@ Pass either `recordId` for one row or `selectedIds` for an action with
 `AllowBulk()`. Keep the component mounted while refreshing the table.
 
 ```tsx
-import { RecordActionButton } from '@assurrussa/flint-react'
+import { RecordActionButton } from '@gratiflow/flint-react'
 
 <RecordActionButton action={data.move} selectedIds={selectedIds}
   onRefresh={refreshPage} />
@@ -259,7 +259,7 @@ import { RecordActionButton } from '@assurrussa/flint-react'
 
 ```vue
 <script setup lang="ts">
-import { RecordActionButton } from '@assurrussa/flint-vue'
+import { RecordActionButton } from '@gratiflow/flint-vue'
 </script>
 
 <template>
@@ -497,17 +497,17 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
 
 ### Custom Pages & UI SDK (`<BatchEditor>`)
 
-Use `flint.DescribeBatchEdit(r, resourceKey, refs)` in a custom page loader to obtain `*resource.BatchEditDescriptor`, and render `<BatchEditor>` from `@assurrussa/flint-react` or `@assurrussa/flint-vue`:
+Use `flint.DescribeBatchEdit(r, resourceKey, refs)` in a custom page loader to obtain `*resource.BatchEditDescriptor`, and render `<BatchEditor>` from `@gratiflow/flint-react` or `@gratiflow/flint-vue`:
 
 ```tsx
-import { BatchEditor } from '@assurrussa/flint-react'
+import { BatchEditor } from '@gratiflow/flint-react'
 
 <BatchEditor edit={data.batchEdit} rows={data.rows} selectedIds={selectedIds} onRefresh={refreshPage} />
 ```
 
 ```vue
 <script setup lang="ts">
-import { BatchEditor } from '@assurrussa/flint-vue'
+import { BatchEditor } from '@gratiflow/flint-vue'
 </script>
 <template>
   <BatchEditor :edit="data.batchEdit" :rows="data.rows" :selected-ids="selectedIds" :on-refresh="refreshPage" />

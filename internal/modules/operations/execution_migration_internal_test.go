@@ -6,7 +6,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func TestExecutionMigrationResumesAndPreservesExistingCommands(t *testing.T) {

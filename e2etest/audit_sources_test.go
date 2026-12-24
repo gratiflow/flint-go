@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestAuditSources(t *testing.T) {

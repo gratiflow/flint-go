@@ -3,7 +3,7 @@ package operations_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 type sampleRow struct{ ID int64 }

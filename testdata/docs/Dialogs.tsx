@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Drawer, Modal } from '@assurrussa/flint-react'
+import { Drawer, Modal } from '@gratiflow/flint-react'
 
 export default function Dialogs() {
   const [open, setOpen] = useState(false)

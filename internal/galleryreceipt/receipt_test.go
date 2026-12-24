@@ -20,9 +20,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/internal/galleryreceipt"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/galleryreceipt"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func receiptCtx(t *testing.T, subject string) context.Context {

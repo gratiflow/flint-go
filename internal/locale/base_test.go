@@ -3,7 +3,7 @@ package locale_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 func TestRegionalPreferenceAndOverrides(t *testing.T) {

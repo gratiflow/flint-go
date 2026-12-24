@@ -3,7 +3,7 @@ package inbox
 import (
 	"context"
 
-	"github.com/assurrussa/flint/internal/modules/notifprefs"
+	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
 )
 
 // FacadeService exposes personal notification delivery and channel preference operations.

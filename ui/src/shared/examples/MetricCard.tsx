@@ -1,4 +1,4 @@
-import { MetricCard } from '@assurrussa/flint-react'
+import { MetricCard } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

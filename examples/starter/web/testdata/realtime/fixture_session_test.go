@@ -23,8 +23,8 @@ import (
 	"go.laravel.com/session"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/realtime"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const fixturePassword = "echo-fixture-password"

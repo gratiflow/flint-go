@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint/authmail"
+	"github.com/gratiflow/flint-go/authmail"
 )
 
 func TestMailpitAddress(t *testing.T) {

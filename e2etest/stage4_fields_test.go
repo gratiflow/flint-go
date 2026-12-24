@@ -13,12 +13,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type stage4LineItem struct {

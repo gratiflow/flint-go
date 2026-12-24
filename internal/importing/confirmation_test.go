@@ -16,9 +16,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const (

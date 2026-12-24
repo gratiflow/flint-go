@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
 )
 
 type queueBrowserWorkflow struct{}

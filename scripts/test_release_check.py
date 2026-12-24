@@ -860,7 +860,7 @@ class ReleaseTest(unittest.TestCase):
                 self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
 
     def test_filtered_coverage(self):
-        row = dict(passedTopLevel=1, skipped=[{'test': 'github.com/assurrussa/flint/TestHTTPProfile',
+        row = dict(passedTopLevel=1, skipped=[{'test': 'github.com/gratiflow/flint-go/TestHTTPProfile',
                                               'reason': 'private'}])
         data = dict(mode='root', commit='a', dirty=False, redisFanout=False, modules={'.': row},
                     statements=dict(meetsTarget=True, covered=85, total=100))
@@ -928,7 +928,7 @@ class ReleaseTest(unittest.TestCase):
                 pkg = f'flint-{client}{suffix}'
                 pkg_dir = root / 'ui' / 'packages' / pkg
                 pkg_dir.mkdir(parents=True, exist_ok=True)
-                meta = {'name': f'@assurrussa/{pkg}', 'version': sdk_version}
+                meta = {'name': f'@gratiflow/{pkg}', 'version': sdk_version}
                 if not suffix:
                     meta['flint'] = {'sdkVersion': sdk_version, 'sdkFingerprint': fingerprint, 'contract': PINS['contract']}
                 pkg_bytes = (json.dumps(meta, indent=2) + '\n').encode()

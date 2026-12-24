@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func TestConnectionsBrowser(t *testing.T) {

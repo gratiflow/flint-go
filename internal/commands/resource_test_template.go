@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // Keep this user outside the authorized group when you add your staff policy.

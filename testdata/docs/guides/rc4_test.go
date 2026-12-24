@@ -7,8 +7,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/testdata/docs/guides"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/testdata/docs/guides"
 )
 
 func TestRC4GuideExamples(t *testing.T) {

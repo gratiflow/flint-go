@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // Badges displays a text or boolean field using the label and tone for its stored value.
 // Boolean keys must be "true" or "false".

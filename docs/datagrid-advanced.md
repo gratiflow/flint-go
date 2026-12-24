@@ -27,8 +27,8 @@ See [Resource fields and presentation](fields-and-files.md) and [Personal worksp
   authorization, a router, or an application layout. The host implements
   loading and command handlers. The renderers include standalone styles.
 
-The SDK exposes each renderer at `@assurrussa/flint-react/datagrid` or
-`@assurrussa/flint-vue/datagrid`. These are SDK entry points today; no new
+The SDK exposes each renderer at `@gratiflow/flint-react/datagrid` or
+`@gratiflow/flint-vue/datagrid`. These are SDK entry points today; no new
 distribution or dependency on Flint at runtime is required by the components.
 
 ### CRUD or just the model-backed list
@@ -57,7 +57,7 @@ load, err := gridmodel.Model(gridmodel.Options[models.Category]{
 ```
 
 Here `gridmodel` is an import alias for
-`github.com/assurrussa/flint/datagrid/laravel`. Handle registration errors,
+`github.com/gratiflow/flint-go/datagrid/laravel`. Handle registration errors,
 then call `load(ctx, datagrid.Query{Page: 1, PageSize: 25})` in a protected
 handler. The adapter scopes first, applies an allowlisted filter and sort,
 and counts before pagination. The key serves as a stable tie-breaker. A scope

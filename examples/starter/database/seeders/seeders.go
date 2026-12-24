@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 // DemoEmail identifies the administrator created by the demo seeder.

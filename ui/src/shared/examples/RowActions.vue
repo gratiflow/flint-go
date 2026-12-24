@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RowActions } from '@assurrussa/flint-vue'
+import { RowActions } from '@gratiflow/flint-vue'
 </script>
 
 <template>

@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const otpOutbox = "otp_outbox"

@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
-	"github.com/assurrussa/flint/internal/panel"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 // Principal identifies a stable panel account through Namespace and Subject.

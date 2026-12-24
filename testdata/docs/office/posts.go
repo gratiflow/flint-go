@@ -7,9 +7,9 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/form"
 )
 
 // Report adds one read-only page. Use Posts instead to include the writing tools.

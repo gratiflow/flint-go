@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const rangeSeparator = ".."

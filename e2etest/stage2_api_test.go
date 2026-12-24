@@ -12,9 +12,9 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type rbacSample struct {
@@ -59,7 +59,7 @@ func TestAuthorizeRBACHelperFailsClosedWithoutPrincipalOrGrant(t *testing.T) {
 }
 
 func TestCLIScaffoldingRunsBeforeClientBundleIsBuilt(t *testing.T) {
-	t.Parallel()
+	// Mutates process-global os.Args; must not run in parallel with other tests.
 	origArgs := os.Args
 	t.Cleanup(func() { os.Args = origArgs })
 	os.Args = []string{"app", "flint:doctor"}

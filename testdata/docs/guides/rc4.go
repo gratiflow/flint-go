@@ -10,11 +10,11 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 // StaffAccount represents an authenticated host user for RC4 policy examples.

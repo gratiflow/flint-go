@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // BindRichTextAttachmentResource resolves the registered attachment once the catalogue is complete.

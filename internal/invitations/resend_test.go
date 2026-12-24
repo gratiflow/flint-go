@@ -20,12 +20,12 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	flintadminauth "github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/invitations"
-	"github.com/assurrussa/flint/workflows/admininvite"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	flintadminauth "github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/invitations"
+	"github.com/gratiflow/flint-go/workflows/admininvite"
 )
 
 const (

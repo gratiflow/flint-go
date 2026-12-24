@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint/access"
-	coremcp "github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go/access"
+	coremcp "github.com/gratiflow/flint-go/mcp"
 )
 
 const (

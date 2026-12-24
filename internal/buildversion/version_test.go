@@ -4,11 +4,11 @@ import (
 	"runtime/debug"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/buildversion"
+	"github.com/gratiflow/flint-go/internal/buildversion"
 )
 
 func TestModuleVersionResolvesTheInstalledDependency(t *testing.T) {
-	const path = "github.com/assurrussa/flint"
+	const path = "github.com/gratiflow/flint-go"
 	const pseudo = "v0.0.0-20261203111310-b740e6e67210"
 	dependency := &debug.Module{Path: path, Version: pseudo}
 	info := &debug.BuildInfo{Main: debug.Module{Path: "example.test/shop", Version: "v2.0.0"}, Deps: []*debug.Module{dependency}}
@@ -26,7 +26,7 @@ func TestModuleVersionResolvesTheInstalledDependency(t *testing.T) {
 }
 
 func TestFlintFooterVersion(t *testing.T) {
-	const path = "github.com/assurrussa/flint"
+	const path = "github.com/gratiflow/flint-go"
 	tagged := debug.Module{Path: path, Version: "v1.2.3"}
 	tests := []struct {
 		name string
@@ -60,7 +60,7 @@ func TestFlintFooterVersion(t *testing.T) {
 }
 
 func TestDevelopmentSource(t *testing.T) {
-	const path = "github.com/assurrussa/flint"
+	const path = "github.com/gratiflow/flint-go"
 	const revision = "b740e6e67210f2ea6aae7819037be3943b161541f"
 	t.Setenv("FLINT_SOURCE_BRANCH", "feature/login")
 	settings := []debug.BuildSetting{{Key: "vcs.revision", Value: revision}, {Key: "vcs.modified", Value: "true"}}

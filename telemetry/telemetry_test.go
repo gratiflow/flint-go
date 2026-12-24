@@ -20,7 +20,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/telemetry"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 func TestOffPreservesHost(t *testing.T) {

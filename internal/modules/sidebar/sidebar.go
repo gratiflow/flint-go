@@ -1,7 +1,7 @@
 // Package sidebar contributes the panel navigation slot.
 package sidebar
 
-import "github.com/assurrussa/flint/internal/panelweb"
+import "github.com/gratiflow/flint-go/internal/panelweb"
 
 // New adds the navigation drawer and desktop sidebar.
 func New() panelweb.Module {

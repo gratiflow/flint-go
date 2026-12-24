@@ -6,9 +6,9 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

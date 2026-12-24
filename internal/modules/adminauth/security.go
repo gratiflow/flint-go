@@ -5,8 +5,8 @@ import (
 	"errors"
 	"log/slog"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 // AdminSecurityConfig configures optional security features of IndependentAuth.

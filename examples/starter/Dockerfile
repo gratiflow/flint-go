@@ -30,7 +30,7 @@ RUN --mount=type=bind,source=.,target=/src \
     --mount=type=cache,target=/root/.cache/go-build \
     revision=$(cat /out/revision) \
     && branch=$(base64 < /out/source-branch | tr -d '\n') \
-    && buildversion=github.com/assurrussa/flint/internal/buildversion \
+    && buildversion=github.com/gratiflow/flint-go/internal/buildversion \
     && export CGO_ENABLED=0 GOWORK=off \
     && flags="-X $buildversion.sourceRevision=$revision -X $buildversion.sourceBranchBase64=$branch" \
     && go -C examples/starter build -buildvcs=false -mod=readonly -trimpath -ldflags "$flags" \

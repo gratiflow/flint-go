@@ -21,8 +21,8 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/integrations/oidc"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/integrations/oidc"
 )
 
 const origin = "https://staff.example.test"

@@ -11,8 +11,8 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/modules/profile"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/modules/profile"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

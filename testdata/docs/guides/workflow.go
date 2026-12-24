@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/monitor"
 )
 
 // WorkflowTotal is an application query for an already authorized operator

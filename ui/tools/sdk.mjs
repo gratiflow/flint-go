@@ -74,12 +74,12 @@ export function sdkPackage(root, client) {
 
   const version = sdkVersion(root)
   const packageJSON = {
-    name: '@assurrussa/flint-' + client,
+    name: '@gratiflow/flint-' + client,
     version,
     description: `Flint ${client === 'react' ? 'React' : 'Vue'} admin panel SDK, Inertia shell, and Vite build plugin for Laravel Go.`,
     license: 'MIT',
-    repository: { type: 'git', url: 'https://github.com/assurrussa/flint.git', directory: 'ui' },
-    homepage: 'https://assurrussa.github.io/flint/docs/sdk',
+    repository: { type: 'git', url: 'https://github.com/gratiflow/flint-go.git', directory: 'ui' },
+    homepage: 'https://gratiflow.github.io/flint-go/docs/sdk',
     publishConfig: { access: 'public' },
     flint: {
       sdkVersion: version,
@@ -124,7 +124,7 @@ function sdkReadme(pkgName, client) {
   const framework = client === 'react' ? 'React' : 'Vue'
   return `# ${pkgName}
 
-Compiled ESM + TypeScript SDK and Vite plugin for building custom [Flint](https://github.com/assurrussa/flint) ${framework} admin panels on Laravel Go.
+Compiled ESM + TypeScript SDK and Vite plugin for building custom [Flint](https://github.com/gratiflow/flint-go) ${framework} admin panels on Laravel Go.
 
 ## Exports
 

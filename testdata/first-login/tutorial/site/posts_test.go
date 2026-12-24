@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	flintreact "github.com/assurrussa/flint-assets/react"
+	"github.com/gratiflow/flint-go"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
 )
 
 func TestPublishPost(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 )
 
 // DoctorResource summarizes one compiled CRUD resource for diagnostics.

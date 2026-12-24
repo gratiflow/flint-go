@@ -15,10 +15,10 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type ScopedDetails struct {

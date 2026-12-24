@@ -13,13 +13,13 @@ import (
 	"go.laravel.com/vite"
 	"golang.org/x/mod/semver"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/buildversion"
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/buildversion"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 )
 
 // DoctorConfig describes the selected panel and its optional migration sources.

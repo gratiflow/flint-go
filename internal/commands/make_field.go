@@ -10,7 +10,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeFieldCommand struct {
@@ -36,8 +36,8 @@ var (
 	fieldGoTemplate = template.Must(template.New("field-go").Parse(`package {{.Package}}
 
 import (
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 // {{.FuncName}} declares the {{.Title}} text field and its custom editor.
@@ -56,7 +56,7 @@ func {{.FuncName}}For(key, label string, options ...fields.Option) flint.Field {
 `))
 
 	fieldReactTemplate = template.Must(template.New("field-react").Parse(
-		`import type { ReactFieldProps } from '@assurrussa/flint-react'
+		`import type { ReactFieldProps } from '@gratiflow/flint-react'
 
 export default function {{.FuncName}}({ id, field, disabled, invalid, errorId, value, onChange }: ReactFieldProps) {
   return (
@@ -75,7 +75,7 @@ export default function {{.FuncName}}({ id, field, disabled, invalid, errorId, v
 `))
 
 	fieldVueTemplate = template.Must(template.New("field-vue").Parse(`<script setup lang="ts">
-import type { FieldValue, VueFieldProps } from '@assurrussa/flint-vue'
+import type { FieldValue, VueFieldProps } from '@gratiflow/flint-vue'
 
 defineProps<VueFieldProps>()
 const emit = defineEmits<{ 'update:modelValue': [value: FieldValue] }>()

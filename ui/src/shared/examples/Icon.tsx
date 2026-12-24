@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Icon } from '@assurrussa/flint-react'
+import { Icon } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [night, setNight] = useState(false)

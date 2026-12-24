@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/lang"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 const (

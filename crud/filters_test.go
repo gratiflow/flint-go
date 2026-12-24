@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/crud"
+	"github.com/gratiflow/flint-go/crud"
 )
 
 func TestScopePreservesZeroValues(t *testing.T) {

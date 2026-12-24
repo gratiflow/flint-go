@@ -19,11 +19,11 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	panelidentity "github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/profile"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	panelidentity "github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/profile"
 )
 
 type staffAccessSource struct {

@@ -15,9 +15,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/internal/batchconfirm"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/batchconfirm"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func testConfirmApp(t *testing.T, key, previous, subject string) (*laraveltest.Client, context.Context) {

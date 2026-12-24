@@ -20,10 +20,10 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/otp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
+	"github.com/gratiflow/flint-go/otp"
 )
 
 type mailerTrap struct{ called atomic.Bool }

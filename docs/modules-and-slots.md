@@ -324,7 +324,7 @@ resource, pass its `Resource.Key` to `flint.ResourceDestination`. Both IDs
 stay the same across languages and panel prefixes. Custom clients can read
 them from `ShellProps.navigation[].id`.
 
-This example uses `go.laravel.com/web` and `github.com/assurrussa/flint`.
+This example uses `go.laravel.com/web` and `github.com/gratiflow/flint-go`.
 The host supplies a catalog module with a `requests` resource and a function
 that counts open requests **visible to the current viewer**.
 
@@ -362,7 +362,7 @@ Compact navigation keeps the full label in the link description and tooltip.
 
 Page visits supply `ShellProps.navigationBadges`, a map keyed by destination
 ID. After a host action, a custom client can call `refreshNavigationBadges()`
-from `@assurrussa/flint-react` or `@assurrussa/flint-vue`. Rebuild with the
+from `@gratiflow/flint-react` or `@gratiflow/flint-vue`. Rebuild with the
 matching SDK. The helper requests only the badge map through Inertia, keeping
 the current form, validation errors and scroll position. The current page's
 GET handler still runs. Keep expensive counts out of frequent refreshes.
@@ -503,7 +503,7 @@ client and generate the field before adding it to a resource. For an
 existing custom client, [refresh its SDK](upgrading.md#refresh-an-existing-custom-client).
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=vue
+go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=vue
 go run . flint:make:field StockCode --client vue
 ```
 
@@ -781,7 +781,7 @@ import paths, so Vite can load pages lazily.
 
 ```ts
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-vue/build'
+import { flintBuild } from '@gratiflow/flint-vue/build'
 import { catalog } from '@example/flint-catalog/vue'
 
 export default defineConfig(() => flintBuild('vue', {
@@ -821,7 +821,7 @@ originals. It adds these files to the application's own TypeScript roots.
 Only the selected client and its imports enter the check. An unrelated file
 in another dependency stays out. React uses `tsc` and Vue uses `vue-tsc`.
 
-For a custom client, update `@assurrussa/flint-react` or `@assurrussa/flint-vue`
+For a custom client, update `@gratiflow/flint-react` or `@gratiflow/flint-vue`
 (or run `go run . flint:upgrade --apply` if migrating from a legacy `flint-sdk.tgz`).
 Keep the existing Vite configuration, aliases and `overrides`. Merge the missing
 development dependencies and scripts from the
@@ -832,7 +832,7 @@ template into the host's `package.json`. For example, add this entry to
 ```json
 {
   "scripts": {
-    "typecheck:extensions": "node ./node_modules/@assurrussa/flint-react/typecheck.mjs"
+    "typecheck:extensions": "node ./node_modules/@gratiflow/flint-react/typecheck.mjs"
   }
 }
 ```
@@ -931,7 +931,7 @@ func ConfigureClient(cfg *flint.Config) error {
 }
 ```
 
-Import `embed`, `io/fs` and `github.com/assurrussa/flint`. Call the helper
+Import `embed`, `io/fs` and `github.com/gratiflow/flint-go`. Call the helper
 before `flint.New`. Consumers need no Node toolchain until they customize
 the client. A single `ClientFS` supplies one complete build. Combining
 different UI packages requires building their shared registry together.

@@ -18,10 +18,10 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 const (

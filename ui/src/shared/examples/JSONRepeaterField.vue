@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { JSONRepeaterField, type Field } from '@assurrussa/flint-vue'
+import { JSONRepeaterField, type Field } from '@gratiflow/flint-vue'
 
 const field: Field = {
   key: 'items', label: 'Items', kind: 'json_repeater',

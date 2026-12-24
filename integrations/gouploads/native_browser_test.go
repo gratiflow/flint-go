@@ -33,8 +33,8 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const nativeJobs = "gouploads_jobs"

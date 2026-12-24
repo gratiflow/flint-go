@@ -37,9 +37,9 @@ var actionGoTemplate = template.Must(template.New("action-go").Parse(`package {{
 import (
 	"context"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"{{if .WithForm}}
-	"github.com/assurrussa/flint/resource/fields"{{end}}
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"{{if .WithForm}}
+	"github.com/gratiflow/flint-go/resource/fields"{{end}}
 )
 {{if .WithForm}}
 // {{.InputType}} captures operator inputs for the {{.Label}} action.

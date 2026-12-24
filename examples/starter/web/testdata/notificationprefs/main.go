@@ -12,13 +12,13 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/integrations/notifyhub"
-	"github.com/assurrussa/flint/profile"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/policies"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/integrations/notifyhub"
+	"github.com/gratiflow/flint-go/profile"
 )
 
 type sink struct{}

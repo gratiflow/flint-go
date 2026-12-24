@@ -14,10 +14,10 @@ import (
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/realtime"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-react'
+import { ChoicePicker, type ChoiceValue } from '@gratiflow/flint-react'
 
 const authors = [{ label: 'Anne', value: '7' }, { label: 'Mark', value: '9' }]
 async function search(term: string) {

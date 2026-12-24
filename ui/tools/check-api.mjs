@@ -110,7 +110,7 @@ async function packed(work, dir, source) {
   }
   const results = await mapPool(jobs, 4, async ({ client, standalone }) => {
     const id = client + (standalone ? '-components' : '')
-    const name = '@assurrussa/flint-' + id
+    const name = '@gratiflow/flint-' + id
     const stage = join(work, 'packed', id)
     const entry = serial
       ? checkPackedSDK(stage, ui, join(source, 'ui'), client, standalone)
@@ -149,7 +149,7 @@ async function goAPI(checker, tree, cache) {
     for (const dir of readdirSync(integrations).sort()) {
       const folder = join(integrations, dir)
       if (!existsSync(join(folder, 'go.mod'))) continue
-      tasks.push({ prefix: 'github.com/assurrussa/flint/integrations/' + dir, cwd: folder })
+      tasks.push({ prefix: 'github.com/gratiflow/flint-go/integrations/' + dir, cwd: folder })
     }
   }
   const collected = await mapPool(tasks, 4, async task => ({ prefix: task.prefix, packages: await collect(task.cwd) }))
@@ -242,7 +242,7 @@ async function check(work, dir) {
     report.archives = JSON.parse(readFileSync(evidence, 'utf8'))
     for (const client of ['react', 'vue']) {
       for (const suffix of ['', '-components']) {
-        const name = '@assurrussa/flint-' + client + suffix
+        const name = '@gratiflow/flint-' + client + suffix
         const proof = report.archives[name]
         if (!proof?.before || !proof?.after || !proof.before.sourceSHA256 ||
             proof.before.sourceSHA256 !== proof.after.sourceSHA256) {
@@ -303,7 +303,7 @@ async function check(work, dir) {
   writeJSON(join(dir, 'go-base.json'), before)
   writeJSON(join(dir, 'go-candidate.json'), after)
   for (const { client, workDir, result, before: apiBase, after: apiCandidate } of sdkResults) {
-    const pkgName = '@assurrussa/flint-' + client
+    const pkgName = '@gratiflow/flint-' + client
     const existing = report.packages[pkgName]
     if (!existing) {
       report.packages[pkgName] = result

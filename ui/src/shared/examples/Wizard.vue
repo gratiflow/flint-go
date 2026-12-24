@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Wizard, type WizardAction } from '@assurrussa/flint-vue/form'
+import { Wizard, type WizardAction } from '@gratiflow/flint-vue/form'
 
 const steps = [{ key: 'venue', title: 'Venue' }, { key: 'review', title: 'Review' }]
 const step = ref('venue')

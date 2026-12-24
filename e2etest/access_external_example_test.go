@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
 )
 
 // These are attributes from the host's employee directory.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { RecordDetailProps } from '@assurrussa/flint-vue'
+import type { RecordDetailProps } from '@gratiflow/flint-vue'
 
 defineProps<RecordDetailProps>()
 </script>

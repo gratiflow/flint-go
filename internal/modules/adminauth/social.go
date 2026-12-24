@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 // Match Laravel's single pending exchange per driver. The link intent must

@@ -7,9 +7,9 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const localAdminSessionSuffix = "FLINT_LOCAL_ADMIN_SESSION_SUFFIX"

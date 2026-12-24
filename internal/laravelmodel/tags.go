@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/tags"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/tags"
 )
 
 // CreateOnSaveUsing creates pending labels inside the parent transaction.

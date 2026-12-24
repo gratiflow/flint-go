@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // DeveloperClientContract lists supported IDs in the active bundle.

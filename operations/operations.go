@@ -5,13 +5,13 @@ package operations
 import (
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	opsmod "github.com/assurrussa/flint/internal/modules/operations"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	opsmod "github.com/gratiflow/flint-go/internal/modules/operations"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

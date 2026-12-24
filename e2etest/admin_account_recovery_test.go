@@ -15,10 +15,10 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type accountRecoveryMailbox chan authmail.Delivery

@@ -45,8 +45,8 @@ choice never enables a summary on a grid that does not declare one.
 
 ### A standalone table
 
-Use `DataGrid` from `@assurrussa/flint-react/datagrid` or
-`@assurrussa/flint-vue/datagrid`. The host supplies the columns and projected
+Use `DataGrid` from `@gratiflow/flint-react/datagrid` or
+`@gratiflow/flint-vue/datagrid`. The host supplies the columns and projected
 rows. This requires no CRUD registration or panel session.
 
 ```tsx

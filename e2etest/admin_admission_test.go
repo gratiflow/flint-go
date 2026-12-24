@@ -9,9 +9,9 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestIndependentAccountSecurityHonorsCurrentHostAdmission(t *testing.T) {

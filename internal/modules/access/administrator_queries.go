@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/pagination"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func listLocalAdministratorAccounts(ctx context.Context) ([]DirectoryAccount, error) {

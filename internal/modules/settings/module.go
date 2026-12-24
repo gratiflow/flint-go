@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // Settings installs the settings hub. It renders only the settings contributed

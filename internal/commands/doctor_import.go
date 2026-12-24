@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 type importTarget struct {

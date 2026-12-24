@@ -14,8 +14,8 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // HistoryOptions declares a record history. Only named fields and groups are

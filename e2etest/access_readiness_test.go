@@ -13,9 +13,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 type startupAccessSource struct {

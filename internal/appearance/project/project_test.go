@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint/appearance"
-	"github.com/assurrussa/flint/internal/appearance/project"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/appearance"
+	"github.com/gratiflow/flint-go/internal/appearance/project"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestSavePreservesOmittedModesAndClearsEmptyModes(t *testing.T) {

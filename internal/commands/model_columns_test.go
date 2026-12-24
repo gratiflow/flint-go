@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 func TestMakeResourceColumnNames(t *testing.T) {

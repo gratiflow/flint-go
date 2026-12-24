@@ -2,7 +2,7 @@
 import { computed, ref, onScopeDispose } from 'vue'
 import {
   Alert, IconButton, PageHeader, Panel, Select, Tooltip, panelRequest, type PageProps,
-} from '@assurrussa/flint-vue'
+} from '@gratiflow/flint-vue'
 import { dailyVisits, type Metrics, type Report } from './reports'
 import './reports.css'
 

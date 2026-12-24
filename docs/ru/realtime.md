@@ -1,6 +1,6 @@
 # Обновления в реальном времени (Realtime / WebSocket)
 
-Пакет `github.com/assurrussa/flint/realtime` подключает WebSocket-уведомления
+Пакет `github.com/gratiflow/flint-go/realtime` подключает WebSocket-уведомления
 и живое обновление состояния панели поверх `gowebsocket` с жёстким контролем
 срока действия сессии и ограниченным окном отзыва прав RCU.
 

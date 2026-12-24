@@ -10,7 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	coremcp "github.com/assurrussa/flint/mcp"
+	coremcp "github.com/gratiflow/flint-go/mcp"
 )
 
 const (

@@ -14,9 +14,9 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

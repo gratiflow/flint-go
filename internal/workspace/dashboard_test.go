@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/workspace"
+	"github.com/gratiflow/flint-go/internal/workspace"
 )
 
 func TestNormalizeDashboardWidths(t *testing.T) {

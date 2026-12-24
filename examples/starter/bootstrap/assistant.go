@@ -7,11 +7,11 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/ai"
-	"github.com/assurrussa/flint/examples/starter/posts"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/ai"
+	"github.com/gratiflow/flint-go/examples/starter/posts"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

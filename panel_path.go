@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // URL returns the configured URL of a panel-relative route, for example

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CodeEditor } from '@assurrussa/flint-react'
+import { CodeEditor } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [snippet, setSnippet] = useState('{"mode": "strict"}')

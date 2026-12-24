@@ -99,7 +99,7 @@ class UpgradeChecks(unittest.TestCase):
                     path = args[2] / "sdk" / f"flint-{client}.tgz"
                     path.parent.mkdir(parents=True, exist_ok=True)
                     metadata = args[2] / "package.json"
-                    metadata.write_text(json.dumps({"name": f"@assurrussa/flint-{client}", "version": version}))
+                    metadata.write_text(json.dumps({"name": f"@gratiflow/flint-{client}", "version": version}))
                     with tarfile.open(path, "w:gz") as archive:
                         archive.add(metadata, "package/package.json")
 
@@ -157,7 +157,7 @@ class UpgradeChecks(unittest.TestCase):
 
     @staticmethod
     def lock_for_archive(client):
-        name = f"@assurrussa/flint-{client}"
+        name = f"@gratiflow/flint-{client}"
         archive = Path(f"ui/sdk/flint-{client}.tgz")
         contents = archive.read_bytes()
         expected = archive_proof(contents, name)
@@ -184,7 +184,7 @@ class UpgradeChecks(unittest.TestCase):
             self.assertIn(f"{client} preflight: SDK archive", result.stderr)
             shutil.copyfile(original, archive)
             data = json.loads(lock.read_text())
-            data["packages"][f"node_modules/@assurrussa/flint-{client}"]["integrity"] = "sha512-broken"
+            data["packages"][f"node_modules/@gratiflow/flint-{client}"]["integrity"] = "sha512-broken"
             lock.write_text(json.dumps(data))
             result = subprocess.run(cmd, text=True, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
@@ -194,7 +194,7 @@ class UpgradeChecks(unittest.TestCase):
         for client in ("react", "vue"):
             for suffix in ("", "-components"):
                 package = f"flint-{client}{suffix}"
-                name = "@assurrussa/" + package
+                name = "@gratiflow/" + package
                 archive = Path("ui/sdk") / (package + ".tgz")
                 contents = archive.read_bytes()
                 expected = archive_proof(contents, name)
@@ -222,7 +222,7 @@ class UpgradeChecks(unittest.TestCase):
             ui.mkdir(parents=True)
             sdk = Path(f"ui/sdk/flint-{client}.tgz").read_bytes()
             data = self.lock_for_archive(client)
-            path = f"node_modules/@assurrussa/flint-{client}"
+            path = f"node_modules/@gratiflow/flint-{client}"
             entry = data["packages"][path]
             changes = {
                 "version": "0.0.0-stale",
@@ -246,7 +246,7 @@ class UpgradeChecks(unittest.TestCase):
         entry = json.loads(manifest.read_text())
         name = entry["name"]
         entry["integrity"] = "sha512-" + base64.b64encode(hashlib.sha512(contents).digest()).decode()
-        del entry["peerDependenciesMeta"]["@assurrussa/flint-vue"]
+        del entry["peerDependenciesMeta"]["@gratiflow/flint-vue"]
         lock = {"packages": {"node_modules/" + name: entry}}
         (self.host / "package-lock.json").write_text(json.dumps(lock))
         with self.assertRaisesRegex(SystemExit, f"invalid {name} lockfile peerDependenciesMeta$"):

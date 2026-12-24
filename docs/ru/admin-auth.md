@@ -7,7 +7,7 @@
 ## Базовое включение
 
 Передайте в `IndependentAuthPanel` файловую систему клиента, например
-`flintreact.FS()` из `github.com/assurrussa/flint-assets/react`.
+`flintreact.FS()` из `github.com/gratiflow/flint-go-assets/react`.
 
 <!-- source: testdata/docs/guides/guides.go | func IndependentAuthPanel -->
 ```go
@@ -72,8 +72,8 @@ go run . flint:admin:password staff@example.test
 ## Подключение SSO (OIDC и AuthHub)
 
 Внешние провайдеры вынесены в отдельные Go-модули
-`github.com/assurrussa/flint/integrations/oidc` и
-`github.com/assurrussa/flint/integrations/authhub`. Передайте один или несколько
+`github.com/gratiflow/flint-go/integrations/oidc` и
+`github.com/gratiflow/flint-go/integrations/authhub`. Передайте один или несколько
 провайдеров в `IndependentAuthConfig.Providers`:
 
 ```go

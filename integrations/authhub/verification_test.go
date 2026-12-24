@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestVerificationHasABoundedLifetimeIndependentOfClientDisconnect(t *testing.T) {

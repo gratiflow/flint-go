@@ -20,9 +20,9 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	flintmonitor "github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	flintmonitor "github.com/gratiflow/flint-go/monitor"
 )
 
 const queueSnapshotPath = "/panel/queues"

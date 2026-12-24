@@ -9,8 +9,8 @@ import (
 	"github.com/assurrussa/outbox/outbox"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (v *moduleRuntime) authorize(ctx context.Context, _ host.UploadContext, _ string, file host.File) error {

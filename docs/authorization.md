@@ -15,7 +15,7 @@ The [first-login application](../testdata/first-login/host/main.go) stores
 verified users in `users` and has two application columns, `is_staff` and
 `can_manage_access`. It uses the writer to verify eligibility. Adapt the
 query to your own IDs and directory. Add `IsStaff bool` and `CanManageAccess bool` to `models.User` with the corresponding columns. Mark both fields `json:"-"` to exclude them from serialized users. This file imports `context`, `strconv`,
-`app/models`, `go.laravel.com/model`, `go.laravel.com/db`, `github.com/assurrussa/flint` and its `resource` package.
+`app/models`, `go.laravel.com/model`, `go.laravel.com/db`, `github.com/gratiflow/flint-go` and its `resource` package.
 
 <!-- source: testdata/first-login/host/main.go | func authorizeStaff | func eligible -->
 ```go

@@ -3,7 +3,7 @@
 > [!NOTE]
 > Historical migration guide for upgrading a `#177` checkout (`089c9c990c6a`,
 > Laravel Go `v0.3.0`) to `v1.0.0-rc.2` / Laravel Go `v0.4.0`. For upgrading
-> directly to `v1.0.0` (`go.laravel.com v0.5.0`, `github.com/assurrussa/flint-assets`,
+> directly to `v1.0.0` (`go.laravel.com v0.5.0`, `github.com/gratiflow/flint-go-assets`,
 > all 8 optional adapters and `cmd/flint`), follow [Upgrading Flint](../docs/upgrading.md).
 
 The starting point is `089c9c990c6a` with Laravel Go 0.3.0. Choose one
@@ -19,15 +19,15 @@ install the first release candidate.
 
 ```sh
 FLINT_REF=v1.0.0-rc.2
-GOWORK=off go get "github.com/assurrussa/flint@$FLINT_REF" go.laravel.com@v0.4.0
+GOWORK=off go get "github.com/gratiflow/flint-go@$FLINT_REF" go.laravel.com@v0.4.0
 GOWORK=off go mod tidy
-GOWORK=off go list -m github.com/assurrussa/flint go.laravel.com
+GOWORK=off go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
 ### Optional Go modules
 
 The `gouploads`, `mediaresizer`, `mcp` and `analytics` adapters have their own Go
-modules under `github.com/assurrussa/flint/integrations/`. If the host
+modules under `github.com/gratiflow/flint-go/integrations/`. If the host
 imports an adapter, upgrade it together with Flint. Select each module's
 version from the [matching adapters](../docs/integrations.md#install-matching-versions).
 For example, a host using GoUploads can switch from commit references
@@ -36,12 +36,12 @@ to the published RC tags in one `go get` call.
 ```sh
 FLINT_REF=v1.0.0-rc.2
 FLINT_GOUPLOADS_VERSION=v0.1.0-rc.2
-GOWORK=off go get "github.com/assurrussa/flint@$FLINT_REF" \
-  "github.com/assurrussa/flint/integrations/gouploads@$FLINT_GOUPLOADS_VERSION" \
+GOWORK=off go get "github.com/gratiflow/flint-go@$FLINT_REF" \
+  "github.com/gratiflow/flint-go/integrations/gouploads@$FLINT_GOUPLOADS_VERSION" \
   go.laravel.com@v0.4.0
 GOWORK=off go mod tidy
 GOWORK=off go mod verify
-GOWORK=off go list -m github.com/assurrussa/flint github.com/assurrussa/flint/integrations/gouploads
+GOWORK=off go list -m github.com/gratiflow/flint-go github.com/gratiflow/flint-go/integrations/gouploads
 ```
 
 The Git tag `integrations/gouploads/v0.1.0-rc.2` maps to the Go module
@@ -112,7 +112,7 @@ Retain local page registrations, field components, slots and the lockfile
 review. For example, use `vue` below or substitute `react`.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint-ui -client vue
+go run github.com/gratiflow/flint-go/cmd/flint-ui -client vue
 cd flint-ui/vue
 npm pkg set devDependencies.vite=8.3.8
 npm install --package-lock-only --no-audit --no-fund ./flint-sdk.tgz

@@ -7,8 +7,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // ItemOption customizes the presentation of a shortcut.

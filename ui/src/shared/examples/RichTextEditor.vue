@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { FormField, RichTextEditor } from '@assurrussa/flint-vue'
+import { FormField, RichTextEditor } from '@gratiflow/flint-vue'
 
 const body = ref('')
 </script>

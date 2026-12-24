@@ -12,7 +12,7 @@ import (
 
 	"github.com/assurrussa/gonotify/transport"
 
-	"github.com/assurrussa/flint/authmail"
+	"github.com/gratiflow/flint-go/authmail"
 )
 
 const gatewayNotificationID = "5176df811ae11d60437e54f93490560a"

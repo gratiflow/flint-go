@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/internal/importing"
+	"github.com/gratiflow/flint-go/internal/importing"
 )
 
 func (row operationRow) expirationCode() string {

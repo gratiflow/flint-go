@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 const (

@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type doctorSeller struct{ laravelmodel.Compiled }

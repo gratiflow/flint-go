@@ -13,8 +13,8 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/modelscope"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/modelscope"
 )
 
 const (

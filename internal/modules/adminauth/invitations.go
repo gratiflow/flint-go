@@ -18,14 +18,14 @@ import (
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/invitations"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/workflows/admininvite"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/appearance"
+	"github.com/gratiflow/flint-go/internal/invitations"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/workflows/admininvite"
 )
 
 const (

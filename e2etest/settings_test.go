@@ -13,10 +13,10 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/profile"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/profile"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

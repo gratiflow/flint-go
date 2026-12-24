@@ -20,7 +20,7 @@ import (
 
 	"github.com/assurrussa/gouploads/host"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestTransportAcceptsOnlyConfiguredStrategies(t *testing.T) {

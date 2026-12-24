@@ -17,9 +17,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/mcpwire"
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/mcpwire"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 // Identity contains the verified attributes of a user access token.

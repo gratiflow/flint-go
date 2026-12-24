@@ -33,9 +33,9 @@ qualify the type as `models.Product`.
 
 ## Declare fields
 
-In your admin package, import `github.com/assurrussa/flint`,
-`github.com/assurrussa/flint/crud`, `github.com/assurrussa/flint/resource` and
-`github.com/assurrussa/flint/resource/fields`. The resource `Key` determines
+In your admin package, import `github.com/gratiflow/flint-go`,
+`github.com/gratiflow/flint-go/crud`, `github.com/gratiflow/flint-go/resource` and
+`github.com/gratiflow/flint-go/resource/fields`. The resource `Key` determines
 its URL under `BasePath`, and only fields explicitly marked `fields.Editable()`
 appear on write forms. Declare `Scope` and `Authorize` directly on the
 unified `flint.Resource[T]` struct
@@ -274,7 +274,7 @@ options.Actions = []flint.RecordAction[Article]{
 ```
 
 Import `go.laravel.com/validation`, `go.laravel.com/validation/rule` and
-`github.com/assurrussa/flint/resource`. A validation error can identify an
+`github.com/gratiflow/flint-go/resource`. A validation error can identify an
 editable field by its public key, mapped column, or the JSON name of a direct
 model field (its Go name by default). Each hook runs in the write transaction. The
 update hook sees the full candidate including existing values for omitted fields.

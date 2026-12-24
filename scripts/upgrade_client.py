@@ -34,7 +34,7 @@ def archive(ui, source, stage):
 
 
 def check_integrity(ui, sdk, stage):
-    check_package(ui, sdk, stage, "@assurrussa/flint-" + ui.name, "SDK")
+    check_package(ui, sdk, stage, "@gratiflow/flint-" + ui.name, "SDK")
 
 
 def check_package(ui, contents, stage, name, label=None):

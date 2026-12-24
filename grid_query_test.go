@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/form"
 )
 
 func TestGridListSelection(t *testing.T) {

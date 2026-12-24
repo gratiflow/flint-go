@@ -10,9 +10,9 @@ import (
 
 	"go.laravel.com/db"
 
-	api "github.com/assurrussa/flint/appearance"
-	"github.com/assurrussa/flint/internal/appearance/project"
-	"github.com/assurrussa/flint/internal/panelstore"
+	api "github.com/gratiflow/flint-go/appearance"
+	"github.com/gratiflow/flint-go/internal/appearance/project"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const (

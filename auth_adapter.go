@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ModelPolicy maps Flint resource operations to native Laravel Go auth abilities

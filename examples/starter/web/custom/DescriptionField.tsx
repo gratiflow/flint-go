@@ -1,4 +1,4 @@
-import type { ReactFieldProps } from '@assurrussa/flint-react'
+import type { ReactFieldProps } from '@gratiflow/flint-react'
 
 export default function DescriptionField({ id, value, onChange, disabled, invalid, errorId }: ReactFieldProps) {
   return <textarea id={id} value={String(value ?? '')} onChange={event => onChange(event.currentTarget.value)}

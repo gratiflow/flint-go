@@ -9,10 +9,10 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const relationsPath = "/relations"

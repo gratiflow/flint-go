@@ -15,9 +15,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/integrations/mediaresizer"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Use Starter's HTTP test processor with real scaled PNGs derived from the

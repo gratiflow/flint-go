@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DataGrid, type GridSort } from '@assurrussa/flint-react/datagrid'
+import { DataGrid, type GridSort } from '@gratiflow/flint-react/datagrid'
 
 export default function Example() {
   const columns = [{ key: 'title', label: 'Title', sortable: true }]

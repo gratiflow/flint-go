@@ -5,8 +5,8 @@ Laravel Go. In a brand-new project before `flint.New` is wired, run the
 standalone CLI directly:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=host
-go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=host
+go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=react
 ```
 
 Once Flint is registered, inspect installed commands and help from the

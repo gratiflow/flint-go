@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/sociallogin"
+	"github.com/gratiflow/flint-go/sociallogin"
 )
 
 // Site-owned bindings are provisioned separately. Never join on a profile email.

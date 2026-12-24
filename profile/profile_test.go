@@ -3,8 +3,8 @@ package profile_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/profile"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/profile"
 )
 
 func TestModuleAndFormConversion(t *testing.T) {

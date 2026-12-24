@@ -19,7 +19,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/realtime"
+	"github.com/gratiflow/flint-go/realtime"
 )
 
 const reverbDriver = "reverb"

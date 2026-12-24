@@ -4,17 +4,17 @@ import (
 	"context"
 	"errors"
 
-	"github.com/assurrussa/flint/internal/modules/breadcrumbs"
-	admincrud "github.com/assurrussa/flint/internal/modules/crud"
-	"github.com/assurrussa/flint/internal/modules/dashboard"
-	"github.com/assurrussa/flint/internal/modules/locale"
-	"github.com/assurrussa/flint/internal/modules/personaltheme"
-	"github.com/assurrussa/flint/internal/modules/projectappearance"
-	"github.com/assurrussa/flint/internal/modules/search"
-	"github.com/assurrussa/flint/internal/modules/settings"
-	"github.com/assurrussa/flint/internal/modules/sidebar"
-	"github.com/assurrussa/flint/internal/modules/version"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/modules/breadcrumbs"
+	admincrud "github.com/gratiflow/flint-go/internal/modules/crud"
+	"github.com/gratiflow/flint-go/internal/modules/dashboard"
+	"github.com/gratiflow/flint-go/internal/modules/locale"
+	"github.com/gratiflow/flint-go/internal/modules/personaltheme"
+	"github.com/gratiflow/flint-go/internal/modules/projectappearance"
+	"github.com/gratiflow/flint-go/internal/modules/search"
+	"github.com/gratiflow/flint-go/internal/modules/settings"
+	"github.com/gratiflow/flint-go/internal/modules/sidebar"
+	"github.com/gratiflow/flint-go/internal/modules/version"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const panelwebAppearanceID = panelweb.AppearanceID

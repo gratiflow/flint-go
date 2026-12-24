@@ -12,7 +12,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func (reg *Registry) compileSettings(modules []panelweb.Module) error {

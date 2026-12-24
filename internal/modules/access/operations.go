@@ -7,10 +7,10 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbacsql"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (p *Service) operationSnapshot(ctx context.Context, ops *State) (rbac.Snapshot, error) {

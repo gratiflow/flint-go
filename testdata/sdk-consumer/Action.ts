@@ -1,7 +1,7 @@
 import { createApp, h } from 'vue'
 import readOnly from './readonly.json'
-import { DataGrid, Form } from '@assurrussa/flint-vue-components'
-import { Form as EntryForm } from '@assurrussa/flint-vue-components/form'
+import { DataGrid, Form } from '@gratiflow/flint-vue-components'
+import { Form as EntryForm } from '@gratiflow/flint-vue-components/form'
 
 if (Form !== EntryForm) throw new Error('Form export mismatch')
 

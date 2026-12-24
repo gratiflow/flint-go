@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint/examples/laravel-resource/models"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/models"
 )
 
 func checkProductUpload(t *testing.T, ctx context.Context, b exampleBrowser) {

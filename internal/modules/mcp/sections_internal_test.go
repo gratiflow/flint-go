@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestSectionValidationCannotChangeUpdate(t *testing.T) {

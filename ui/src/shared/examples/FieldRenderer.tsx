@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FieldRenderer, type EditorValue, type Field } from '@assurrussa/flint-react'
+import { FieldRenderer, type EditorValue, type Field } from '@gratiflow/flint-react'
 
 const field: Field = {
   key: 'title', label: 'Title', kind: 'text',

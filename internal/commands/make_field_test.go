@@ -10,7 +10,7 @@ import (
 
 	laravel "go.laravel.com"
 
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 func TestMakeFieldGeneratesEditorAndRegistration(t *testing.T) {
@@ -37,7 +37,7 @@ func TestMakeFieldGeneratesEditorAndRegistration(t *testing.T) {
 				`StockCodeFieldFor("stock_code", "Stock code")`, `fields.Component("app.field.stock-code")`, "fields.Editable()",
 				"func StockCodeFieldFor(key, label string, options ...fields.Option) flint.Field")
 			editor := filepath.Join(dir, "StockCodeField"+tc.ext)
-			assertGeneratedSource(t, editor, "@assurrussa/flint-"+tc.client, tc.props, tc.update,
+			assertGeneratedSource(t, editor, "@gratiflow/flint-"+tc.client, tc.props, tc.update,
 				"disabled", "aria-required", "aria-invalid", "aria-describedby", "errorId")
 			if err := os.WriteFile(editor, []byte("host customization"), 0o600); err != nil {
 				t.Fatal(err)

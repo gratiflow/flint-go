@@ -8,7 +8,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 // Run in the installed Starter copy, alongside TestStarterRemoteMCP.

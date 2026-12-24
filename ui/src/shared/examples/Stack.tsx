@@ -1,4 +1,4 @@
-import { Badge, Stack } from '@assurrussa/flint-react'
+import { Badge, Stack } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

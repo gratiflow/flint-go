@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/workspace"
+	"github.com/gratiflow/flint-go/internal/workspace"
 )
 
 func TestNormalizeGrid(t *testing.T) {

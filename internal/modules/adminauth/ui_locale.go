@@ -4,7 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 //go:embed auth.ru.json

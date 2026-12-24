@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func navigationResource(key string, placement resource.Navigation, access error) flint.Registration {

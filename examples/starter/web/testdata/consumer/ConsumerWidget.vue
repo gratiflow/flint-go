@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CustomWidgetProps } from '@assurrussa/flint-vue'
+import type { CustomWidgetProps } from '@gratiflow/flint-vue'
 
 interface ApprovalWidgetData {
   summary: string

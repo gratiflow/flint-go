@@ -18,10 +18,10 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestServerRuntimeIsExplicitAndStopsAccess(t *testing.T) {

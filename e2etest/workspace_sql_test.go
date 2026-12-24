@@ -15,9 +15,9 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestWorkspacePreferencesSQLDialects(t *testing.T) {

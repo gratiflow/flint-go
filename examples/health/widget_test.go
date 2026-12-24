@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	healthpanel "github.com/assurrussa/flint/examples/health"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	healthpanel "github.com/gratiflow/flint-go/examples/health"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // This identity and header are test fixtures only. The host owns both policies.

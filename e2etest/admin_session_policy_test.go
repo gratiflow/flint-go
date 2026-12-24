@@ -19,12 +19,12 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	flintadminauth "github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	flintadminauth "github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 const policyPrefix = "pol_"

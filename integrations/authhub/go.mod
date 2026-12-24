@@ -1,9 +1,9 @@
-module github.com/assurrussa/flint/integrations/authhub
+module github.com/gratiflow/flint-go/integrations/authhub
 
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
 	github.com/assurrussa/gossoclient v0.7.0
 	go.laravel.com v0.5.0
 )
@@ -66,4 +66,4 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 )
 
-replace github.com/assurrussa/flint => ../..
+replace github.com/gratiflow/flint-go => ../..

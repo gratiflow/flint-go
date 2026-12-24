@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	store "github.com/assurrussa/flint/internal/workspace"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	store "github.com/gratiflow/flint-go/internal/workspace"
 )
 
 const path = "/settings/workspace"

@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func TestPersonalAssistantRequiresExplicitLocalOptIn(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 func TestStarterManagedMediaSurvivesEndpointMove(t *testing.T) {

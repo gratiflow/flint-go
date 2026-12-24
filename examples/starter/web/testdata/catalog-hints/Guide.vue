@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PageHeader, Panel, useLocale } from '@assurrussa/flint-vue'
+import { PageHeader, Panel, useLocale } from '@gratiflow/flint-vue'
 
 const { t } = useLocale()
 </script>

@@ -6,10 +6,10 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "vue-tsc --noEmit",
-    "typecheck:extensions": "node ./node_modules/@assurrussa/flint-vue/typecheck.mjs"
+    "typecheck:extensions": "node ./node_modules/@gratiflow/flint-vue/typecheck.mjs"
   },
   "dependencies": {
-    "@assurrussa/flint-vue": "^1.0.0",
+    "@gratiflow/flint-vue": "^1.0.0",
     "@inertiajs/vue3": "^3.8.0",
     "vue": "^3.5.0"
   },

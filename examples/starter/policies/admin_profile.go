@@ -3,10 +3,10 @@ package policies
 import (
 	"context"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // AdminProfile reserves reading and assigning stores to the demo host owner.

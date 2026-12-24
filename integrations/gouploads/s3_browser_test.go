@@ -30,8 +30,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const s3Part = 5 * 1024 * 1024

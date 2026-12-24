@@ -7,8 +7,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func (p *Service) BindWebAccess(r *web.Request, management bool, permission string) (*web.Request, error) {

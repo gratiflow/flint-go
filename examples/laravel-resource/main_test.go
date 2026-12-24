@@ -23,9 +23,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/examples/laravel-resource/models"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/models"
 )
 
 func TestResourceExample(t *testing.T) {

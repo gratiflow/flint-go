@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/datagrid"
-	gridmodel "github.com/assurrussa/flint/datagrid/laravel"
+	"github.com/gratiflow/flint-go/datagrid"
+	gridmodel "github.com/gratiflow/flint-go/datagrid/laravel"
 )
 
 type gridProduct struct {

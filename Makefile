@@ -89,7 +89,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: verify-release [VERSION=1.0.0-rc.4]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
+	  'Release verification: verify-release [VERSION=1.0.0-rc.1]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -97,7 +97,7 @@ help:
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
-	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.4' \
+	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.1' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
@@ -149,7 +149,7 @@ starter-react starter-vue:
 	  set --; \
 	  if revision=$$(git rev-parse --verify HEAD 2>/dev/null); then \
 	    branch=$$(git branch --show-current | base64 | tr -d '\n'); \
-	    stamp=github.com/assurrussa/flint/internal/buildversion; \
+	    stamp=github.com/gratiflow/flint-go/internal/buildversion; \
 	    set -- -ldflags "-X $$stamp.sourceRevision=$$revision -X $$stamp.sourceBranchBase64=$$branch"; \
 	  fi; \
 	  FLINT_CLIENT="$$client" SERVER_HOST=127.0.0.1 exec $(GO) run "$$@" . serve

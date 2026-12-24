@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func queuedOrders(t *testing.T) laravelmodel.Exportable {

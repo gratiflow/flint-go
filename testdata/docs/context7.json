@@ -9,7 +9,7 @@
       "docs/installation.md"
     ],
     "evidence": [
-      "go get github.com/assurrussa/flint@"
+      "go get github.com/gratiflow/flint-go@"
     ]
   },
   {
@@ -501,7 +501,7 @@
       "reference/sdk/react.md"
     ],
     "evidence": [
-      "@assurrussa/flint-react",
+      "@gratiflow/flint-react",
       "flint:prepare-ui"
     ]
   },
@@ -519,7 +519,7 @@
       "reference/sdk/vue.md"
     ],
     "evidence": [
-      "@assurrussa/flint-vue",
+      "@gratiflow/flint-vue",
       "prepare-ui --client=vue"
     ]
   },

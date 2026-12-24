@@ -3,12 +3,12 @@
 ## Project Structure
 
 - Root `flint` package: public Go facade, panel composition (`flint.New(cfg, modules...)`), unified `flint.Model[T](flint.Resource[T]{...})` and sub-facades (`Records()`, `Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()`, `Inbox()`).
-- `mcp/`: public MCP projection, proposal and developer-metadata package (`github.com/assurrussa/flint/mcp`).
+- `mcp/`: public MCP projection, proposal and developer-metadata package (`github.com/gratiflow/flint-go/mcp`).
 - `ext/`: stable extension hooks for optional external/integration modules.
 - `datagrid/`, `dashboard/`, `form/`, `resource/`: standalone, extractable Go packages.
 - `internal/modules/` & `internal/panelweb/`: built-in panel modules and shared web contract.
 - `integrations/`: independently versioned optional adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, `oidc`).
-- `ui/src/{react,vue,shared}/`: React 19 and Vue 3.5 clients with shared logic. Go embeds only `views/app.html`, native CSRF/history scripts and `ui/scaffold/` templates. Prebuilt client bundles are published separately in `github.com/assurrussa/flint-assets/{react,vue}` (generated via `scripts/build_flint_assets.py`); local source checkouts fall back to untracked `ui/dist/<client>/`. Compiled npm SDKs live in `ui/packages/` (untracked).
+- `ui/src/{react,vue,shared}/`: React 19 and Vue 3.5 clients with shared logic. Go embeds only `views/app.html`, native CSRF/history scripts and `ui/scaffold/` templates. Prebuilt client bundles are published separately in `github.com/gratiflow/flint-go-assets/{react,vue}` (generated via `scripts/build_flint_assets.py`); local source checkouts fall back to untracked `ui/dist/<client>/`. Compiled npm SDKs live in `ui/packages/` (untracked).
 - `docs/` (English), `docs/ru/` (Russian), `reference/` (generated Go/SDK API docs), `site/` (VitePress bilingual site), `maintainers/` (internal maintainer docs).
 - `examples/minimal/`: minimal single-file embedding demo. `examples/starter/`: full Laravel Go starter (shared binary & Docker image for web and queue workers).
 

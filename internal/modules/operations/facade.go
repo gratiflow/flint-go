@@ -3,7 +3,7 @@ package operations
 import (
 	"context"
 
-	"github.com/assurrussa/flint/internal/importing"
+	"github.com/gratiflow/flint-go/internal/importing"
 )
 
 // FacadeService exposes queued export, import and personal operation tracking for a panel.

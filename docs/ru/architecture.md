@@ -64,5 +64,5 @@ Flint — это подключаемая админ-панель поверх L
 Пакеты `datagrid`, `datagrid/laravel`, `form`, `dashboard`, `resource`, `mcp`
 и `ext` спроектированы как самостоятельные библиотеки с чёткими границами без
 утечки внутренних деталей панели. На фронтенде их дополняют пакеты
-`@assurrussa/flint-react-components` и `@assurrussa/flint-vue-components` с
+`@gratiflow/flint-react-components` и `@gratiflow/flint-vue-components` с
 точками входа `.`, `./datagrid`, `./form` и `./ui`.

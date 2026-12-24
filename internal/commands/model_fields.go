@@ -18,7 +18,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 func (d *resourceTemplateData) prepareFields(ctx context.Context, columns []string) error {

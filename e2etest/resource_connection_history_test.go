@@ -15,9 +15,9 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func historyBusiness(t *testing.T, enabled bool) (historyFixture, context.Context) {

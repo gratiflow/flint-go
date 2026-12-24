@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func TestRefreshDisconnect(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func validateDefaultFilters[T any](filters []filterBinding[T], defaults map[string]string) error {

@@ -355,7 +355,7 @@ handoff after commit. A database rollback cannot undo a sent message.
 
 ## Connect a host model
 
-Install the separate Go module `github.com/assurrussa/flint/integrations/mcp`
+Install the separate Go module `github.com/gratiflow/flint-go/integrations/mcp`
 and import it as `flintmcp`. Append its module once to the existing panel
 alongside `flint.Settings()` and the model-backed `flint.CRUD(...)` registrations.
 The [starter declaration](../examples/starter/main.go) uses this pattern.
@@ -636,7 +636,7 @@ summaries. The starter keeps its order summary on stdio.
 
 ### Embed the integration
 
-Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`. Register
+Import `github.com/gratiflow/flint-go/integrations/mcp` as `flintmcp`. Register
 one module alongside Settings and your compiled CRUD models with independent
 sign-in and built-in Access. Configure `flint.Config.Journal`, record revisions and
 [model history](mcp.md#connect-a-host-model) for proposals.
@@ -881,7 +881,7 @@ unrelated slots stay private.
 
 ### Register the module in a host
 
-Import `github.com/assurrussa/flint/integrations/mcp` as `flintmcp`. Append the
+Import `github.com/gratiflow/flint-go/integrations/mcp` as `flintmcp`. Append the
 module to the same panel that registers the resources. Enable it only in
 the local application. Reuse the existing `panel.Run` entry point and configure
 `LOG_CHANNEL=stderr` for this command.

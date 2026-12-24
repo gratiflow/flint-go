@@ -3,8 +3,8 @@ package fields_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func TestEditableFieldsMergeColSpanAndSummarize(t *testing.T) {

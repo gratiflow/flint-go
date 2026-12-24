@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 // The signed body contains the issue time, a fresh nonce and a keyed digest.

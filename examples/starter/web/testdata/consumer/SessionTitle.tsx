@@ -1,7 +1,7 @@
 import {
   Alert, Button, FormField, Input, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
-} from '@assurrussa/flint-react'
+} from '@gratiflow/flint-react'
 
 export default function SessionTitle({ page, data }: PageProps<SectionDescriptor>) {
   const { state, setValue, save, resolveConflict } = useSectionEditor(data, {

@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/schema"
 	"golang.org/x/image/webp"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const (

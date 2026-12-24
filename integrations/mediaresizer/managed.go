@@ -23,10 +23,10 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/integrations/gouploads"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/integrations/gouploads"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const managedFiles = "flint_media_files"

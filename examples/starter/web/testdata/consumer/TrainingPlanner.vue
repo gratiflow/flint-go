@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ChoicePicker, Shell, type ChoiceValue, type ShellProps } from '@assurrussa/flint-vue'
+import { ChoicePicker, Shell, type ChoiceValue, type ShellProps } from '@gratiflow/flint-vue'
 import { resolveInstructors } from './instructors'
 
 const props = defineProps<ShellProps & { instructorsURL: string }>()

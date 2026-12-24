@@ -22,8 +22,8 @@ from release_modules import ADAPTERS, CORE, LOCKS, MEDIA, MODULES
 from release_policy import PINS, SERIES, matches
 
 REGISTRY = 'https://registry.npmjs.org/'
-SOURCE = 'git@github.com:assurrussa/flint.git'
-ASSETS = 'git@github.com:assurrussa/flint-assets.git'
+SOURCE = 'git@github.com:gratiflow/flint-go.git'
+ASSETS = 'git@github.com:gratiflow/flint-go-assets.git'
 # No host aliases, proxy commands, interactive prompts or writes to known_hosts.
 SSH = ('/usr/bin/ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes '
        '-o UpdateHostKeys=no -o PreferredAuthentications=publickey -o ConnectTimeout=15')

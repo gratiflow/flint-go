@@ -22,10 +22,10 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type directory struct{}
@@ -192,7 +192,7 @@ func buildClient(t *testing.T, client flint.Client) fs.FS {
 		ext = "vue"
 	}
 	vite := fmt.Sprintf(`import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-%[1]s/build'
+import { flintBuild } from '@gratiflow/flint-%[1]s/build'
 export default defineConfig(() => flintBuild('%[1]s', {
   pagesDir: './pages',
   slots: {
@@ -249,7 +249,7 @@ func pinLocalSDK(t *testing.T, dir string, client flint.Client) {
 			}
 		}
 	}
-	sdkName := "@assurrussa/flint-" + string(client)
+	sdkName := "@gratiflow/flint-" + string(client)
 	archive := "file:" + filepath.Join(uiDir, "sdk", "flint-"+string(client)+".tgz")
 	for _, section := range []string{"dependencies", "devDependencies"} {
 		deps, ok := pkg[section].(map[string]any)

@@ -10,7 +10,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeCellCommand struct {
@@ -38,8 +38,8 @@ var (
 	cellGoTemplate = template.Must(template.New("cell-go").Parse(`package {{.Package}}
 
 import (
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 // {{.FuncName}} declares the {{.Title}} field with a custom cell renderer.
@@ -58,7 +58,7 @@ func {{.FuncName}}For(key, label string, options ...fields.Option) flint.Field {
 `))
 
 	cellReactTemplate = template.Must(template.New("cell-react").Parse(
-		`import type { FieldDisplayProps } from '@assurrussa/flint-react'
+		`import type { FieldDisplayProps } from '@gratiflow/flint-react'
 
 export default function {{.FuncName}}({ value, mode }: FieldDisplayProps) {
   const text = value == null ? '—' : String(value)
@@ -71,7 +71,7 @@ export default function {{.FuncName}}({ value, mode }: FieldDisplayProps) {
 `))
 
 	cellVueTemplate = template.Must(template.New("cell-vue").Parse(`<script setup lang="ts">
-import type { FieldDisplayProps } from '@assurrussa/flint-vue'
+import type { FieldDisplayProps } from '@gratiflow/flint-vue'
 
 const props = defineProps<FieldDisplayProps>()
 </script>

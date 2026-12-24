@@ -3,11 +3,11 @@ package flint
 import (
 	"context"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	opsmod "github.com/assurrussa/flint/internal/modules/operations"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/operations"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	opsmod "github.com/gratiflow/flint-go/internal/modules/operations"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/operations"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compileBackgroundBefore(ctx *compileContext) error {

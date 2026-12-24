@@ -1,4 +1,4 @@
-import { type ActionDescriptor, type PageProps } from '@assurrussa/flint-react'
+import { type ActionDescriptor, type PageProps } from '@gratiflow/flint-react'
 import ActionDesk from '../ActionDesk'
 import type { DeskData } from './actionDesk'
 

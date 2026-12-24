@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/examples/starter/posts"
+	"github.com/gratiflow/flint-go/examples/starter/posts"
 )
 
 // React, Vue and the bare Laravel router submit the same request bodies.

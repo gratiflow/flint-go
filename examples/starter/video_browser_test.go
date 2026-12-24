@@ -27,8 +27,8 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	bridge "github.com/assurrussa/flint/integrations/gouploads"
+	"github.com/gratiflow/flint-go"
+	bridge "github.com/gratiflow/flint-go/integrations/gouploads"
 )
 
 const browserPassword = "local fixture video password"

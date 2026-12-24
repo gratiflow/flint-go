@@ -13,11 +13,11 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

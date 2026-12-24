@@ -6,11 +6,11 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type sampleOperations struct {

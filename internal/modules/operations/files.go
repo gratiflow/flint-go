@@ -15,12 +15,12 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const localObjectBackend = "local"

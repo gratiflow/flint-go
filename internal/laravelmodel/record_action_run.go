@@ -7,10 +7,10 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/featuregate"
-	"github.com/assurrussa/flint/internal/recordupdate"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/featuregate"
+	"github.com/gratiflow/flint-go/internal/recordupdate"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ActionRequest keeps HTTP input distinct from values already decoded by Go.

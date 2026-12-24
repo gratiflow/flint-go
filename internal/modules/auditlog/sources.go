@@ -8,7 +8,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Source holds trusted configuration, never serialized into page props.

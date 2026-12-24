@@ -11,7 +11,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/mail"
 
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 //go:embed mailtemplates

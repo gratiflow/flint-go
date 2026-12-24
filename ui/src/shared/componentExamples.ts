@@ -11,7 +11,7 @@ export function sourceFor(name: string, client: string, standalone: boolean, sou
   const path = './examples/' + name + (client === 'React' ? '.tsx' : '.vue')
   const source = button[path] ?? sources?.[path] ?? ''
   if (!standalone || !hasStandalonePackage(name)) return source
-  const pkg = '@assurrussa/flint-' + client.toLowerCase()
+  const pkg = '@gratiflow/flint-' + client.toLowerCase()
   return source.replaceAll(pkg + '/', pkg + '-components/')
 }
 

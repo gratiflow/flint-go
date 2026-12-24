@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // RecordAction binds a typed action once the resource and its reactions are compiled.

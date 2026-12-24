@@ -3,8 +3,8 @@ package crud
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // List state is an optional hint. A stale or malformed selection must not

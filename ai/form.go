@@ -1,6 +1,6 @@
 package ai
 
-import "github.com/assurrussa/flint"
+import "github.com/gratiflow/flint-go"
 
 // FormDraft links a saved source to an editable standalone form field. A
 // suggest-tags target must use create-on-save tags. Accepting a draft only

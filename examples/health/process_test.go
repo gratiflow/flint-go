@@ -20,7 +20,7 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/schedule"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // Keep the real, cross-process expiry test short. The example guide uses the

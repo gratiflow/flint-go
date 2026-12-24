@@ -8,8 +8,8 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/history"
-	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/history"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 )
 
 func TestHistoryCompareMaskedRepeater(t *testing.T) {

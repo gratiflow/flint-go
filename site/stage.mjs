@@ -9,12 +9,12 @@ const { pages, groups, go } = catalog()
 const ru = ruCatalog()
 const allPages = new Set([...pages, ...ru.pages])
 const { base, ref, channel, versions } = JSON.parse(process.env.FLINT_MANUAL)
-const repository = 'https://github.com/assurrussa/flint'
-const origin = 'https://assurrussa.github.io'
+const repository = 'https://github.com/gratiflow/flint-go'
+const origin = 'https://gratiflow.github.io'
 const here = origin + base
 const work = '.work/source'
 const assets = work + '/public'
-const installation = read('docs/installation.md').match(/^go get github\.com\/assurrussa\/flint@(\S+)$/m)[1]
+const installation = read('docs/installation.md').match(/^go get github\.com\/gratiflow\/flint-go@(\S+)$/m)[1]
 const shortVersion = installation.split('-').at(-1)
 const module = read('go.mod')
 const goVersion = module.match(/^go (\S+)$/m)[1]
@@ -87,7 +87,7 @@ function transform(file, text, doc, raw) {
 const intro = 'Flint adds an Inertia admin panel to Laravel Go. Use existing request handlers, policies, models and authentication with embedded React or Vue clients.'
 const ruIntro = 'Flint добавляет модульную Inertia-админку в приложение Laravel Go. Сохраните свои хендлеры, политики, модели и аутентификацию с клиентами React или Vue.'
 const index = ['# Flint for Laravel Go', '', '> ' + intro, '',
-  'This edition covers `github.com/assurrussa/flint@' + installation + '`. Start with installation and choose the sign-in flow for the host.']
+  'This edition covers `github.com/gratiflow/flint-go@' + installation + '`. Start with installation and choose the sign-in flow for the host.']
 const full = ['# Flint for Laravel Go', '', '> ' + intro, '', 'Installation revision `' + installation + '`.']
 const chapters = new Map()
 const rawLink = file => here + 'markdown/' + file

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // A day is exactly 24 hours. Stored grants keep their absolute deadline even if

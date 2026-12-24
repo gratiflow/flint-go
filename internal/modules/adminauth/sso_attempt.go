@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 // OAuth state never goes into Inertia. Multiple tabs can have separate

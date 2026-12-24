@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ProfileForm, Button, type ProfileValues } from '@assurrussa/flint-vue'
+import { ProfileForm, Button, type ProfileValues } from '@gratiflow/flint-vue'
 
 const values = ref<ProfileValues>({ name: 'Anne' })
 const saved = ref('')

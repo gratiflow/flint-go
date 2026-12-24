@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 const (

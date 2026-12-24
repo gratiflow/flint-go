@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	reports "github.com/assurrussa/flint/examples/laravel-driver"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	reports "github.com/gratiflow/flint-go/examples/laravel-driver"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func environment(store string) *config.Env {

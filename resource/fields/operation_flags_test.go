@@ -3,7 +3,7 @@ package fields_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func TestCreateOnlyAndUpdateOnly(t *testing.T) {

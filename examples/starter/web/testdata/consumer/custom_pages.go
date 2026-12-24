@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/inbox"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/inbox"
 )
 
 // Keep the host's sign-in, policies and Laravel lifecycle. The complete panel

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbaccache"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbaccache"
 )
 
 // Invalidation describes a published generation and the participants

@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/importing"
+	"github.com/gratiflow/flint-go/internal/importing"
 )
 
 func pendingExecution(t *testing.T) (context.Context, operationRow) {

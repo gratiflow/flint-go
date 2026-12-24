@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ColorField } from '@assurrussa/flint-vue'
+import { ColorField } from '@gratiflow/flint-vue'
 
 const color = ref('#1d56b5')
 </script>

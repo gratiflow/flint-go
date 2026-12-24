@@ -7,7 +7,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 type login struct {

@@ -27,11 +27,11 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	flinthistory "github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/operations"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	flinthistory "github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/operations"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type connectedImport struct {

@@ -13,7 +13,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 func runCommand(t *testing.T, cmd laravel.Command, rawArgs ...string) (string, error) {
@@ -194,10 +194,10 @@ func TestMakePageGeneratesGoAndReactOrVueScreens(t *testing.T) {
 			}
 
 			ext := ".tsx"
-			wantImport := "@assurrussa/flint-react"
+			wantImport := "@gratiflow/flint-react"
 			if client == commands.ClientVue {
 				ext = ".vue"
-				wantImport = "@assurrussa/flint-vue"
+				wantImport = "@gratiflow/flint-vue"
 			}
 			uiFile := filepath.Join(uiDir, "Reports", "SalesOverview"+ext)
 			uiBytes, err := os.ReadFile(uiFile)

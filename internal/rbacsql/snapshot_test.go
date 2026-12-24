@@ -9,9 +9,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 )
 
 func TestSnapshotUsesPrimary(t *testing.T) {

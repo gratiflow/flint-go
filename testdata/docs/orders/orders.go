@@ -11,12 +11,12 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 type Order struct {

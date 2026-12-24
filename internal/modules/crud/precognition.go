@@ -6,8 +6,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (h resourceHandler) precognition(op resource.Operation) web.Handler {

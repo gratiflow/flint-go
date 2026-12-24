@@ -11,9 +11,9 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const Contract = 9
@@ -90,7 +90,7 @@ func Load(client panelweb.Client, files fs.FS) (Bundle, error) {
 
 	if files == nil {
 		return Bundle{}, fmt.Errorf(
-			"flint: missing client assets for %q; set Config.ClientFS to github.com/assurrussa/flint-assets/%s.FS() or os.DirFS(...)",
+			"flint: missing client assets for %q; set Config.ClientFS to github.com/gratiflow/flint-go-assets/%s.FS() or os.DirFS(...)",
 			client, client,
 		)
 	}
@@ -295,7 +295,7 @@ func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 		switch {
 		case editable && field.Slug != nil && !b.SlugEditor:
 			return fmt.Errorf("flint: resource %s field %s requires the Slug editor (slugEditor). "+
-				"Refresh the SDK with `go run github.com/assurrussa/flint/cmd/flint-ui -client %s`, "+
+				"Refresh the SDK with `go run github.com/gratiflow/flint-go/cmd/flint-ui -client %s`, "+
 				"update the lockfile and rebuild the client",
 				definition.Key, field.Key, b.Client)
 		case editable && field.Kind == resource.HTML && !b.HTMLEditor:

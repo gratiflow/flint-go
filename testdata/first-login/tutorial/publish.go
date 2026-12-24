@@ -5,8 +5,8 @@ import (
 
 	"app/models"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func publishPost() flint.ActionSpec[models.Post] {

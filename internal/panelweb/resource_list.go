@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/pagination"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ResourcePage describes a resource and its server-authorized create action.

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ErrProposalStale is a conflict detected before calling a business writer.

@@ -86,7 +86,7 @@ def fast(env):
 
 def analytics_boundary(env):
     go = os.environ.get("GO", "go")
-    module = "github.com/assurrussa/flint/integrations/analytics"
+    module = "github.com/gratiflow/flint-go/integrations/analytics"
     graph = subprocess.check_output([go, "list", "-mod=readonly", "-deps", "./...", "./examples/minimal"],
                                     env=env, text=True)
     if any(line.startswith((module, "google.golang.org/api/")) for line in graph.splitlines()):

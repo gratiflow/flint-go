@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@assurrussa/flint-vue'
+import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@gratiflow/flint-vue'
 import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 

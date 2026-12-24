@@ -7,8 +7,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // rowCandidate holds the pure, in-memory result of evaluating prospective update values against a model row.

@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // Gallery declares an ordered media gallery field backed by an existing host attachment resource.
 // Saved attachments are managed on edit forms using the attachment resource's private disk and policies.

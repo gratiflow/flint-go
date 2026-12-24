@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go/monitor"
 )
 
 func TestModulesAndPermissions(t *testing.T) {

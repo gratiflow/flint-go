@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/mail/resend"
 	"go.laravel.com/mail/ses"
 
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
 )
 
 // Sender is the host's explicitly selected transportation for auth mail.

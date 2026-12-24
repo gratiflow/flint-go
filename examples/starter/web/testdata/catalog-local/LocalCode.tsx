@@ -1,4 +1,4 @@
-import { useLocale, type ReactFieldProps } from '@assurrussa/flint-react'
+import { useLocale, type ReactFieldProps } from '@gratiflow/flint-react'
 import Code from '@example/flint-catalog/react/Code'
 
 export default function LocalCode(props: ReactFieldProps) {

@@ -13,13 +13,13 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type facadeScope struct{}

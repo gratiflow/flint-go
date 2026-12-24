@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/flinttest"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/flinttest"
 )
 
 func TestInProcessApplicationsAreIsolated(t *testing.T) {

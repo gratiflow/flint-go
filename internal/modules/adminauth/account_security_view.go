@@ -3,7 +3,7 @@ package adminauth
 import (
 	"slices"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 const (

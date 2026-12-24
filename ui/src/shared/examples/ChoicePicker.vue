@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-vue'
+import { ChoicePicker, type ChoiceValue } from '@gratiflow/flint-vue'
 
 const authors = [{ label: 'Anne', value: '7' }, { label: 'Mark', value: '9' }]
 async function search(term: string) {

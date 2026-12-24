@@ -1,4 +1,4 @@
-import { GalleryEditor, type GalleryState, type GalleryEditorOptions } from '@assurrussa/flint-react'
+import { GalleryEditor, type GalleryState, type GalleryEditorOptions } from '@gratiflow/flint-react'
 
 export default function Example() {
   const gallery: GalleryState = {

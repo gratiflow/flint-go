@@ -1,4 +1,4 @@
-module github.com/assurrussa/flint/integrations/locks
+module github.com/gratiflow/flint-go/integrations/locks
 
 go 1.27.5
 

@@ -8,16 +8,16 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func testScaffoldFS() fstest.MapFS {
 	reactPkg := `{"name":"flint-react-panel","scripts":{"dev":"vite","build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-react":"^1.0.0"}}`
+		`"dependencies":{"@gratiflow/flint-react":"^1.0.0"}}`
 	vuePkg := `{"name":"flint-vue-panel","scripts":{"dev":"vite","build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-vue":"^1.0.0"}}`
+		`"dependencies":{"@gratiflow/flint-vue":"^1.0.0"}}`
 	return fstest.MapFS{
 		"ui/scaffold/react/package.json":   {Data: []byte(reactPkg)},
 		"ui/scaffold/react/vite.config.ts": {Data: []byte("export default {}\n")},
@@ -51,7 +51,7 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 		t.Fatalf("expected flint-ui/vue/package.json: %v", err)
 	}
 
-	// Default mode (without --ui) wires github.com/assurrussa/flint-assets/<client>.
+	// Default mode (without --ui) wires github.com/gratiflow/flint-go-assets/<client>.
 	out2, err := runCommand(t, commands.InstallCommand(panelweb.React, testScaffoldFS()), "--dir=internal/admin", "--force")
 	if err != nil {
 		t.Fatalf("flint:install default failed: %v", err)
@@ -63,7 +63,7 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(adminGo), `flintassets "github.com/assurrussa/flint-assets/react"`) {
+	if !strings.Contains(string(adminGo), `flintassets "github.com/gratiflow/flint-go-assets/react"`) {
 		t.Fatalf("expected flint-assets import in panel.go:\n%s", adminGo)
 	}
 	if !strings.Contains(out2, "flint-assets@v1.0.0") {
@@ -97,7 +97,7 @@ func TestUpgradeCommandDetectsAndAppliesLegacyTGZMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacyPkg := `{"name":"flint-react-panel","scripts":{"build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-react":"file:flint-sdk.tgz"}}`
+		`"dependencies":{"@gratiflow/flint-react":"file:flint-sdk.tgz"}}`
 	if err := os.WriteFile(filepath.Join(uiDir, "package.json"), []byte(legacyPkg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -147,17 +147,17 @@ func TestPrepareUIChannelVersions(t *testing.T) {
 	prettyReactPkg := "{\n" +
 		"  \"name\": \"flint-react-panel\",\n" +
 		"  \"scripts\": {\n" +
-		"    \"typecheck:extensions\": \"node ./node_modules/@assurrussa/flint-react/typecheck.mjs\"\n" +
+		"    \"typecheck:extensions\": \"node ./node_modules/@gratiflow/flint-react/typecheck.mjs\"\n" +
 		"  },\n" +
 		"  \"dependencies\": {\n" +
-		"    \"@assurrussa/flint-react\": \"^1.0.0\",\n" +
+		"    \"@gratiflow/flint-react\": \"^1.0.0\",\n" +
 		"    \"react\": \"^19.0.0\"\n" +
 		"  }\n" +
 		"}\n"
 	prettyVuePkg := "{\n" +
 		"  \"name\": \"flint-vue-panel\",\n" +
 		"  \"dependencies\": {\n" +
-		"    \"@assurrussa/flint-vue\": \"^1.0.0\",\n" +
+		"    \"@gratiflow/flint-vue\": \"^1.0.0\",\n" +
 		"    \"vue\": \"^3.5.0\"\n" +
 		"  }\n" +
 		"}\n"
@@ -198,8 +198,8 @@ func assertPrepareUIChannel(t *testing.T, prettyFS fstest.MapFS, prettyReactPkg,
 	}
 	wantPretty := strings.Replace(
 		prettyReactPkg,
-		`"@assurrussa/flint-react": "^1.0.0"`,
-		`"@assurrussa/flint-react": "`+wantDep+`"`,
+		`"@gratiflow/flint-react": "^1.0.0"`,
+		`"@gratiflow/flint-react": "`+wantDep+`"`,
 		1,
 	)
 	if string(gotPretty) != wantPretty {
@@ -231,7 +231,7 @@ func assertPrepareUIChannel(t *testing.T, prettyFS fstest.MapFS, prettyReactPkg,
 		t.Fatal(err)
 	}
 	wantCompact := `{"name":"flint-vue-panel","scripts":{"dev":"vite","build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-vue":"` + wantDep + `"}}`
+		`"dependencies":{"@gratiflow/flint-vue":"` + wantDep + `"}}`
 	if string(gotCompact) != wantCompact {
 		t.Fatalf("compact package.json mismatch:\ngot:  %s\nwant: %s", gotCompact, wantCompact)
 	}
@@ -247,19 +247,19 @@ func TestInstallCommandChannelVersions(t *testing.T) {
 		{
 			name:          "rc",
 			version:       "v1.0.0-rc.3",
-			wantAssetsCmd: "go get github.com/assurrussa/flint-assets@v1.0.0-rc.3",
+			wantAssetsCmd: "go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3",
 			wantSDKDep:    "1.0.0-rc.3",
 		},
 		{
 			name:          "stable",
 			version:       "v1.0.0",
-			wantAssetsCmd: "go get github.com/assurrussa/flint-assets@v1.0.0",
+			wantAssetsCmd: "go get github.com/gratiflow/flint-go-assets@v1.0.0",
 			wantSDKDep:    "^1.0.0",
 		},
 		{
 			name:          "dev",
 			version:       "",
-			wantAssetsCmd: "go get github.com/assurrussa/flint-assets@v1.0.0",
+			wantAssetsCmd: "go get github.com/gratiflow/flint-go-assets@v1.0.0",
 			wantSDKDep:    "^1.0.0",
 		},
 	}
@@ -290,7 +290,7 @@ func TestInstallCommandChannelVersions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(rawPkg), `"@assurrussa/flint-react":"`+tc.wantSDKDep+`"`) {
+			if !strings.Contains(string(rawPkg), `"@gratiflow/flint-react":"`+tc.wantSDKDep+`"`) {
 				t.Fatalf("expected SDK spec %q in package.json:\n%s", tc.wantSDKDep, rawPkg)
 			}
 		})
@@ -308,23 +308,23 @@ func TestUpgradeCommandChannelVersions(t *testing.T) {
 		{
 			name:           "rc",
 			version:        "v1.0.0-rc.3",
-			wantGoAction:   "go get github.com/assurrussa/flint@v1.0.0-rc.3 github.com/assurrussa/flint-assets@v1.0.0-rc.3",
+			wantGoAction:   "go get github.com/gratiflow/flint-go@v1.0.0-rc.3 github.com/gratiflow/flint-go-assets@v1.0.0-rc.3",
 			wantAppliedDep: "1.0.0-rc.3",
-			wantNPMInstall: "npm install @assurrussa/flint-react@1.0.0-rc.3 && npm run build",
+			wantNPMInstall: "npm install @gratiflow/flint-react@1.0.0-rc.3 && npm run build",
 		},
 		{
 			name:           "stable",
 			version:        "v1.0.0",
-			wantGoAction:   "go get github.com/assurrussa/flint@latest github.com/assurrussa/flint-assets@latest",
+			wantGoAction:   "go get github.com/gratiflow/flint-go@latest github.com/gratiflow/flint-go-assets@latest",
 			wantAppliedDep: "^1.0.0",
-			wantNPMInstall: "npm install @assurrussa/flint-react@latest && npm run build",
+			wantNPMInstall: "npm install @gratiflow/flint-react@latest && npm run build",
 		},
 		{
 			name:           "dev",
 			version:        "",
-			wantGoAction:   "go get github.com/assurrussa/flint@latest github.com/assurrussa/flint-assets@latest",
+			wantGoAction:   "go get github.com/gratiflow/flint-go@latest github.com/gratiflow/flint-go-assets@latest",
 			wantAppliedDep: "^1.0.0",
-			wantNPMInstall: "npm install @assurrussa/flint-react@latest && npm run build",
+			wantNPMInstall: "npm install @gratiflow/flint-react@latest && npm run build",
 		},
 	}
 
@@ -365,7 +365,7 @@ func assertUpgradeWorkspaceChannel(t *testing.T, wantAppliedDep, wantNPMInstall 
 		t.Fatal(err)
 	}
 	legacyPkg := `{"name":"flint-react-panel","scripts":{"build":"vite build"},` +
-		`"dependencies":{"@assurrussa/flint-react":"file:flint-sdk.tgz"}}`
+		`"dependencies":{"@gratiflow/flint-react":"file:flint-sdk.tgz"}}`
 	if err := os.WriteFile(filepath.Join(uiDir, "package.json"), []byte(legacyPkg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -382,7 +382,7 @@ func assertUpgradeWorkspaceChannel(t *testing.T, wantAppliedDep, wantNPMInstall 
 	if err := json.Unmarshal(updatedRaw, &updatedPkg); err != nil {
 		t.Fatalf("decode updated package.json: %v\n%s", err, updatedRaw)
 	}
-	if got := updatedPkg.Dependencies["@assurrussa/flint-react"]; got != wantAppliedDep {
+	if got := updatedPkg.Dependencies["@gratiflow/flint-react"]; got != wantAppliedDep {
 		t.Fatalf("upgraded dependency = %q, want %q\n%s", got, wantAppliedDep, updatedRaw)
 	}
 

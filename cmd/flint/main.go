@@ -11,9 +11,9 @@ import (
 	"os"
 	"os/signal"
 
-	_ "github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/internal/panelweb"
+	_ "github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func main() {
@@ -95,7 +95,7 @@ func runPrepareUI(ctx context.Context, args []string, stdout, stderr io.Writer) 
 
 func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage:")
-	_, _ = fmt.Fprintln(w, "  go run github.com/assurrussa/flint/cmd/flint install "+
+	_, _ = fmt.Fprintln(w, "  go run github.com/gratiflow/flint-go/cmd/flint install "+
 		"[--client=react|vue] [--auth=host|independent] [--base-path=/admin] [--dir=internal/panel] [--ui] [--force]")
-	_, _ = fmt.Fprintln(w, "  go run github.com/assurrussa/flint/cmd/flint prepare-ui [--client=react|vue]")
+	_, _ = fmt.Fprintln(w, "  go run github.com/gratiflow/flint-go/cmd/flint prepare-ui [--client=react|vue]")
 }

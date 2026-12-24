@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 // AccessManage grants access to the authoritative role and membership catalog.

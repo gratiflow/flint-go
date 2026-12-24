@@ -7,15 +7,15 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelbridge"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbacsql"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	mcpmod "github.com/gratiflow/flint-go/internal/modules/mcp"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelbridge"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type agentOperations struct {

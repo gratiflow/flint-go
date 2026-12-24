@@ -8,13 +8,13 @@ import (
 
 	"go.laravel.com/web"
 
-	dashpkg "github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/internal/modules/dashboard"
-	"github.com/assurrussa/flint/internal/modules/search"
-	"github.com/assurrussa/flint/internal/modules/sidebar"
-	"github.com/assurrussa/flint/internal/modules/workspace"
-	"github.com/assurrussa/flint/internal/panelweb"
-	store "github.com/assurrussa/flint/internal/workspace"
+	dashpkg "github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/internal/modules/dashboard"
+	"github.com/gratiflow/flint-go/internal/modules/search"
+	"github.com/gratiflow/flint-go/internal/modules/sidebar"
+	"github.com/gratiflow/flint-go/internal/modules/workspace"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	store "github.com/gratiflow/flint-go/internal/workspace"
 )
 
 const (

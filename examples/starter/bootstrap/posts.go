@@ -9,11 +9,11 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/datagrid"
-	gridmodel "github.com/assurrussa/flint/datagrid/laravel"
-	"github.com/assurrussa/flint/examples/starter/posts"
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/datagrid"
+	gridmodel "github.com/gratiflow/flint-go/datagrid/laravel"
+	"github.com/gratiflow/flint-go/examples/starter/posts"
+	"github.com/gratiflow/flint-go/form"
 )
 
 const (

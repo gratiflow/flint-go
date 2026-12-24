@@ -3,7 +3,7 @@ package panelweb
 import (
 	"fmt"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 )
 
 // WithWidgetLinks retains static list targets for validation without calling a widget loader.

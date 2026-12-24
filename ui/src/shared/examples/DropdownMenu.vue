@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { DropdownMenu } from '@assurrussa/flint-vue'
+import { DropdownMenu } from '@gratiflow/flint-vue'
 
 const last = ref('None')
 const items = [

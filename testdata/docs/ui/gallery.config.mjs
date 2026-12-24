@@ -4,7 +4,7 @@ import { defineConfig } from 'vite'
 // Build the same page as the starter with the documented SDK and no host.
 export default defineConfig(async ({ mode }) => {
   if (!['react', 'vue'].includes(mode)) throw new Error('Expected React or Vue')
-  const { flintBuild } = await import('@assurrussa/flint-' + mode + '/build')
+  const { flintBuild } = await import('@gratiflow/flint-' + mode + '/build')
   const config = await flintBuild(mode, { entry: './gallery.ts', gallery: true })
   // The docs have one route. Keep shared dependencies in the first render,
   // then fetch the remaining examples and their sources in one background chunk.

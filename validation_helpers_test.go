@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type vhArticle struct {

@@ -15,7 +15,7 @@ export async function preview(port = 0) {
   const server = createServer((request, response) => {
     try {
       const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname)
-      if (path.startsWith('/flint/')) {
+      if (path.startsWith('/flint-go/')) {
         const name = resolve(dir, path.slice(7) + (path.endsWith('/') ? 'index.html' : ''))
         for (const file of [name, name + '.html']) {
           if (!file.startsWith(dir + sep) || !existsSync(file) || !statSync(file).isFile()) continue
@@ -30,7 +30,7 @@ export async function preview(port = 0) {
     response.writeHead(404).end()
   })
   await new Promise((start, reject) => server.once('error', reject).listen(port, '127.0.0.1', start))
-  const url = 'http://127.0.0.1:' + server.address().port + '/flint/'
+  const url = 'http://127.0.0.1:' + server.address().port + '/flint-go/'
   return { url, server }
 }
 

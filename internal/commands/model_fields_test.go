@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 func TestMakeResourceSuggestedFields(t *testing.T) {
@@ -89,7 +89,7 @@ func TestMakeResourceRejectsInvalidFieldSelections(t *testing.T) {
 		{model, "--fields=paid;drop"},
 		{"--model=" + modelsPackage + ".Missing", "--suggest"},
 		{"--model=app/missing.Post", "--suggest"},
-		{"--model=github.com/assurrussa/flint/examples/laravel-resource/models.Product", "--fields=category"},
+		{"--model=github.com/gratiflow/flint-go/examples/laravel-resource/models.Product", "--fields=category"},
 	} {
 		cmd := append([]string{"--dir", dir}, args...)
 		if _, err := runCommand(t, commands.MakeResourceCommand(), append(cmd, "Billing")...); err == nil {

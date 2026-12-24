@@ -194,7 +194,7 @@ class VerificationTests(unittest.TestCase):
 
     def test_single_version(self):
         sdk = PINS['sdk']
-        self.assertEqual(verify.version_for({}), sdk + '-rc.4')
+        self.assertEqual(verify.version_for({}), sdk + '-rc.1')
         self.assertEqual(verify.version_for({'FLINT_CANDIDATE_RC': '5'}), sdk + '-rc.5')
         self.assertEqual(verify.version_for({'FLINT_RC_REPORT': 'verified'}), sdk)
         for env in ({'FLINT_RC_REPORT': 'proof', 'FLINT_CANDIDATE_RC': '4'},

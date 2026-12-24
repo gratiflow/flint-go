@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Skeleton } from '@assurrussa/flint-vue'
+import { Skeleton } from '@gratiflow/flint-vue'
 </script>
 
 <template>

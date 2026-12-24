@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Chart } from '@assurrussa/flint-react'
+import { Chart } from '@gratiflow/flint-react'
 
 const series = [
   { key: 'orders', label: 'Orders', tone: 'accent' as const, points: [{ label: 'Mon', value: 18 }, { label: 'Tue', value: 26 }, { label: 'Wed', value: 22 }, { label: 'Thu', value: 34 }] },

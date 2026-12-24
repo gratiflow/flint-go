@@ -25,7 +25,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Output of `go list -m github.com/assurrussa/flint go.laravel.com` and `go version`.
+      description: Output of `go list -m github.com/gratiflow/flint-go go.laravel.com` and `go version`.
       placeholder: "flint v1.0.0, go.laravel.com v0.5.0, go1.27.5"
     validations:
       required: true

@@ -253,7 +253,7 @@ and [Vue planner](../examples/starter/web/testdata/consumer/TrainingPlanner.vue)
 use the same picker without submitting a Resource form.
 
 ```tsx
-import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-react'
+import { ChoicePicker, type ChoiceValue } from '@gratiflow/flint-react'
 import { useState } from 'react'
 
 function Shortlist({ source }: { source: string }) {
@@ -269,7 +269,7 @@ function Shortlist({ source }: { source: string }) {
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
-import { ChoicePicker, type ChoiceValue } from '@assurrussa/flint-vue'
+import { ChoicePicker, type ChoiceValue } from '@gratiflow/flint-vue'
 
 defineProps<{ source: string }>()
 const ids = ref<ChoiceValue>([])
@@ -576,7 +576,7 @@ flint.BelongsToMany[Team, Department](
 
 ### UI SDK v2
 
-`<TreePicker>` is exported from `@assurrussa/flint-react` and `@assurrussa/flint-vue`, and `createTreePicker` (plus `buildVisibleTreeRows` and `selectedTreeIds`) from `@assurrussa/flint-react/controllers` and `@assurrussa/flint-vue/controllers`, with full WAI-ARIA `tree` keyboard navigation (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`/`End`, `Enter`/`Space`, `Escape`).
+`<TreePicker>` is exported from `@gratiflow/flint-react` and `@gratiflow/flint-vue`, and `createTreePicker` (plus `buildVisibleTreeRows` and `selectedTreeIds`) from `@gratiflow/flint-react/controllers` and `@gratiflow/flint-vue/controllers`, with full WAI-ARIA `tree` keyboard navigation (`ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight`, `Home`/`End`, `Enter`/`Space`, `Escape`).
 
 For custom sources set `selectable: false` and an optional localized
 `disabledReason` on a node. React and Vue render the reason as plain text.

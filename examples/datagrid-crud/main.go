@@ -26,8 +26,8 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/datagrid"
-	gridmodel "github.com/assurrussa/flint/datagrid/laravel"
+	"github.com/gratiflow/flint-go/datagrid"
+	gridmodel "github.com/gratiflow/flint-go/datagrid/laravel"
 )
 
 //go:embed products.html

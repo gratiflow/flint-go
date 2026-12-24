@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { RecordActionButton, type ActionDescriptor } from '@assurrussa/flint-vue'
+import { RecordActionButton, type ActionDescriptor } from '@gratiflow/flint-vue'
 
 const stale: ActionDescriptor = {
   collectionUrl: '/posts', action: { key: 'publish', label: 'Publish' },

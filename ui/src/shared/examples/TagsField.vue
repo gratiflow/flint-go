@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { TagsField, type Field } from '@assurrussa/flint-vue'
+import { TagsField, type Field } from '@gratiflow/flint-vue'
 
 const field: Field = {
   key: 'tags', label: 'Tags', kind: 'tags',

@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/dashboard"
 )
 
 func TestWidgetDefaultWidths(t *testing.T) {

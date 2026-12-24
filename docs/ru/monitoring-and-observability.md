@@ -47,7 +47,7 @@ wf := monitor.Workflows(monitor.WorkflowConfig{
 каналу и датам UTC. Журнал скрывает недоступные субъекты, не выводит сырые
 метаданные и работает через те же политики в Go (`panel.History().AuditEvents`).
 
-## SQL Inspector (`github.com/assurrussa/flint/inspector`)
+## SQL Inspector (`github.com/gratiflow/flint-go/inspector`)
 
 Пакет `inspector` добавляет диагностическую панель запросов, маршрутов и
 таймингов для локальной разработки и контролируемой отладки:
@@ -57,7 +57,7 @@ wf := monitor.Workflows(monitor.WorkflowConfig{
 - Встроенная привязка к текущей странице (flash-данные не утекают между
   разными вкладками) и строгий допуск через `inspector.Access`.
 
-## Метрики Prometheus (`github.com/assurrussa/flint/telemetry`)
+## Метрики Prometheus (`github.com/gratiflow/flint-go/telemetry`)
 
 Подключите `telemetry.New(telemetry.Config{Mode: telemetry.Basic})` (или
 `telemetry.Extended`), чтобы собирать тайминги запросов, попадания в кэш и

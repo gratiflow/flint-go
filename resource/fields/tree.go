@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // TreeOption customizes a hierarchical relation field declared with Tree.
 type TreeOption func(*resource.Tree)

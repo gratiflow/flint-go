@@ -19,7 +19,7 @@ import (
 	"go.laravel.com/smstest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 type nativeMailSink struct {

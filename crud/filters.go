@@ -13,7 +13,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Value is a supported filter value. Integers are passed as signed decimal values.

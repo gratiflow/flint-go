@@ -3,7 +3,7 @@ package accesscheck
 import (
 	"errors"
 
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 // PolicyFailure returns nil for a pure denial so the caller can hide a

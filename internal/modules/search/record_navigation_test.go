@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // A custom marshaler can intentionally differ from the backing model string.

@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // EditAuthorizer checks the saved live row without loading form choices or attachments.

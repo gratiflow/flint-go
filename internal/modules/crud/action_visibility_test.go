@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func renameAction(policy func(context.Context, article) error) flint.RecordAction[article] {

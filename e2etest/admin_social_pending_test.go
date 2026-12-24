@@ -11,11 +11,11 @@ import (
 	"go.laravel.com/auth/social"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
-	flintadminauth "github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintadminauth "github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestPendingSocialCodeRequiresCurrentAccess(t *testing.T) {

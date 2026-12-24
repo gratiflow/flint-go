@@ -23,11 +23,11 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/ext"
-	flintmcp "github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/ext"
+	flintmcp "github.com/gratiflow/flint-go/mcp"
 )
 
 type proposalClient struct {

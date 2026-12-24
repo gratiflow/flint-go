@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Icon } from '@assurrussa/flint-vue'
+import { Icon } from '@gratiflow/flint-vue'
 
 const night = ref(false)
 </script>

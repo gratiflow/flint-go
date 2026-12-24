@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useLocale, type SlotProps } from '@assurrussa/flint-vue'
+import { useLocale, type SlotProps } from '@gratiflow/flint-vue'
 
 defineProps<SlotProps<{ label: string }>>()
 const { t } = useLocale()

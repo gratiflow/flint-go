@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/integrations/locks"
+	"github.com/gratiflow/flint-go/integrations/locks"
 )
 
 func TestStarterRuntimeWithEarlierHostPackage(t *testing.T) {

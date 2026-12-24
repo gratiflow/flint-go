@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/numeric"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type rangeModel struct {

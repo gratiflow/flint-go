@@ -1,8 +1,7 @@
 # Установка и быстрый старт
 
-Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.4`, Go `1.27.5` и
-Laravel Go `v0.5.0` (более ранний опубликованный тег — `v1.0.0-rc.1` для
-Laravel Go `v0.4.0`). Выберите подходящий сценарий старта:
+Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.1`, Go `1.27.5` и
+Laravel Go `v0.5.0`. Выберите подходящий сценарий старта:
 
 | Компонент | Проверенная версия |
 | --- | --- |
@@ -19,7 +18,7 @@ Laravel Go `v0.4.0`). Выберите подходящий сценарий с�
 
 React используется по умолчанию; переключение на Vue не меняет Go-код ресурсов
 и страниц. Предсобранные клиенты React 19 и Vue 3.5 поставляются отдельным
-Go-модулем `github.com/assurrussa/flint-assets` без внешних зависимостей, поэтому
+Go-модулем `github.com/gratiflow/flint-go-assets` без внешних зависимостей, поэтому
 для Go-only проектов сборка фронтенда не требуется.
 
 ## Локальный предпросмотр из репозитория
@@ -27,13 +26,13 @@ Go-модулем `github.com/assurrussa/flint-assets` без внешних з�
 Чтобы быстро оценить интерфейс без интеграции в свой проект:
 
 ```sh
-git clone https://github.com/assurrussa/flint.git
-cd flint
+git clone https://github.com/gratiflow/flint-go.git
+cd flint-go
 make deps ui-build
 make minimal-vue
 ```
 
-После публикации тега `v1.0.0-rc.4` можно добавить `--branch v1.0.0-rc.4` в
+После публикации тега `v1.0.0-rc.1` можно добавить `--branch v1.0.0-rc.1` в
 `git clone`. Для React выполните `make minimal-react`. В консоли появятся
 локальный адрес и
 временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
@@ -94,18 +93,16 @@ go run . key:generate
 Установите модули Flint и `flint-assets` в каталоге проекта.
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.4
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
-go list -m github.com/assurrussa/flint go.laravel.com
+go get github.com/gratiflow/flint-go@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Ожидаемые версии: `github.com/assurrussa/flint v1.0.0-rc.4` и
-`go.laravel.com v0.5.0`. `v1.0.0-rc.4` — целевой предрелизный кандидат (в
-отличие от уже опубликованного тега `v1.0.0-rc.1` для Laravel Go `v0.4.0`, где
-ещё не было модуля `flint-assets`; до публикации тега используйте локальный
-checkout или прокси). Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+Ожидаемые версии: `github.com/gratiflow/flint-go v1.0.0-rc.1` и
+`go.laravel.com v0.5.0`. До публикации тега используйте локальный
+checkout или прокси. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0-rc.4` ([подробнее об интеграциях](integrations.md)).
+`v0.1.0-rc.1` ([подробнее об интеграциях](integrations.md)).
 
 ### Регистрация панели с независимым входом
 
@@ -113,7 +110,7 @@ Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются от�
 в `main.go` с помощью автономного CLI:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=independent
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=independent
 ```
 
 Или подключите предсобранный клиент `flintreact.FS()` (или `flintvue.FS()`)
@@ -129,10 +126,10 @@ import (
 
     "app/bootstrap"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/adminauth"
-    flintreact "github.com/assurrussa/flint-assets/react"
-    flintvue "github.com/assurrussa/flint-assets/vue"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/adminauth"
+    flintreact "github.com/gratiflow/flint-go-assets/react"
+    flintvue "github.com/gratiflow/flint-go-assets/vue"
 )
 
 func main() {
@@ -204,7 +201,7 @@ if err := panel.Run(bootstrap.Options()); err != nil {
 клиентский каталог одной командой:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint install --client=react --ui
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --ui
 cd flint-ui/react
 npm install
 npm run dev
@@ -237,4 +234,4 @@ go run . flint:doctor --strict --json
 | Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
 | Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
 | `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `adminauth.Module()` и прогоните миграции. |
-| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@assurrussa/flint-{react,vue}@1.0.0-rc.4` (`@next` для предрелизов) и пересоберите `dist/`. |
+| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@gratiflow/flint-{react,vue}@1.0.0-rc.1` (`@next` для предрелизов) и пересоберите `dist/`. |

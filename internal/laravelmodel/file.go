@@ -7,8 +7,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/resourcefiles"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/resourcefiles"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // FileKey applies the normal read policy before returning a disk object key.

@@ -28,12 +28,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/authmail"
-	flintreact "github.com/assurrussa/flint-assets/react"
-	flintvue "github.com/assurrussa/flint-assets/vue"
-	"github.com/assurrussa/flint/sociallogin"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
+	flintvue "github.com/gratiflow/flint-go-assets/vue"
+	"github.com/gratiflow/flint-go/sociallogin"
 )
 
 const socialLogin = "/staff/social/github"

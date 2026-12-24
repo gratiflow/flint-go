@@ -8,8 +8,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/appearance"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const brandPath = "/settings/brand"

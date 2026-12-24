@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func analyticsPage(canView func(*web.Request) error) flint.Module {

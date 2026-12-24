@@ -13,9 +13,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/appearance"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/appearance"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestConsumerProjectAppearance(t *testing.T) {

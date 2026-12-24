@@ -18,12 +18,12 @@ export async function componentPackage(root, client, temp) {
   const version = sdkVersion(root)
   const files = new Map()
   const pkg = {
-    name: '@assurrussa/flint-' + client + '-components',
+    name: '@gratiflow/flint-' + client + '-components',
     version,
     description: `Standalone ${client === 'react' ? 'React' : 'Vue'} DataGrid, Form, and UI primitives from Flint (no Inertia required).`,
     license: 'MIT',
-    repository: { type: 'git', url: 'https://github.com/assurrussa/flint.git', directory: 'ui' },
-    homepage: 'https://assurrussa.github.io/flint/docs/components',
+    repository: { type: 'git', url: 'https://github.com/gratiflow/flint-go.git', directory: 'ui' },
+    homepage: 'https://gratiflow.github.io/flint-go/docs/components',
     publishConfig: { access: 'public' },
     type: 'module',
     sideEffects: ['**/*.css'],
@@ -63,7 +63,7 @@ function componentReadme(pkgName, client) {
   const framework = client === 'react' ? 'React' : 'Vue'
   return `# ${pkgName}
 
-Standalone ${framework} components extracted from [Flint](https://github.com/assurrussa/flint) with zero Inertia runtime dependencies.
+Standalone ${framework} components extracted from [Flint](https://github.com/gratiflow/flint-go) with zero Inertia runtime dependencies.
 
 ## Subpaths
 

@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/laraveltest"
 	laravelredis "go.laravel.com/redis"
 
-	"github.com/assurrussa/flint/integrations/locks"
+	"github.com/gratiflow/flint-go/integrations/locks"
 )
 
 func TestLaravelPackageUsesCustomStore(t *testing.T) {

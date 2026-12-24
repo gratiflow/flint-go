@@ -11,7 +11,7 @@ import (
 
 	laravel "go.laravel.com"
 
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 // Verify the generated components against the published SDK surface, including
@@ -37,7 +37,7 @@ func TestGeneratedComponentsWithBundledSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, client := range []string{commands.ClientReact, commands.ClientVue} {
-		pkg := filepath.Join(consumer, "node_modules", "@assurrussa", "flint-"+client)
+		pkg := filepath.Join(consumer, "node_modules", "@gratiflow", "flint-"+client)
 		if err := os.MkdirAll(pkg, 0o750); err != nil {
 			t.Fatal(err)
 		}

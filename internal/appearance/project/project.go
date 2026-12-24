@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/assurrussa/flint/appearance"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/appearance"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

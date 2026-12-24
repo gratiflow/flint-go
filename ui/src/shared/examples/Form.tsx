@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Form, type FormField } from '@assurrussa/flint-react/form'
+import { Form, type FormField } from '@gratiflow/flint-react/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 

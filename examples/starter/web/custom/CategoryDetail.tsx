@@ -1,4 +1,4 @@
-import type { RecordDetailProps } from '@assurrussa/flint-react'
+import type { RecordDetailProps } from '@gratiflow/flint-react'
 
 export default function CategoryDetail({ id, values }: RecordDetailProps) {
   return <article data-testid="consumer-category-detail" data-record-id={id}>

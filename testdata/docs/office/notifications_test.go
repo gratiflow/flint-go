@@ -14,9 +14,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/testdata/docs/office"
-	"github.com/assurrussa/flint/inbox"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/testdata/docs/office"
+	"github.com/gratiflow/flint-go/inbox"
 )
 
 func TestOfficeFeedback(t *testing.T) {

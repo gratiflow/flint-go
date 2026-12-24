@@ -5,8 +5,8 @@ package flintmcp
 import (
 	"errors"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 // Config supplies the host's optional scope binding.

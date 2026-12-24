@@ -14,13 +14,13 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/internal/adminauth"
-	panelmodel "github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	panelmodel "github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func checkDetailGallery(

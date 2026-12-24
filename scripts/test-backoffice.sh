@@ -16,7 +16,7 @@ shared="$(go env GOMODCACHE)"
 export PATH="$toolchain/bin:$PATH"
 export GOPROXY="file://$work/proxy,file://$shared/cache/download,${GOPROXY:-https://proxy.golang.org}"
 export GONOPROXY=none
-export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/flint-assets,example.test/backoffice"
+export GONOSUMDB="github.com/gratiflow/flint-go,github.com/gratiflow/flint-go-assets,example.test/backoffice"
 export GOMODCACHE="$work/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
 
@@ -58,9 +58,9 @@ for name in (
     "views", "ui/scaffold", "ui/src/native",
 ):
     files.extend((root / name).rglob("*"))
-publish("github.com/assurrussa/flint", "v0.0.0-flint.0", (root / "go.mod").read_bytes(), root, files)
+publish("github.com/gratiflow/flint-go", "v0.0.0-flint.0", (root / "go.mod").read_bytes(), root, files)
 build_assets_module(root / "ui" / "dist", assets_dir)
-publish("github.com/assurrussa/flint-assets", "v0.0.0-flint.0", (assets_dir / "go.mod").read_bytes(),
+publish("github.com/gratiflow/flint-go-assets", "v0.0.0-flint.0", (assets_dir / "go.mod").read_bytes(),
         assets_dir, (p for p in assets_dir.rglob("*") if p.name != "go.mod"))
 for version, directory in (("v1.0.0", "previous"), ("v1.1.0", "panel")):
     source = fixtures / directory
@@ -74,7 +74,7 @@ for host in shop warehouse; do
     (
         cd "$work/$host"
         go mod init "example.test/$host"
-        go mod edit -require=github.com/assurrussa/flint-assets@v0.0.0-flint.0
+        go mod edit -require=github.com/gratiflow/flint-go-assets@v0.0.0-flint.0
         for stage in install upgrade; do
             version=v1.0.0
             if [ "$stage" = upgrade ]; then version=v1.1.0; fi
@@ -82,8 +82,8 @@ for host in shop warehouse; do
             go mod edit "-require=example.test/backoffice@$version"
             BACKOFFICE_STAGE="$stage" go test -buildvcs=false -trimpath -mod=mod -count=1 .
             test "$(go list -m example.test/backoffice)" = "example.test/backoffice $version"
-            test "$(go list -m github.com/assurrussa/flint)" = "github.com/assurrussa/flint v0.0.0-flint.0"
-            test "$(go list -m github.com/assurrussa/flint-assets)" = "github.com/assurrussa/flint-assets v0.0.0-flint.0"
+            test "$(go list -m github.com/gratiflow/flint-go)" = "github.com/gratiflow/flint-go v0.0.0-flint.0"
+            test "$(go list -m github.com/gratiflow/flint-go-assets)" = "github.com/gratiflow/flint-go-assets v0.0.0-flint.0"
         done
     ) >"$work/$host.log" 2>&1 &
     pids="$pids $!:$host"

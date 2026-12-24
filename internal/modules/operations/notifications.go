@@ -13,11 +13,11 @@ import (
 	"go.laravel.com/notification"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/modules/notifprefs"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // OperationNotice lets a host build one message for an authorized operation
@@ -123,7 +123,7 @@ func (p *Service) dispatchNotices(ctx context.Context) error {
 }
 
 // JobName preserves jobs queued before the module moved out of flint.
-func (OperationNoticeJob) JobName() string { return "github.com/assurrussa/flint.OperationNoticeJob" }
+func (OperationNoticeJob) JobName() string { return "github.com/gratiflow/flint-go.OperationNoticeJob" }
 
 // Handle claims one delivery. A retry rereads all permissions and contacts.
 // A lease prevents a previous attempt from acknowledging a newer one.

@@ -18,7 +18,7 @@ def build(work):
         return subprocess.check_output([env.get('GO', 'go'), *args], cwd=work, env=env, text=True)
 
     go('mod', 'init', 'example.test/office')
-    module = 'github.com/assurrussa/flint'
+    module = 'github.com/gratiflow/flint-go'
     go('mod', 'edit', f'-require={module}@v0.0.0', f'-replace={module}={root}')
     deps = go('list', '-mod=mod', '-deps', '.').splitlines()
     if any(pkg.startswith(module + '/examples/starter') for pkg in deps):

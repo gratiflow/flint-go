@@ -9,8 +9,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type specRecord struct {

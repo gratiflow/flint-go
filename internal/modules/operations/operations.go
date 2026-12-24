@@ -14,12 +14,12 @@ import (
 	"go.laravel.com/notification"
 	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/modules/notifprefs"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // Config uses a durable Laravel queue and a private disk shared by web and workers.

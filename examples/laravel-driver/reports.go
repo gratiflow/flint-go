@@ -11,7 +11,7 @@ import (
 	"go.laravel.com/cache"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // Cache registers a process-local store that Laravel can select with CACHE_STORE=reports.

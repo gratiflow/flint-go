@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // CloneGridPresentation snapshots the host's grid options for deferred registration and descriptors.

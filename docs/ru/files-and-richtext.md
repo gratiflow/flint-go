@@ -50,11 +50,11 @@ fields.FileFromProfile("avatar", "Аватар", "product-images", fields.Editab
 
 Для крупных видео и файлов подключите опциональные модули из `integrations/`:
 
-- **`github.com/assurrussa/flint/integrations/gouploads`** — добавляет протокол
+- **`github.com/gratiflow/flint-go/integrations/gouploads`** — добавляет протокол
   TUS (возобновляемые загрузки по частям) поверх уже объявленных полей и
   политик ресурсов. Отдельный список разрешённых ресурсов для транспорта не
   требуется.
-- **`github.com/assurrussa/flint/integrations/mediaresizer`** — управляет
+- **`github.com/gratiflow/flint-go/integrations/mediaresizer`** — управляет
   профилями генерации превью и оптимизации изображений в той же транзакции
   записи, что и ресурс.
 

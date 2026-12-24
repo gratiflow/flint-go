@@ -12,10 +12,10 @@ import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = '/assurrussa/flint'
+LIBRARY = '/gratiflow/flint-go'
 TITLE = 'Flint for Laravel Go'
 SOURCE = re.compile(r'^Source:[ \t]*(\S+)[^\n]*', re.M)
-FLINT_FILE = re.compile(r'https://github\.com/assurrussa/flint/blob/[^/?#]+/([^\s?#]+)')
+FLINT_FILE = re.compile(r'https://github\.com/gratiflow/flint-go/blob/[^/?#]+/([^\s?#]+)')
 CASES = ROOT / 'testdata/docs/context7.json'
 SCORING_VERSION = 2
 
@@ -96,7 +96,7 @@ def questions():
     # An obsolete install command still contains the right module name.
     # Require the exact version currently recommended to a new host.
     guide = (ROOT / 'docs/installation.md').read_text()
-    command, = re.findall(r'^go get github\.com/assurrussa/flint@\S+$', guide, re.M)
+    command, = re.findall(r'^go get github\.com/gratiflow/flint-go@\S+$', guide, re.M)
     install = next(case for case in cases if case['id'] == 'install')
     install['evidence'] = [command]
     return cases
@@ -118,7 +118,7 @@ def has_evidence(text, term):
     # Keep punctuation on open expressions such as .Menu( and Validate[.
     left = r'(?<!\w)' if term[0].isalnum() else ''
     right = r'(?!\w)' if term[-1].isalnum() else ''
-    if term.startswith(('go get ', '@assurrussa/')) or term[0].isdigit():
+    if term.startswith(('go get ', '@gratiflow/')) or term[0].isdigit():
         right = r'(?![\w+/@-]|\.\w)'
     elif term.startswith('flint:'):
         right = r'(?![\w-]|:\w)'

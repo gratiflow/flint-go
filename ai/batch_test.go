@@ -6,9 +6,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type batchOperations struct{ sampleOperations }

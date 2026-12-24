@@ -2,7 +2,7 @@
 import re
 import subprocess
 
-CORE = 'github.com/assurrussa/flint'
+CORE = 'github.com/gratiflow/flint-go'
 UPLOADS, MCP, MEDIA, ANALYTICS, AUTHHUB, NOTIFYHUB, OIDC, LOCKS = (
     f'{CORE}/integrations/{name}'
     for name in ('gouploads', 'mcp', 'mediaresizer', 'analytics', 'authhub', 'notifyhub', 'oidc', 'locks')

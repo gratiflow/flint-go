@@ -10,10 +10,10 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/form"
-	"github.com/assurrussa/flint/internal/listquery"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/internal/listquery"
 )
 
 const searchFilter = "search"

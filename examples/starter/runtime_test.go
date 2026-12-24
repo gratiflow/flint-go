@@ -6,7 +6,7 @@ import (
 
 	"go.laravel.com/config"
 
-	bridge "github.com/assurrussa/flint/integrations/gouploads"
+	bridge "github.com/gratiflow/flint-go/integrations/gouploads"
 )
 
 func TestStarterPhotoWorkerRequiresPhotoFields(t *testing.T) {

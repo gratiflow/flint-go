@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 func TestDemoOrderTransitions(t *testing.T) {

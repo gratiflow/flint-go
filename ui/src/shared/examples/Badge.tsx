@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Checkbox } from '@assurrussa/flint-react'
+import { Badge, Checkbox } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [done, setDone] = useState(false)

@@ -43,15 +43,14 @@ with `sqlite.Driver` added in `bootstrap/app.go` as shown in
 [Installation](installation.md#new-project-without-a-site-login)) or an empty
 PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
 `SESSION_DRIVER=database`, generate the application key once and install Flint
-and its prebuilt client assets (`v1.0.0-rc.4` targets this pre-release
-candidate on Laravel Go `v0.5.0`, distinct from the earlier published
-`v1.0.0-rc.1` release):
+and its prebuilt client assets (`v1.0.0-rc.1` targets this pre-release
+candidate on Laravel Go `v0.5.0`):
 
 ```sh
 go mod tidy
 go run . key:generate
-go get github.com/assurrussa/flint@v1.0.0-rc.4
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
+go get github.com/gratiflow/flint-go@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
 ```
 
 Replace `main.go` with this entry point.
@@ -66,10 +65,10 @@ import (
 
     "app/bootstrap"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/adminauth"
-    flintreact "github.com/assurrussa/flint-assets/react"
-    flintvue "github.com/assurrussa/flint-assets/vue"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/adminauth"
+    flintreact "github.com/gratiflow/flint-go-assets/react"
+    flintvue "github.com/gratiflow/flint-go-assets/vue"
 )
 
 func main() {
@@ -202,8 +201,8 @@ import (
     "go.laravel.com/db"
     "go.laravel.com/model"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/resource"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/resource"
 )
 
 func authorizeEditor(ctx context.Context) error {
@@ -242,8 +241,8 @@ package main
 import (
     "context"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/resource"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/resource"
 )
 
 func authorizeEditor(ctx context.Context) error {
@@ -271,10 +270,10 @@ import (
 
     "app/models"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/crud"
-    "github.com/assurrussa/flint/resource"
-    "github.com/assurrussa/flint/resource/fields"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/crud"
+    "github.com/gratiflow/flint-go/resource"
+    "github.com/gratiflow/flint-go/resource/fields"
 )
 
 func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {
@@ -356,8 +355,8 @@ import (
 
     "app/models"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/resource"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/resource"
 )
 
 func publishPost() flint.ActionSpec[models.Post] {
@@ -431,8 +430,8 @@ import (
     "go.laravel.com/laraveltest"
     "go.laravel.com/model"
 
-    "github.com/assurrussa/flint"
-    flintreact "github.com/assurrussa/flint-assets/react"
+    "github.com/gratiflow/flint-go"
+    flintreact "github.com/gratiflow/flint-go-assets/react"
 )
 
 func TestPublishPost(t *testing.T) {

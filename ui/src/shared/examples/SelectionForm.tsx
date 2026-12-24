@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SelectionForm, type SelectionField } from '@assurrussa/flint-react/form'
+import { SelectionForm, type SelectionField } from '@gratiflow/flint-react/form'
 
 const fields: SelectionField[] = [
   { key: 'title', label: 'Title', kind: 'text' },

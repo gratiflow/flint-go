@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, refreshNavigationBadges, type SlotProps } from '@assurrussa/flint-vue'
+import { Button, refreshNavigationBadges, type SlotProps } from '@gratiflow/flint-vue'
 
 defineProps<SlotProps>()
 </script>

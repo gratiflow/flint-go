@@ -26,29 +26,29 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/examples/starter/database/migrations"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
-	"github.com/assurrussa/flint/examples/starter/handlers/sessions"
-	starterlang "github.com/assurrussa/flint/examples/starter/lang"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/examples/starter/resources"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/monitor"
-	"github.com/assurrussa/flint/operations"
-	flintprofile "github.com/assurrussa/flint/profile"
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/telemetry"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/examples/starter/database/migrations"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/handlers/sessions"
+	starterlang "github.com/gratiflow/flint-go/examples/starter/lang"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/policies"
+	"github.com/gratiflow/flint-go/examples/starter/resources"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/monitor"
+	"github.com/gratiflow/flint-go/operations"
+	flintprofile "github.com/gratiflow/flint-go/profile"
+	"github.com/gratiflow/flint-go/realtime"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 // DefaultClientFS optionally supplies embedded client assets (for example
-// github.com/assurrussa/flint-assets/{react,vue}) when FLINT_CLIENT_DIR is unset.
+// github.com/gratiflow/flint-go-assets/{react,vue}) when FLINT_CLIENT_DIR is unset.
 var DefaultClientFS func(flint.Client) fs.FS
 
 const (

@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ValidObjectKey restricts a stored key to the file field's configured directory.

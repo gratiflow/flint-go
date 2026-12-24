@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 // A component has one server declaration and one file per supported client.

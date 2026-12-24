@@ -18,7 +18,7 @@ const locales = {
       nav: [
         { text: 'Guide', link: '/docs/', activeMatch: '^/(docs|examples|integrations|realtime)/' },
         { text: 'API', link: '/reference/packages', activeMatch: '^/reference/' },
-        { text: 'Context7', link: 'https://context7.com/assurrussa/flint', target: '_blank' },
+        { text: 'Context7', link: 'https://context7.com/gratiflow/flint-go', target: '_blank' },
       ],
       sidebar,
       outline: { level: [2, 3], label: 'On this page' },
@@ -39,7 +39,7 @@ if (ruRoutes?.length) {
       nav: [
         { text: 'Руководство', link: '/ru/docs/', activeMatch: '^/ru/docs/' },
         { text: 'API (EN)', link: '/reference/packages', activeMatch: '^/reference/' },
-        { text: 'Context7', link: 'https://context7.com/assurrussa/flint', target: '_blank' },
+        { text: 'Context7', link: 'https://context7.com/gratiflow/flint-go', target: '_blank' },
       ],
       sidebar: ruSidebar,
       outline: { level: [2, 3], label: 'На этой странице' },
@@ -84,7 +84,7 @@ export default defineConfig({
     logo: '/mark.svg',
     siteTitle: 'Flint',
     i18nRouting: false,
-    socialLinks: [{ icon: 'github', link: 'https://github.com/assurrussa/flint' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/gratiflow/flint-go' }],
     manual: {
       ref, versions, channel, shortVersion, installation, goVersion, laravelVersion, prerelease,
       enPaths: manual.enPaths || [], ruPaths: manual.ruPaths || [],

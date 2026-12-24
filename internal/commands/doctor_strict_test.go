@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint/internal/importing"
+	"github.com/gratiflow/flint-go/internal/importing"
 )
 
 func TestStrictDoctorUsesPrimaryAndRedactsErrors(t *testing.T) {

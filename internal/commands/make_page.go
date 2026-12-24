@@ -13,7 +13,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makePageCommand struct {
@@ -48,8 +48,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"{{if .Host}}
-	"github.com/assurrussa/flint/resource"{{end}}
+	"github.com/gratiflow/flint-go"{{if .Host}}
+	"github.com/gratiflow/flint-go/resource"{{end}}
 )
 
 // {{.DataStruct}} is the typed Inertia payload returned to {{.Component}}.
@@ -82,7 +82,7 @@ func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error, {{end}}api ..
 `))
 
 	pageReactTemplate = template.Must(template.New("page-react").Parse(`import { router } from '@inertiajs/react'
-import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@assurrussa/flint-react'
+import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@gratiflow/flint-react'
 
 interface {{.DataStruct}} {
   summary: string
@@ -114,7 +114,7 @@ export default function {{.FuncName}}({ page, data }: PageProps<{{.DataStruct}}>
 
 	pageVueTemplate = template.Must(template.New("page-vue").Parse(`<script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@assurrussa/flint-vue'
+import { Alert, Button, PageHeader, Panel, Stack, useLocale, type PageProps } from '@gratiflow/flint-vue'
 
 interface {{.DataStruct}} {
   summary: string

@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestIndependentGoogleLoginAndAnalytics(t *testing.T) {

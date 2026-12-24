@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // The scope callback may outlive the registration that admitted the key.

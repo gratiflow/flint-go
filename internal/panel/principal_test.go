@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 func TestPreferenceKeyVectors(t *testing.T) {

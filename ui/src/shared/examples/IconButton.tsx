@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { IconButton } from '@assurrussa/flint-react'
+import { IconButton } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [saved, setSaved] = useState(false)

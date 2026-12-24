@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, EmptyState } from '@assurrussa/flint-vue'
+import { Button, EmptyState } from '@gratiflow/flint-vue'
 </script>
 
 <template>

@@ -5,11 +5,11 @@ package profile
 import (
 	"fmt"
 
-	"github.com/assurrussa/flint/form"
-	profilemod "github.com/assurrussa/flint/internal/modules/profile"
-	"github.com/assurrussa/flint/internal/modules/staffprofiles"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/form"
+	profilemod "github.com/gratiflow/flint-go/internal/modules/profile"
+	"github.com/gratiflow/flint-go/internal/modules/staffprofiles"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

@@ -18,8 +18,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

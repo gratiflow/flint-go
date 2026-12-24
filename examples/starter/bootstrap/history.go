@@ -8,10 +8,10 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

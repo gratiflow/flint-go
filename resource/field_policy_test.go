@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestFieldPolicyZeroAndConstructors(t *testing.T) {

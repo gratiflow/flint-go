@@ -20,11 +20,11 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	flintreact "github.com/assurrussa/flint-assets/react"
-	flintvue "github.com/assurrussa/flint-assets/vue"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
+	flintvue "github.com/gratiflow/flint-go-assets/vue"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func main() {

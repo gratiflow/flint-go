@@ -14,12 +14,12 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 const strictDoctor = "flint:doctor --strict --json"

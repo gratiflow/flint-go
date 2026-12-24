@@ -12,8 +12,8 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 type makeModuleCommand struct {
@@ -43,7 +43,7 @@ var resourceModuleGoTemplate = template.Must(template.New("resource-module").Par
 import (
 	"slices"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // {{.FuncName}} contributes resources to the panel's existing CRUD module.
@@ -60,8 +60,8 @@ var moduleGoTemplate = template.Must(template.New("module").Parse(`package {{.Pa
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"{{if .HostAuth}}
-	"github.com/assurrussa/flint/resource"{{end}}
+	"github.com/gratiflow/flint-go"{{if .HostAuth}}
+	"github.com/gratiflow/flint-go/resource"{{end}}
 )
 
 {{if .HostAuth -}}

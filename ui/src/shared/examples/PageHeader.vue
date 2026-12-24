@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button, PageHeader } from '@assurrussa/flint-vue'
+import { Button, PageHeader } from '@gratiflow/flint-vue'
 
 const count = ref(2)
 </script>

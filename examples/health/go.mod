@@ -1,9 +1,9 @@
-module github.com/assurrussa/flint/examples/health
+module github.com/gratiflow/flint-go/examples/health
 
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0
+	github.com/gratiflow/flint-go v0.0.0
 	github.com/spatie/laravel-health-go v0.1.3
 	go.laravel.com v0.5.0
 )
@@ -70,4 +70,4 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 )
 
-replace github.com/assurrussa/flint => ../..
+replace github.com/gratiflow/flint-go => ../..

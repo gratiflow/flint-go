@@ -10,11 +10,11 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/examples/starter/database/migrations"
-	"github.com/assurrussa/flint/profile"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/examples/starter/database/migrations"
+	"github.com/gratiflow/flint-go/profile"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

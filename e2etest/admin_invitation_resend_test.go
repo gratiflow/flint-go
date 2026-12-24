@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint/authmail"
+	"github.com/gratiflow/flint-go/authmail"
 )
 
 func checkInvitationResend(

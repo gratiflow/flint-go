@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func main() {
@@ -39,7 +39,7 @@ func options(password string) laravel.Options {
 	// This is the only Flint wiring. A real application supplies its own
 	// login and admission policy; omit ResolvePrincipal to use Laravel Auth.
 	// Outside a Flint source checkout, pass ClientFS: flintreact.FS() (or
-	// flintvue.FS()) from github.com/assurrussa/flint-assets/{react,vue}.
+	// flintvue.FS()) from github.com/gratiflow/flint-go-assets/{react,vue}.
 	admin := flint.New(flint.Config{
 		BasePath:         os.Getenv("FLINT_MINIMAL_BASE_PATH"),
 		Client:           flint.Client(os.Getenv("FLINT_MINIMAL_CLIENT")),

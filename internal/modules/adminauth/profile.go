@@ -9,12 +9,12 @@ import (
 	"go.laravel.com/session"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/modules/profile"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/appearance"
+	"github.com/gratiflow/flint-go/internal/modules/profile"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 func ProfileModule(cfg Config) panelweb.Module {

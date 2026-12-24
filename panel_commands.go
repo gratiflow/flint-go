@@ -7,10 +7,10 @@ import (
 
 	laravel "go.laravel.com"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/commands"
-	"github.com/assurrussa/flint/internal/rbaccache"
-	"github.com/assurrussa/flint/internal/rbacsql"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/rbaccache"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 )
 
 func (p *Panel) registerCommands(

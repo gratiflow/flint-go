@@ -10,9 +10,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/testdata/resource-modules/models"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/testdata/resource-modules/models"
 )
 
 func TestGeneratedFieldsDenyAccessUntilReviewed(t *testing.T) {

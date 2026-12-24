@@ -15,9 +15,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/assurrussa/flint"
-	coremcp "github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	coremcp "github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestDeveloperBuilder(t *testing.T) {

@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 func checkDemoProductImport(t *testing.T, app *laraveltest.Client, browser starterBrowser, token string) {

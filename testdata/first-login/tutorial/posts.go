@@ -5,10 +5,10 @@ import (
 
 	"app/models"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func posts(actions ...flint.RecordAction[models.Post]) flint.Registration {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onScopeDispose, ref } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import { Alert, Badge, Button, PageHeader, Panel, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@assurrussa/flint-vue'
+import { Alert, Badge, Button, PageHeader, Panel, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@gratiflow/flint-vue'
 import type { Review } from '../reports'
 import '../reports.css'
 

@@ -11,11 +11,11 @@ import (
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/telemetry"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 type (

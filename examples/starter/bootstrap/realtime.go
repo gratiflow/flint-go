@@ -25,12 +25,12 @@ import (
 	"go.laravel.com/session"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/realtime"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/policies"
+	"github.com/gratiflow/flint-go/realtime"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

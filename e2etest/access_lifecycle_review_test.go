@@ -8,8 +8,8 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
 )
 
 func TestAccessRestartsAfterLifetimeCancellation(t *testing.T) {

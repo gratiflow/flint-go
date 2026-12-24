@@ -8,8 +8,8 @@ import (
 
 	"go.laravel.com/lang"
 
-	"github.com/assurrussa/flint/internal/locale"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/locale"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func safeLangLocale(ctx context.Context) (language string) {

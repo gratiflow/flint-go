@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PageHeader, Panel, type PageProps } from '@assurrussa/flint-vue'
+import { PageHeader, Panel, type PageProps } from '@gratiflow/flint-vue'
 import type { Detail } from '../reports'
 import '../reports.css'
 

@@ -1,6 +1,6 @@
 # Realtime updates (WebSocket)
 
-The optional `github.com/assurrussa/flint/realtime` package protects Pusher
+The optional `github.com/gratiflow/flint-go/realtime` package protects Pusher
 private and presence channels with Flint permissions over `gowebsocket`, while
 enforcing session expiry and a bounded RCU revocation window.
 

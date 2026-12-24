@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Rating } from '@assurrussa/flint-react'
+import { Rating } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [value, setValue] = useState('3')

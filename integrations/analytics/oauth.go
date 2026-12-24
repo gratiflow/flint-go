@@ -16,7 +16,7 @@ import (
 	"google.golang.org/api/option"
 	search "google.golang.org/api/searchconsole/v1"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // GoogleOAuth configures the separate, read-only Google consent flow. The

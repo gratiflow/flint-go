@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SettingComponentProps } from '@assurrussa/flint-vue'
+import type { SettingComponentProps } from '@gratiflow/flint-vue'
 
 defineProps<SettingComponentProps>()
 </script>

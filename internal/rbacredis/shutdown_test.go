@@ -11,7 +11,7 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 
-	"github.com/assurrussa/flint/internal/rbacredis"
+	"github.com/gratiflow/flint-go/internal/rbacredis"
 )
 
 const (

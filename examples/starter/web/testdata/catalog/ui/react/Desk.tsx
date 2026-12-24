@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { PageHeader, Panel, SectionEditor, type PageProps, type SectionDescriptor, type SectionForm } from '@assurrussa/flint-react'
-import { DataGrid } from '@assurrussa/flint-react/datagrid'
+import { PageHeader, Panel, SectionEditor, type PageProps, type SectionDescriptor, type SectionForm } from '@gratiflow/flint-react'
+import { DataGrid } from '@gratiflow/flint-react/datagrid'
 import { columns, updateRows, type Desk } from '../desk'
 
 export default function CatalogDesk({ page, data }: PageProps<Desk<SectionForm>>) {

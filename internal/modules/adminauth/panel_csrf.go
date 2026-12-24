@@ -5,8 +5,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func isStaleHTMLForm(r *web.Request, response *web.Response) bool {

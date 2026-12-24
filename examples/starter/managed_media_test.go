@@ -32,11 +32,11 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/database/seeders"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/integrations/mediaresizer"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type managedTestRequest struct {

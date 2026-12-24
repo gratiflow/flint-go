@@ -11,7 +11,7 @@ const main = { key: 'main', title: 'Main', ref: git('rev-parse', 'HEAD') }
 const releases = JSON.parse(readFileSync('versions.json', 'utf8'))
 const versions = [main, ...releases].map(release => {
   if (!/^[a-z0-9][a-z0-9.-]*$/.test(release.key) || !/^[a-f0-9]{40}$/.test(release.ref)) throw new Error('Invalid documentation revision')
-  return { ...release, base: '/flint/' + (release.key === 'main' ? '' : release.key + '/') }
+  return { ...release, base: '/flint-go/' + (release.key === 'main' ? '' : release.key + '/') }
 })
 if (new Set(versions.map(item => item.key)).size !== versions.length) throw new Error('Duplicate version path')
 const run = (command, args, env) => execFileSync(command, args, { stdio: 'inherit', env })

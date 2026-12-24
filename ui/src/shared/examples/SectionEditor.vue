@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SectionEditor, type SectionRequest } from '@assurrussa/flint-vue'
+import { SectionEditor, type SectionRequest } from '@gratiflow/flint-vue'
 
 const section = { key: 'delivery', saveUrl: '', snapshot: '1', values: { note: 'Reception' } }
 const fields = [{ key: 'note', label: 'Delivery note' }]

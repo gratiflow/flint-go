@@ -7,13 +7,13 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	admincrud "github.com/assurrussa/flint/internal/modules/crud"
-	"github.com/assurrussa/flint/internal/modules/modelfields"
-	"github.com/assurrussa/flint/internal/panelregistry"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	admincrud "github.com/gratiflow/flint-go/internal/modules/crud"
+	"github.com/gratiflow/flint-go/internal/modules/modelfields"
+	"github.com/gratiflow/flint-go/internal/panelregistry"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type (

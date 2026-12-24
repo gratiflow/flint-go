@@ -1,4 +1,4 @@
-import { useLocale, type SlotProps } from '@assurrussa/flint-react'
+import { useLocale, type SlotProps } from '@gratiflow/flint-react'
 
 export default function Hint({ data }: SlotProps<{ label: string }>) {
   const { t } = useLocale()

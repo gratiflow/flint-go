@@ -16,11 +16,11 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/panelstore"
-	flintmonitor "github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/internal/appearance"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	flintmonitor "github.com/gratiflow/flint-go/monitor"
 )
 
 const (

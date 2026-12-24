@@ -16,7 +16,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // InstallConfig configures standalone or Artisan Flint panel scaffolding.
@@ -54,10 +54,10 @@ import (
 
 	"go.laravel.com/vite"
 {{end}}
-	"github.com/assurrussa/flint"{{if .Independent}}
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"{{end}}{{if not .CustomUI}}
-	flintassets "github.com/assurrussa/flint-assets/{{.Client}}"{{end}}
+	"github.com/gratiflow/flint-go"{{if .Independent}}
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"{{end}}{{if not .CustomUI}}
+	flintassets "github.com/gratiflow/flint-go-assets/{{.Client}}"{{end}}
 )
 
 {{if .Independent -}}
@@ -229,7 +229,7 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 
 	lines = append(lines,
 		"Next steps:",
-		"  1. go get github.com/assurrussa/flint-assets@"+assetsModuleTag(currentFlintVersion()),
+		"  1. go get github.com/gratiflow/flint-go-assets@"+assetsModuleTag(currentFlintVersion()),
 	)
 	if independent {
 		lines = append(lines,

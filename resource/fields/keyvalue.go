@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // KeyValue declares a string dictionary field backed by db.JSON[map[string]string].
 func KeyValue(key, label string, options ...Option) resource.Field {

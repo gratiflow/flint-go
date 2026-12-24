@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Alert, IconButton, PageHeader, Panel, Select, Tooltip, panelRequest, type PageProps,
-} from '@assurrussa/flint-react'
+} from '@gratiflow/flint-react'
 import { dailyVisits, type Metrics, type Report } from './reports'
 import './reports.css'
 

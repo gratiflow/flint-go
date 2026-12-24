@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func TestStarterLoginFavicon(t *testing.T) {

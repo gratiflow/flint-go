@@ -6,10 +6,10 @@ import (
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/operations"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/operations"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Export prepares the whole authorized selection. The caller must

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChoicePicker, Shell, type ChoiceValue, type ShellProps } from '@assurrussa/flint-react'
+import { ChoicePicker, Shell, type ChoiceValue, type ShellProps } from '@gratiflow/flint-react'
 import { resolveInstructors } from './instructors'
 
 export default function TrainingPlanner({ instructorsURL, ...shell }: ShellProps & { instructorsURL: string }) {

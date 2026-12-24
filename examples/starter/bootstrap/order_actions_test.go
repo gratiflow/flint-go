@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestDemoOrderCancellationComment(t *testing.T) {

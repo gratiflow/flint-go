@@ -31,7 +31,7 @@
 
 ## Модульная структура Go-пакетов
 
-Корень `github.com/assurrussa/flint` отвечает за сборку панели (`New`, `Panel`,
+Корень `github.com/gratiflow/flint-go` отвечает за сборку панели (`New`, `Panel`,
 `Shell`, `CRUD`, `Model`, `Resource`), маршрутизацию, автономные `Grid`/`Form`
 и хелперы Eloquent CRUD (`ModelPolicy`, `AuthorizeOperations`, `ValidateForm`,
 `ValidatePatchForm`, `ValidateRules`, `ValidatePatchRules`, `DeleteDenied`,
@@ -40,15 +40,15 @@
 
 | Подпакет | Основные точки входа |
 | --- | --- |
-| `github.com/assurrussa/flint/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
-| `github.com/assurrussa/flint/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.MFARequired` |
-| `github.com/assurrussa/flint/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
-| `github.com/assurrussa/flint/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
-| `github.com/assurrussa/flint/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
-| `github.com/assurrussa/flint/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
-| `github.com/assurrussa/flint/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
-| `github.com/assurrussa/flint/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
-| `github.com/assurrussa/flint/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
+| `github.com/gratiflow/flint-go/access` | `access.Module`, `access.Config`, `access.Preview`, `access.Policies`, `access.ScopeRef` |
+| `github.com/gratiflow/flint-go/adminauth` | `adminauth.Module`, `adminauth.Config`, `adminauth.SecurityConfig`, `adminauth.MFARequired` |
+| `github.com/gratiflow/flint-go/profile` | `profile.Module`, `profile.StaffModule`, `profile.FieldsFromForm`, `profile.SectionFromForm` |
+| `github.com/gratiflow/flint-go/operations` | `operations.Module`, `operations.Config`, `operations.Export`, `operations.Import`, `operations.ExportFile` |
+| `github.com/gratiflow/flint-go/history` | `history.AuditModule`, `history.For`, `history.AuditSource` |
+| `github.com/gratiflow/flint-go/inbox` | `inbox.Module`, `inbox.Preferences`, `inbox.Message`, `inbox.Kind` |
+| `github.com/gratiflow/flint-go/monitor` | `monitor.Queues`, `monitor.Workflows`, `monitor.ModelFields` |
+| `github.com/gratiflow/flint-go/dashboard` | `dashboard.Metric`, `dashboard.Chart`, `dashboard.CountModel`, `dashboard.SumModel`, `dashboard.AvgModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| `github.com/gratiflow/flint-go/authmail` | `authmail.FromConfig`, `authmail.Laravel`, `authmail.NewOTP` |
 
 ## Контекст приложения и личность (`Principal`)
 

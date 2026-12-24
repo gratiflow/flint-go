@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DescriptionList } from '@assurrussa/flint-vue'
+import { DescriptionList } from '@gratiflow/flint-vue'
 </script>
 
 <template>

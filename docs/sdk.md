@@ -1,7 +1,7 @@
 # Client SDK
 
 Prebuilt React and Vue clients are available via
-`github.com/assurrussa/flint-assets/{react,vue}`. Use a custom client when
+`github.com/gratiflow/flint-go-assets/{react,vue}`. Use a custom client when
 you need your own Inertia pages, field components, widgets or slots.
 The host builds the selected SDK with its own extension code.
 Try the [component gallery](ui-components.md) to copy a working example.
@@ -25,12 +25,12 @@ field type for a standalone form.
 | `/datagrid` | [DataGrid](../reference/sdk/react.md#datagriddatagrid) | [DataGrid](../reference/sdk/vue.md#datagriddatagrid) | Table, selection controls supplied by the caller and layout |
 | `/build` | [flintBuild](../reference/sdk/react.md#buildflintbuild) | [flintBuild](../reference/sdk/vue.md#buildflintbuild) | Vite setup, capabilities and extension metadata |
 
-The complete package names are `@assurrussa/flint-react` and
-`@assurrussa/flint-vue`. Both packages publish compiled ESM modules, CSS
+The complete package names are `@gratiflow/flint-react` and
+`@gratiflow/flint-vue`. Both packages publish compiled ESM modules, CSS
 and `.d.ts` declarations to npm with SemVer peer ranges (`vite: ^8.0.0`,
 `react: ^18.2.0 || ^19.0.0`, `vue: ^3.5.0`). For applications that need no
 custom frontend code, import the prebuilt embedded bundle from
-`github.com/assurrussa/flint-assets/react` or `github.com/assurrussa/flint-assets/vue`
+`github.com/gratiflow/flint-go-assets/react` or `github.com/gratiflow/flint-go-assets/vue`
 and pass `.FS()` to `flint.Config.ClientFS`.
 
 ## Prepare and build
@@ -48,7 +48,7 @@ npm run build    # production dist/ with SHA-256 flint-manifest.json
 For Vue, run the standalone scaffold or pass `--client=vue` to `flint:install`:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=vue
+go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=vue
 cd flint-ui/vue
 npm install
 npm run dev      # local Vite HMR when APP_ENV=local and Config.Vite is set
@@ -111,8 +111,8 @@ use the [inbox](background-operations.md) for events that need durable history.
 
 ## Style custom pages and reuse primitives
 
-Use `--flint-*` variables for the current theme. Both `@assurrussa/flint-react` and `@assurrussa/flint-vue` (and their
-standalone `@assurrussa/flint-{react,vue}-components/ui` entry points) export
+Use `--flint-*` variables for the current theme. Both `@gratiflow/flint-react` and `@gratiflow/flint-vue` (and their
+standalone `@gratiflow/flint-{react,vue}-components/ui` entry points) export
 `RowActions` and `RowActionsProps` alongside layout primitives (`Columns`,
 `Stack`, `DescriptionList`), rich form editors (`FieldRenderer`,
 `MarkdownEditor`, `CodeEditor`, `ColorField`, `TagsField`, `KeyValueField`,
@@ -164,7 +164,7 @@ the job, or Flint clears notices. Ignore IDs that have already timed out.
 Run `go run . flint:doctor --json` in the host once it starts. Check the
 client, SDK fingerprint, manifest contract, capabilities and bundle version.
 When an old client lacks an enabled page or required control, startup may
-fail before the console can run. Update `@assurrussa/flint-{react,vue}`, [refresh the
+fail before the console can run. Update `@gratiflow/flint-{react,vue}`, [refresh the
 lockfile](upgrading.md#refresh-an-existing-custom-client) and rebuild.
 Never add a capability by editing the manifest.
 

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
 )
 
 type basePathKey struct{}

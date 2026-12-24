@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func testWorkspace() flint.Module {

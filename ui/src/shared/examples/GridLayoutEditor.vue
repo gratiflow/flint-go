@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { GridLayoutEditor, type GridLayout } from '@assurrussa/flint-vue/datagrid'
+import { GridLayoutEditor, type GridLayout } from '@gratiflow/flint-vue/datagrid'
 
 const columns = [{ key: 'title', label: 'Title' }, { key: 'author', label: 'Author' }]
 const layout = ref<GridLayout>({})

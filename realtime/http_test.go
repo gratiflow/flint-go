@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/realtime"
+	"github.com/gratiflow/flint-go/realtime"
 )
 
 const (

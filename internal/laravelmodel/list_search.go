@@ -8,8 +8,8 @@ import (
 
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func compileListSearch[T any](fields []binding) (filterBinding[T], error) {

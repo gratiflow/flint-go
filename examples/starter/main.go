@@ -9,10 +9,10 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	flintmcp "github.com/assurrussa/flint/integrations/mcp"
-	"github.com/assurrussa/flint/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	flintmcp "github.com/gratiflow/flint-go/integrations/mcp"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
 )
 
 func main() {

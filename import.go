@@ -5,8 +5,8 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 // Use the same trusted partition for Go and HTTP confirmations. Resolve it

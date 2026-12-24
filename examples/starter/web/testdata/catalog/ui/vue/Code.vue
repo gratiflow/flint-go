@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Input, type VueFieldProps } from '@assurrussa/flint-vue'
+import { Input, type VueFieldProps } from '@gratiflow/flint-vue'
 
 defineProps<VueFieldProps>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()

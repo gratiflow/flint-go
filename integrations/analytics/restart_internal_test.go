@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func startReportApp(t *testing.T, dir string, client flint.Client) *laravel.App {

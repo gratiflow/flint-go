@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { KeyValueField, type Field } from '@assurrussa/flint-react'
+import { KeyValueField, type Field } from '@gratiflow/flint-react'
 
 const field: Field = {
   key: 'meta', label: 'Metadata', kind: 'keyvalue',

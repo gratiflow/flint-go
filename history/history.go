@@ -5,10 +5,10 @@ package history
 import (
 	"slices"
 
-	historyint "github.com/assurrussa/flint/internal/history"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/modules/auditlog"
-	"github.com/assurrussa/flint/internal/panelweb"
+	historyint "github.com/gratiflow/flint-go/internal/history"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/modules/auditlog"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // AuditView permits reading event headers within explicitly granted scopes.

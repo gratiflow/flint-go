@@ -13,8 +13,8 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/mcp"
 )
 
 // The existing operation scope gives the worker and the account rotation

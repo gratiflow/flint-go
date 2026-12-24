@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/assurrussa/flint/internal/modules/profile"
-	"github.com/assurrussa/flint/internal/panel"
+	"github.com/gratiflow/flint-go/internal/modules/profile"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 const (

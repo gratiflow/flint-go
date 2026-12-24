@@ -26,8 +26,8 @@ from release_policy import PINS
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / 'testdata/first-login'
 TEMPLATE_COMMIT = PINS['template']['commit']
-MODULE = 'github.com/assurrussa/flint'
-ASSETS_MODULE = 'github.com/assurrussa/flint-assets'
+MODULE = 'github.com/gratiflow/flint-go'
+ASSETS_MODULE = 'github.com/gratiflow/flint-go-assets'
 GO = os.environ.get('GO', 'go')
 
 

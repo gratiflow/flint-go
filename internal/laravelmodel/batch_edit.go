@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/batchconfirm"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/batchconfirm"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) compileBatchEdit(keys []string) error {

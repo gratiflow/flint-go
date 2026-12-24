@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 func TestPrepareRoleChangeRetainsOnlyTheEditedRolesDormantGrants(t *testing.T) {

@@ -13,9 +13,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/tags"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/tags"
 )
 
 const belongsToManyKind = "belongs_to_many"

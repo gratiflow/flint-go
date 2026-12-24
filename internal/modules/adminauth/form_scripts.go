@@ -6,7 +6,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func RegisterFormScripts(router *routing.Router, base string, scripts fs.FS) {

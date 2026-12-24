@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Badge, Stack } from '@assurrussa/flint-vue'
+import { Badge, Stack } from '@gratiflow/flint-vue'
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PageProps } from '@assurrussa/flint-vue'
+import type { PageProps } from '@gratiflow/flint-vue'
 
 type Counts = { daily: number[], metricsUrl: string }
 defineProps<PageProps<Counts>>()

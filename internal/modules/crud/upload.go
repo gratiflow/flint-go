@@ -18,9 +18,9 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/internal/resourcefiles"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/resourcefiles"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (h resourceHandler) readFormMutation(r *web.Request, operation resource.Operation) (resource.Mutation, *web.Response) {

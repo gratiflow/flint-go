@@ -3,8 +3,8 @@ package auditlog
 import (
 	"context"
 
-	historyint "github.com/assurrussa/flint/internal/history"
-	"github.com/assurrussa/flint/resource"
+	historyint "github.com/gratiflow/flint-go/internal/history"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // FacadeService exposes authorized record history, version diffs, restores and audit log reads.

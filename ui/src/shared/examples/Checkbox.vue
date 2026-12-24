@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Checkbox } from '@assurrussa/flint-vue'
+import { Checkbox } from '@gratiflow/flint-vue'
 
 const subscribed = ref(true)
 </script>

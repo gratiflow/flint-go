@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button } from '@assurrussa/flint-react'
+import { Button } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [drafts, setDrafts] = useState(1)

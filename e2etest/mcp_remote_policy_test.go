@@ -5,10 +5,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func remotePolicyReader(t *testing.T) (mcpFixture, *mcp.Reader) {

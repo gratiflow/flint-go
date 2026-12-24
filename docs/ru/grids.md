@@ -77,5 +77,5 @@ func SalesGridModule(authorize func(*web.Request) error) flint.Module {
   роли; каждый write-обработчик обязан повторно проверять права на сервере.
 
 Если нужно использовать DataGrid вообще вне админки (в отдельном приложении
-React или Vue), см. пакет `datagrid` и `@assurrussa/flint-{react,vue}-components/datagrid`
+React или Vue), см. пакет `datagrid` и `@gratiflow/flint-{react,vue}-components/datagrid`
 в [руководстве по SDK и компонентам](sdk.md).

@@ -1,13 +1,13 @@
 # Flint OpenID Connect (OIDC) SSO Adapter
 
-`github.com/assurrussa/flint/integrations/oidc` connects independent Flint
+`github.com/gratiflow/flint-go/integrations/oidc` connects independent Flint
 accounts (`adminauth.Module()`) to any standard OpenID Connect
 authorization-code provider.
 
 ## Installation
 
 ```sh
-go get github.com/assurrussa/flint/integrations/oidc@v0.1.0
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0
 ```
 
 ## Configuration
@@ -22,8 +22,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/integrations/oidc"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/integrations/oidc"
 )
 
 func oidcProvider() *oidc.Provider {

@@ -4,10 +4,10 @@ package ext
 import (
 	"context"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/panelbridge"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/panelbridge"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // MediaBridge provides upload admission and media lifecycle hooks for storage adapters.

@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 const (

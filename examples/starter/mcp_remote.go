@@ -15,9 +15,9 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	flintmcp "github.com/assurrussa/flint/integrations/mcp"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	flintmcp "github.com/gratiflow/flint-go/integrations/mcp"
 )
 
 // The host owns this mapping. It is independent of browser sign-in and SSO.

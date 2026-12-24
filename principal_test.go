@@ -14,9 +14,9 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintprofile "github.com/assurrussa/flint/profile"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintprofile "github.com/gratiflow/flint-go/profile"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestPanelPrincipalReachesPoliciesAndProfile(t *testing.T) {

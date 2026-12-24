@@ -16,12 +16,12 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/examples/laravel-resource/models"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/models"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func TestResumableReceiptUsesRecordAndRevision(t *testing.T) {

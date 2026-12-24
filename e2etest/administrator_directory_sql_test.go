@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestAdministratorDirectoryDatabases(t *testing.T) {

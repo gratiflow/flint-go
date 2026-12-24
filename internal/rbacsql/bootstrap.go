@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 var errAlreadyManager = errors.New("flint: bootstrap participant already manages access")

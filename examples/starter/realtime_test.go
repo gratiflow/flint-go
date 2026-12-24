@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func TestUploadRealtimeUsesCanonicalActorChannel(t *testing.T) {

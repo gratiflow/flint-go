@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Chart } from '@assurrussa/flint-vue'
+import { Chart } from '@gratiflow/flint-vue'
 
 const period = ref('7d')
 const series = [

@@ -3,7 +3,7 @@ package workflowmonitor_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
+	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
 )
 
 func TestCloneVisibilityKeepsConfiguredScenariosAndLabels(t *testing.T) {

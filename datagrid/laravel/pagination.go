@@ -6,7 +6,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 
-	"github.com/assurrussa/flint/datagrid"
+	"github.com/gratiflow/flint-go/datagrid"
 )
 
 // ReadPage applies a native Laravel paginator to an already scoped and ordered

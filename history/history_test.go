@@ -3,7 +3,7 @@ package history_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/history"
+	"github.com/gratiflow/flint-go/history"
 )
 
 type sampleRecord struct{ ID int64 }

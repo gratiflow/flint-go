@@ -7,8 +7,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/inspector"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/inspector"
 )
 
 const (

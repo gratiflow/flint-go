@@ -16,11 +16,11 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	flintreact "github.com/assurrussa/flint-assets/react"
-	flintvue "github.com/assurrussa/flint-assets/vue"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
+	flintvue "github.com/gratiflow/flint-go-assets/vue"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type account string

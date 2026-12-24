@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestDetachUploadMutationIsExplicitAndVersioned(t *testing.T) {

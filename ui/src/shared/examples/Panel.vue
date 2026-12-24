@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Panel } from '@assurrussa/flint-vue'
+import { Panel } from '@gratiflow/flint-vue'
 </script>
 
 <template>

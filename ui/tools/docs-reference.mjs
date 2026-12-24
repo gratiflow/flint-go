@@ -15,7 +15,7 @@ import { sdkVersion } from './sdk.mjs'
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const ui = join(root, 'ui')
 const work = mkdtempSync(join(tmpdir(), 'flint.docref-'))
-const modulePath = 'github.com/assurrussa/flint'
+const modulePath = 'github.com/gratiflow/flint-go'
 const read = path => readFileSync(path, 'utf8')
 const code = value => value.includes('`') ? '`` ' + value + ' ``' : '`' + value + '`'
 const compact = value => value.trim().replace(/\s+/g, ' ')

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { FormField, Input } from '@assurrussa/flint-react'
+import { FormField, Input } from '@gratiflow/flint-react'
 
 export default function Example() {
   const id = useId()

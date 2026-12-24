@@ -8,7 +8,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func ReadJSON[T any](r *web.Request) (T, *web.Response) {

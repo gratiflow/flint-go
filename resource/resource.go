@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/str"
 	"go.laravel.com/validation"
 
-	"github.com/assurrussa/flint/datagrid"
+	"github.com/gratiflow/flint-go/datagrid"
 )
 
 // Operation identifies a server-side resource permission.

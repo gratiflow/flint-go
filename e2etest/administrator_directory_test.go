@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/modules/access"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/modules/access"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 func TestDirectoryProjectsOnlyExactLocalIdentityAndPublicFields(t *testing.T) {

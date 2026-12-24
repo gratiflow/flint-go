@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@assurrussa/flint-react'
+import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@gratiflow/flint-react'
 import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 

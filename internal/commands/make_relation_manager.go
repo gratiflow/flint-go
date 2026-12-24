@@ -11,7 +11,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeRelationManagerCommand struct {
@@ -36,7 +36,7 @@ type relationManagerTemplateData struct {
 
 var relationManagerGoTemplate = template.Must(template.New("relation-manager-go").Parse(`package {{.Package}}
 
-import "github.com/assurrussa/flint"
+import "github.com/gratiflow/flint-go"
 
 // {{.FuncName}} binds the {{.Relation}} native model relationship to the {{.Target}} resource.
 func {{.FuncName}}[Parent, Child any](columns ...string) flint.RelationManager[Parent] {

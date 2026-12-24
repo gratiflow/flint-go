@@ -50,7 +50,7 @@ products.Import = operations.Import[Product]().
     Observe(monitorSvc.Imports())
 ```
 
-Use `github.com/assurrussa/flint/telemetry` with `laravel.Options` and the
+Use `github.com/gratiflow/flint-go/telemetry` with `laravel.Options` and the
 existing [import declaration](actions-and-data.md). Retain the application's
 write policy, validation and queue settings. Remove `Observe` to stop
 measuring this import. Set `Mode: telemetry.Off` to disable all observation.
@@ -96,7 +96,7 @@ mode `0700` and no symlink at that path. The files are owner-only. The host
 controls collector access, network exposure and removal of stale files after
 shutdown or opt-out. For an existing protected exporter use
 `telemetry.WritePrometheus(w, monitor, worker)` from
-`github.com/assurrussa/flint/telemetry`. Flint registers no
+`github.com/gratiflow/flint-go/telemetry`. Flint registers no
 metrics endpoint. Labels are limited to process, status class, outcome,
 phase and cache tier. SQL, table and job names, URLs, filters and record
 identifiers stay out of the export.
@@ -128,7 +128,7 @@ cfg.Inspector = i
 i.Install(&options)
 ```
 
-Import `github.com/assurrussa/flint/inspector`. The server checks the policy
+Import `github.com/gratiflow/flint-go/inspector`. The server checks the policy
 before measurement. A missing policy or `Enabled: false` disables everything,
 including exceptions. Full Off adds no page wrapper or listener. With
 exceptions, the existing Laravel `QueryListener` still receives all its
@@ -368,7 +368,7 @@ import (
     "context"
     "time"
 
-    "github.com/assurrussa/flint"
+    "github.com/gratiflow/flint-go"
     "github.com/assurrussa/outbox/outbox"
 )
 

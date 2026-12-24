@@ -16,10 +16,10 @@ import (
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintinbox "github.com/assurrussa/flint/inbox"
-	"github.com/assurrussa/flint/operations"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	flintinbox "github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/operations"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type noticeFixture struct {

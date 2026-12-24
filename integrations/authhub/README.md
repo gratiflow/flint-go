@@ -1,12 +1,12 @@
 # Flint AuthHub SSO Adapter
 
-`github.com/assurrussa/flint/integrations/authhub` connects an independent Flint
+`github.com/gratiflow/flint-go/integrations/authhub` connects an independent Flint
 panel (`adminauth.Module()`) to an AuthHub OpenID Connect issuer.
 
 ## Installation
 
 ```sh
-go get github.com/assurrussa/flint/integrations/authhub@v0.1.0
+go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0
 ```
 
 ## Configuration
@@ -20,7 +20,7 @@ package bootstrap
 import (
 	"os"
 
-	"github.com/assurrussa/flint/integrations/authhub"
+	"github.com/gratiflow/flint-go/integrations/authhub"
 )
 
 func authHubProvider() *authhub.Provider {

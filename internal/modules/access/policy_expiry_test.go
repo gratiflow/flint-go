@@ -10,9 +10,9 @@ import (
 
 	"go.laravel.com/auth"
 
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/internal/rbaccache"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbaccache"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestSnapshotViewRejectsReadAtExpiry(t *testing.T) {

@@ -3,9 +3,9 @@
 package inbox
 
 import (
-	inboxmod "github.com/assurrussa/flint/internal/modules/inbox"
-	"github.com/assurrussa/flint/internal/modules/notifprefs"
-	"github.com/assurrussa/flint/internal/panelweb"
+	inboxmod "github.com/gratiflow/flint-go/internal/modules/inbox"
+	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

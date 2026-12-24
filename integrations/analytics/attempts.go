@@ -10,7 +10,7 @@ import (
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // The browser carries a random state or a reference to the property picker.

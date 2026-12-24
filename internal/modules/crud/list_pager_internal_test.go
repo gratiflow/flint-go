@@ -3,8 +3,8 @@ package crud
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestListPagerKeepsEmptyFilters(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // Supplier is the second host model using the package's code editor.

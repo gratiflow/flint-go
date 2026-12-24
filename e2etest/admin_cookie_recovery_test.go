@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint"
-	flintadminauth "github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go"
+	flintadminauth "github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 const (

@@ -7,7 +7,7 @@ login and webhooks on the application's router.
 ## Declare a route
 
 After [mounting the shell](first-panel.md), give a sales page a name, a
-component and a sidebar entry. Import `github.com/assurrussa/flint` and
+component and a sidebar entry. Import `github.com/gratiflow/flint-go` and
 `go.laravel.com/web`. In the module's `Routes` slice, use this declaration.
 
 ```go
@@ -34,7 +34,7 @@ With `BasePath: "/office"` the URL is `/office/sales`. Passing
 Create [reports.go](../testdata/first-login/host/reports.go) in the host.
 This version adds a non-clickable heading, a hidden detail page, a JSON
 endpoint and a dashboard shortcut. The dashboard builders live in
-`github.com/assurrussa/flint/dashboard`.
+`github.com/gratiflow/flint-go/dashboard`.
 
 <!-- source: testdata/first-login/host/reports.go | func reports -->
 ```go

@@ -1,9 +1,9 @@
-module github.com/assurrussa/flint/integrations/gouploads
+module github.com/gratiflow/flint-go/integrations/gouploads
 
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/gouploads/backends v0.2.0
 	github.com/assurrussa/laravel-go-uploads v0.2.0
@@ -110,4 +110,4 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 )
 
-replace github.com/assurrussa/flint => ../..
+replace github.com/gratiflow/flint-go => ../..

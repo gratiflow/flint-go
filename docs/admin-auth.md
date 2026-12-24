@@ -286,7 +286,7 @@ SES can use the standard AWS credential chain. Restart the application
 with the new configuration after changing sender settings. To supply
 a custom sender, pass a ready `authmail.Sender` directly.
 
-For NotifyHub, configure `notifyhub.AuthMail` from `github.com/assurrussa/flint/integrations/notifyhub` with a gateway accepting
+For NotifyHub, configure `notifyhub.AuthMail` from `github.com/gratiflow/flint-go/integrations/notifyhub` with a gateway accepting
 `POST /v1/notifications`. Set `NOTIFYHUB_URL` to the gateway origin or its
 deployment prefix, such as `https://notify.example/prefix`. Flint appends the
 endpoint path. Flint gives security messages that contain secrets
@@ -386,7 +386,7 @@ requires a fresh login.
 ### Register a custom provider
 
 Use `go.laravel.com/auth/social`, `go.laravel.com/config` and
-`github.com/assurrussa/flint`. Given the application's Laravel `options`,
+`github.com/gratiflow/flint-go`. Given the application's Laravel `options`,
 independent `accounts`, trusted authority URL and OAuth credentials, register
 the driver and explicitly enable it in Flint.
 
@@ -449,12 +449,12 @@ lists the separate `integrations/oidc` and `integrations/authhub` adapters.
 Check which provider type your application uses.
 
 ```sh
-go list -m github.com/assurrussa/flint
-go doc github.com/assurrussa/adminauth.SSOProvider
+go list -m github.com/gratiflow/flint-go
+go doc github.com/gratiflow/flint-go/adminauth.SSOProvider
 ```
 
 To add a work login, [prepare existing links](#upgrade-existing-sso-links),
-import `github.com/assurrussa/flint/integrations/oidc`, construct `oidc.New(work)`
+import `github.com/gratiflow/flint-go/integrations/oidc`, construct `oidc.New(work)`
 with your confidential client settings, and append it to `accounts.Providers`.
 This keeps the original adapter, MFA, mail and recovery settings.
 

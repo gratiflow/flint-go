@@ -50,7 +50,7 @@ test('each public component has its own runnable and copyable example for both c
     for (const name of components) {
       const source = readFileSync(new URL(name + extension, directory), 'utf8')
       assert.ok(source.includes('<' + name + ' '), name)
-      assert.ok(source.includes('@assurrussa/flint-' + client), name)
+      assert.ok(source.includes('@gratiflow/flint-' + client), name)
       assert.doesNotMatch(source, /from ['"]\./)
     }
   }
@@ -65,7 +65,7 @@ test('the guide covers only public components and keeps optional commands separa
     const code = guide.map(item => item[client]).join('\n')
     const tags = [...code.matchAll(/<([A-Z]\w*)\b/g)].map(match => match[1])
     assert.deepEqual(new Set(tags), new Set(components), client)
-    assert.ok(code.includes('@assurrussa/flint-' + client + '/datagrid'))
+    assert.ok(code.includes('@gratiflow/flint-' + client + '/datagrid'))
     assert.match(code, /selectedIds\.length/)
   }
   const go = guide.map(item => item.go).join('\n')

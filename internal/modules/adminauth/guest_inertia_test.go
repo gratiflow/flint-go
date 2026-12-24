@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/locale"
+	"github.com/gratiflow/flint-go/internal/locale"
 )
 
 func TestGuestHistoryURLUsesOnlyValidatedNavigationState(t *testing.T) {

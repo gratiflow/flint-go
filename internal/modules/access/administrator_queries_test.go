@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/pagination"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func TestAdministratorQueriesUseInstallationPrefixAndSeparateTrash(t *testing.T) {

@@ -22,8 +22,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/operations"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 const (

@@ -8,8 +8,8 @@ import (
 
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestFirstAdminSetupBrowser(t *testing.T) {

@@ -7,7 +7,7 @@ fields.Text("sku", "SKU", fields.Editable(), fields.Required())
 // Declare title, uid and code as readable fields on this resource.
 fields.Slug("slug", "Slug", fields.Editable(), fields.Required(),
     fields.SlugFrom("title", "uid", "code"), fields.SlugPrefix("/products/"))`,
-  react: `// Import UI components from @assurrussa/flint-react.
+  react: `// Import UI components from @gratiflow/flint-react.
 // Pass the page's ShellProps to Shell once per custom page.
 <Shell {...shell} title="Products">
   <PageHeader title="Products" hint="Catalog" back={back}>
@@ -18,7 +18,7 @@ fields.Slug("slug", "Slug", fields.Editable(), fields.Required(),
       aria-invalid={!!error} aria-describedby={error ? "sku-error" : undefined} />
   </FormField>
 </Shell>`,
-  vue: `<!-- Import UI components from @assurrussa/flint-vue. -->
+  vue: `<!-- Import UI components from @gratiflow/flint-vue. -->
 <Shell v-bind="shell" title="Products">
   <PageHeader title="Products" hint="Catalog" :back="back">
     <Button :loading="saving" @click="save">Save</Button>
@@ -44,7 +44,7 @@ edit, err := flint.DescribeBatchEdit(r, "products", refs)
 if err != nil { return nil, err }
 action, err := flint.DescribeAction(r, "products", "publish", refs)
 if err != nil { return nil, err }`,
-  react: `// DataGrid and GridLayoutEditor come from @assurrussa/flint-react/datagrid.
+  react: `// DataGrid and GridLayoutEditor come from @gratiflow/flint-react/datagrid.
 // Omit narrowMode and onNarrowModeChange to keep the choice local.
 <>
   <GridLayoutEditor columns={columns} layout={layout} onLayoutChange={setLayout} />
@@ -58,7 +58,7 @@ if err != nil { return nil, err }`,
     selectedIds={selectedIds} onRefresh={reloadBatch} />}
   <RecordActionButton action={action} recordId={recordId} onRefresh={reloadAction} />
 </>`,
-  vue: `<!-- Import DataGrid and GridLayoutEditor from @assurrussa/flint-vue/datagrid.
+  vue: `<!-- Import DataGrid and GridLayoutEditor from @gratiflow/flint-vue/datagrid.
      Omit narrow-mode and on-narrow-mode-change for a local choice. -->
 <GridLayoutEditor :columns="columns" :layout="layout" :on-layout-change="setLayout" />
 <DataGrid :columns="columns" :rows="rows" empty-label="No products"

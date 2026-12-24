@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BatchEditor, type BatchEditDescriptor, type BatchEditRecordInput, type PanelRequestOptions } from '@assurrussa/flint-vue'
+import { BatchEditor, type BatchEditDescriptor, type BatchEditRecordInput, type PanelRequestOptions } from '@gratiflow/flint-vue'
 
 const edit: BatchEditDescriptor = {
   columns: [{ key: 'title', label: 'Title', kind: 'text' }],

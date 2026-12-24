@@ -6,10 +6,10 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/access"
-	accessmod "github.com/assurrussa/flint/internal/modules/access"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/access"
+	accessmod "github.com/gratiflow/flint-go/internal/modules/access"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

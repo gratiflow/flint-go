@@ -19,8 +19,8 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
 
-	"github.com/assurrussa/flint"
-	flintmonitor "github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go"
+	flintmonitor "github.com/gratiflow/flint-go/monitor"
 )
 
 const monitorSummaryPath = monitorPath + "?view=summary"

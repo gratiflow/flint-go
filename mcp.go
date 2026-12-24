@@ -7,12 +7,12 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	mcpmod "github.com/gratiflow/flint-go/internal/modules/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type (

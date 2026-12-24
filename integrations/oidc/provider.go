@@ -22,7 +22,7 @@ import (
 	"go.laravel.com/db"
 	"golang.org/x/oauth2"
 
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 // Config identifies a confidential client. MFAAMR is an exact value the

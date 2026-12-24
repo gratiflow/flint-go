@@ -10,12 +10,12 @@ import (
 	"go.laravel.com/number"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/dashboard"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/examples/starter/policies"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/policies"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func demoWorkspace(env *config.Env, independent bool, surfaces demoResourceAvailability, withGallery bool) []flint.Module {

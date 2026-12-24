@@ -1,4 +1,4 @@
-import { Shell, PageHeader, Button, type ShellProps } from '@assurrussa/flint-react'
+import { Shell, PageHeader, Button, type ShellProps } from '@gratiflow/flint-react'
 
 export default function Example({ shell, onBack }: { shell: ShellProps, onBack: () => void }) {
   return (

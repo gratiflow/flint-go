@@ -1,3 +1,3 @@
-import { mountFlint } from '@assurrussa/flint-vue'
+import { mountFlint } from '@gratiflow/flint-vue'
 
 void mountFlint()

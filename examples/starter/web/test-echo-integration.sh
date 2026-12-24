@@ -18,9 +18,9 @@ go mod init example.test/echo-fixture
 go mod edit -go=1.27.5
 if [ -n "$ws" ]; then
     go mod edit \
-        -require=github.com/assurrussa/flint@v0.0.0 \
+        -require=github.com/gratiflow/flint-go@v0.0.0 \
         -require="$gateway_module@v0.0.0" \
-        -replace="github.com/assurrussa/flint=$flint" \
+        -replace="github.com/gratiflow/flint-go=$flint" \
         -replace="$gateway_module=$ws"
     go mod tidy
 else

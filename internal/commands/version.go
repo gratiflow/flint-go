@@ -6,7 +6,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"github.com/assurrussa/flint/internal/buildversion"
+	"github.com/gratiflow/flint-go/internal/buildversion"
 )
 
 const (

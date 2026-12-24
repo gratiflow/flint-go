@@ -3,8 +3,8 @@ import { Link } from '@inertiajs/react'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
   useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor, type SectionForm,
-} from '@assurrussa/flint-react'
-import { DataGrid, type GridLayout } from '@assurrussa/flint-react/datagrid'
+} from '@gratiflow/flint-react'
+import { DataGrid, type GridLayout } from '@gratiflow/flint-react/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
 
 export default function TrainingDesk({ data, page, workspace }: PageProps<TrainingData<SectionForm>>) {

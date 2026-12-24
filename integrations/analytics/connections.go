@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/web"
 	"golang.org/x/oauth2"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (

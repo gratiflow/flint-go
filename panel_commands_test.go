@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
 func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing.T) {
@@ -82,7 +82,7 @@ func TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation(t *testing
 	}
 	client.Command(fmt.Sprintf("flint:make:module --dir=%s --auth=host Catalog", outDir)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
-		"flint:make:resource --dir=%s --model=github.com/assurrussa/flint/testdata/models.Product Stock", outDir,
+		"flint:make:resource --dir=%s --model=github.com/gratiflow/flint-go/testdata/models.Product Stock", outDir,
 	)).AssertSuccessful()
 	client.Command(fmt.Sprintf(
 		"flint:make:widget --auth=panel --dir=%s --pkg=generatedpanel --ui-dir=%s --client=vue RevenuePulse",
@@ -147,12 +147,12 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
-	"github.com/assurrussa/flint/testdata/models"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/testdata/models"
 )
 
 func TestHostAuthorization(t *testing.T) {

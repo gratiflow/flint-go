@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MetricCard } from '@assurrussa/flint-vue'
+import { MetricCard } from '@gratiflow/flint-vue'
 </script>
 
 <template>

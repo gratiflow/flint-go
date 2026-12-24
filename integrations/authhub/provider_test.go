@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 
-	"github.com/assurrussa/flint/integrations/authhub"
+	"github.com/gratiflow/flint-go/integrations/authhub"
 )
 
 func TestProviderStoreMigrations(t *testing.T) {

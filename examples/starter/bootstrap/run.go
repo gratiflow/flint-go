@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // Run executes Laravel's commands and closes the optional embedded gateway

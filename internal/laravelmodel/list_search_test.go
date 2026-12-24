@@ -7,11 +7,11 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 type searchableProduct struct {

@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type proposalLookup func(ctx context.Context, id string, lock bool) (ref ProposalReference, title string, err error)

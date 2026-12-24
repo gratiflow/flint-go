@@ -32,7 +32,7 @@ statusField := fields.Select("status", "Статус", orderStatuses,
 - **На сервере (едино для React и Vue):** передайте карту описаний `flint.IconSpec` в
   `flint.Config{Icons: map[string]flint.IconSpec{"invoice": {ViewBox: "0 0 24 24", Paths: []string{"M6 3h9l4 4v14H6z"}}}}`.
 - **На клиенте:** вызовите `registerIcons({ invoice: { viewBox: '0 0 24 24', paths: ['M6 3h9l4 4v14H6z'] } })`
-  из `@assurrussa/flint-react` или `@assurrussa/flint-vue` (либо из
+  из `@gratiflow/flint-react` или `@gratiflow/flint-vue` (либо из
   `-components/ui`).
 
 ## Графики `<Chart>`, карточки `<MetricCard>` и базовые примитивы
@@ -44,7 +44,7 @@ statusField := fields.Select("status", "Статус", orderStatuses,
   `donut` с мульти-сериями, тултипами, легендой и автоматической поддержкой
   светлой/тёмной темы.
 - **`<MetricCard>`** — KPI-карточка со значением, дельтой, тоном и иконкой.
-  В Go-пакете `github.com/assurrussa/flint/dashboard` доступны декларативные
+  В Go-пакете `github.com/gratiflow/flint-go/dashboard` доступны декларативные
   агрегаты моделей `CountModel`, `SumModel`, `AvgModel`, `TrendCount` и
   `TrendSum` с периодами `Last7Days`, `Last30Days`, `Last90Days`, `ThisMonth`
   и бакетами `LastNDays`, `LastNWeeks`, `LastNMonths` (требуют явный `scope`).
@@ -65,16 +65,16 @@ statusField := fields.Select("status", "Статус", orderStatuses,
 
 ## Использование компонентов вне админки
 
-Установите автономный пакет без зависимости от Inertia (`@assurrussa/flint-react-components`
-или `@assurrussa/flint-vue-components`) и импортируйте только нужные точки входа:
+Установите автономный пакет без зависимости от Inertia (`@gratiflow/flint-react-components`
+или `@gratiflow/flint-vue-components`) и импортируйте только нужные точки входа:
 
 ### React
 
 <!-- source: testdata/docs/ui/DraftList.tsx -->
 ```tsx
 import { useState } from 'react'
-import { DataGrid } from '@assurrussa/flint-react-components/datagrid'
-import { Form, type FormField } from '@assurrussa/flint-react-components/form'
+import { DataGrid } from '@gratiflow/flint-react-components/datagrid'
+import { Form, type FormField } from '@gratiflow/flint-react-components/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 const columns = [{ key: 'title', label: 'Drafts' }]
@@ -111,8 +111,8 @@ export default function DraftList() {
 ```vue
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { DataGrid } from '@assurrussa/flint-vue-components/datagrid'
-import { Form, type FormField } from '@assurrussa/flint-vue-components/form'
+import { DataGrid } from '@gratiflow/flint-vue-components/datagrid'
+import { Form, type FormField } from '@gratiflow/flint-vue-components/form'
 
 const fields: FormField[] = [{ key: 'title', label: 'Post title', kind: 'text' }]
 const columns = [{ key: 'title', label: 'Drafts' }]

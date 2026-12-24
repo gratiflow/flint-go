@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/vite"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 func TestViteDevHMRLocalOnlyAndFailClosedInProduction(t *testing.T) {

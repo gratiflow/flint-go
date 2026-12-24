@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/assurrussa/flint/datagrid"
+	"github.com/gratiflow/flint-go/datagrid"
 )
 
 var ErrInvalid = errors.New("flint: invalid list query")

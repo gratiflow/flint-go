@@ -11,7 +11,7 @@ import (
 
 	"github.com/assurrussa/gocache/rcu"
 
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 const (

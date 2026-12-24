@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // Date declares a calendar date field backed by go.laravel.com/date.Date or *date.Date.
 func Date(key, label string, options ...Option) resource.Field {

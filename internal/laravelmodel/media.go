@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) admitFiles(ctx context.Context, row T, mutation resource.Mutation) error {

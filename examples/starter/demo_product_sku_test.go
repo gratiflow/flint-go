@@ -13,8 +13,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/examples/starter/database/migrations"
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/database/migrations"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 func productSKUMigration(t *testing.T, name string) db.Migration {

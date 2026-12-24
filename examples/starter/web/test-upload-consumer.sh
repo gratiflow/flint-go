@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 source, app, proxy = map(Path, sys.argv[1:])
-flint = "github.com/assurrussa/flint"
+flint = "github.com/gratiflow/flint-go"
 uploads = flint + "/integrations/gouploads"
 native = "github.com/assurrussa/gouploads"
 candidate = "v0.0.1-flint.uploads"
@@ -121,7 +121,7 @@ PY
 cd "$app"
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="github.com/assurrussa/flint,github.com/assurrussa/gouploads"
+export GONOSUMDB="github.com/gratiflow/flint-go,github.com/assurrussa/gouploads"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
@@ -129,7 +129,7 @@ if [ -d "$temporary/gouploads" ]; then
     printf 'Building standalone gouploads consumer\n'
     go -C "$temporary/gouploads" build -buildvcs=false -mod=mod -o "$temporary/gouploads.bin" .
     if [ -f "$temporary/gouploads-core-version" ]; then
-        selected="$(go -C "$temporary/gouploads" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/assurrussa/flint)"
+        selected="$(go -C "$temporary/gouploads" list -m -f '{{.Version}}{{if .Replace}} replaced{{end}}' github.com/gratiflow/flint-go)"
         test "$selected" = "$(cat "$temporary/gouploads-core-version")" || {
             printf 'Unexpected adapter core selection: %s\n' "$selected" >&2
             exit 1

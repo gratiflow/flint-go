@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TagsField, type Field } from '@assurrussa/flint-react'
+import { TagsField, type Field } from '@gratiflow/flint-react'
 
 const field: Field = {
   key: 'tags', label: 'Tags', kind: 'tags',

@@ -26,7 +26,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 type readerFunc func(context.Context, GA4Query) (GA4Report, error)

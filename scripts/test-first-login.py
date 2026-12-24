@@ -27,8 +27,8 @@ from release_policy import PINS, matches
 root = Path(__file__).resolve().parents[1]
 fixtures = root / 'testdata/first-login'
 template = PINS['template']['commit']
-module = 'github.com/assurrussa/flint'
-assets_module = 'github.com/assurrussa/flint-assets'
+module = 'github.com/gratiflow/flint-go'
+assets_module = 'github.com/gratiflow/flint-go-assets'
 go = os.environ.get('GO', 'go')
 npm = os.environ.get('NPM', 'npm')
 print_lock = threading.Lock()
@@ -113,7 +113,7 @@ def check_sdks(app, env, docs=False):
                 for dep in list(pkg.get(section, {})):
                     if dep in exact:
                         pkg[section][dep] = exact[dep]
-            pkg.setdefault('dependencies', {})['@assurrussa/flint-' + client] = 'file:' + str(root / 'ui/sdk' / f'flint-{client}.tgz')
+            pkg.setdefault('dependencies', {})['@gratiflow/flint-' + client] = 'file:' + str(root / 'ui/sdk' / f'flint-{client}.tgz')
             pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
         component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
         (ui / 'pages').mkdir(exist_ok=True)

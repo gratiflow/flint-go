@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   configuration:
-    if: github.repository == 'assurrussa/flint' && github.ref == 'refs/heads/main'
+    if: github.repository == 'gratiflow/flint-go' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       enabled: ${{ steps.key.outputs.enabled }}

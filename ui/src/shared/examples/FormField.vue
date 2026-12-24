@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { FormField, Input } from '@assurrussa/flint-vue'
+import { FormField, Input } from '@gratiflow/flint-vue'
 
 const title = ref('A short story')
 const error = computed(() => title.value.trim() ? '' : 'Enter a title.')

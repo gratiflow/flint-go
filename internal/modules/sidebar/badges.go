@@ -5,7 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // Badges asks the host for decorations on authorized, visible

@@ -1,8 +1,8 @@
 # Flint и Context7 для AI-ассистентов
 
 Передайте вашему AI-ассистенту идентификатор библиотеки
-[`/assurrussa/flint`](https://context7.com/assurrussa/flint). Он соответствует
-модулю `github.com/assurrussa/flint` для Laravel Go. По нему можно запрашивать
+[`/gratiflow/flint-go`](https://context7.com/gratiflow/flint-go). Он соответствует
+модулю `github.com/gratiflow/flint-go` для Laravel Go. По нему можно запрашивать
 инструкции по установке, примеры и сигнатуры API ещё до запуска приложения.
 
 ## Подключение ассистента
@@ -28,7 +28,7 @@ npx ctx7 setup --codex
 Например, запрос для [формы поста на собственном обработчике](forms.md):
 
 ```text
-Use Context7 /assurrussa/flint for Laravel Go.
+Use Context7 /gratiflow/flint-go for Laravel Go.
 Show a standalone form for editing a post under /office.
 I already have a PATCH handler that validates a typed request and calls
 a use case. Register that handler and show how field errors reach the form.
@@ -54,7 +54,7 @@ Cite the Flint guide and verify the Go signature.
 ## Выберите вопрос
 
 Выберите тему и язык ответа. Карточка показывает формулировку вопроса и формирует
-промпт с идентификатором `/assurrussa/flint`, английским поиском и желаемым
+промпт с идентификатором `/gratiflow/flint-go`, английским поиском и желаемым
 языком ответа.
 
 <!-- demo: context7 -->
@@ -65,8 +65,8 @@ Cite the Flint guide and verify the Go signature.
 В каталоге хост-приложения проверьте фактически подключённую ревизию:
 
 ```sh
-go list -m github.com/assurrussa/flint go.laravel.com
-go doc github.com/assurrussa/flint.RenderForm
+go list -m github.com/gratiflow/flint-go go.laravel.com
+go doc github.com/gratiflow/flint-go.RenderForm
 ```
 
 Context7 индексирует публичную документацию ветки `main` асинхронно. Старое
@@ -77,14 +77,14 @@ Context7 индексирует публичную документацию ве
 
 | Задача | Инструмент | Что видит ассистент |
 | --- | --- | --- |
-| Публичное API Flint | [Context7](https://context7.com/assurrussa/flint) | Опубликованные главы, примеры и справочник |
+| Публичное API Flint | [Context7](https://context7.com/gratiflow/flint-go) | Опубликованные главы, примеры и справочник |
 | Метаданные страниц и форм конкретного проекта | [Developer MCP](mcp.md) | Только метаданные через `flint:mcp-dev` |
 | Чтение разрешённых записей от имени сотрудника | [Локальный или удалённый MCP](mcp.md) | Авторизованные хостом данные по отдельным ключам |
 
 ## Работа без живого индекса
 
 Если поиск недоступен или устарел, откройте нужную главу на
-[сайте документации](https://assurrussa.github.io/flint/) и нажмите
+[сайте документации](https://gratiflow.github.io/flint-go/) и нажмите
 **Копировать для AI** (или **Markdown**). Ассистенты с доступом по URL могут
-читать [оглавление `llms.txt`](https://assurrussa.github.io/flint/llms.txt) и
-[полный справочник `llms-full.txt`](https://assurrussa.github.io/flint/llms-full.txt).
+читать [оглавление `llms.txt`](https://gratiflow.github.io/flint-go/llms.txt) и
+[полный справочник `llms-full.txt`](https://gratiflow.github.io/flint-go/llms-full.txt).

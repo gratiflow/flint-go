@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/dashboard"
+	"github.com/gratiflow/flint-go/dashboard"
 )
 
 type metricOrder struct {

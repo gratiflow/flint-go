@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go/access"
 )
 
 func TestModuleAndConstants(t *testing.T) {

@@ -13,14 +13,14 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	flintaccess "github.com/assurrussa/flint/access"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/integrations/authhub"
-	"github.com/assurrussa/flint/integrations/notifyhub"
-	"github.com/assurrussa/flint/integrations/oidc"
-	"github.com/assurrussa/flint/sociallogin"
+	"github.com/gratiflow/flint-go"
+	flintaccess "github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
+	"github.com/gratiflow/flint-go/integrations/authhub"
+	"github.com/gratiflow/flint-go/integrations/notifyhub"
+	"github.com/gratiflow/flint-go/integrations/oidc"
+	"github.com/gratiflow/flint-go/sociallogin"
 )
 
 // starterInvitations enables the example automatically once its native

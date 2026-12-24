@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DropdownMenu } from '@assurrussa/flint-react'
+import { DropdownMenu } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [last, setLast] = useState('None')

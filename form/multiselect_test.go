@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assurrussa/flint/form"
+	"github.com/gratiflow/flint-go/form"
 )
 
 func TestMultiSelectContract(t *testing.T) {

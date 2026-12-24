@@ -59,7 +59,7 @@ Flint добавляет модульную Inertia-админку в прило
 - [Автономные формы](forms.md) — Формы на собственных обработчиках Laravel с `r.Validate[T]()` через `GetForm` и `RenderForm`.
 - [Кастомные страницы React и Vue](custom-pages.md) — `PageWith`, auto-discovery (`pagesDir`, `fieldsDir`, `cellsDir`, `widgetsDir`) и Vite HMR.
 - [UI-компоненты, ячейки и графики](ui-components.md) — `Columns`, `Stack`, `FieldRenderer`, оверлеи, `<Chart>` и метрики `dashboard.CountModel`/`TrendCount`.
-- [Клиентский SDK и автономные пакеты](sdk.md) — Пакеты `@assurrussa/flint-react` и `@assurrussa/flint-vue`, экспорт `RowActions` и Tailwind v4.
+- [Клиентский SDK и автономные пакеты](sdk.md) — Пакеты `@gratiflow/flint-react` и `@gratiflow/flint-vue`, экспорт `RowActions` и Tailwind v4.
 
 ## Аутентификация, операции и интеграции
 

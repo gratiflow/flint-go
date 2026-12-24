@@ -1,10 +1,10 @@
-module github.com/assurrussa/flint/integrations/mediaresizer
+module github.com/gratiflow/flint-go/integrations/mediaresizer
 
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
-	github.com/assurrussa/flint/integrations/gouploads v0.0.0-20261224135535-89288b057391
+	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224135535-89288b057391
 	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
 	github.com/assurrussa/laravel-go-uploads v0.2.0
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
@@ -111,6 +111,6 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 )
 
-replace github.com/assurrussa/flint => ../..
+replace github.com/gratiflow/flint-go => ../..
 
-replace github.com/assurrussa/flint/integrations/gouploads => ../gouploads
+replace github.com/gratiflow/flint-go/integrations/gouploads => ../gouploads

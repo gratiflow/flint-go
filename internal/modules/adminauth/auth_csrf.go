@@ -6,7 +6,7 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 const (

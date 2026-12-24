@@ -21,7 +21,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/monitor"
+	"github.com/gratiflow/flint-go/monitor"
 )
 
 const (

@@ -43,7 +43,7 @@ import (
 
     "go.laravel.com/web"
 
-    "github.com/assurrussa/flint"
+    "github.com/gratiflow/flint-go"
 )
 
 func analyticsPage(canView func(*web.Request) error) flint.Module {
@@ -119,7 +119,7 @@ both of these components.
 
 <!-- source: testdata/first-login/analytics/Analytics.tsx -->
 ```tsx
-import type { PageProps } from '@assurrussa/flint-react'
+import type { PageProps } from '@gratiflow/flint-react'
 
 type Counts = { daily: number[], metricsUrl: string }
 
@@ -138,7 +138,7 @@ export default function Analytics({ page, data }: PageProps<Counts>) {
 <!-- source: testdata/first-login/analytics/Analytics.vue -->
 ```vue
 <script setup lang="ts">
-import type { PageProps } from '@assurrussa/flint-vue'
+import type { PageProps } from '@gratiflow/flint-vue'
 
 type Counts = { daily: number[], metricsUrl: string }
 defineProps<PageProps<Counts>>()
@@ -210,7 +210,7 @@ async function approve(approveUrl: string) {
 }
 ```
 
-Import these functions from `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
+Import these functions from `@gratiflow/flint-react` or `@gratiflow/flint-vue`.
 `notify` shows a temporary message and accepts an optional inline `action` for
 **Toast Undo** (`notify({ type: 'info', message: 'Archived.', action: { label: 'Undo', onSelect: restore } })`).
 Send a persistent notification explicitly from Go with `panel.Inbox().Notify`
@@ -366,7 +366,7 @@ package bootstrap
 import (
     "net/http"
 
-    "github.com/assurrussa/flint"
+    "github.com/gratiflow/flint-go"
     "go.laravel.com/inertia"
     "go.laravel.com/web"
 )
@@ -421,7 +421,7 @@ From your application's Go module, generate the draft before enabling
 the routes. Choose `--client=vue` for Vue.
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint prepare-ui --client=react
+go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=react
 ```
 
 Choose one client below. Put the files beside the generated `vite.config.ts`.
@@ -434,7 +434,7 @@ theme and layout. Use Inertia `Link` to navigate without replacing the document.
 
 ```tsx
 import { Link } from '@inertiajs/react'
-import { Shell, type ShellProps } from '@assurrussa/flint-react'
+import { Shell, type ShellProps } from '@gratiflow/flint-react'
 
 export default function ReportsIndex({ reportURL, ...shell }: ShellProps & { reportURL: string }) {
   return <Shell {...shell} title="Reports">
@@ -448,7 +448,7 @@ export default function ReportsIndex({ reportURL, ...shell }: ShellProps & { rep
 
 ```tsx
 import { Link } from '@inertiajs/react'
-import { Shell, type ShellProps } from '@assurrussa/flint-react'
+import { Shell, type ShellProps } from '@gratiflow/flint-react'
 
 export default function ReportsShow({ reportTitle, backURL, ...shell }: ShellProps & {
   reportTitle: string
@@ -466,7 +466,7 @@ In the React scaffold's `vite.config.ts`, add the `pages` map to the existing
 
 ```ts
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-react/build'
+import { flintBuild } from '@gratiflow/flint-react/build'
 
 export default defineConfig(() => flintBuild('react', {
   pages: {
@@ -483,7 +483,7 @@ export default defineConfig(() => flintBuild('react', {
 ```vue
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { Shell, type ShellProps } from '@assurrussa/flint-vue'
+import { Shell, type ShellProps } from '@gratiflow/flint-vue'
 
 const props = defineProps<ShellProps & { reportURL: string }>()
 </script>
@@ -501,7 +501,7 @@ const props = defineProps<ShellProps & { reportURL: string }>()
 ```vue
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { Shell, type ShellProps } from '@assurrussa/flint-vue'
+import { Shell, type ShellProps } from '@gratiflow/flint-vue'
 
 const props = defineProps<ShellProps & { reportTitle: string; backURL: string }>()
 </script>
@@ -518,7 +518,7 @@ In the Vue scaffold's `vite.config.ts`:
 
 ```ts
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-vue/build'
+import { flintBuild } from '@gratiflow/flint-vue/build'
 
 export default defineConfig(() => flintBuild('vue', {
   pages: {

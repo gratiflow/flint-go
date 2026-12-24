@@ -11,9 +11,9 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func proposalValues() map[string]any {

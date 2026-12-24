@@ -10,7 +10,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeWidgetCommand struct {
@@ -42,8 +42,8 @@ var (
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/dashboard"{{if .Host}}
-	"github.com/assurrussa/flint/resource"{{end}}
+	"github.com/gratiflow/flint-go/dashboard"{{if .Host}}
+	"github.com/gratiflow/flint-go/resource"{{end}}
 )
 
 // {{.DataStruct}} is the typed payload delivered to the {{.Component}} widget.
@@ -75,7 +75,7 @@ func {{.FuncName}}({{if .Host}}authorize func(*web.Request) error{{end}}) dashbo
 `))
 
 	widgetReactTemplate = template.Must(template.New("widget-react").Parse(
-		`import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@assurrussa/flint-react'
+		`import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@gratiflow/flint-react'
 
 interface {{.DataStruct}} {
   label: string
@@ -99,7 +99,7 @@ export default function {{.FuncName}}({ data }: CustomWidgetProps<{{.DataStruct}
 `))
 
 	widgetVueTemplate = template.Must(template.New("widget-vue").Parse(`<script setup lang="ts">
-import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@assurrussa/flint-vue'
+import { Badge, EmptyState, Stack, useLocale, type CustomWidgetProps } from '@gratiflow/flint-vue'
 
 interface {{.DataStruct}} {
   label: string

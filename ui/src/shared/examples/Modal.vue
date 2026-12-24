@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button, Modal } from '@assurrussa/flint-vue'
+import { Button, Modal } from '@gratiflow/flint-vue'
 
 const open = ref(false)
 </script>

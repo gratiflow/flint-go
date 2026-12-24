@@ -1,4 +1,4 @@
-import { Button, EmptyState } from '@assurrussa/flint-react'
+import { Button, EmptyState } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

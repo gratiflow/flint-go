@@ -8,8 +8,8 @@ import (
 	"go.laravel.com/lang"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestLocalizeDescriptorUsesNativeLaravelLangAndPreservesExplicitOverrides(t *testing.T) {

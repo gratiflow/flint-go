@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { DataGrid, type GridSort } from '@assurrussa/flint-vue/datagrid'
+import { DataGrid, type GridSort } from '@gratiflow/flint-vue/datagrid'
 
 const columns = [{ key: 'title', label: 'Title', sortable: true }]
 const rows = ['Weekend', 'Night train'].map((title, id) => ({ id: String(id), values: { title } }))

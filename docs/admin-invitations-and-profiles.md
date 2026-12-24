@@ -13,7 +13,7 @@ on its own.
 
 ### Install and connect
 
-- Import `github.com/assurrussa/flint/workflows/admininvite` and add
+- Import `github.com/gratiflow/flint-go/workflows/admininvite` and add
   `admininvite.New(lifecycle)` to the application's
   `laravel.Options.Packages`. It uses the standard package registrar for the
   workflow and application service, not a second queue or workflow engine.
@@ -218,7 +218,7 @@ Both personal `profile.Editor` (under host login or `IndependentAuth`) and deleg
 - **Exact patch semantics (`profile.Values`)**:
   - `PATCH /settings/profile` (personal profile) and `PATCH <path>/{id}` (delegated staff profiles) preserve exact JSON patch semantics: omitted keys stay absent (`values.Has(k) == false`), JSON `null` clears (`values.IsNull(k) == true`), `false` stays `bool(false)`, and `""` stays empty `string`.
   - Native `POST /settings/profile` (`application/x-www-form-urlencoded`) remains supported for personal profiles alongside JSON `PATCH /settings/profile`.
-- **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` from `@assurrussa/flint-react` / `@assurrussa/flint-vue` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`) from `@assurrussa/flint-react/controllers` / `@assurrussa/flint-vue/controllers`, used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
+- **Shared SDK v2 `<ProfileForm>`**: React and Vue both export `ProfileForm` from `@gratiflow/flint-react` / `@gratiflow/flint-vue` and `createProfileForm` (plus `diffProfileValues`, `formatProfileValue`, `groupProfileFields`) from `@gratiflow/flint-react/controllers` / `@gratiflow/flint-vue/controllers`, used by stock `ProfilePage`, `StaffProfilesPage`, and custom `ClientFS` bundles.
 
 ### Security & Audit Invariants
 
@@ -240,7 +240,7 @@ Both personal `profile.Editor` (under host login or `IndependentAuth`) and deleg
 
 ## Confirm an application action by email
 
-Use `github.com/assurrussa/flint/otp` to confirm changes such as replacing a
+Use `github.com/gratiflow/flint-go/otp` to confirm changes such as replacing a
 contact address in a Laravel Go application. The host identifies the actor and
 authorizes the action. The service owns the code, expiry, attempts and
 single-use confirmation.

@@ -14,9 +14,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/tags"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/tags"
 )
 
 const (

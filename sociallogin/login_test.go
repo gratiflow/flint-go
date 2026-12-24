@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/sociallogin"
+	"github.com/gratiflow/flint-go/sociallogin"
 )
 
 func TestLoginSources(t *testing.T) {

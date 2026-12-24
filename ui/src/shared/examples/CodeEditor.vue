@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { CodeEditor } from '@assurrussa/flint-vue'
+import { CodeEditor } from '@gratiflow/flint-vue'
 
 const snippet = ref('{"mode": "strict"}')
 </script>

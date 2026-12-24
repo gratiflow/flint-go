@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/ext"
-	"github.com/assurrussa/flint/internal/mcpwire"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/ext"
+	"github.com/gratiflow/flint-go/internal/mcpwire"
 )
 
 const (

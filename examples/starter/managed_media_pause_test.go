@@ -16,8 +16,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestStarterPausesVideoProcessingWithoutTUS(t *testing.T) {

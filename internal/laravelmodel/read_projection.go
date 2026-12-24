@@ -10,8 +10,8 @@ import (
 	"go.laravel.com/model"
 	"golang.org/x/text/currency"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const maxReadPage = 100

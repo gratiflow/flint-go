@@ -11,7 +11,7 @@ const question = computed(() => language.value === 'Russian' ? current.value.ru 
 const prompt = computed(() => {
   const { query, language: hint } = current.value
   return [
-    'Use Context7 /assurrussa/flint for Laravel Go.',
+    'Use Context7 /gratiflow/flint-go for Laravel Go.',
     'Search in English.' + (hint ? ' Prefer ' + hint + ' examples.' : ''),
     query,
     'Answer in ' + language.value + ' and cite the Flint guide.',

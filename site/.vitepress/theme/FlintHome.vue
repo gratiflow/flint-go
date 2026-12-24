@@ -5,7 +5,7 @@ import { useData, withBase } from 'vitepress'
 const { theme, lang } = useData()
 const isRu = computed(() => (lang.value || '').startsWith('ru'))
 const { installation, channel, shortVersion, goVersion, laravelVersion, prerelease } = theme.value.manual
-const command = 'go get github.com/assurrussa/flint@' + installation
+const command = 'go get github.com/gratiflow/flint-go@' + installation
 const feedback = ref('')
 
 const views = computed(() => isRu.value ? [
@@ -155,7 +155,7 @@ async function copy() {
       <div>
         <a :href="withBase('/llms.txt')" target="_blank" rel="noopener">llms.txt</a>
         <a :href="withBase('/llms-full.txt')" target="_blank" rel="noopener">{{ isRu ? 'Полный Markdown' : 'Full Markdown' }}</a>
-        <a href="https://github.com/assurrussa/flint">GitHub</a>
+        <a href="https://github.com/gratiflow/flint-go">GitHub</a>
       </div>
     </footer>
   </div>

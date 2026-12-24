@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/validation"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Wizard turns the tabs of CreateLayout into ordered steps followed by

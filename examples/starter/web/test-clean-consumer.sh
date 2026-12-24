@@ -41,7 +41,7 @@ profile_prefix="${FLINT_CHECK_PROFILE:-consumer}"
 toolchain="$(go env GOROOT)"
 export PATH="$toolchain/bin:$PATH"
 
-module=github.com/assurrussa/flint
+module=github.com/gratiflow/flint-go
 fixture=v0.0.0-flint.0
 consumer="$temporary/consumer"
 proxy="$temporary/proxy"
@@ -115,7 +115,7 @@ with zipfile.ZipFile(versions / (version + ".zip"), "w", compression=zipfile.ZIP
     for path in files:
         archive.write(path, f"{module}@{version}/{path.relative_to(source).as_posix()}")
 
-assets_module = "github.com/assurrussa/flint-assets"
+assets_module = "github.com/gratiflow/flint-go-assets"
 build_assets_module(source / "ui" / "dist", assets_dir)
 assets_ver = proxy / assets_module / "@v"
 assets_ver.mkdir(parents=True)
@@ -171,7 +171,7 @@ import (
     "fmt"
     "os"
     "go.laravel.com/config"
-    "github.com/assurrussa/flint/examples/starter/bootstrap"
+    "github.com/gratiflow/flint-go/examples/starter/bootstrap"
 )
 
 func main() {
@@ -280,12 +280,12 @@ import (
 	"io/fs"
 
 	"example.test/flint-consumer/bootstrap"
-	"github.com/assurrussa/flint"
-	flintreact "github.com/assurrussa/flint-assets/react"
-	flintvue "github.com/assurrussa/flint-assets/vue"
-	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/otp"
-	"github.com/assurrussa/flint/workflows/admininvite"
+	"github.com/gratiflow/flint-go"
+	flintreact "github.com/gratiflow/flint-go-assets/react"
+	flintvue "github.com/gratiflow/flint-go-assets/vue"
+	"github.com/gratiflow/flint-go/authmail"
+	"github.com/gratiflow/flint-go/otp"
+	"github.com/gratiflow/flint-go/workflows/admininvite"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
@@ -332,7 +332,7 @@ func extension(resolve func(*web.Request) (flint.Principal, bool, error)) *flint
 GO
 export GOWORK=off
 export GOPROXY="file://$proxy,file://$shared_mod/cache/download,${GOPROXY:-https://proxy.golang.org}"
-export GONOSUMDB="$module,github.com/assurrussa/flint-assets,example.test/flint-catalog"
+export GONOSUMDB="$module,github.com/gratiflow/flint-go-assets,example.test/flint-catalog"
 export GONOPROXY=none
 export GOMODCACHE="$temporary/mod"
 export GOFLAGS="${GOFLAGS:-} -modcacherw -trimpath"
@@ -451,7 +451,7 @@ prepare_extensions() {
         web/testdata/consumer/trainingSchedule.ts "$output/training/"
     cat >"$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-$client/build'
+import { flintBuild } from '@gratiflow/flint-$client/build'
 
 export default defineConfig(() => flintBuild('$client', {
   gallery: true,
@@ -527,7 +527,7 @@ test_catalog() (
         cp -R "$temporary/prior/ui/scaffold/$client" "$output"
         cp "$temporary/prior/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
         if [ ! -f "$output/package-lock.json" ]; then
-            node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" <<'JS'
+            node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@gratiflow/flint-$client" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 const [file, uiFile, pkgName] = process.argv.slice(2);
 const pkg = JSON.parse(readFileSync(file, 'utf8'));
@@ -557,7 +557,7 @@ JS
     # Keep the host's Vite rules separate from its list of installed extensions.
     cat > "$output/vite.config.ts" <<VITE
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-$client/build'
+import { flintBuild } from '@gratiflow/flint-$client/build'
 import { options } from './catalog'
 
 export default defineConfig(async () => ({
@@ -566,7 +566,7 @@ export default defineConfig(async () => ({
 }))
 VITE
     cat > "$output/catalog.ts" <<VITE
-import type { FlintBuildOptions } from '@assurrussa/flint-$client/build'
+import type { FlintBuildOptions } from '@gratiflow/flint-$client/build'
 import { catalog } from '@example/flint-catalog/$client'
 
 export const options = { extensions: [catalog] } satisfies FlintBuildOptions
@@ -621,7 +621,7 @@ TS
             cmp "$output/$file" "$before/$file"
         done
         # cmd/flint-ui must also preserve application-owned files without starting the host.
-        (cd catalog-client && go run github.com/assurrussa/flint/cmd/flint-ui -client "$client")
+        (cd catalog-client && go run github.com/gratiflow/flint-go/cmd/flint-ui -client "$client")
         for file in $host_files; do
             cmp "$output/$file" "$before/$file"
         done
@@ -660,7 +660,7 @@ JS
     cp "$output/catalog.ts" "$temporary/catalog-only-$client.ts"
     cp "web/testdata/catalog-local/LocalCode.$extension" "$output/"
     cat > "$output/catalog.ts" <<VITE
-import type { FlintBuildOptions } from '@assurrussa/flint-$client/build'
+import type { FlintBuildOptions } from '@gratiflow/flint-$client/build'
 import { catalog } from '@example/flint-catalog/$client'
 import { hints } from '@example/flint-catalog-hints'
 
@@ -675,8 +675,8 @@ VITE
     # Verify the installed declarations in strict consumer code. The negative
     # assertions would become unused if an entry point silently degraded to any.
     cat > "$output/contracts.ts" <<TS
-import type { FlintExtension } from '@assurrussa/flint-$client/build'
-import type { GridColumn } from '@assurrussa/flint-$client/datagrid'
+import type { FlintExtension } from '@gratiflow/flint-$client/build'
+import type { GridColumn } from '@gratiflow/flint-$client/datagrid'
 import { catalog } from '@example/flint-catalog/$client'
 import { hints } from '@example/flint-catalog-hints'
 
@@ -827,7 +827,7 @@ PY
 run_client() {
     client="$1"
     suite_arg="$2"
-    go run github.com/assurrussa/flint/cmd/flint-ui -client "$client"
+    go run github.com/gratiflow/flint-go/cmd/flint-ui -client "$client"
     output="flint-ui/$client"
     # Reference the candidate npm SDK tarball directly and pin peer ranges to the
     # workspace's exact cached versions so offline consumer builds stay deterministic.
@@ -836,7 +836,7 @@ run_client() {
         cp "$workspace/ui/sdk/flint-$client.tgz" "$output/flint-sdk.tgz"
         sdk_ref="file:flint-sdk.tgz"
     fi
-    node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@assurrussa/flint-$client" "$sdk_ref" <<'JS'
+    node --input-type=module - "$output/package.json" "$workspace/ui/package.json" "@gratiflow/flint-$client" "$sdk_ref" <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs';
 const [file, uiFile, pkgName, sdkRef] = process.argv.slice(2);
 const pkg = JSON.parse(readFileSync(file, 'utf8'));
@@ -1002,7 +1002,7 @@ JS
     cmp "web/custom/GuestLayout.$extension" "$output/GuestLayout.$extension"
     cmp "web/custom/CategoryDetail.$extension" "$output/CategoryDetail.$extension"
     cat >>"$output/app.ts" <<GRID
-import { DataGrid } from '@assurrussa/flint-$client/datagrid'
+import { DataGrid } from '@gratiflow/flint-$client/datagrid'
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
 GRID
     npm --prefix "$output" run build

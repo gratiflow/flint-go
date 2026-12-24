@@ -12,7 +12,7 @@ const report = process.env.FLINT_REPORT_DIR && join(process.env.FLINT_REPORT_DIR
 if (report) mkdirSync(report, { recursive: true })
 const remote = process.argv.includes('--published')
 const local = remote ? null : await preview()
-const home = new URL(local?.url || 'https://assurrussa.github.io/flint/')
+const home = new URL(local?.url || 'https://gratiflow.github.io/flint-go/')
 const options = JSON.parse(readFileSync('.work/main.json'))
 const errors = new Set()
 const browser = await chromium.launch()
@@ -68,7 +68,7 @@ async function audit(version) {
   if (version.key === 'main') {
     const sitemap = await response(base + 'sitemap.xml')
     const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1])
-    assert.deepEqual(urls.sort(), [...files].map(url => 'https://assurrussa.github.io' + url).sort())
+    assert.deepEqual(urls.sort(), [...files].map(url => 'https://gratiflow.github.io' + url).sort())
   }
   const descriptions = new Map()
   const headings = new Map()
@@ -98,7 +98,7 @@ async function audit(version) {
       }, html)
       checkPublicCopy(path, doc.text)
       assert.equal(doc.h1, 1, 'Page title missing or repeated ' + path)
-      assert.equal(doc.canonical, 'https://assurrussa.github.io' + path, 'Canonical URL for ' + path)
+      assert.equal(doc.canonical, 'https://gratiflow.github.io' + path, 'Canonical URL for ' + path)
       descriptions.set(path, doc.description)
       const ids = new Set(doc.ids)
       headings.set(path, ids)
@@ -165,7 +165,7 @@ async function audit(version) {
   const full = await response(base + 'llms-full.txt')
   checkPublicCopy(base + 'llms-full.txt', full)
   for (const item of routes) {
-    const url = 'https://assurrussa.github.io' + base + 'markdown/' + item.file
+    const url = 'https://gratiflow.github.io' + base + 'markdown/' + item.file
     assert(index.includes('(' + url + ')') && full.includes(url), 'Missing LLM entry ' + url)
   }
   console.log(version.title, files.size, 'HTML pages,', count, 'local links and', resources.size, 'served files')
@@ -195,7 +195,7 @@ async function interactive() {
   const install = page.getByRole('button', { name: 'Copy installation command' })
   await install.click()
   await expect(page.getByRole('status')).toContainText('Copied')
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'go get github.com/assurrussa/flint@' + options.installation)
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), 'go get github.com/gratiflow/flint-go@' + options.installation)
   await page.getByRole('button', { name: 'My posts', exact: true }).click()
   await expect(page.locator('.preview-image img')).toHaveAttribute('src', /starter-host-posts-vue/)
   await page.locator('.preview-image').click()
@@ -346,7 +346,7 @@ async function context7Questions() {
       await expect(box.getByRole('link')).toHaveAttribute('href', href)
       const { exampleLanguage = 'Go', lookupLanguage = exampleLanguage } = item
       await expect(box.locator('.prompt')).toHaveText([
-        'Use Context7 /assurrussa/flint for Laravel Go.',
+        'Use Context7 /gratiflow/flint-go for Laravel Go.',
         'Search in English.' + (lookupLanguage ? ' Prefer ' + lookupLanguage + ' examples.' : ''),
         item.lookup ?? item.en, 'Answer in English and cite the Flint guide.',
       ].join('\n'))

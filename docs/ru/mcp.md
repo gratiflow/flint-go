@@ -8,10 +8,10 @@ Flint позволяет безопасно подключать AI-агенто
 
 ## Разделение пакетов `flint/mcp` и `integrations/mcp`
 
-- **`github.com/assurrussa/flint/mcp`** (в основном модуле) — публичные типы
+- **`github.com/gratiflow/flint-go/mcp`** (в основном модуле) — публичные типы
   проекций, предложений изменений (`mcp.Proposal`), разрешений и метаданных
   разработчика (`mcp.DeveloperModule`).
-- **`github.com/assurrussa/flint/integrations/mcp`** (опциональный адаптер
+- **`github.com/gratiflow/flint-go/integrations/mcp`** (опциональный адаптер
   `v0.1.0-rc.4`) — готовые серверы для локального `stdio` (`flint:mcp`) и удалённого
   HTTPS с OAuth 2.1 (`Remote`).
 

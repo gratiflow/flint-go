@@ -13,7 +13,7 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-const flintPath = "github.com/assurrussa/flint"
+const flintPath = "github.com/gratiflow/flint-go"
 
 // Builds can explicitly supply the Flint source metadata at link time.
 var sourceRevision, sourceBranchBase64 string

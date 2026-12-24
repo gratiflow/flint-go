@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { GalleryEditor, type GalleryState, type GalleryEditorOptions } from '@assurrussa/flint-vue'
+import { GalleryEditor, type GalleryState, type GalleryEditorOptions } from '@gratiflow/flint-vue'
 
 const gallery: GalleryState = {
   field: 'attachments', revision: '1', canSave: true, saveUrl: 'reorder',

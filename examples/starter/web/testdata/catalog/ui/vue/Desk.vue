@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { PageHeader, Panel, SectionEditor, type PageProps, type SectionDescriptor, type SectionForm } from '@assurrussa/flint-vue'
-import { DataGrid } from '@assurrussa/flint-vue/datagrid'
+import { PageHeader, Panel, SectionEditor, type PageProps, type SectionDescriptor, type SectionForm } from '@gratiflow/flint-vue'
+import { DataGrid } from '@gratiflow/flint-vue/datagrid'
 import { columns, updateRows, type Desk } from '../desk'
 
 const props = defineProps<PageProps<Desk<SectionForm>>>()

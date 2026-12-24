@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Input } from '@assurrussa/flint-vue'
+import { Input } from '@gratiflow/flint-vue'
 
 const title = ref('Night train')
 </script>

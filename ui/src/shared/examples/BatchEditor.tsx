@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BatchEditor, type BatchEditDescriptor, type BatchEditRecordInput, type PanelRequestOptions } from '@assurrussa/flint-react'
+import { BatchEditor, type BatchEditDescriptor, type BatchEditRecordInput, type PanelRequestOptions } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [edit] = useState<BatchEditDescriptor>({

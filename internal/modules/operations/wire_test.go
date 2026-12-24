@@ -6,16 +6,16 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/modules/operations"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/modules/operations"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestOperationJobWireCompatibility(t *testing.T) {
 	for name, job := range map[string]interface{ JobName() string }{
-		"github.com/assurrussa/flint.BackgroundJob":      operations.BackgroundJob{ID: "legacy-id"},
-		"github.com/assurrussa/flint.OperationNoticeJob": operations.OperationNoticeJob{ID: "legacy-id"},
+		"github.com/gratiflow/flint-go.BackgroundJob":      operations.BackgroundJob{ID: "legacy-id"},
+		"github.com/gratiflow/flint-go.OperationNoticeJob": operations.OperationNoticeJob{ID: "legacy-id"},
 	} {
 		if got := job.JobName(); got != name {
 			t.Errorf("job name = %q, want %q", got, name)

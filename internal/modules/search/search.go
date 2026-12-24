@@ -4,7 +4,7 @@ package search
 import (
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // New adds keyboard-accessible navigation search for authorized pages.

@@ -3,7 +3,7 @@ package fields
 import (
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Translatable enables separate text values using the host's column mapping.

@@ -24,7 +24,7 @@ import (
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // SessionVersionKey binds an independent session to its account security version.

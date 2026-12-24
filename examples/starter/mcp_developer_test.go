@@ -25,12 +25,12 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/ext"
-	flintmcp "github.com/assurrussa/flint/integrations/mcp"
-	coremcp "github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/ext"
+	flintmcp "github.com/gratiflow/flint-go/integrations/mcp"
+	coremcp "github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func developerEnvironment(dir, token string) map[string]string {

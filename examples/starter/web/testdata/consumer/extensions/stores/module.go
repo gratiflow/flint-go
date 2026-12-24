@@ -4,9 +4,9 @@ package stores
 import (
 	"example.test/flint-consumer/models"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 func Module(configure func(*flint.Resource[models.DemoStore])) flint.Module {

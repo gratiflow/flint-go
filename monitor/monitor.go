@@ -5,11 +5,11 @@ package monitor
 import (
 	"go.laravel.com/web"
 
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
-	"github.com/assurrussa/flint/internal/modules/modelfields"
-	monitormod "github.com/assurrussa/flint/internal/modules/monitor"
-	"github.com/assurrussa/flint/internal/modules/workflowmonitor"
-	"github.com/assurrussa/flint/internal/panelweb"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/modules/modelfields"
+	monitormod "github.com/gratiflow/flint-go/internal/modules/monitor"
+	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

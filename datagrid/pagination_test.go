@@ -3,7 +3,7 @@ package datagrid_test
 import (
 	"testing"
 
-	"github.com/assurrussa/flint/datagrid"
+	"github.com/gratiflow/flint-go/datagrid"
 )
 
 func TestPaginationConfig(t *testing.T) {

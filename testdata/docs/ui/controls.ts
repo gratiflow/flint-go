@@ -1,5 +1,5 @@
-import type { FormField as ReactField } from '@assurrussa/flint-react/form'
-import type { FormField as VueField } from '@assurrussa/flint-vue/form'
+import type { FormField as ReactField } from '@gratiflow/flint-react/form'
+import type { FormField as VueField } from '@gratiflow/flint-vue/form'
 
 export const reviewFields = [
   { key: 'email', label: 'Contact email', kind: 'text', inputType: 'email', hint: 'Used for review only.' },

@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"google.golang.org/api/googleapi"
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 const (

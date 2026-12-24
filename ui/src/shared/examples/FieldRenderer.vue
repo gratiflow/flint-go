@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue'
-import { FieldRenderer, type EditorValue, type Field } from '@assurrussa/flint-vue'
+import { FieldRenderer, type EditorValue, type Field } from '@gratiflow/flint-vue'
 
 const field: Field = {
   key: 'title', label: 'Title', kind: 'text',

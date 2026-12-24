@@ -213,7 +213,7 @@ does not open a second socket or require a realtime provider.
 
 ### Dashboard providers
 
-Import `github.com/assurrussa/flint/dashboard` and collect the declarations
+Import `github.com/gratiflow/flint-go/dashboard` and collect the declarations
 in one `flint.DashboardWidgets` module. Add it alongside `flint.Dashboard()`
 or the preset that already supplies the dashboard. Neither the builders nor
 the default resource links require Workspace.

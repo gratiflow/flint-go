@@ -16,10 +16,10 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/storage"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/integrations/gouploads"
-	"github.com/assurrussa/flint/integrations/mediaresizer"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/integrations/gouploads"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func imageConfig() mediaresizer.Config {

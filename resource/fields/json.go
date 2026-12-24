@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // JSON declares a structured document field backed by go.laravel.com/db.JSON[T] or *db.JSON[T].
 // JSON fields enforce size and nesting depth limits and cannot be sorted or filtered directly.

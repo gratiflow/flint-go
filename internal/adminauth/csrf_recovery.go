@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/view"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 const (

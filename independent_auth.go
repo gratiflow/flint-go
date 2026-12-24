@@ -12,13 +12,13 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/adminauth"
-	intadminauth "github.com/assurrussa/flint/internal/adminauth"
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/internal/rbaccache"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/adminauth"
+	intadminauth "github.com/gratiflow/flint-go/internal/adminauth"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbaccache"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const independentAuthModuleID = adminauth.ModuleID

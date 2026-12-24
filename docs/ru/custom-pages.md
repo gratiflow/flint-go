@@ -32,7 +32,7 @@ npm run dev
 
 ```ts
 import { defineConfig } from 'vite'
-import { flintBuild } from '@assurrussa/flint-react/build'
+import { flintBuild } from '@gratiflow/flint-react/build'
 
 export default defineConfig(() => flintBuild('react', {
   pagesDir: './pages',     // pages/Analytics.tsx -> "Analytics"
@@ -43,7 +43,7 @@ export default defineConfig(() => flintBuild('react', {
 ```
 
 Для Vue замените `'react'` на `'vue'` и импортируйте `flintBuild` из
-`@assurrussa/flint-vue/build`. Поддерживаются и явные карты (`pages`, `fields`,
+`@gratiflow/flint-vue/build`. Поддерживаются и явные карты (`pages`, `fields`,
 `cells`, `slots`) для нестандартных идентификаторов и путей.
 
 ## 3. Генерация через Artisan CLI
@@ -96,7 +96,7 @@ func AnalyticsPage(authorize func(*web.Request) error) flint.Module {
 
 <!-- source: testdata/first-login/analytics/Analytics.tsx -->
 ```tsx
-import type { PageProps } from '@assurrussa/flint-react'
+import type { PageProps } from '@gratiflow/flint-react'
 
 type Counts = { daily: number[], metricsUrl: string }
 
@@ -115,7 +115,7 @@ export default function Analytics({ page, data }: PageProps<Counts>) {
 <!-- source: testdata/first-login/analytics/Analytics.vue -->
 ```vue
 <script setup lang="ts">
-import type { PageProps } from '@assurrussa/flint-vue'
+import type { PageProps } from '@gratiflow/flint-vue'
 
 type Counts = { daily: number[], metricsUrl: string }
 defineProps<PageProps<Counts>>()

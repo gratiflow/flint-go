@@ -17,8 +17,8 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint/examples/starter/bootstrap"
-	"github.com/assurrussa/flint/examples/starter/models"
+	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 const categoriesURL = "/admin/categories"

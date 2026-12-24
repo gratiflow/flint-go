@@ -3,7 +3,7 @@ import { computed, toRef } from 'vue'
 import {
   Alert, Button, FormField, Input, PageHeader, Panel, notify, useDraftGuard, useSectionEditor,
   type PageProps, type SectionDescriptor,
-} from '@assurrussa/flint-vue'
+} from '@gratiflow/flint-vue'
 
 const props = defineProps<PageProps<SectionDescriptor>>()
 const { state, setValue, save, resolveConflict } = useSectionEditor(toRef(props, 'data'), {

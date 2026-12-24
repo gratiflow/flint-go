@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { HtmlEditor } from '@assurrussa/flint-vue'
+import { HtmlEditor } from '@gratiflow/flint-vue'
 
 const source = ref('<p>Night train</p>')
 </script>

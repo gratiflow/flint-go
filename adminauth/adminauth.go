@@ -8,10 +8,10 @@ import (
 
 	"go.laravel.com/web"
 
-	intadminauth "github.com/assurrussa/flint/internal/adminauth"
-	modadminauth "github.com/assurrussa/flint/internal/modules/adminauth"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/sociallogin"
+	intadminauth "github.com/gratiflow/flint-go/internal/adminauth"
+	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/sociallogin"
 )
 
 // ModuleID is the stable module identifier for independent administrator authentication.

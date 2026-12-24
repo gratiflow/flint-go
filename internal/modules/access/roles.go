@@ -3,7 +3,7 @@ package access
 import (
 	"context"
 
-	"github.com/assurrussa/flint/internal/rbac"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 func (p *Service) prepareAccessRoleChange(

@@ -3,7 +3,7 @@ package fields
 import (
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Tags declares a free-form string tag list backed by db.JSON[[]string].

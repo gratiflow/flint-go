@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TreePicker, type TreeSource, type ChoiceValue } from '@assurrussa/flint-react'
+import { TreePicker, type TreeSource, type ChoiceValue } from '@gratiflow/flint-react'
 
 const sections: TreeSource = async ({ parent }) => ({
   nodes: parent === '1'

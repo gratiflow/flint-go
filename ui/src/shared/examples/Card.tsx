@@ -1,4 +1,4 @@
-import { Button, Card } from '@assurrussa/flint-react'
+import { Button, Card } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

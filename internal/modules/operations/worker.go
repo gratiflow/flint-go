@@ -10,12 +10,12 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
 
-	"github.com/assurrussa/flint/internal/exporting"
-	"github.com/assurrussa/flint/internal/importing"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/exporting"
+	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (
@@ -38,7 +38,7 @@ func (BackgroundJob) JobOptions() queue.Options {
 }
 
 // JobName preserves jobs queued before the module moved out of flint.
-func (BackgroundJob) JobName() string { return "github.com/assurrussa/flint.BackgroundJob" }
+func (BackgroundJob) JobName() string { return "github.com/gratiflow/flint-go.BackgroundJob" }
 
 func (job BackgroundJob) Handle(ctx context.Context) error {
 	p, err := workerService(ctx)

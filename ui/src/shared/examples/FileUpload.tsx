@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FileUpload } from '@assurrussa/flint-react'
+import { FileUpload } from '@gratiflow/flint-react'
 
 export default function Example() {
   const config = { mode: 'multipart' as const, mediaTypes: ['text/plain'], maxBytes: 1024 }

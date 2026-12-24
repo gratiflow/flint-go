@@ -10,7 +10,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint/telemetry"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 func starterMonitor(env *config.Env) (*telemetry.Monitor, error) {

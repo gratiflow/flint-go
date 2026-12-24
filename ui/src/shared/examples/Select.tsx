@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Select } from '@assurrussa/flint-react'
+import { Select } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [mode, setMode] = useState('draft')

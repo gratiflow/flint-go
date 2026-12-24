@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/history"
-	"github.com/assurrussa/flint/profile"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/history"
+	"github.com/gratiflow/flint-go/profile"
 )
 
 func TestDoctorChecksEachJournalOnItsOwnPool(t *testing.T) {

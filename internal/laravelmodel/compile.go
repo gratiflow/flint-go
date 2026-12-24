@@ -18,11 +18,11 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/identifier"
-	"github.com/assurrussa/flint/internal/rbac"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Options connects resource operations to application scopes and policies.

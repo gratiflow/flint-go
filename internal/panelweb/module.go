@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/appearance"
-	"github.com/assurrussa/flint/internal/appearance/project"
+	"github.com/gratiflow/flint-go/internal/appearance"
+	"github.com/gratiflow/flint-go/internal/appearance/project"
 )
 
 const (

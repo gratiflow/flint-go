@@ -1,1 +1,1 @@
-export declare const catalog: import('@assurrussa/flint-vue/build').FlintExtension
+export declare const catalog: import('@gratiflow/flint-vue/build').FlintExtension

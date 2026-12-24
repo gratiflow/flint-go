@@ -10,7 +10,7 @@ import (
 
 	"go.laravel.com/crypt"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Extract primitive values before encoding. Model-defined wire marshalers may

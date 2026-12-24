@@ -1,4 +1,4 @@
-import type { PageProps } from '@assurrussa/flint-react'
+import type { PageProps } from '@gratiflow/flint-react'
 
 type Counts = { daily: number[], metricsUrl: string }
 

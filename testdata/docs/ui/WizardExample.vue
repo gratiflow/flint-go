@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Wizard, type WizardAction } from '@assurrussa/flint-vue-components/form'
+import { Wizard, type WizardAction } from '@gratiflow/flint-vue-components/form'
 
 const step = ref('details')
 const contact = ref(true)

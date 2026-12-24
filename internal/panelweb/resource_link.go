@@ -5,10 +5,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ResourceListLink describes a list selection. Its methods return independent

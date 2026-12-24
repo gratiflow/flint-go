@@ -3,8 +3,8 @@ package main
 import (
 	"github.com/assurrussa/gouploads/host"
 
-	"github.com/assurrussa/flint/integrations/mediaresizer"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/integrations/mediaresizer"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func savedVideoProcessing(file host.File, original string) resource.ProcessingResult {

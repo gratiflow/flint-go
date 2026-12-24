@@ -171,7 +171,7 @@ The attachment resource owns its own disk, directory, MIME allowlist, size limit
 
 - **Private previews**: `GET /{resource}/{id}/gallery/{field}/{item}` (and `?download=1`) checks read authorization on both the parent and attachment record and serves bytes with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`. Readers without edit permissions can view and download gallery items.
 - **Role preview**: under read-only Role Preview, `saveUrl` and `uploadUrl` are omitted and direct writes are rejected on the server.
-- **Shared SDK v2**: React (`GalleryEditor`) and Vue (`GalleryEditor`) from `@assurrussa/flint-react` and `@assurrussa/flint-vue` share `createGalleryEditor` (exported from `@assurrussa/flint-react/controllers` and `@assurrussa/flint-vue/controllers`) and `@layer flint.components` styles, including keyboard reorder buttons (`←` / `→`), drag-and-drop, explicit `"Uploaded, unsaved"` badges, and live region announcements.
+- **Shared SDK v2**: React (`GalleryEditor`) and Vue (`GalleryEditor`) from `@gratiflow/flint-react` and `@gratiflow/flint-vue` share `createGalleryEditor` (exported from `@gratiflow/flint-react/controllers` and `@gratiflow/flint-vue/controllers`) and `@layer flint.components` styles, including keyboard reorder buttons (`←` / `→`), drag-and-drop, explicit `"Uploaded, unsaved"` badges, and live region announcements.
 
 ### Business database
 
@@ -323,8 +323,8 @@ escaped text. The field provides no HTML sanitization policy. Validate
 submissions on the server and enforce the host's HTML policy before
 rendering saved content on another page.
 
-Custom pages can import `HtmlEditor` from `@assurrussa/flint-vue` or
-`@assurrussa/flint-react`. Pass `id`, `label`, `value` and a `change`
+Custom pages can import `HtmlEditor` from `@gratiflow/flint-vue` or
+`@gratiflow/flint-react`. Pass `id`, `label`, `value` and a `change`
 callback (Vue event `@change`). A nullable input can emit `null` on undo.
 Rebuild custom bundles with the matching SDK before enabling this field.
 

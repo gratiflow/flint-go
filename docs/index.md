@@ -59,7 +59,7 @@ browser E2E stand.
 - [Standalone forms](forms.md) — Submit forms without CRUD using custom Laravel handlers to create, edit, trash and restore records.
 - [Custom React and Vue pages](custom-pages.md) — Register custom Inertia pages with React or Vue and load data from Go.
 - [UI components, dashboard and accessibility](ui-components.md) — Gallery, React/Vue widgets, model metrics/trends, global search and keyboard navigation.
-- [Client SDK](sdk.md) — Build a custom React or Vue client with `@assurrussa/flint-react` or `@assurrussa/flint-vue`.
+- [Client SDK](sdk.md) — Build a custom React or Vue client with `@gratiflow/flint-react` or `@gratiflow/flint-vue`.
 - [Go packages](../reference/packages.md) — Browse declarations, methods and fields with links to source.
 - [React exports](../reference/sdk/react.md) — Look up components, helpers and types in the React SDK.
 - [Vue exports](../reference/sdk/vue.md) — Look up components, helpers and types in the Vue SDK.

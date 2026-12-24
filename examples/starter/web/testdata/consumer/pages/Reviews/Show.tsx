@@ -1,4 +1,4 @@
-import { PageHeader, Panel, type PageProps } from '@assurrussa/flint-react'
+import { PageHeader, Panel, type PageProps } from '@gratiflow/flint-react'
 import type { Detail } from '../reports'
 import '../reports.css'
 

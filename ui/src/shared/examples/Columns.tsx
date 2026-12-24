@@ -1,4 +1,4 @@
-import { Card, Columns } from '@assurrussa/flint-react'
+import { Card, Columns } from '@gratiflow/flint-react'
 
 export default function Example() {
   return (

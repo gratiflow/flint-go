@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
 )
 
 const (

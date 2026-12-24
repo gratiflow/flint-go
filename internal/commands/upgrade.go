@@ -13,8 +13,8 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/clientbundle"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/clientbundle"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 type upgradeCommand struct {
@@ -85,8 +85,8 @@ func (c *upgradeCommand) Run(_ context.Context, output *console.Console) error {
 			ID:      "assets.module",
 			Status:  statusOK,
 			Message: fmt.Sprintf("No custom %s workspace detected; using prebuilt ClientFS.", filepath.ToSlash(uiDir)),
-			Action: "Keep `github.com/assurrussa/flint-assets` aligned: " +
-				"go get github.com/assurrussa/flint" + tag + " github.com/assurrussa/flint-assets" + tag,
+			Action: "Keep `github.com/gratiflow/flint-go-assets` aligned: " +
+				"go get github.com/gratiflow/flint-go" + tag + " github.com/gratiflow/flint-go-assets" + tag,
 		})
 		return c.render(output, report)
 	}
@@ -98,7 +98,7 @@ func (c *upgradeCommand) Run(_ context.Context, output *console.Console) error {
 const findingUIPackage = "ui.package"
 
 func (c *upgradeCommand) inspectUIWorkspace(client, uiDir string, report *UpgradeReport) {
-	pkgName := "@assurrussa/flint-" + client
+	pkgName := "@gratiflow/flint-" + client
 	pkgPath := filepath.Join(uiDir, "package.json")
 	raw, err := os.ReadFile(pkgPath)
 	if err != nil {
@@ -220,7 +220,7 @@ func (c *upgradeCommand) scaffoldSDKRange(client string) string {
 	if err := json.Unmarshal(raw, &pkg); err != nil {
 		return fallback
 	}
-	if v := pkg.Dependencies["@assurrussa/flint-"+client]; v != "" {
+	if v := pkg.Dependencies["@gratiflow/flint-"+client]; v != "" {
 		return v
 	}
 	return fallback
@@ -243,7 +243,7 @@ func (*upgradeCommand) inspectManifest(client, distDir string, report *UpgradeRe
 			ID:      "ui.manifest",
 			Status:  statusWarn,
 			Message: err.Error(),
-			Action:  "Update @assurrussa/flint-" + client + " and run `npm run build`.",
+			Action:  "Update @gratiflow/flint-" + client + " and run `npm run build`.",
 		})
 		return
 	}
@@ -252,7 +252,7 @@ func (*upgradeCommand) inspectManifest(client, distDir string, report *UpgradeRe
 			ID:      "ui.contract",
 			Status:  statusWarn,
 			Message: fmt.Sprintf("Built manifest contract is %d, expected %d.", manifest.Contract, clientbundle.Contract),
-			Action:  "Update @assurrussa/flint-" + client + " and rebuild dist/.",
+			Action:  "Update @gratiflow/flint-" + client + " and rebuild dist/.",
 		})
 	}
 }

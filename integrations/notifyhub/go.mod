@@ -1,9 +1,9 @@
-module github.com/assurrussa/flint/integrations/notifyhub
+module github.com/gratiflow/flint-go/integrations/notifyhub
 
 go 1.27.5
 
 require (
-	github.com/assurrussa/flint v0.0.0-20261224134145-eaabc81462a3
+	github.com/gratiflow/flint-go v0.0.0-20261224134145-eaabc81462a3
 	github.com/assurrussa/gonotify v0.7.1
 	go.laravel.com v0.5.0
 )
@@ -64,4 +64,4 @@ require (
 	modernc.org/sqlite v1.62.0 // indirect
 )
 
-replace github.com/assurrussa/flint => ../..
+replace github.com/gratiflow/flint-go => ../..

@@ -184,7 +184,7 @@ For integration packages, link the package README directly.
 Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
 `make deps docs-deps ui-build browser-install` once, followed by `make docs-check`.
 This runs the guide and example checks locally. The
-[Documentation workflow](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
+[Documentation workflow](https://github.com/gratiflow/flint-go/actions/workflows/docs.yml)
 runs on manual dispatch. It runs `make docs-check`, browser and accessibility
 checks, `make docs-test-site` and a clean installation. Automatic
 [CI checks](#what-ci-checks) validate changed documentation sources.
@@ -227,7 +227,7 @@ and run `npm --prefix site test -- --webkit` after a build.
 
 ### Publish the site
 
-Open [Documentation](https://github.com/assurrussa/flint/actions/workflows/docs.yml)
+Open [Documentation](https://github.com/gratiflow/flint-go/actions/workflows/docs.yml)
 and choose **Run workflow**.
 
 | Goal | Branch | Publish checked documentation to GitHub Pages |
@@ -239,7 +239,7 @@ and choose **Run workflow**.
 The `documentation-preview` artifact contains the screenshots. Only a
 successful check on `main` with `publish` enabled can run the deployment.
 After it finishes, compare the workflow commit with `ref` in the
-[published manifest](https://assurrussa.github.io/flint/manual.json).
+[published manifest](https://gratiflow.github.io/flint-go/manual.json).
 From a local checkout of that commit, run `make docs-build` and
 `npm --prefix site test -- --published` to verify the deployed site.
 
@@ -292,7 +292,7 @@ separately.
 
 ## Maintain the Context7 library
 
-The [user guide](docs/context7.md) explains how to query `/assurrussa/flint`.
+The [user guide](docs/context7.md) explains how to query `/gratiflow/flint-go`.
 Context7 reads the public Markdown on `main`. The site, generated
 reference and local checks share that source. Add public pages to
 [the guide contents](docs/index.md) and review [context7.json](context7.json)
@@ -303,7 +303,7 @@ List real released tags in `previousVersions` only after publication.
 ### Verify ownership and connect updates
 
 For a one-time refresh, sign in to Context7 and open
-[Flint](https://context7.com/assurrussa/flint). Use the
+[Flint](https://context7.com/gratiflow/flint-go). Use the
 [manual refresh](https://context7.com/docs/library-updates) on that page.
 Wait for processing to finish and check a recently changed example.
 This path requires no GitHub secret. Context7 also checks public libraries
@@ -311,7 +311,7 @@ for [automatic updates](https://context7.com/docs/library-updates) when
 someone requests them. Use the workflow below to refresh on each change.
 
 Run `make docs-context7-sample` from the checkout you published. It reads
-the [public sample](https://context7.com/assurrussa/flint/llms.txt) without
+the [public sample](https://context7.com/gratiflow/flint-go/llms.txt) without
 sending credentials. It checks the library rules and the exact installation
 command in an excerpt from the installation guide. The selection can change
 between requests. If the guide is missing, the sample is inconclusive. Use
@@ -319,7 +319,7 @@ the MCP test below to measure answers to specific questions.
 
 To manage the library and enable updates from GitHub Actions, follow these steps.
 
-1. Open the [library](https://context7.com/assurrussa/flint) in the intended
+1. Open the [library](https://context7.com/gratiflow/flint-go) in the intended
    teamspace. Follow [Claim your library](https://context7.com/docs/howto/claiming-libraries)
    to finish verification. The `url` and `public_key` in the repository are
    public proof. Confirm the claim in Library Owners.
@@ -327,7 +327,7 @@ To manage the library and enable updates from GitHub Actions, follow these steps
    documentation and refresh the library. Store it as `CONTEXT7_API_KEY` in
    the repository's [Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets#creating-secrets-for-a-repository).
    Never put the API key in `context7.json` or pass it as a workflow input.
-3. Open [the Context7 workflow](https://github.com/assurrussa/flint/actions/workflows/context7.yml).
+3. Open [the Context7 workflow](https://github.com/gratiflow/flint-go/actions/workflows/context7.yml).
    Select `main`. If you just updated the library manually, leave `refresh`
    unchecked. Otherwise enable it to request a new index and wait for
    processing. Run `smoke` for eight questions, `full` for all 84 or

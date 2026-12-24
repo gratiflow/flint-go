@@ -1,4 +1,4 @@
-import { Input, type ReactFieldProps } from '@assurrussa/flint-react'
+import { Input, type ReactFieldProps } from '@gratiflow/flint-react'
 
 export default function Code({ id, field, value, onChange, disabled, invalid, errorId }: ReactFieldProps) {
   return <Input type="text" id={id} data-catalog-code="" disabled={disabled} autoComplete="off" spellCheck={false}

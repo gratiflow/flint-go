@@ -15,8 +15,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	coremcp "github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	coremcp "github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const privateValue = "DO-NOT-DISCLOSE"

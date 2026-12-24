@@ -1,4 +1,4 @@
-import { Button, refreshNavigationBadges, type SlotProps } from '@assurrussa/flint-react'
+import { Button, refreshNavigationBadges, type SlotProps } from '@gratiflow/flint-react'
 
 export default function Sidebar({ data, navigationBadges }: SlotProps) {
   return <aside>

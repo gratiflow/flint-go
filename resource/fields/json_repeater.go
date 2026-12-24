@@ -3,7 +3,7 @@ package fields
 import (
 	"slices"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // JSONRepeater declares an inline structured repeater backed by db.JSON[[]Item].

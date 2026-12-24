@@ -9,7 +9,7 @@ Construct the existing GoNotify client with the application's configuration (an 
 ```go
 // imports:
 //   laravel "go.laravel.com"
-//   "github.com/assurrussa/flint/integrations/notifyhub"
+//   "github.com/gratiflow/flint-go/integrations/notifyhub"
 //   gateway "github.com/assurrussa/gonotify/transport/notifyhub"
 client, err := gateway.New(gateway.Config{BaseURL: origin, ProjectKey: projectKey})
 if err != nil {
@@ -27,7 +27,7 @@ options.Packages = append(options.Packages, notifyhub.Package{
 ## Send one notification, to the destinations you choose
 
 ```go
-// imports: "time", "go.laravel.com/notification", "github.com/assurrussa/flint/integrations/notifyhub"
+// imports: "time", "go.laravel.com/notification", "github.com/gratiflow/flint-go/integrations/notifyhub"
 type ReportReady struct {
     DeliveryKey string    // stable event + recipient identity, not a new key per attempt
     ValidUntil  time.Time // persist the original absolute deadline if the notice can go stale

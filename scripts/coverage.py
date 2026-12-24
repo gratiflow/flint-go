@@ -14,7 +14,7 @@ from go_modules import SHARED_DB_ADAPTER, ensure_unfiltered, root_package_split,
 from release_modules import ADAPTER_DIRS
 
 GO = os.environ.get("GO", "go")
-PACKAGE = "github.com/assurrussa/flint"
+PACKAGE = "github.com/gratiflow/flint-go"
 MODULES = (".", "examples/starter", *ADAPTER_DIRS)
 
 

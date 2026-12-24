@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/numeric"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Key names a public filter and fixes the type accepted by its Set method.

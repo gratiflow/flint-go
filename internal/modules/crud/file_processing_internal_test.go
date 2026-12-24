@@ -11,8 +11,8 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type retryableFileResource struct {

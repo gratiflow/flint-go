@@ -3,8 +3,8 @@ package office
 import (
 	"context"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/inbox"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/inbox"
 )
 
 // ExportReady runs after the worker commits its result. The application

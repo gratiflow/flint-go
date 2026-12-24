@@ -12,9 +12,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/recordupdate"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/recordupdate"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) Create(ctx context.Context, mutation resource.Mutation) (resource.Record, error) {

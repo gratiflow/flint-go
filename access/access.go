@@ -3,9 +3,9 @@
 package access
 
 import (
-	accessmod "github.com/assurrussa/flint/internal/modules/access"
-	"github.com/assurrussa/flint/internal/modules/rolepreview"
-	"github.com/assurrussa/flint/internal/panelweb"
+	accessmod "github.com/gratiflow/flint-go/internal/modules/access"
+	"github.com/gratiflow/flint-go/internal/modules/rolepreview"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 const (

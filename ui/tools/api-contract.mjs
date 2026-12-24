@@ -82,7 +82,7 @@ export function manifest(dir, client, standalone = false, requireForm = false, r
     if (enabled === true) keys['capability:' + name] = true
   }
   const problems = []
-  if (sdk.name !== '@assurrussa/' + id || !sdk.version) problems.push('Invalid SDK identity: ' + id)
+  if (sdk.name !== '@gratiflow/' + id || !sdk.version) problems.push('Invalid SDK identity: ' + id)
   const hasUI = requireUI || Object.hasOwn(sdk.exports ?? {}, './ui')
   if (standalone) {
     if (!keys.framework || Object.keys(sdk.peerDependencies).length !== 1 || Object.keys(sdk.dependencies ?? {}).length) {

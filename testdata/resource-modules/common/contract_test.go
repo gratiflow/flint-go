@@ -12,10 +12,10 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/testdata/resource-modules/models"
-	"github.com/assurrussa/flint/access"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/testdata/resource-modules/models"
+	"github.com/gratiflow/flint-go/access"
 )
 
 type staff string

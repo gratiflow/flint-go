@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/date"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/profile"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/profile"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type demoStaffMember struct {

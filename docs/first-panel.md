@@ -20,7 +20,7 @@ package main
 import (
     "go.laravel.com/web"
 
-    "github.com/assurrussa/flint"
+    "github.com/gratiflow/flint-go"
 )
 
 func support() flint.Module {
@@ -67,7 +67,7 @@ adds a detail page and an API endpoint under the same policy. Use the
 In a site that already has a staff sign-in route, use your own
 `authorizeStaff` function. Keep your existing bootstrap options and
 [site routes](host-application.md). Import `log`, `app/bootstrap` and
-`github.com/assurrussa/flint` in `main.go`.
+`github.com/gratiflow/flint-go` in `main.go`.
 
 ```go
 func main() {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	api "github.com/assurrussa/flint/appearance"
+	api "github.com/gratiflow/flint-go/appearance"
 )
 
 type themeOverrides struct {

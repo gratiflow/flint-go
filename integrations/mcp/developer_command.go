@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/ext"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/ext"
 )
 
 const developerTokenEnv = "FLINT_MCP_DEV_TOKEN" // #nosec G101 -- name of an environment variable.

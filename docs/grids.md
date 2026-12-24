@@ -14,7 +14,7 @@ same columns and controls.
 
 ## Render the first row
 
-Import `github.com/assurrussa/flint` and `go.laravel.com/web`.
+Import `github.com/gratiflow/flint-go` and `go.laravel.com/web`.
 Start with one authorized GET and one column. Put the following functions
 in your application's `office` package.
 
@@ -171,7 +171,7 @@ to the editor and back.
 
 The [starter index](../examples/starter/bootstrap/posts.go) scopes posts
 by authenticated author and trash state. It requests a page from
-`github.com/assurrussa/flint/datagrid/laravel`, imported as `gridmodel`,
+`github.com/gratiflow/flint-go/datagrid/laravel`, imported as `gridmodel`,
 and passes the resulting `Navigation` directly to the grid.
 
 <!-- source: examples/starter/bootstrap/posts.go | func postIndex -->

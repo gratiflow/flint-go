@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/assurrussa/flint/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/modules/adminauth"
 )
 
 func TestHostLoginStillValidatesReturnDocuments(t *testing.T) {

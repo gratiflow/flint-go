@@ -6,8 +6,8 @@ import (
 
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint/internal/buildversion"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/buildversion"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 // New displays the version of the installed Flint module.

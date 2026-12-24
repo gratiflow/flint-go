@@ -11,7 +11,7 @@ import context7_check as check
 
 
 def snippet(page, body):
-    return f'### Example\n\nSource: https://github.com/assurrussa/flint/blob/main/{page}\n\n{body}'
+    return f'### Example\n\nSource: https://github.com/gratiflow/flint-go/blob/main/{page}\n\n{body}'
 
 
 QUESTION = {'from': ['docs/forms.md'], 'evidence': ['RenderForm']}
@@ -50,7 +50,7 @@ class Context7Checks(unittest.TestCase):
     def test_stale_installation_is_not_a_hit(self):
         install = next(q for q in check.questions() if q['id'] == 'install')
         command, = install['evidence']
-        for wrong in ('go get github.com/assurrussa/flint@old', command + 'abc', command + '-rc.1',
+        for wrong in ('go get github.com/gratiflow/flint-go@old', command + 'abc', command + '-rc.1',
                       command + '+incompatible', command + '.1'):
             self.assertIsNone(check.grade(install, snippet('docs/installation.md', wrong))['match'], wrong)
         for current in (command, f'Run `{command}`.', f'$ {command}\n', command + '.'):
@@ -59,7 +59,7 @@ class Context7Checks(unittest.TestCase):
     def test_match_identifiers_without_breaking_calls_and_method_chains(self):
         for term, text in [('flint.Access', 'flint.AccessConfig'), ('RenderForm', 'RenderFormPreview'),
                            ('RenderForm', 'OtherRenderForm'), ('flint.Get', 'otherflint.Get'),
-                           ('@assurrussa/flint-vue', '@assurrussa/flint-vue-legacy'),
+                           ('@gratiflow/flint-vue', '@gratiflow/flint-vue-legacy'),
                            ('flint:doctor', 'flint:doctor:verbose'), ('8.3.8', '8.3.80')]:
             self.assertFalse(check.has_evidence(text, term), text)
         for term, text in [('RenderForm', 'flint.RenderForm(w, r, form)'), ('.Menu(', 'page.Menu("posts")'),
@@ -72,7 +72,7 @@ class Context7Checks(unittest.TestCase):
         text += '\n------------\n' + snippet('docs/other.md', 'Use RenderForm')
         self.assertIsNone(check.grade(QUESTION, text)['match'])
         self.assertTrue(check.grade(QUESTION, text)['sourceHit'])
-        foreign = snippet('docs/forms.md', 'RenderForm').replace('assurrussa/', 'other/')
+        foreign = snippet('docs/forms.md', 'RenderForm').replace('gratiflow/', 'other/')
         self.assertFalse(check.grade(QUESTION, foreign)['sourceHit'])
         mixed = snippet('docs/forms.md', 'Background only') + '\n' + foreign
         self.assertIsNone(check.grade(QUESTION, mixed)['match'])
@@ -100,13 +100,13 @@ class Context7Checks(unittest.TestCase):
 
     @patch('context7_check.request')
     def test_only_an_explicit_no_match_for_this_library_counts_as_a_miss(self, service):
-        empty = 'No documentation in "/assurrussa/flint" matched this query. Try a more specific query.'
+        empty = 'No documentation in "/gratiflow/flint-go" matched this query. Try a more specific query.'
         kwargs = dict(libraryId=check.LIBRARY, query='A question')
         service.return_value = {'result': {'isError': True, 'content': [{'text': empty}]}}
         self.assertEqual(check.grade(QUESTION, check.mcp('query-docs', **kwargs))['sources'], [])
         with self.assertRaisesRegex(SystemExit, 'resolve-library-id'):
             check.mcp('resolve-library-id')
-        for error in ['Service unavailable', empty.replace('/assurrussa/flint', '/other/flint')]:
+        for error in ['Service unavailable', empty.replace('/gratiflow/flint-go', '/other/flint-go')]:
             service.return_value['result']['content'][0]['text'] = error
             with self.assertRaisesRegex(SystemExit, 'query-docs'):
                 check.mcp('query-docs', **kwargs)
@@ -119,7 +119,7 @@ class Context7Checks(unittest.TestCase):
     @patch('context7_check.mcp')
     def test_guide_sends_one_english_lookup_per_topic_and_cannot_resume_as_full(self, tool, _metadata, _sleep):
         cases = check.questions()
-        tool.side_effect = ['Context7-compatible library ID: /assurrussa/flint'] + [
+        tool.side_effect = ['Context7-compatible library ID: /gratiflow/flint-go'] + [
             snippet(q['from'][0], q['evidence'][0]) for q in cases]
         with tempfile.TemporaryDirectory(prefix='flint.context7.') as tmp:
             report = Path(tmp) / 'guide.json'
@@ -165,7 +165,7 @@ class Context7Checks(unittest.TestCase):
             check.main()
         opened.assert_called_once()
         request = opened.call_args.args[0]
-        self.assertEqual(request.full_url, 'https://context7.com/assurrussa/flint/llms.txt')
+        self.assertEqual(request.full_url, 'https://context7.com/gratiflow/flint-go/llms.txt')
         self.assertEqual(request.get_method(), 'GET')
         self.assertFalse(request.has_header('Authorization'))
         for text, reason in [(current, 'rules'), (header + current + 'abc', 'revision'),
@@ -179,7 +179,7 @@ class Context7Checks(unittest.TestCase):
     @patch('context7_check.mcp')
     def test_full_run_requires_both_the_threshold_and_current_installation(self, tool, _metadata, _sleep):
         cases = check.questions()
-        resolved = 'Context7-compatible library ID: /assurrussa/flint'
+        resolved = 'Context7-compatible library ID: /gratiflow/flint-go'
         answers = [snippet(q['from'][0], q['evidence'][0]) for q in cases for _ in ('en', 'ru')]
         allowed_misses = len(answers) * 5 // 100
         self.assertEqual(cases[0]['id'], 'install')
@@ -218,14 +218,14 @@ class Context7Checks(unittest.TestCase):
         service.assert_called_once()
         endpoint, data = service.call_args.args
         self.assertEqual(endpoint, 'https://context7.com/api/v1/refresh')
-        self.assertEqual(json.loads(data), {'libraryName': '/assurrussa/flint'})
+        self.assertEqual(json.loads(data), {'libraryName': '/gratiflow/flint-go'})
         self.assertEqual(sleep.call_count, 3)
 
     @patch('context7_check.time.sleep')
     @patch('context7_check.metadata', return_value={'state': 'finalized', 'lastUpdateDate': '2026-01-01'})
     @patch('context7_check.mcp')
     def test_resume_never_mixes_indexes_or_repeats_completed_prompts(self, tool, metadata, _sleep):
-        resolved = 'Context7-compatible library ID: /assurrussa/flint'
+        resolved = 'Context7-compatible library ID: /gratiflow/flint-go'
         with tempfile.TemporaryDirectory(prefix='flint.context7.') as tmp:
             report = Path(tmp) / 'report.json'
             args = ['context7_check', '--smoke', '--report', str(report), '--minimum', '0']

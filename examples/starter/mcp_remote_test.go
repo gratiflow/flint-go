@@ -13,8 +13,8 @@ import (
 
 	"go.laravel.com/config"
 
-	"github.com/assurrussa/flint"
-	flintmcp "github.com/assurrussa/flint/integrations/mcp"
+	"github.com/gratiflow/flint-go"
+	flintmcp "github.com/gratiflow/flint-go/integrations/mcp"
 )
 
 func remoteEnv(resource, issuer string) map[string]string {

@@ -14,9 +14,9 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/database/migrations"
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/examples/starter/database/migrations"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func createLegacyOrder(t *testing.T, options laravel.Options) {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FormField, RichTextEditor } from '@assurrussa/flint-react'
+import { FormField, RichTextEditor } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [body, setBody] = useState('')

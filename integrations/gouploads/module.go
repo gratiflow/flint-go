@@ -16,9 +16,9 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/monitor"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/monitor"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Options configures one upload installation. The zero value uses a private

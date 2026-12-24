@@ -8,9 +8,9 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelstore"
-	"github.com/assurrussa/flint/otp"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/otp"
 )
 
 // OTPConfig connects the standalone OTP package to the encrypted Flint mail outbox.

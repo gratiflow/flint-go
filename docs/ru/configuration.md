@@ -35,7 +35,7 @@ cfg := flint.Config{
 Flint поддерживает три режима загрузки фронтенда:
 
 1. **Предсобранный клиент (без Node.js):** импортируйте
-   `github.com/assurrussa/flint-assets/react` или `.../vue` и передайте
+   `github.com/gratiflow/flint-go-assets/react` или `.../vue` и передайте
    `ClientFS: flintreact.FS()`.
 2. **Свой собранный клиент:** укажите `ClientFS: os.DirFS("flint-ui/react/dist")`
    или встроенный `embed.FS` с содержимым `dist/` (где лежит `flint-manifest.json`).

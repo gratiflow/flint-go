@@ -20,8 +20,8 @@ import (
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
-	"github.com/assurrussa/flint/internal/resourcefiles"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/resourcefiles"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type inlineVideoProcessor struct{ resource.RichTextVideoUpload }

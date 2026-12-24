@@ -9,7 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func TestProofApplicationClock(t *testing.T) {

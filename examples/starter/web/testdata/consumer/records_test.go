@@ -10,8 +10,8 @@ import (
 	"example.test/flint-consumer/models"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestConsumerUpdateRecord(t *testing.T) {

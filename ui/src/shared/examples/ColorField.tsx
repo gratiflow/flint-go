@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ColorField } from '@assurrussa/flint-react'
+import { ColorField } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [color, setColor] = useState('#1d56b5')

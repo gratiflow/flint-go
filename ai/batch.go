@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assurrussa/flint/mcp"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/mcp"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type record struct {

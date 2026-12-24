@@ -9,11 +9,11 @@
     "./vue/*": "./vue/*.vue"
   },
   "peerDependencies": {
-    "@assurrussa/flint-react": "*",
-    "@assurrussa/flint-vue": "*"
+    "@gratiflow/flint-react": "*",
+    "@gratiflow/flint-vue": "*"
   },
   "peerDependenciesMeta": {
-    "@assurrussa/flint-react": { "optional": true },
-    "@assurrussa/flint-vue": { "optional": true }
+    "@gratiflow/flint-react": { "optional": true },
+    "@gratiflow/flint-vue": { "optional": true }
   }
 }

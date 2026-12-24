@@ -15,13 +15,13 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/examples/laravel-resource/admin"
-	"github.com/assurrussa/flint/examples/laravel-resource/database/migrations"
-	"github.com/assurrussa/flint/examples/laravel-resource/database/seeders"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/admin"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/database/migrations"
+	"github.com/gratiflow/flint-go/examples/laravel-resource/database/seeders"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func main() {
@@ -62,7 +62,7 @@ func buildOptions(root, port, key string, client flint.Client, paging datagrid.P
 		flint.Config{
 			Client: client,
 			// Outside a Flint source checkout, pass ClientFS: flintreact.FS() (or
-			// flintvue.FS()) from github.com/assurrussa/flint-assets/{react,vue}.
+			// flintvue.FS()) from github.com/gratiflow/flint-go-assets/{react,vue}.
 			UploadProfiles: map[string]resource.Upload{
 				"image": {
 					Preview: resource.Image, MaxBytes: 2 << 20,

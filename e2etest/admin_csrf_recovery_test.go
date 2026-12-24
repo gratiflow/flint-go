@@ -11,9 +11,9 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/webtest"
 
-	flintadminauth "github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/adminauth"
-	"github.com/assurrussa/flint/internal/panelstore"
+	flintadminauth "github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 func TestCSRFRecoveryRetriesOnlyWithSameLiveSession(t *testing.T) {

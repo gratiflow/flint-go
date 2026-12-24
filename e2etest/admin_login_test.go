@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
 )
 
 func TestIndependentAuthRejectsConflictingConfiguration(t *testing.T) {

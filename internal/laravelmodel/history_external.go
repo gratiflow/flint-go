@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // HistoryQuery describes a bounded read-only page request to an external history backend.

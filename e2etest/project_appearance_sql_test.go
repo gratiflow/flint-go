@@ -11,8 +11,8 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/appearance"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/appearance"
 )
 
 func TestProjectAppearanceSQLDialects(t *testing.T) {

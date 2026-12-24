@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Badge, Checkbox } from '@assurrussa/flint-vue'
+import { Badge, Checkbox } from '@gratiflow/flint-vue'
 
 const done = ref(false)
 </script>

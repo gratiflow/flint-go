@@ -12,7 +12,7 @@ import (
 
 	"github.com/assurrussa/gouploads/host"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Binding is the host-authorized mapping of a Flint file slot to GoUploads.

@@ -12,8 +12,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
-	"github.com/assurrussa/flint/examples/starter/models"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/examples/starter/models"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const demoOrdersPath = "/admin/demo-orders"

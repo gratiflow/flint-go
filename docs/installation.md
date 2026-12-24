@@ -1,9 +1,7 @@
 # Installation
 
-This guide targets Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5
-and Laravel Go `v0.5.0`; the earlier published release tag is
-[`v1.0.0-rc.1`](https://github.com/assurrussa/flint/releases/tag/v1.0.0-rc.1)
-for Laravel Go `v0.4.0`). Choose the track that matches your project.
+This guide targets Flint `v1.0.0-rc.1` (pre-release candidate on Go 1.27.5
+and Laravel Go `v0.5.0`). Choose the track that matches your project.
 
 | Component | Tested version |
 | --- | --- |
@@ -19,9 +17,9 @@ for Laravel Go `v0.4.0`). Choose the track that matches your project.
 | [Preview the interface locally](#try-flint-locally) | Git, Go, Node.js 24 and Make |
 
 React is the default client. Prebuilt React and Vue clients are distributed in
-the zero-dependency `github.com/assurrussa/flint-assets` module so Go-only
+the zero-dependency `github.com/gratiflow/flint-go-assets` module so Go-only
 projects need no Node.js toolchain. When you add custom React or Vue screens,
-install `@assurrussa/flint-react` or `@assurrussa/flint-vue` from npm and run
+install `@gratiflow/flint-react` or `@gratiflow/flint-vue` from npm and run
 Vite HMR in development.
 
 For a complete first project, [build a posts panel](posts-tutorial.md) with
@@ -33,13 +31,13 @@ To preview the panel before adding it to your own application, clone the
 repository and start the minimal example:
 
 ```sh
-git clone https://github.com/assurrussa/flint.git
-cd flint
+git clone https://github.com/gratiflow/flint-go.git
+cd flint-go
 make deps ui-build
 make minimal-vue
 ```
 
-Once `v1.0.0-rc.4` is tagged, you can pass `--branch v1.0.0-rc.4` to `git clone`.
+Once `v1.0.0-rc.1` is tagged, you can pass `--branch v1.0.0-rc.1` to `git clone`.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -112,18 +110,16 @@ Install Flint and the prebuilt React (or Vue) asset module in your project
 directory:
 
 ```sh
-go get github.com/assurrussa/flint@v1.0.0-rc.4
-go get github.com/assurrussa/flint-assets@v1.0.0-rc.4
-go list -m github.com/assurrussa/flint go.laravel.com
+go get github.com/gratiflow/flint-go@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Expect `github.com/assurrussa/flint v1.0.0-rc.4` and `go.laravel.com v0.5.0`.
-`v1.0.0-rc.4` is the target pre-release candidate (distinct from the earlier
-published `v1.0.0-rc.1` tag on Laravel Go `v0.4.0`, which predated
-`flint-assets`; until `v1.0.0-rc.4` is published, resolve it from a local
-checkout or staged module proxy). Install
+Expect `github.com/gratiflow/flint-go v1.0.0-rc.1` and `go.laravel.com v0.5.0`.
+Until `v1.0.0-rc.1` is published, resolve it from a local checkout or staged
+module proxy. Install
 [optional adapters](integrations.md#install-matching-versions) separately at
-`v0.1.0-rc.4` only when your application needs them.
+`v0.1.0-rc.1` only when your application needs them.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -134,11 +130,11 @@ Before wiring Flint into `main.go`, you can scaffold `internal/panel/panel.go`
 directly with the standalone CLI:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint install --client=react --auth=independent
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=independent
 ```
 
 Or replace `main.go` with the [complete entry point](../testdata/first-login/main.go)
-using prebuilt `github.com/assurrussa/flint-assets/{react,vue}`:
+using prebuilt `github.com/gratiflow/flint-go-assets/{react,vue}`:
 
 <!-- source: testdata/first-login/main.go | package main -->
 ```go
@@ -150,10 +146,10 @@ import (
 
     "app/bootstrap"
 
-    "github.com/assurrussa/flint"
-    "github.com/assurrussa/flint/adminauth"
-    flintreact "github.com/assurrussa/flint-assets/react"
-    flintvue "github.com/assurrussa/flint-assets/vue"
+    "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/adminauth"
+    flintreact "github.com/gratiflow/flint-go-assets/react"
+    flintvue "github.com/gratiflow/flint-go-assets/vue"
 )
 
 func main() {
@@ -238,7 +234,7 @@ Next, [add your first section](host-application.md#declare-a-section-once) or
 | Symptom | Likely cause | Fix and verify |
 | --- | --- | --- |
 | The browser opens a missing `/login` | Default `LoginURL` is still active. | Set `LoginURL` to your site's login route and retry in a private window. |
-| No client assets configured at startup | `Config.ClientFS` is nil outside a Flint checkout. | Set `ClientFS: flintreact.FS()` (or `flintvue.FS()`) from `github.com/assurrussa/flint-assets`. |
+| No client assets configured at startup | `Config.ClientFS` is nil outside a Flint checkout. | Set `ClientFS: flintreact.FS()` (or `flintvue.FS()`) from `github.com/gratiflow/flint-go-assets`. |
 | Signed-in employee sees 403 | Staff policy rejected the principal or a resource permission is missing. | Inspect `Namespace`, `Subject` and your staff policy or role grants. |
 | `flint:admin:create is unavailable` | The host owns login (`IndependentAuth` is off). | Sign in through your site login, or enable `adminauth.Module()` and migrate. |
 | `flint:admin:create` missing from `go run . list` | Panel package is not registered in `laravel.Options`. | Register `panel` via `panel.Run(...)` or `options.Packages`. |
@@ -267,7 +263,7 @@ current local commit against a local file proxy without `replace`.
 3. **Custom React or Vue UI with Vite HMR.** Scaffold a client workspace and develop locally with hot module reload:
 
 ```sh
-go run github.com/assurrussa/flint/cmd/flint install --client=react --ui
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --ui
 cd flint-ui/react
 npm install
 npm run dev
@@ -297,12 +293,12 @@ page or capability, update your npm SDK package and rebuild:
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install @assurrussa/flint-react@1.0.0-rc.4
+npm install @gratiflow/flint-react@1.0.0-rc.1
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@assurrussa/flint-vue@1.0.0-rc.4` (pre-release
+For Vue, use `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.1` (pre-release
 SDK packages are published on the `next` dist-tag; stable releases use `@latest`).
 Deploy the complete `dist` directory alongside the matching Go binary. Inspect
 `info` in

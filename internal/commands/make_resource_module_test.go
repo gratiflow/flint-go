@@ -11,12 +11,12 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/laraveltest"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/adminauth"
-	"github.com/assurrussa/flint/internal/commands"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/internal/commands"
 )
 
-const modelsPackage = "github.com/assurrussa/flint/testdata/resource-modules/models"
+const modelsPackage = "github.com/gratiflow/flint-go/testdata/resource-modules/models"
 
 func TestMakeResourceRevisionColumn(t *testing.T) {
 	t.Parallel()

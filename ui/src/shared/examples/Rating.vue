@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Rating } from '@assurrussa/flint-vue'
+import { Rating } from '@gratiflow/flint-vue'
 
 const value = ref('3')
 </script>

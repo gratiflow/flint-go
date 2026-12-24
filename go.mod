@@ -1,4 +1,4 @@
-module github.com/assurrussa/flint
+module github.com/gratiflow/flint-go
 
 go 1.27.5
 

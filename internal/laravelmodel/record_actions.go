@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/assurrussa/flint/datagrid"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/featuregate"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/featuregate"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func validateBadges(field resource.Field) error {

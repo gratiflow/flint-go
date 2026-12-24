@@ -38,7 +38,7 @@ def check_component_peers(app, name, client, deps):
     if package.get('dependencies') or set(package.get('peerDependencies', {})) != {client}:
         raise RuntimeError(f'{name} must require only {client}')
     for dep in installed:
-        if dep.endswith('node_modules/@assurrussa/flint-' + client) or any(
+        if dep.endswith('node_modules/@gratiflow/flint-' + client) or any(
                 part in dep for part in ('@inertiajs/', '@tiptap/', 'tus-js-client')):
             raise RuntimeError(f'Unexpected panel dependency {dep}')
     for dep, version in deps.items():
@@ -58,7 +58,7 @@ def draft_list(app, client, examples, name, minimum=False):
         sources.append(wizard)
     for filename in sources:
         source = (examples / filename).read_text()
-        source = source.replace(f'@assurrussa/flint-{client}-components/', name + '/')
+        source = source.replace(f'@gratiflow/flint-{client}-components/', name + '/')
         if minimum:
             source = source.replace(name + '/datagrid', name).replace(name + '/form', name)
         (app / filename).write_text(source)
@@ -66,7 +66,7 @@ def draft_list(app, client, examples, name, minimum=False):
 
 def prepare(app, client, standalone, source):
     short = 'flint-' + client + ('-components' if standalone else '')
-    name = '@assurrussa/' + short
+    name = '@gratiflow/' + short
     config = json.loads((source / 'ui/package.json').read_text())
     examples = source / 'testdata/docs/ui'
     if standalone:

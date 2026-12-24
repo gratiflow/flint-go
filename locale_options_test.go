@@ -9,8 +9,8 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/internal/panelweb"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
 func TestLocaleOptionsCustomLanguagesAndMessages(t *testing.T) {

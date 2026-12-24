@@ -14,7 +14,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type richTextMediaRef struct {

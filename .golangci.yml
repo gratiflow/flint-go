@@ -93,7 +93,7 @@ linters:
             - golang.org/x/image
             - golang.org/x/text/currency$
             - go.laravel.com
-            - github.com/assurrussa/flint
+            - github.com/gratiflow/flint-go
             - github.com/assurrussa/gocache
             - github.com/assurrussa/locker
             - github.com/assurrussa/gonotify
@@ -121,7 +121,7 @@ linters:
           allow:
             - $gostd
             - go.laravel.com
-            - github.com/assurrussa/flint
+            - github.com/gratiflow/flint-go
             - golang.org/x/oauth2$
             - golang.org/x/oauth2/jwt$
             - google.golang.org/api/analyticsadmin/v1beta$
@@ -136,7 +136,7 @@ linters:
           allow:
             - $gostd
             - go.laravel.com
-            - github.com/assurrussa/flint
+            - github.com/gratiflow/flint-go
             - github.com/spatie/laravel-health-go$
         resource-generator:
           files:
@@ -150,7 +150,7 @@ linters:
             - go/parser$
             - go/token$
             - go.laravel.com/db$
-            - github.com/assurrussa/flint/internal/identifier$
+            - github.com/gratiflow/flint-go/internal/identifier$
         public-api-check:
           files:
             - "**/internal/apicheck/*.go"
@@ -309,7 +309,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/assurrussa/flint)
+        - prefix(github.com/gratiflow/flint-go)
       custom-order: true
   exclusions:
     generated: lax

@@ -8,7 +8,7 @@ import (
 
 	"go.laravel.com/validation"
 
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // Option customizes a public field declaration.

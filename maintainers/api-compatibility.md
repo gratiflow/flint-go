@@ -21,7 +21,7 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.4
+export FLINT_SDK_VERSION=1.0.0-rc.1
 export FLINT_CANDIDATE_RC=4
 export FLINT_REPORT_DIR="$(mktemp -d)"
 make ui-build
@@ -129,7 +129,7 @@ sources before and after. For a separate trusted baseline, set
 
 ## Supported surface for the first release
 
-The core module covers these import paths under `github.com/assurrussa/flint`.
+The core module covers these import paths under `github.com/gratiflow/flint-go`.
 
 | Area | Packages |
 | --- | --- |
@@ -143,7 +143,7 @@ a previous consumer build. Preserve error identities and status codes,
 including the distinction between inaccessible and missing records.
 Check authorization, side effects and saved data with regression tests.
 
-For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
+For both `@gratiflow/flint-react` and `@gratiflow/flint-vue`:
 
 - The main entry exports components, typed props, callbacks and workspace
   helpers. Preserve required inputs, callback arguments and slot children.
@@ -163,7 +163,7 @@ For both `@assurrussa/flint-react` and `@assurrussa/flint-vue`:
   visibility, pins, views and `table` or `summary` mode.
 
 The same v1 policy covers [standalone components](../docs/ui-components.md) in
-`@assurrussa/flint-react-components` and `@assurrussa/flint-vue-components`.
+`@gratiflow/flint-react-components` and `@gratiflow/flint-vue-components`.
 It covers root and subpath imports, documented types, props, events, styles
 and behavior. Applications can use Form or DataGrid without a panel.
 

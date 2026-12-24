@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Button } from '@assurrussa/flint-react'
+import { Alert, Button } from '@gratiflow/flint-react'
 
 export default function Example() {
   const [ready, setReady] = useState(false)

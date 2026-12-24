@@ -17,8 +17,8 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
 // Lifetime bounds how long a preview confirmation remains valid for apply.

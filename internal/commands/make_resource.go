@@ -15,7 +15,7 @@ import (
 	"go.laravel.com/console"
 	"golang.org/x/mod/module"
 
-	"github.com/assurrussa/flint/internal/identifier"
+	"github.com/gratiflow/flint-go/internal/identifier"
 )
 
 type makeResourceCommand struct {
@@ -56,7 +56,7 @@ var existingModelGoTemplate = template.Must(template.New("existing-model").Parse
 import (
 	models {{printf "%q" .ModelPath}}
 
-	"github.com/assurrussa/flint"
+	"github.com/gratiflow/flint-go"
 )
 
 // {{.FuncName}} registers the application's existing model with its fields, concurrency policy and scoped access.
@@ -88,10 +88,10 @@ import (
 {{if .ModelPath}}
 	models {{printf "%q" .ModelPath}}
 {{end}}
-	"github.com/assurrussa/flint"
-	"github.com/assurrussa/flint/crud"
-	"github.com/assurrussa/flint/resource"
-	"github.com/assurrussa/flint/resource/fields"
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/crud"
+	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 {{if not .ModelPath}}// {{.StructName}} is the starter model backing the {{.ResourceKey}} resource.

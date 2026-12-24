@@ -11,7 +11,7 @@ import (
 	"github.com/assurrussa/gonotify/transport"
 	gateway "github.com/assurrussa/gonotify/transport/notifyhub"
 
-	"github.com/assurrussa/flint/authmail"
+	"github.com/gratiflow/flint-go/authmail"
 )
 
 var (

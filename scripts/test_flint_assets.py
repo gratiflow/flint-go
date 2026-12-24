@@ -19,7 +19,7 @@ class BuildFlintAssetsTest(unittest.TestCase):
             out = Path(tmp) / "flint-assets"
             build_assets_module(dist, out)
             go_mod = (out / "go.mod").read_text(encoding="utf-8")
-            self.assertIn("module github.com/assurrussa/flint-assets", go_mod)
+            self.assertIn("module github.com/gratiflow/flint-go-assets", go_mod)
             self.assertNotIn("require", go_mod)
             self.assertTrue((out / "react" / "embed.go").is_file())
             self.assertTrue((out / "vue" / "embed.go").is_file())

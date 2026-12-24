@@ -67,7 +67,7 @@ function compiledFile(file) {
 function sdkMetadata(client) {
   if (!installed) return sdkPackage(fileURLToPath(new URL('../', import.meta.url)), client).packageJSON.flint
   const sdk = JSON.parse(readFileSync(packageFile, 'utf8'))
-  if (sdk.name !== '@assurrussa/flint-' + client) throw new Error('Unexpected Flint SDK for ' + client)
+  if (sdk.name !== '@gratiflow/flint-' + client) throw new Error('Unexpected Flint SDK for ' + client)
   return sdk.flint
 }
 
@@ -428,7 +428,7 @@ function flintOutput() {
 }
 
 function vendorModules(extensions = []) {
-  const vendor = /node_modules\/(?!@assurrussa\/flint-)/
+  const vendor = /node_modules\/(?!@gratiflow\/flint-)/
   if (!extensions.length) return vendor
   // A packaged page imports the SDK, which itself imports React/Vue.
   // Grouping that page with the framework creates a startup cycle and
@@ -445,7 +445,7 @@ function vendorModules(extensions = []) {
   }
   return id => {
     const path = normalizePath(id).split('/node_modules/').at(-1)
-    return vendor.test(id) && !path.startsWith('@assurrussa/flint-') && !packages.has(packageName(path))
+    return vendor.test(id) && !path.startsWith('@gratiflow/flint-') && !packages.has(packageName(path))
   }
 }
 

@@ -10,10 +10,10 @@ import (
 
 	"go.laravel.com/db"
 
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/batchconfirm"
-	"github.com/assurrussa/flint/internal/recordupdate"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/batchconfirm"
+	"github.com/gratiflow/flint-go/internal/recordupdate"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // ApplyBatchEdit verifies confirmation, locks all targeted rows in deterministic ID order inside

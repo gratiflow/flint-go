@@ -9,7 +9,7 @@ import (
 
 	"go.laravel.com/console"
 
-	"github.com/assurrussa/flint/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 )
 
 // This focused command reads no module tables or migration rows. Without

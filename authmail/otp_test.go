@@ -18,8 +18,8 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
 
-	"github.com/assurrussa/flint/authmail"
-	"github.com/assurrussa/flint/otp"
+	"github.com/gratiflow/flint-go/authmail"
+	"github.com/gratiflow/flint-go/otp"
 )
 
 type mailCapture chan authmail.Delivery

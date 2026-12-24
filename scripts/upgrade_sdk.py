@@ -64,6 +64,6 @@ def build_sdk(source, version=None):
                 raise ValueError(f'{client}: expected upgrade SDK {version} in the manifest')
             for package in (f'flint-{client}', f'flint-{client}-components'):
                 tgz = source / f'ui/sdk/{package}.tgz'
-                proof = archive_proof(tgz.read_bytes(), f'@assurrussa/{package}')
+                proof = archive_proof(tgz.read_bytes(), f'@gratiflow/{package}')
                 if proof['version'] != version:
                     raise ValueError(f'{package}: expected upgrade SDK {version} in the archive')

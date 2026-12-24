@@ -5,13 +5,13 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 
-	"github.com/assurrussa/flint/history"
-	historyint "github.com/assurrussa/flint/internal/history"
-	"github.com/assurrussa/flint/internal/laravelmodel"
-	"github.com/assurrussa/flint/internal/modules/auditlog"
-	"github.com/assurrussa/flint/internal/panel"
-	"github.com/assurrussa/flint/internal/panelweb"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/history"
+	historyint "github.com/gratiflow/flint-go/internal/history"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/modules/auditlog"
+	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (p *Panel) withJournal(ctx context.Context, principal Principal, browser bool) context.Context {

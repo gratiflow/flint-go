@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useLocale, type VueFieldProps } from '@assurrussa/flint-vue'
+import { useLocale, type VueFieldProps } from '@gratiflow/flint-vue'
 import Code from '@example/flint-catalog/vue/Code'
 
 const props = defineProps<VueFieldProps>()

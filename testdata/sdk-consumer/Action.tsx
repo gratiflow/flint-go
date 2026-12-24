@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import readOnly from './readonly.json'
-import { DataGrid, Form } from '@assurrussa/flint-react-components'
-import { Form as EntryForm } from '@assurrussa/flint-react-components/form'
+import { DataGrid, Form } from '@gratiflow/flint-react-components'
+import { Form as EntryForm } from '@gratiflow/flint-react-components/form'
 
 if (Form !== EntryForm) throw new Error('Form export mismatch')
 

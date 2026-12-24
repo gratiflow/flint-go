@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	api "github.com/assurrussa/flint/appearance"
-	"github.com/assurrussa/flint/internal/appearance"
+	api "github.com/gratiflow/flint-go/appearance"
+	"github.com/gratiflow/flint-go/internal/appearance"
 )
 
 func TestGuestGradientMotion(t *testing.T) {

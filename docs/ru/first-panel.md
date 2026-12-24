@@ -14,7 +14,7 @@ package main
 import (
     "go.laravel.com/web"
 
-    "github.com/assurrussa/flint"
+    "github.com/gratiflow/flint-go"
 )
 
 func support() flint.Module {

@@ -1,6 +1,6 @@
 package fields
 
-import "github.com/assurrussa/flint/resource"
+import "github.com/gratiflow/flint-go/resource"
 
 // Code declares a source-code text field backed by a lazy-loaded editor chunk.
 func Code(key, label string, options ...Option) resource.Field {

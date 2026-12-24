@@ -48,7 +48,7 @@ or escaped `\n` sequences.
 
 Grant `analytics.view` to the appropriate Starter role. For an existing host,
 pass the module to `flint.New` with the rest of the panel. Import
-`github.com/assurrussa/flint/integrations/analytics` and `go.laravel.com/web`.
+`github.com/gratiflow/flint-go/integrations/analytics` and `go.laravel.com/web`.
 The host supplies the authenticated staff policy and permission check.
 
 ```go

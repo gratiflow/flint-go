@@ -3,9 +3,9 @@ package flint
 import (
 	"context"
 
-	mcpmod "github.com/assurrussa/flint/internal/modules/mcp"
-	"github.com/assurrussa/flint/internal/panelbridge"
-	"github.com/assurrussa/flint/resource"
+	mcpmod "github.com/gratiflow/flint-go/internal/modules/mcp"
+	"github.com/gratiflow/flint-go/internal/panelbridge"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func bridgeCall[R any](panel any, fn func(*Panel) (R, error)) (R, error) {

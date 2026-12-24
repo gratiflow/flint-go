@@ -12,11 +12,11 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/pagination"
 
-	"github.com/assurrussa/flint/datagrid"
-	gridlaravel "github.com/assurrussa/flint/datagrid/laravel"
-	"github.com/assurrussa/flint/internal/accesscheck"
-	"github.com/assurrussa/flint/internal/modelscope"
-	"github.com/assurrussa/flint/resource"
+	"github.com/gratiflow/flint-go/datagrid"
+	gridlaravel "github.com/gratiflow/flint-go/datagrid/laravel"
+	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/modelscope"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func (s *store[T]) Authorize(ctx context.Context, operation resource.Operation) error {
