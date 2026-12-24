@@ -3,7 +3,7 @@ module github.com/gratiflow/flint-go/integrations/authhub
 go 1.27.5
 
 require (
-	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
+	github.com/gratiflow/flint-go v1.0.0-rc.1
 	github.com/assurrussa/gossoclient v0.7.0
 	go.laravel.com v0.5.0
 )
