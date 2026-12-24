@@ -6,7 +6,7 @@ require (
 	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
 	github.com/gratiflow/flint-go/integrations/analytics v0.0.0
 	github.com/gratiflow/flint-go/integrations/authhub v0.0.0
-	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224135535-89288b057391
+	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261224160619-7aa662e03fc7
 	github.com/gratiflow/flint-go/integrations/locks v0.0.0
 	github.com/gratiflow/flint-go/integrations/mcp v0.0.0
 	github.com/gratiflow/flint-go/integrations/mediaresizer v0.0.0
