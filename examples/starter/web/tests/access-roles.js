@@ -134,7 +134,7 @@ export async function checkAccessRoles(page, info) {
   await roles.getByRole('searchbox', { name: 'Find a permission' }).fill('no-such-permission');
   await save.click();
   await expect(row).toContainText('Appearance editor');
-  await row.locator('summary').click();
+  await row.locator('summary', { hasText: /^Permissions:/ }).click();
   await expect(row.getByText('Appearance', { exact: true })).toBeVisible();
   await expect(row.getByText('appearance.update')).toBeVisible();
   const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
@@ -214,7 +214,7 @@ export async function checkAccessRoles(page, info) {
   await rolesTab.click();
   const byRole = row.getByRole('link', { name: 'Assignments 2 for Renamed editor' });
   await expect(byRole).toHaveAttribute('href', '/admin/access?role=appearance-editor#tab-assignments');
-  await row.locator('summary').press('Enter');
+  await row.locator('summary', { hasText: /^Permissions:/ }).press('Enter');
   await expect(row.getByText('appearance.update')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.FLINT_REVIEW_SHOTS && ['react', 'vue'].includes(info.project.name)) {

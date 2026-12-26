@@ -45,6 +45,34 @@ routes := flint.Prefix("/sales",
 (или `flint.CheckPermission(r.Context(), "sales.export")`, если нужно различать отказ и
 недоступность сервиса прав).
 
+### Гранулярные права `Access`, стартовые роли и UI
+
+Полное зонтичное право `access.Manage` (`access.manage`) сохранено. Для
+делегирования отдельных операций без полной передачи управления правами
+доступны раздельные ключи из пакета `access`:
+
+| Константа | Ключ разрешения | Что разрешает |
+| --- | --- | --- |
+| `access.AdministratorsView` | `access.administrators.view` | Просмотр списка администраторов. |
+| `access.AdministratorsCreate` | `access.administrators.create` | Отправка и повторная отправка приглашений. |
+| `access.AdministratorsUpdate` | `access.administrators.update` | Изменение отображаемого имени не-владельцев. |
+| `access.AdministratorsDelete` | `access.administrators.delete` | Перенос не-владельцев в корзину и восстановление. |
+| `access.AssignmentsManage` | `access.assignments.manage` | Назначение и снятие ролей (включая управление прямо в карточке роли). |
+| `access.RolesView` | `access.roles.view` | Просмотр ролей и их прав. |
+| `access.RolesManage` | `access.roles.manage` | Создание, правка и удаление ролей в пределах собственных прав. |
+
+Все SQL-замки каталога, корзина администраторов и шаги приглашений проверяют
+анти-эскалацию: нельзя создать, изменить или назначить роль с правами шире
+собственных, а также изменять или удалять владельца, самого себя, последнего
+глобального менеджера или сотрудника с более широкими правами.
+
+Опция `access.Config{SeedStarterRoles: true}` (включена по умолчанию в
+`flint.BaseModules` и `flint.FullModules`; отключается через
+`flint.WithoutStarterRoles()`) один раз при пустой таблице `rbac_roles` создаёт
+стартовые роли `administrator`, `editor` и `viewer` на всех четырёх точках
+бутстрапа. На экране ролей доступны быстрые шаблоны прав и просмотр/назначение
+участников прямо из карточки роли.
+
 ## Области действия (`AccessScopes` и `AccessScopeQuery`)
 
 Роль можно назначать как глобально, так и в рамках конкретной области (например,

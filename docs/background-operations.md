@@ -71,6 +71,32 @@ Flint publishes the result after the catalogue transaction commits.
   delivery through Laravel Notifications. A channel failure only retries
   delivery.
 
+## Embedded background workers (single-binary mode)
+
+Running `queue:work` and `schedule:work` as separate processes remains the
+default. For smaller single-binary or single-container deployments, add the
+opt-in `flint.WithEmbeddedBackground` module:
+
+```go
+bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
+    Queues: []flint.EmbeddedQueueWorker{
+        {Connection: "database", Queues: []string{"default", "flint-operations"}, Concurrency: 2},
+    },
+    RecoveryInterval: time.Minute,
+    DrainTimeout:     15 * time.Second,
+})
+```
+
+- Workers and periodic invitation/workflow recovery ticks start **only** during
+  HTTP server execution (`panel.Run` or `panel.RunServerRuntime`), never during
+  CLI commands such as `migrate` or `flint:doctor`.
+- On shutdown, Flint stops reserving new jobs immediately and waits up to
+  `DrainTimeout` for in-flight jobs and recovery ticks to finish before
+  `app.Close()` closes database pools.
+- To route administrator invitations or deferred inbox notifications to dedicated
+  queues, set `InvitationConnection` / `InvitationQueue` on `adminauth.Config`
+  and `Connection` / `Queue` on `inbox.Options`.
+
 ## Identity and data scope
 
 Use independent Flint accounts with Access or a verified host principal
@@ -349,6 +375,25 @@ For deferred delivery, call `panel.Inbox().Queue(ctx, msg)` in place of
 `go run . queue:work` with the same module, policies and scope adapter. A
 worker rechecks admission and the original partition before storing the
 message. A request-only policy cannot authorize queued delivery.
+
+### Broadcast to a role or all administrators
+
+To send one operational notice to every member of an Access role (optionally
+narrowed to specific `access.ScopeRef` values) or to all active panel
+administrators, use the broadcast helpers on `panel.Inbox()`:
+
+```go
+err := panel.Inbox().NotifyRole(ctx, "operators", inbox.Message{
+    IdempotencyKey: "backup.failed.2026-12-27",
+    Kind:           "backup.failed",
+    Title:          "Nightly backup failed",
+    Message:        "Check storage health for details.",
+})
+```
+
+`NotifyRole` / `QueueRole` and `NotifyAdmins` / `QueueAdmins` deduplicate
+recipients across multiple role assignments and derive a per-recipient
+idempotency key from `msg.IdempotencyKey` so retries stay idempotent.
 
 ### Link to authorized content
 

@@ -92,7 +92,7 @@ func (s *store[T]) createInTransaction(
 	if err != nil {
 		return resource.Record{}, err
 	}
-	if s.options.BeforeSave != nil {
+	if s.options.BeforeSave != nil && !plan.skipBeforeSave {
 		beforeHook := row
 		if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Create, &row); err != nil {
 			return resource.Record{}, err

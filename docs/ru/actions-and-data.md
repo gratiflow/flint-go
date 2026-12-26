@@ -58,6 +58,23 @@ sendReceipt := flint.FormEffectAction[Order, SendReceiptInput]("send-receipt", "
 Для вызова зарегистрированного действия со своей кастомной страницы используйте
 `flint.DescribeAction` на Go и компонент `RecordActionButton` в React/Vue.
 
+## Хуки жизненного цикла, `CollectionActions` и `PanelActions`
+
+- **`BeforeSave` и `AfterCommit` на `flint.Resource[T]`:** `BeforeSave` запускается
+  при `Create`, `Update`, `BatchEdit` и preview/apply `Import` (сохраняя
+  валидность HMAC-подписей планов); `AfterCommit` регистрируется через
+  `db.AfterCommit` после фиксации транзакции (`Create`, `Update`, `Delete`,
+  `ForceDelete` и `Import`).
+- **Плоские флаги доступа:** `ReadOnly`, `DisableCreate`, `DisableUpdate`,
+  `DisableDelete` на `flint.Resource[T]` и пресет `flint.AuditLogDefaults(res)`
+  для таблиц логов.
+- **`CollectionActions` на ресурсе:** POST-команды и формы в шапке списка
+  ресурса без выбора конкретной строки.
+- **`PanelActions` на модуле (`flint.Module.Actions`):** глобальные системные
+  команды без CRUD-ресурса (URL строится через `flint.PanelActionURL(ctx, key)`),
+  наследуют `Module.DefaultAuthorize`, блокируются в `RolePreview` и
+  автоматически записывают событие `panel.action` в `Config.Journal`.
+
 ## Редактор команд (`CommandEditor`)
 
 Если бизнес-операция сложна и перед запуском сотрудник должен увидеть расчётный

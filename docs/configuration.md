@@ -48,11 +48,61 @@ cookie is scoped to the panel.
 | --- | --- | --- |
 | `BasePath` | `/admin` | Pick a local mount such as `/staff/desk`. Keep module routes relative to it. |
 | `HomeURL` | `/` | Point the site link at another local absolute path. |
+| `DisableHomeLink` | `false` | Hide the "Back to application" link in the shell when there is no separate public site. |
 | `LoginURL` | `/login` for a host session | Use the actual site login route. Independent login supplies its own URL. |
 | `Client` | `flint.React` | Select `flint.Vue` for the same server contracts. |
 | `ClientFS` | Embedded assets | Supply an `fs.FS` rooted at your built client directory, including the manifest. |
 | `Vite` | Disabled | Use the host's development server in the local environment. |
 | `ViteEntries` | `app.ts` | Match custom HMR entry points when Vite is active. |
+| `Observer` | `telemetry.NoopObserver{}` | Attach a process-wide `telemetry.Observer` (such as `*telemetry.Monitor`) for HTTP, embedded worker and recovery metrics. |
+
+### Configure reverse proxies
+
+When deploying behind Traefik or another reverse proxy, pass `flint.ConfigureTrustedProxies`
+to your Laravel middleware setup instead of duplicating proxy parsing in each host:
+
+```go
+cfg := flint.ProxyConfigFromEnv(os.Getenv("TRUSTED_PROXIES"), false)
+if err := flint.ConfigureTrustedProxies(&options.Middleware, cfg); err != nil {
+    return err
+}
+```
+
+`ProxyConfigFromEnv` selects `flint.ProxyOff` for an empty value,
+`flint.ProxyDokploy` for `"dokploy-traefik"` (resolving the container alias to
+a single private IP, failing startup when `FailOnLookupError` is true or
+logging a warning when false), and `flint.ProxyExplicit` for comma- or
+whitespace-separated IPs/CIDRs. Run `go run . flint:doctor --json` to verify
+`APP_URL`, HTTPS scheme alignment and expected SSO callback URLs.
+
+### Typed project settings pages
+
+Use `flint.TypedSettingsPage[T]` to add a settings screen under **Settings → Project**
+using standard `fields.*` controls (including `fields.Password` with keep-on-blank
+secrets) and optimistic revision checks:
+
+```go
+type AISettings struct {
+    Model  string `json:"model"`
+    APIKey string `json:"api_key"`
+}
+
+aiSettings := flint.TypedSettingsPage(flint.TypedSettingsConfig[AISettings]{
+    ID:         "app.settings.ai",
+    Path:       "/settings/ai",
+    Title:      "AI assistant",
+    StorageKey: "ai.assistant",
+    Permission: "settings.ai.manage",
+    Fields: []flint.Field{
+        fields.Text("model", "Model", fields.Required()),
+        fields.Password("api_key", "API key"),
+    },
+})
+```
+
+Provide `StorageKey` (with optional `Defaults`) to persist revisioned JSON in
+Flint's built-in prefixed `typed_settings` table, or provide custom `Load` and
+`Save` callbacks returning `flint.ErrSettingsConflict` on stale revisions.
 
 The [installation example](installation.md) reads `FLINT_CLIENT` and
 `FLINT_BASE_PATH` explicitly in Go. If the application never reads these

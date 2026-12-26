@@ -75,39 +75,37 @@ export function TypedSettingsPage(props: TypedSettingsProps) {
       {settings.description && <p className="flint-muted">{settings.description}</p>}
       {message && <p className="flint-alert" role="alert">{message}</p>}
       <form className="flint-panel flint-form" onSubmit={e => void save(e)}>
-        <fieldset disabled={busy || !settings.saveUrl}>
-          {settings.fields.map(field => {
-            const withPlaceholder = field.kind === 'password' && savedSecrets[field.key] && !field.placeholder
-              ? { ...field, placeholder: '••••••••' }
-              : field
-            return (
-              <FieldRenderer
-                key={field.key}
-                field={withPlaceholder}
-                value={values[field.key] as EditorValue}
-                choices={settings.choices?.[field.key]}
-                record={values}
-                error={errors[field.key]}
-                disabled={busy || !settings.saveUrl}
-                onChange={next => {
-                  setValues(prev => ({ ...prev, [field.key]: next }))
-                  setDirty(true)
-                  setErrors(prev => {
-                    if (!prev[field.key]) return prev
-                    const copy = { ...prev }
-                    delete copy[field.key]
-                    return copy
-                  })
-                }}
-              />
-            )
-          })}
-          {settings.saveUrl && (
-            <div className="flint-actions">
-              <button className="flint-button" type="submit" disabled={busy}>{t('Save')}</button>
-            </div>
-          )}
-        </fieldset>
+        {settings.fields.map(field => {
+          const withPlaceholder = field.kind === 'password' && savedSecrets[field.key] && !field.placeholder
+            ? { ...field, placeholder: '••••••••' }
+            : field
+          return (
+            <FieldRenderer
+              key={field.key}
+              field={withPlaceholder}
+              value={values[field.key] as EditorValue}
+              choices={settings.choices?.[field.key]}
+              record={values}
+              error={errors[field.key]}
+              disabled={busy || !settings.saveUrl}
+              onChange={next => {
+                setValues(prev => ({ ...prev, [field.key]: next }))
+                setDirty(true)
+                setErrors(prev => {
+                  if (!prev[field.key]) return prev
+                  const copy = { ...prev }
+                  delete copy[field.key]
+                  return copy
+                })
+              }}
+            />
+          )
+        })}
+        {settings.saveUrl && (
+          <div className="flint-actions">
+            <button className="flint-button" type="submit" disabled={busy}>{t('Save')}</button>
+          </div>
+        )}
       </form>
     </Shell>
   )

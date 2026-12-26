@@ -583,6 +583,20 @@ const data = {
     },
   },
   'MCP/Proposals': { mcpProposals: { items: [], back: landing } },
+  'Monitor/Health': {
+    monitor: {
+      title: { text: t('Service health', 'Состояние служб') },
+      description: 'Service and background process checks.',
+      columns: ['Check', 'Status', 'Summary', 'Checked at'],
+      empty: 'No health checks reported.',
+      rows: [[
+        { text: t('Database', 'База данных') },
+        { key: 'Healthy', tone: 'active' },
+        { text: t('Connected', 'Подключена') },
+        { time: when, localTime: true },
+      ]],
+    },
+  },
   'Monitor/QueueJobs': { monitor: job },
   'Monitor/Queues': {
     monitor: {
@@ -704,6 +718,23 @@ const data = {
       ],
     },
   },
+  'Settings/Typed': {
+    settings: {
+      id: 'app.settings.ai',
+      title: t('AI assistant', 'ИИ-помощник'),
+      description: t('Configure provider defaults.', 'Настройте параметры провайдера.'),
+      url: '/admin/settings/ai',
+      saveUrl: '/admin/settings/ai',
+      revision: '1',
+      fields: [
+        { key: 'model', label: t('Model', 'Модель'), kind: 'text', read: true, create: true, update: true, required: true },
+        { key: 'api_key', label: t('API key', 'API-ключ'), kind: 'password', read: false, create: true, update: true },
+        { key: 'enabled', label: t('Enabled', 'Включено'), kind: 'boolean', read: true, create: true, update: true },
+      ],
+      values: { model: 'gpt-5-mini', api_key: '', enabled: true },
+      hasSavedValues: { api_key: true },
+    },
+  },
   ModelFields: {
     activeUrl: '/admin/developer/fields/invoices',
     fixtureFlash: {
@@ -795,7 +826,7 @@ function states() {
     ['Access', 'readonly', { accessData: { ...access, writable: false } }],
     ['Dashboard', 'empty', { dashboardWidgets: [], resources: [] }],
     ['AuditLog', 'empty', { audit: { ...data.AuditLog.audit, entries: [] } }, '.datagrid-empty'],
-    ...['Monitor/Queues', 'Monitor/QueueJobs', 'Monitor/Workflows'].map(name =>
+    ...['Monitor/Health', 'Monitor/Queues', 'Monitor/QueueJobs', 'Monitor/Workflows'].map(name =>
       [name, 'empty', { monitor: { ...data[name].monitor, rows: [] } }]),
     ['Operations', 'empty', { operations: { ...data.Operations.operations, items: [] } }],
     ['StaffProfiles', 'empty', { staff: { ...data.StaffProfiles.staff, items: [], total: 0 } }],

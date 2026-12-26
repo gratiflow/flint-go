@@ -485,7 +485,7 @@ test('independent login, account settings and the public project brand', async (
     await expect(guest.locator('html')).toHaveAttribute('data-palette', 'violet');
     await expect(guest.locator('.auth-form button[type="submit"]')).toHaveCSS('background-image', /rgb\(54, 73, 93\)/);
     const logo = guest.locator('.auth-brand img:visible');
-    await expect(logo).toHaveAttribute('src', /\/flint\/brand\/light\?v=/);
+    await expect(logo).toHaveAttribute('src', /\/admin\/_brand\/light\?v=/);
     await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
 
     const authUtilities = guest.locator('.auth-utilities');

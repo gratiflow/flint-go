@@ -91,22 +91,20 @@ async function save() {
     <p v-if="settings.description" class="flint-muted">{{ settings.description }}</p>
     <p v-if="message" class="flint-alert" role="alert">{{ message }}</p>
     <form class="flint-panel flint-form" @submit.prevent="save">
-      <fieldset :disabled="busy || !settings.saveUrl">
-        <FieldRenderer
-          v-for="field in settings.fields"
-          :key="field.key"
-          :field="fieldWithPlaceholder(field)"
-          :model-value="values[field.key] as EditorValue"
-          :choices="settings.choices?.[field.key]"
-          :record="values"
-          :error="errors[field.key]"
-          :disabled="busy || !settings.saveUrl"
-          @update:model-value="updateValue(field.key, $event)"
-        />
-        <div v-if="settings.saveUrl" class="flint-actions">
-          <button class="flint-button" type="submit" :disabled="busy">{{ t('Save') }}</button>
-        </div>
-      </fieldset>
+      <FieldRenderer
+        v-for="field in settings.fields"
+        :key="field.key"
+        :field="fieldWithPlaceholder(field)"
+        :model-value="values[field.key] as EditorValue"
+        :choices="settings.choices?.[field.key]"
+        :record="values"
+        :error="errors[field.key]"
+        :disabled="busy || !settings.saveUrl"
+        @update:model-value="updateValue(field.key, $event)"
+      />
+      <div v-if="settings.saveUrl" class="flint-actions">
+        <button class="flint-button" type="submit" :disabled="busy">{{ t('Save') }}</button>
+      </div>
     </form>
   </Shell>
 </template>

@@ -11,6 +11,8 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
+const formErrorKey = "_form"
+
 // UpdateCheck describes a prospective update for [Resource].ValidateUpdateWith.
 type UpdateCheck[T any] = laravelmodel.UpdateCheck[T]
 

@@ -5,7 +5,7 @@ Laravel Go. In a brand-new project before `flint.New` is wired, run the
 standalone CLI directly:
 
 ```sh
-go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=host
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=host --preset=base
 go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=react
 ```
 
@@ -26,9 +26,9 @@ even for disabled operations. Being listed does not grant access.
 
 | Command | Use it to |
 | --- | --- |
-| `flint:install` | Scaffold `internal/panel/panel.go` with `flint-go-assets` or `--ui` custom Vite HMR workspace. |
+| `flint:install` | Scaffold `internal/panel/panel.go` with `--preset=minimal\|base\|full` (default `base`), `flint-go-assets`, or `--ui` custom Vite HMR workspace. |
 | `flint:upgrade` | Inspect contract alignment, legacy tarball migration, and apply safe scaffold updates (`--apply`). |
-| `flint:doctor --json` | Inspect the selected client, version information, migration warnings and module inventory. |
+| `flint:doctor --json` | Inspect the selected client, version information, feature-availability reasons, expected SSO callbacks, HTTPS/`APP_URL`, SQL Inspector listener, `Module.DoctorChecks` (including GoUploads `files_slug_idx`), migration warnings and module inventory. |
 | `flint:doctor --strict --json` | Check required database schemas after migration. Exit code 1 indicates a failed check. |
 | `flint:doctor --fields=invoices --strict --json` | [Check the registered bindings](resources.md#inspect-registered-fields) on the resource writer. Omit `--strict` for the declaration alone. |
 | `flint:prepare-ui` | Materialize a Vite + npm SDK workspace under `flint-ui/<client>`. |

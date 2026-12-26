@@ -30,10 +30,7 @@ func (p *Panel) registerCommands(
 	origin := strings.TrimRight(appCfg.App.URL, "/")
 	for _, provider := range p.config.adminSSO {
 		ssoReady[provider.Key] = provider.Ready
-		callback := panelweb.URL(p.config.BasePath, "/auth/sso/callback")
-		if len(p.config.adminSSO) > 1 {
-			callback = panelweb.URL(p.config.BasePath, "/auth/sso/"+provider.Key+"/callback")
-		}
+		callback := panelweb.URL(p.config.BasePath, provider.CallbackPath())
 		if origin != "" {
 			ssoCallbacks[provider.Key] = origin + callback
 		} else {

@@ -16,6 +16,11 @@ import (
 	"github.com/gratiflow/flint-go/telemetry"
 )
 
+const (
+	telemetryOutcomeOK    = "ok"
+	telemetryOutcomeError = "error"
+)
+
 type serverPanelKey struct{}
 
 // PanelFromContext returns the panel supplied to a command by Panel.Run or to a module's ServerRuntime.

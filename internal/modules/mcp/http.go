@@ -279,7 +279,7 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 		screen.SSOReauth = true
 		freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
 		screen.SSOFresh = adminauth.AuthorizeFreshSSO(r.Context(), freshAt) == nil
-		screen.SSOReauthURL = requestURL(r, "/auth/sso?fresh=1")
+		screen.SSOReauthURL = ssoReauthURL(r)
 		return nil
 	}
 	if factor.CodeLabel != "" {
@@ -290,6 +290,20 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 		screen.SendCodeURL = requestURL(r, mcpCode)
 	}
 	return nil
+}
+
+func ssoReauthURL(r *web.Request) string {
+	binding, ok := r.Session().Value[struct {
+		Provider string
+		Social   bool
+	}](adminauth.SSOSessionKey)
+	if ok && binding.Social && binding.Provider != "" {
+		return requestURL(r, "/auth/social/"+url.PathEscape(binding.Provider)+"?fresh=1")
+	}
+	if ok && binding.Provider != "" && binding.Provider != adminauth.DefaultSSOProvider {
+		return requestURL(r, "/auth/sso?fresh=1&provider="+url.QueryEscape(binding.Provider))
+	}
+	return requestURL(r, "/auth/sso?fresh=1")
 }
 
 func mcpRequest(r *web.Request) (adminauth.Account, *web.Response) {

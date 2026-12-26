@@ -22,6 +22,21 @@ queues := monitor.Queues(monitor.QueueOptions{
 
 Доступ к странице регулируется глобальным правом `queues:view`.
 
+`monitor.Queues` также работает **без** очередей Laravel (`len(Targets) == 0`),
+если передать `Snapshots` или `Adapters` (`monitor.ExternalQueueAdapter`) —
+например, для PostgreSQL Outbox. Адаптер поддерживает сводку, безопасный список
+заданий (статус, попытки, санитизированный `LastError` без сырого payload) и
+идемпотентный `Retry` под отдельным правом `monitor.QueuesRetry`
+(`queues:retry`) с записью в `Config.Journal`.
+
+## Мониторинг состояния служб (`monitor.Health`)
+
+Модуль `monitor.Health(monitor.HealthConfig{Sources: ...})` добавляет страницу
+`/health` (`Flint/Monitor/Health`) и опциональный виджет на дашборде под правом
+`monitor.HealthView` (`health:view`) без сторонних зависимостей в корневом
+`go.mod`. Подключайте проверки PostgreSQL, Redis, heartbeat воркеров,
+планировщика и внешних интеграций через `monitor.HealthSource`.
+
 ## Мониторинг воркфлоу (`monitor.Workflows`)
 
 Показывает сводки выполнений из нативного журнала Laravel Workflows с
@@ -49,6 +64,12 @@ wf := monitor.Workflows(monitor.WorkflowConfig{
 метаданные и работает через те же политики в Go (`panel.History().AuditEvents`).
 
 ## SQL Inspector (`github.com/gratiflow/flint-go/inspector`)
+
+Для типового подключения с RBAC достаточно добавить `flint.WithSQLInspector(...)`
+в `BaseModules`/`FullModules` или `flint.SQLInspectorModule(...)`: регистрируются
+права `flint.InspectorView` (`flint.inspector.view`) и `flint.InspectorDebug`
+(`flint.inspector.debug`), а `QueryListener` привязывается через `panel.Run` или
+`panel.InstallOptions(&options)`.
 
 Пакет `inspector` добавляет диагностическую панель запросов, маршрутов и
 таймингов для локальной разработки и контролируемой отладки:

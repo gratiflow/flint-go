@@ -73,14 +73,15 @@ func UpdateAdminDisplayName(ctx context.Context, actorID, targetID int64, displa
 		utf8.RuneCountInString(trimmed) > 120 || strings.IndexFunc(trimmed, unicode.IsControl) != -1 {
 		return rbac.ErrInvalid
 	}
+	if actorID == targetID {
+		return rbac.ErrDenied
+	}
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if err := lockAdminCapability(tx, actorID, false, rbac.AccessAdministratorsUpdate); err != nil {
 			return err
 		}
-		if actorID != targetID {
-			if err := authorizeDisplayNameTarget(tx, actorID, targetID); err != nil {
-				return err
-			}
+		if err := authorizeDisplayNameTarget(tx, actorID, targetID); err != nil {
+			return err
 		}
 		n, err := adminAccounts(tx).WhereEq("id", targetID).WhereNull("deleted_at").
 			Update(tx, db.Values{"display_name": trimmed})
@@ -105,7 +106,7 @@ func authorizeDisplayNameTarget(tx context.Context, actorID, targetID int64) err
 	if err != nil {
 		return err
 	}
-	if targetOwner && !actorOwner {
+	if targetOwner {
 		return rbac.ErrDenied
 	}
 	if actorOwner {
