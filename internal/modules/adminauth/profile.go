@@ -21,6 +21,21 @@ func ProfileModule(cfg Config) panelweb.Module {
 	options := profile.Options{
 		Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
 		Editor: cfg.Profile,
+		LogoutChoice: func(r *web.Request) bool {
+			if cfg.LogoutMode != LogoutChoice || !r.HasSession() {
+				return false
+			}
+			binding, ok := r.Session().Value[ssoSession](ssoSessionKey)
+			if !ok {
+				return false
+			}
+			method, exists := cfg.Providers.lookup(binding.Provider)
+			if !exists || method.social != nil {
+				return false
+			}
+			logoutAdapter, ok := method.Adapter.(SSOWithLogout)
+			return ok && logoutAdapter.SupportsProviderLogout()
+		},
 	}
 	if cfg.Profile == nil {
 		options.UpdateName = updateIndependentProfile

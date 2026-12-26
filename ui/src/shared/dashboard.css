@@ -110,6 +110,13 @@
 .flint-widget[data-kind="metric"] > strong { margin-block-start: auto; }
 .flint-widget:not([data-kind="custom"]) > strong:not(:last-child) { margin-bottom: 12px; }
 .flint-widget-empty { color: var(--flint-muted); font-size: .93rem; margin: 0; }
+.flint-widget-table-wrap { overflow-x: auto; max-inline-size: 100%; }
+.flint-widget-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.flint-widget-table :is(th, td) { padding: calc(var(--flint-density-y) * .85) 8px; border-block-end: 1px solid var(--flint-border); text-align: start; }
+.flint-widget-table th { color: var(--flint-muted); font-size: .78rem; font-weight: 500; }
+.flint-widget-table :is(th, td)[data-align="right"] { text-align: end; }
+.flint-widget-table :is(th, td)[data-align="center"] { text-align: center; }
+.flint-widget-table tbody tr:last-child td { border-block-end: 0; }
 .flint-widget-error, .flint-widget-editor > p[role="alert"] {
   color: var(--flint-danger);
   border-inline-start: 3px solid currentColor;

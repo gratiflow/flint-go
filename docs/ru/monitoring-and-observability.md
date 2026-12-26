@@ -31,8 +31,9 @@ queues := monitor.Queues(monitor.QueueOptions{
 ```go
 wf := monitor.Workflows(monitor.WorkflowConfig{
     Scenarios: map[string]monitor.WorkflowScenario{
-        "admin.invitation": {Title: "Приглашения администраторов"},
+        monitor.AdminInvitationWorkflowName: monitor.AdminInvitationScenario(),
     },
+    DefaultJournalSummary: true,
 })
 ```
 

@@ -7,6 +7,8 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/event"
+
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // dispatchAfterCommit schedules a typed Laravel event to run only after the
@@ -18,6 +20,23 @@ func dispatchAfterCommit(ctx context.Context, ev any) {
 	}
 	_ = db.AfterCommit(ctx, func(afterCtx context.Context) error {
 		safeDispatchEvent(afterCtx, ev)
+		return nil
+	})
+}
+
+func runAfterCommit[T any](
+	ctx context.Context, fn func(context.Context, resource.Operation, T) error, op resource.Operation, row T,
+) {
+	if fn == nil {
+		return
+	}
+	_ = db.AfterCommit(ctx, func(afterCtx context.Context) error {
+		if err := fn(afterCtx, op, row); err != nil {
+			slog.ErrorContext(afterCtx, "flint: AfterCommit hook failed",
+				"operation", string(op),
+				"error", err,
+			)
+		}
 		return nil
 	})
 }

@@ -6,6 +6,7 @@ export type GridImageDisplay = 'avatar' | 'image'
 export type GridNarrowMode = 'table' | 'summary'
 export type GridPin = 'left' | 'right'
 export type GridDensity = 'compact' | 'standard' | 'spacious'
+export type GridRowClickMode = 'off' | 'navigate' | 'drawer'
 
 export interface GridColumnState {
   key: string
@@ -85,6 +86,7 @@ export interface GridProps<Row extends GridRow> {
   nextLabel?: string
   paginationLabel?: string
   onAction?: (row: Row, action: GridAction) => void
+  onRowClick?: (row: Row) => void
   onSort?: (sort: GridSort) => void
   onPage?: (page: number) => void
   pager?: GridPagerData
@@ -124,6 +126,14 @@ export function followGridLink(event: MouseEvent, url: string, onNavigate: GridP
   if (!onNavigate || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
   event.preventDefault()
   onNavigate(url)
+}
+
+const interactiveSelector = 'a, button, input, select, textarea, label, summary, details, [role="button"], [role="checkbox"], [role="menuitem"], [contenteditable="true"], [data-grid-no-row-click]'
+
+export function isGridInteractiveTarget(target: EventTarget | null, rowEl: HTMLElement | null): boolean {
+  if (!target || typeof (target as Element).closest !== 'function') return false
+  const hit = (target as Element).closest(interactiveSelector)
+  return Boolean(hit && hit !== rowEl)
 }
 
 export function changeGridSize(url: string, onNavigate: GridPagerProps['onNavigate']) {

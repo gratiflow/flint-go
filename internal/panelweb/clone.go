@@ -22,6 +22,14 @@ func CloneModule(module Module) Module {
 	for i, navigation := range module.Navigation {
 		module.Navigation[i].Titles = maps.Clone(navigation.Titles)
 	}
+	module.NavigationPatches = slices.Clone(module.NavigationPatches)
+	for i, patch := range module.NavigationPatches {
+		if patch.Order != nil {
+			v := *patch.Order
+			module.NavigationPatches[i].Order = &v
+		}
+		module.NavigationPatches[i].Titles = maps.Clone(patch.Titles)
+	}
 	module.Slots = slices.Clone(module.Slots)
 	module.Settings = slices.Clone(module.Settings)
 	for i, setting := range module.Settings {
@@ -30,6 +38,12 @@ func CloneModule(module Module) Module {
 	module.Migrations = slices.Clone(module.Migrations)
 	module.Resources = slices.Clone(module.Resources)
 	module.ResourcePatches = slices.Clone(module.ResourcePatches)
+	module.Actions = slices.Clone(module.Actions)
+	for i, action := range module.Actions {
+		module.Actions[i].Labels = maps.Clone(action.Labels)
+		module.Actions[i].Titles = maps.Clone(action.Titles)
+		module.Actions[i].Fields = slices.Clone(action.Fields)
+	}
 	module.Widgets = cloneDashboardWidgets(module.Widgets)
 	module.HeaderLinks = slices.Clone(module.HeaderLinks)
 	for i := range module.HeaderLinks {

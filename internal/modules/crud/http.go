@@ -170,6 +170,9 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		props["openRecord"] = items[0]
 	}
 	h.putRecordActions(r, props, rows)
+	if err := h.putCollectionActions(r, props); err != nil {
+		return h.resourceError(r, err)
+	}
 	if err := h.putBatchEdit(r, props, page.Records, query); err != nil {
 		return h.resourceError(r, err)
 	}

@@ -50,13 +50,33 @@ func (s *store[T]) authorize(ctx context.Context, operation resource.Operation, 
 	if err := s.authorizeResource(ctx, operation, row); err != nil {
 		return err
 	}
-	if operation == resource.Update && row != nil && s.options.AuthorizeEdit != nil {
-		return s.options.AuthorizeEdit(writeAuthorityContext(ctx), *row)
+	if operation == resource.Update {
+		if s.options.DisableUpdate {
+			return resource.ErrForbidden
+		}
+		if row != nil && s.options.AuthorizeEdit != nil {
+			return s.options.AuthorizeEdit(writeAuthorityContext(ctx), *row)
+		}
 	}
 	return nil
 }
 
 func (s *store[T]) authorizeResource(ctx context.Context, operation resource.Operation, row *T) error {
+	switch operation {
+	case resource.Create:
+		if s.options.DisableCreate {
+			return resource.ErrForbidden
+		}
+	case resource.Update:
+		if s.options.ReadOnly || (s.options.DisableUpdate && len(s.options.Actions) == 0) {
+			return resource.ErrForbidden
+		}
+	case resource.Delete, resource.Restore, resource.ForceDelete:
+		if s.options.DisableDelete {
+			return resource.ErrForbidden
+		}
+	case resource.List, resource.Export, resource.Import:
+	}
 	if err := s.checkAccess(ctx, operation, row); err != nil {
 		return err
 	}

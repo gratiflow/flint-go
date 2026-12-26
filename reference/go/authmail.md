@@ -9,6 +9,12 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ## Functions
 
+### BindSMTPEnv
+
+`func BindSMTPEnv(app *config.Config, cfg SMTPConfig)` · [Source](../../authmail/smtp.go#L78)
+
+BindSMTPEnv records SMTP environment settings loaded from Laravel's registrar so authmail.Laravel("smtp") can resolve them without leaking across apps.
+
 ### FromConfig
 
 `func FromConfig(transport mail.Transport) Sender` · [Source](../../authmail/senders.go#L52)
@@ -19,11 +25,29 @@ FromConfig adapts an explicit non-logging Laravel mail.Transport and binds the F
 
 `func Laravel(name string) Sender` · [Source](../../authmail/senders.go#L39)
 
-Laravel selects a built-in Resend or SES transport. Flint prepares it with the worker's Laravel configuration, bypassing the host's mailer registry.
+Laravel selects a built-in Resend, SES, or SMTP transport. Flint prepares it with the worker's Laravel configuration, bypassing the host's mailer registry.
 
 ### NewOTP
 
 `func NewOTP(config OTPConfig) (*OTPOutbox, error)` · [Source](../../authmail/otp.go#L33)
+
+### NewSMTPTransport
+
+`func NewSMTPTransport(cfg SMTPConfig) *SMTPTransport` · [Source](../../authmail/smtp.go#L112)
+
+NewSMTPTransport creates a reusable SMTP mail.Transport.
+
+### SMTP
+
+`func SMTP(cfg SMTPConfig) Sender` · [Source](../../authmail/smtp.go#L99)
+
+SMTP adapts an SMTPConfig into an authmail.Sender that binds MAIL&#95;FROM&#95;ADDRESS and MAIL&#95;FROM&#95;NAME from the application's Laravel configuration.
+
+### SMTPFromEnv
+
+`func SMTPFromEnv(getenv func(string) string) SMTPConfig` · [Source](../../authmail/smtp.go#L52)
+
+SMTPFromEnv reads standard Laravel SMTP environment variables (MAIL&#95;HOST, MAIL&#95;PORT, MAIL&#95;USERNAME, MAIL&#95;PASSWORD, MAIL&#95;ENCRYPTION).
 
 ### Transport
 
@@ -75,6 +99,34 @@ OTPOutbox is a Laravel Go package and an outbox for otp.Service. Register one ou
 | [`Enqueue`](../../authmail/otp.go#L60) | `Enqueue(ctx context.Context, message otp.Message) (string, error)` |
 | [`Register`](../../authmail/otp.go#L51) | `Register(registrar *go.laravel.com.Registrar) error` |
 | [`Run`](../../authmail/otp.go#L76) | `Run(ctx context.Context) error` |
+
+### SMTPConfig
+
+`type SMTPConfig struct` · [Source](../../authmail/smtp.go#L35)
+
+SMTPConfig configures the built-in SMTP transport for Flint auth mail and Laravel mailers.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Host`](../../authmail/smtp.go#L36) | `string` |
+| [`Port`](../../authmail/smtp.go#L37) | `int` |
+| [`Username`](../../authmail/smtp.go#L38) | `string` |
+| [`Password`](../../authmail/smtp.go#L39) | `string` |
+| [`Encryption`](../../authmail/smtp.go#L44) | `string` Encryption selects the transport security mode: - "tls" or "ssl": implicit TLS (default when Port == 465) - "starttls": required STARTTLS upgrade (default when Port != 465) - "none": plaintext SMTP (for local development servers such as Mailpit) |
+| [`Timeout`](../../authmail/smtp.go#L45) | `time.Duration` |
+| [`TLSConfig`](../../authmail/smtp.go#L46) | `*tls.Config` |
+| [`HelloHost`](../../authmail/smtp.go#L47) | `string` |
+
+### SMTPTransport
+
+`type SMTPTransport struct` · [Source](../../authmail/smtp.go#L105)
+
+SMTPTransport implements go.laravel.com/mail.Transport over SMTP with implicit TLS, required STARTTLS, or explicit plaintext (Encryption: "none").
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Send`](../../authmail/smtp.go#L192) | `Send(ctx context.Context, email *mail.Email) error` Send delivers email over SMTP, classifying pre-DATA network/4xx failures as retryable (ErrRetry), 5xx rejections as permanent (&#42;mail.RejectedError), and post-DATA write/close ambiguity as ErrUnknown. |
+| [`Validate`](../../authmail/smtp.go#L124) | `Validate() error` Validate checks that the SMTP configuration is structurally valid. |
 
 ### Sender
 

@@ -64,7 +64,7 @@ func (s *store[T]) validateBatchEditField(b binding, seenCols map[string]bool) e
 	if seenCols[f.Column] {
 		return fmt.Errorf("duplicate column %q", f.Column)
 	}
-	if !f.Read || !f.Update || f.HideOnIndex || f.Display != "" {
+	if !f.Read || !f.Update || f.HideOnIndex || f.Display != "" || f.Format != "" {
 		return errors.New("requires a readable, editable field visible on the index")
 	}
 	if b.relation || b.projection != nil || f.Component != "" || f.ListText != nil ||

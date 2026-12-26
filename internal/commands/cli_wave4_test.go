@@ -73,7 +73,7 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 		t.Fatalf("expected .gitignore in prepared UI dir: %v", err)
 	}
 
-	// Independent auth mode wires IndependentAuth + Access and instructs panel.Run.
+	// Independent auth mode uses BaseModules by default and instructs panel.Run.
 	outInd, err := runCommand(t, commands.InstallCommand(panelweb.React, testScaffoldFS()),
 		"--dir=internal/ind", "--auth=independent")
 	if err != nil {
@@ -83,8 +83,38 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(indGo), "adminauth.Module") || !strings.Contains(outInd, ".NewPanel().Run(options)") {
+	if !strings.Contains(string(indGo), "flint.BaseModules(") ||
+		!strings.Contains(string(indGo), "flint.WithIndependentAuth()") ||
+		!strings.Contains(outInd, ".NewPanel().Run(options)") {
 		t.Fatalf("unexpected independent install output:\n%s\n%s", outInd, indGo)
+	}
+
+	// Minimal preset preserves explicit flint.Shell + adminauth.Module + access.Module scaffolding.
+	_, err = runCommand(t, commands.InstallCommand(panelweb.React, testScaffoldFS()),
+		"--dir=internal/min", "--auth=independent", "--preset=minimal")
+	if err != nil {
+		t.Fatalf("flint:install --preset=minimal failed: %v", err)
+	}
+	minGo, err := os.ReadFile(filepath.Join(dir, "internal/min/panel.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(minGo), "adminauth.Module") || !strings.Contains(string(minGo), "flint.Shell(") {
+		t.Fatalf("unexpected minimal install output:\n%s", minGo)
+	}
+
+	// Full preset uses flint.FullModules.
+	_, err = runCommand(t, commands.InstallCommand(panelweb.React, testScaffoldFS()),
+		"--dir=internal/full", "--auth=independent", "--preset=full")
+	if err != nil {
+		t.Fatalf("flint:install --preset=full failed: %v", err)
+	}
+	fullGo, err := os.ReadFile(filepath.Join(dir, "internal/full/panel.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(fullGo), "flint.FullModules(") {
+		t.Fatalf("unexpected full install output:\n%s", fullGo)
 	}
 }
 

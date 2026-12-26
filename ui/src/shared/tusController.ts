@@ -1,0 +1,273 @@
+import { defaultOptions, Upload } from 'tus-js-client'
+import type { TusClient } from './contracts.ts'
+import { csrfOperation } from './csrf.ts'
+import { tusPath, uploadFingerprint, uploadTusWithStatus, watchMediaProcessing, type UploadStatus } from './tusUpload.ts'
+
+export interface UseTusUploadOptions {
+  /** Custom TUS endpoint path (same-origin) when uploading outside a built-in CRUD resource field. */
+  endpoint?: string
+  /** Optional Flint resource TusClient configuration (includes statusUrl & live hints). */
+  client?: TusClient
+  /** Logical target key used to isolate resume fingerprints (defaults to endpoint). */
+  target?: string
+  /** Optional TUS chunk size in bytes for custom endpoint uploads. */
+  chunkSize?: number
+  /** Extra TUS Upload-Metadata key/value pairs for custom endpoint uploads. */
+  metadata?: Record<string, string>
+  /** Extra HTTP headers for custom endpoint uploads (merged with Flint CSRF headers). */
+  headers?: Record<string, string>
+  /** When false, skip resuming previous stored TUS URLs on custom endpoints (default: true). */
+  resumable?: boolean
+  /** Optional callback invoked when the upload succeeds (returns receipt or upload URL). */
+  onComplete?: (receipt: string) => void
+  /** Optional callback invoked on non-abort upload errors. */
+  onError?: (error: Error) => void
+}
+
+export interface TusUploadState {
+  status: UploadStatus | null
+  uploading: boolean
+  paused: boolean
+  error: string | null
+  receipt: string | null
+}
+
+export interface TusUploadController {
+  getState: () => TusUploadState
+  subscribe: (listener: () => void) => () => void
+  start: (file: File, options?: { processing?: boolean }) => Promise<string | null>
+  pause: () => void
+  resume: () => Promise<string | null>
+  cancel: () => Promise<void>
+  reset: () => void
+  dispose: () => void
+}
+
+const defaultRetryDelays = [0, 500, 1_000, 2_000, 3_000, 4_000]
+
+export function createTusUploadController(options: UseTusUploadOptions): TusUploadController {
+  let state: TusUploadState = {
+    status: null,
+    uploading: false,
+    paused: false,
+    error: null,
+    receipt: null,
+  }
+  const listeners = new Set<() => void>()
+  let activeAbort: AbortController | null = null
+  let currentFile: File | null = null
+  let currentProcessing = false
+  let lastFingerprint: string | null = null
+  let activeUpload: Upload | null = null
+  let pauseRequested = false
+
+  function emit(patch: Partial<TusUploadState>) {
+    state = { ...state, ...patch }
+    for (const listener of listeners) listener()
+  }
+
+  async function runCustomEndpoint(file: File, signal: AbortSignal): Promise<string> {
+    const endpointRaw = options.endpoint ?? options.client?.endpoint
+    if (!endpointRaw) throw new Error('TUS upload requires an endpoint or client configuration.')
+    const base = new URL(window.location.href)
+    const endpoint = tusPath(base, endpointRaw, endpointRaw, true)
+    const target = options.target || endpoint.pathname
+    const digest = await uploadFingerprint(file, signal)
+    const fp = JSON.stringify(['flint-tus-custom-v1', target, endpoint.href, file.name, file.size, digest])
+    lastFingerprint = fp
+
+    const urlStorage = defaultOptions.urlStorage
+    let previousUpload: Awaited<ReturnType<typeof urlStorage.findUploadsByFingerprint>>[number] | undefined
+    if (options.resumable !== false) {
+      const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
+      previousUpload = stored.find(item => {
+        if (!item.uploadUrl) return false
+        try { tusPath(base, item.uploadUrl, endpointRaw); return true } catch { return false }
+      })
+    }
+
+    const upload = new Upload(file, {
+      endpoint: endpoint.href,
+      chunkSize: options.chunkSize ?? options.client?.chunkSize,
+      retryDelays: defaultRetryDelays,
+      metadata: { ...options.metadata, filename: file.name, filetype: file.type },
+      fingerprint: async () => fp,
+      onProgress(bytesUploaded, bytesTotal) {
+        if (!signal.aborted) {
+          const percent = bytesTotal > 0 ? Math.floor((100 * bytesUploaded) / bytesTotal) : 0
+          emit({ status: { name: file.name, step: 'uploading', percent } })
+        }
+      },
+      onBeforeRequest(request) {
+        signal.throwIfAborted()
+        const url = tusPath(base, request.getURL(), endpointRaw, true)
+        const csrf = csrfOperation(url.href, request.getMethod())
+        for (const [k, v] of Object.entries(csrf.headers)) request.setHeader(k, v)
+        if (options.headers) {
+          for (const [k, v] of Object.entries(options.headers)) request.setHeader(k, v)
+        }
+        request.setHeader('X-Flint-Upload-Fingerprint', digest)
+      },
+      onShouldRetry(err) {
+        const code = err.originalResponse?.getStatus()
+        return !signal.aborted && (!code || code === 409 || code === 423 || code === 429 || code >= 500)
+      },
+    })
+    activeUpload = upload
+    if (previousUpload) upload.resumeFromPreviousUpload(previousUpload)
+
+    await new Promise<void>((resolve, reject) => {
+      function onAbort() {
+        void upload.abort().catch(() => {})
+        reject(signal.reason)
+      }
+      upload.options.onSuccess = () => {
+        signal.removeEventListener('abort', onAbort)
+        resolve()
+      }
+      upload.options.onError = err => {
+        signal.removeEventListener('abort', onAbort)
+        reject(err)
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      upload.start()
+    })
+
+    activeUpload = null
+    if (!upload.url) throw new Error('Missing upload location.')
+    const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
+    await Promise.all(stored.filter(item => item.uploadUrl === upload.url)
+      .map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
+    emit({ status: { name: file.name, step: 'ready', percent: 100 } })
+    return upload.url
+  }
+
+  async function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
+    if (activeAbort) {
+      pauseRequested = false
+      activeAbort.abort(new DOMException('Superseded', 'AbortError'))
+    }
+    currentFile = file
+    currentProcessing = Boolean(runOptions?.processing)
+    pauseRequested = false
+    const controller = new AbortController()
+    activeAbort = controller
+    emit({
+      uploading: true,
+      paused: false,
+      error: null,
+      receipt: null,
+      status: { name: file.name, step: 'uploading', percent: state.paused && state.status ? state.status.percent : 0 },
+    })
+
+    try {
+      let receipt: string
+      if (options.client?.statusUrl) {
+        const result = await uploadTusWithStatus(
+          file,
+          options.target || options.client.endpoint,
+          options.client,
+          controller.signal,
+          nextStatus => emit({ status: nextStatus }),
+          currentProcessing,
+        )
+        receipt = result.receipt
+        emit({ status: { name: file.name, step: 'ready', percent: 100, receipt }, receipt, uploading: false, paused: false })
+        void watchMediaProcessing(options.client, controller.signal, processing => {
+          emit({ status: state.status ? { ...state.status, processing } : { name: file.name, step: 'ready', percent: 100, receipt, processing } })
+        }, receipt)
+      } else {
+        receipt = await runCustomEndpoint(file, controller.signal)
+        emit({ receipt, uploading: false, paused: false })
+      }
+      options.onComplete?.(receipt)
+      return receipt
+    } catch (err) {
+      if (pauseRequested) {
+        emit({ uploading: false, paused: true, error: null })
+        return null
+      }
+      if (controller.signal.aborted) {
+        emit({ uploading: false, paused: false })
+        return null
+      }
+      const error = err instanceof Error ? err : new Error('Upload failed.')
+      emit({
+        uploading: false,
+        paused: false,
+        error: error.message,
+        status: state.status ? { ...state.status, step: 'failed' } : { name: file.name, step: 'failed', percent: 0 },
+      })
+      options.onError?.(error)
+      return null
+    } finally {
+      if (activeAbort === controller) activeAbort = null
+      activeUpload = null
+    }
+  }
+
+  function pause() {
+    if (!activeAbort || !state.uploading) return
+    pauseRequested = true
+    activeAbort.abort(new DOMException('Paused', 'AbortError'))
+    emit({ uploading: false, paused: true })
+  }
+
+  async function resume(): Promise<string | null> {
+    if (!currentFile || !state.paused) return null
+    return start(currentFile, { processing: currentProcessing })
+  }
+
+  async function cancel() {
+    pauseRequested = false
+    if (activeUpload) {
+      await activeUpload.abort(true).catch(() => {})
+      activeUpload = null
+    }
+    if (activeAbort) {
+      activeAbort.abort(new DOMException('Cancelled', 'AbortError'))
+      activeAbort = null
+    }
+    if (lastFingerprint) {
+      const urlStorage = defaultOptions.urlStorage
+      const stored = await urlStorage.findUploadsByFingerprint(lastFingerprint).catch(() => [])
+      await Promise.all(stored.map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
+      lastFingerprint = null
+    }
+    currentFile = null
+    emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+  }
+
+  function reset() {
+    pauseRequested = false
+    if (activeAbort) {
+      activeAbort.abort(new DOMException('Reset', 'AbortError'))
+      activeAbort = null
+    }
+    currentFile = null
+    emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+  }
+
+  function dispose() {
+    pauseRequested = false
+    if (activeAbort) {
+      activeAbort.abort(new DOMException('Disposed', 'AbortError'))
+      activeAbort = null
+    }
+    listeners.clear()
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    start,
+    pause,
+    resume,
+    cancel,
+    reset,
+    dispose,
+  }
+}

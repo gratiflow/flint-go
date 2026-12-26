@@ -61,6 +61,45 @@ func StandardModules() []Module {
 	return []Module{Dashboard(), CRUD(), Sidebar(), Breadcrumbs(), Search()}
 }
 
+// NavigationPatchOption customizes a [RelocateNavigation] relocation module.
+type NavigationPatchOption func(*panelweb.NavigationPatch)
+
+// RelocateOrder sets the navigation sort order on a relocated item.
+func RelocateOrder(order int) NavigationPatchOption {
+	return func(p *panelweb.NavigationPatch) { p.Order = &order }
+}
+
+// RelocateIcon sets an optional icon name on a relocated navigation item.
+func RelocateIcon(icon string) NavigationPatchOption {
+	return func(p *panelweb.NavigationPatch) { p.Icon = icon }
+}
+
+// RelocateTitle overrides the default title on a relocated navigation item.
+func RelocateTitle(title string) NavigationPatchOption {
+	return func(p *panelweb.NavigationPatch) { p.Title = title }
+}
+
+// RelocateTitles overrides localized titles on a relocated navigation item.
+func RelocateTitles(titles map[string]string) NavigationPatchOption {
+	return func(p *panelweb.NavigationPatch) { p.Titles = maps.Clone(titles) }
+}
+
+// RelocateNavigation moves an existing navigation destination (including built-in
+// settings pages such as invitation recovery) into another navigation group without
+// creating duplicate routes or weakening authorization.
+func RelocateNavigation(id, parentGroupID string, opts ...NavigationPatchOption) Module {
+	patch := panelweb.NavigationPatch{ID: id, Parent: parentGroupID}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&patch)
+		}
+	}
+	return Module{
+		ID:                "flint.nav-relocate." + id,
+		NavigationPatches: []panelweb.NavigationPatch{patch},
+	}
+}
+
 // Load adapts a typed loader func(*web.Request) (T, error) to [PageOptions].Load.
 func Load[T any](fn func(*web.Request) (T, error)) func(*web.Request) (any, error) {
 	return panelweb.Load(fn)

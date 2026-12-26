@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
 	"github.com/gratiflow/flint-go/crud"
 	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/history"
@@ -51,6 +53,7 @@ import (
 	"github.com/gratiflow/flint-go/profile"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 const panelPath = panelweb.PanelPath
@@ -82,16 +85,23 @@ type Resource[T any] struct {
 	Wizard           *Wizard[T]
 
 	// Concurrency, trash, bulk/batch operations and actions.
-	Concurrency     Concurrency
-	SoftDelete      bool
-	BulkRestore     bool
-	BulkTrash       bool
-	ForceDelete     bool
-	BulkForceDelete bool
-	BulkUpdates     []BulkUpdate
-	BatchEdit       []string
-	Actions         []RecordAction[T]
-	TitleAction     func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
+	Concurrency       Concurrency
+	SoftDelete        bool
+	BulkRestore       bool
+	BulkTrash         bool
+	ForceDelete       bool
+	BulkForceDelete   bool
+	BulkUpdates       []BulkUpdate
+	BatchEdit         []string
+	Actions           []RecordAction[T]
+	CollectionActions []CollectionAction
+	TitleAction       func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
+
+	// Declarative CRUD write guards.
+	ReadOnly      bool
+	DisableCreate bool
+	DisableUpdate bool
+	DisableDelete bool
 
 	// Filtering, scoping and authorization.
 	Connection            *db.DB
@@ -115,7 +125,9 @@ type Resource[T any] struct {
 	Create             func(context.Context, *T) error
 	Update             func(context.Context, *T, db.Values) error
 	Delete             func(context.Context, *T) error
+	BeforeSave         func(context.Context, resource.Operation, *T) error
 	AfterWrite         func(context.Context, resource.Operation, T) error
+	AfterCommit        func(context.Context, resource.Operation, T) error
 	History            *history.Options[T]
 	Export             *operations.ExportOptions[T]
 	Import             *operations.ImportOptions[T]
@@ -253,6 +265,9 @@ type Config struct {
 	ClientFS fs.FS
 	LoginURL string
 	HomeURL  string
+	// DisableHomeLink hides the "Back to application" navigation link instead of
+	// defaulting an empty HomeURL to "/".
+	DisableHomeLink bool
 	// TablePrefix overrides FLINT_TABLE_PREFIX for Flint-owned tables. Set it before migrating the database.
 	TablePrefix string
 	// UploadProfiles supplies shared settings for fields.FileFromProfile.
@@ -271,6 +286,9 @@ type Config struct {
 	// Inspector measures authorized page and table reads. Install the same
 	// inspector on laravel.Options to receive SQL events.
 	Inspector *inspector.Inspector
+	// Observer records panel and background worker telemetry using the Null Object
+	// pattern. A nil Observer defaults to telemetry.NoopObserver{}.
+	Observer telemetry.Observer
 	// Journal connects opted-in resources and modules to the application's audit journal.
 	// Register its migrations once with Laravel, even when several panels share it.
 	Journal *audit.Journal
@@ -291,15 +309,21 @@ type Config struct {
 
 type panelConfig struct {
 	Config
-	independentAuth      bool
-	adminSecurity        adminauth.SecurityConfig
-	adminSSO             modadminauth.Providers
-	adminInvitations     bool
-	firstAdminSetupToken string
-	adminProfile         *profile.Editor
-	access               *access.Config
-	notifications        *notifprefs.Service
-	locales              locale.Options
+	independentAuth           bool
+	adminSecurity             adminauth.SecurityConfig
+	adminSignInMode           adminauth.SignInMode
+	adminLogoutMode           adminauth.LogoutMode
+	adminAuthorizeSSO         func(context.Context, adminauth.SSOProof) error
+	adminOwnerSSO             *adminauth.SSOIdentity
+	adminSSO                  modadminauth.Providers
+	adminInvitations          bool
+	adminInvitationConnection string
+	adminInvitationQueue      string
+	firstAdminSetupToken      string
+	adminProfile              *profile.Editor
+	access                    *access.Config
+	notifications             *notifprefs.Service
+	locales                   locale.Options
 }
 
 // IconSpec defines a custom SVG path icon registered via [Config.Icons].
@@ -308,6 +332,25 @@ type IconSpec = panelweb.IconSpec
 // Registration is a resource returned by [Model]. Pass it to [CRUD] or
 // contribute it through [Module].Resources when the panel already has CRUD.
 type Registration = panelweb.Registration
+
+// CollectionAction declares a resource-level command rendered in the list header.
+type CollectionAction = laravelmodel.CollectionAction
+
+// PanelAction declares a module- or panel-level command without a CRUD resource.
+type PanelAction = panelweb.PanelAction
+
+// AuditLogDefaults applies read-only defaults suitable for immutable log and audit tables.
+func AuditLogDefaults[T any](res Resource[T]) Resource[T] {
+	reflect.ValueOf(&res).Elem().FieldByName("ReadOnly").SetBool(true)
+	res.DisableCreate = true
+	res.DisableUpdate = true
+	res.DisableDelete = true
+	res.DirectView = true
+	if res.Pagination.Style == "" {
+		res.Pagination = datagrid.Pagination{Style: datagrid.PreviousNext, DefaultSize: 25}
+	}
+	return res
+}
 
 // Model compiles a unified [Resource] declaration into a panel registration.
 // Flint validates the registration when Laravel boots the panel; the host owns
@@ -346,39 +389,49 @@ func Model[T any](res Resource[T]) Registration {
 		AuthorizeFields:       res.AuthorizeFields,
 		AuthorizeRecordFields: res.AuthorizeRecordFields,
 		Actions:               res.Actions,
-		History:               res.History,
-		Export:                res.Export,
-		Import:                res.Import,
-		AccessScopes:          res.AccessScopes,
-		AccessScopeQuery:      res.AccessScopeQuery,
-		ValidateCreate:        res.ValidateCreate,
-		ValidateUpdate:        res.ValidateUpdate,
-		ValidateUpdateWith:    res.ValidateUpdateWith,
-		ValidateDelete:        res.ValidateDelete,
-		Create:                res.Create,
-		Update:                res.Update,
-		Delete:                res.Delete,
-		AfterWrite:            res.AfterWrite,
-		TitleAction:           res.TitleAction,
-		Filters:               res.Filters,
-		DefaultFilters:        res.DefaultFilters,
-		ListScope:             res.ListScope,
-		Relations:             res.Relations,
-		RelationManagers:      res.RelationManagers,
-		Reactive:              res.Reactive,
-		Repeaters:             res.Repeaters,
+		CollectionActions:     res.CollectionActions,
+		WritePolicy: resource.WritePolicy{
+			ReadOnly:      reflect.ValueOf(res).FieldByName("ReadOnly").Bool(),
+			DisableCreate: res.DisableCreate,
+			DisableUpdate: res.DisableUpdate,
+			DisableDelete: res.DisableDelete,
+		},
+		History:            res.History,
+		Export:             res.Export,
+		Import:             res.Import,
+		AccessScopes:       res.AccessScopes,
+		AccessScopeQuery:   res.AccessScopeQuery,
+		ValidateCreate:     res.ValidateCreate,
+		ValidateUpdate:     res.ValidateUpdate,
+		ValidateUpdateWith: res.ValidateUpdateWith,
+		ValidateDelete:     res.ValidateDelete,
+		Create:             res.Create,
+		Update:             res.Update,
+		Delete:             res.Delete,
+		BeforeSave:         res.BeforeSave,
+		AfterWrite:         res.AfterWrite,
+		AfterCommit:        res.AfterCommit,
+		TitleAction:        res.TitleAction,
+		Filters:            res.Filters,
+		DefaultFilters:     res.DefaultFilters,
+		ListScope:          res.ListScope,
+		Relations:          res.Relations,
+		RelationManagers:   res.RelationManagers,
+		Reactive:           res.Reactive,
+		Repeaters:          res.Repeaters,
 	}
 	return panelweb.Model(definition, options)
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
 type Panel struct {
-	config        panelConfig
-	modules       []Module
-	initErr       error
-	customProfile bool
-	operations    atomic.Pointer[panelOperations]
-	authMailReady atomic.Bool
+	config              panelConfig
+	modules             []Module
+	initErr             error
+	customProfile       bool
+	operations          atomic.Pointer[panelOperations]
+	compiledPermissions atomic.Pointer[[]string]
+	authMailReady       atomic.Bool
 }
 
 var _ laravel.Package = (*Panel)(nil)
@@ -417,12 +470,15 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	if cfg.BasePath == "" {
 		cfg.BasePath = panelPath
 	}
-	if cfg.HomeURL == "" {
+	if cfg.DisableHomeLink {
+		cfg.HomeURL = ""
+	} else if cfg.HomeURL == "" {
 		cfg.HomeURL = "/"
 	}
 	if cfg.Client == "" {
 		cfg.Client = React
 	}
+	cfg.Observer = telemetry.NormalizeObserver(cfg.Observer)
 
 	resolved := panelConfig{Config: cfg}
 	var initErrs []error
@@ -431,39 +487,8 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	for _, module := range modules {
 		cloned := panelweb.CloneModule(module)
 		hasProfile = hasProfile || cloned.ID == panelweb.ProfileID
-		switch feature := panelweb.ModuleFeature(cloned).(type) {
-		case modadminauth.Feature:
-			switch {
-			case feature.Err != nil:
-				initErrs = append(initErrs, feature.Err)
-			case resolved.independentAuth:
-				initErrs = append(initErrs, errors.New("flint: duplicate IndependentAuth module"))
-			default:
-				resolved.independentAuth = true
-				resolved.adminSecurity = feature.Config.Security
-				resolved.adminSSO = modadminauth.NormalizeProviders(feature.Config)
-				resolved.adminInvitations = feature.Config.Invitations
-				resolved.firstAdminSetupToken = feature.Config.FirstAdminSetupToken
-				resolved.adminProfile = feature.Config.Profile
-			}
-		case accessmod.Feature:
-			switch {
-			case feature.Err != nil:
-				initErrs = append(initErrs, feature.Err)
-			case resolved.access != nil:
-				initErrs = append(initErrs, errors.New("flint: duplicate Access module"))
-			default:
-				resolved.access = cloneAccessConfig(feature.Config)
-			}
-		case *notifprefs.Service:
-			if resolved.notifications != nil {
-				initErrs = append(initErrs, errors.New("flint: duplicate NotificationPreferences module"))
-			} else {
-				resolved.notifications = notifprefs.New(feature.Config)
-				cloned = resolved.notifications.Bind(cloned, resolved.BasePath)
-			}
-		case locale.Options:
-			resolved.locales = feature
+		if err := applyModuleFeature(&resolved, &cloned); err != nil {
+			initErrs = append(initErrs, err)
 		}
 		owned = append(owned, cloned)
 	}
@@ -479,6 +504,63 @@ func newPanel(cfg Config, modules []Module) *Panel {
 	}
 
 	return &Panel{config: resolved, modules: owned, initErr: errors.Join(initErrs...), customProfile: hasProfile}
+}
+
+func applyModuleFeature(resolved *panelConfig, cloned *Module) error {
+	switch feature := panelweb.ModuleFeature(*cloned).(type) {
+	case modadminauth.Feature:
+		return applyIndependentAuthFeature(resolved, feature)
+	case accessmod.Feature:
+		if feature.Err != nil {
+			return feature.Err
+		}
+		if resolved.access != nil {
+			return errors.New("flint: duplicate Access module")
+		}
+		resolved.access = cloneAccessConfig(feature.Config)
+	case *notifprefs.Service:
+		if resolved.notifications != nil {
+			return errors.New("flint: duplicate NotificationPreferences module")
+		}
+		resolved.notifications = notifprefs.New(feature.Config)
+		*cloned = resolved.notifications.Bind(*cloned, resolved.BasePath)
+	case locale.Options:
+		resolved.locales = feature
+	case sqlInspectorFeature:
+		if resolved.Inspector == nil {
+			resolved.Inspector = inspector.New(feature.config)
+		}
+	case hostAppearanceFeature:
+		if resolved.Authorize != nil {
+			*cloned = ProjectAppearance(resolved.Authorize)
+		}
+	}
+	return nil
+}
+
+func applyIndependentAuthFeature(resolved *panelConfig, feature modadminauth.Feature) error {
+	if feature.Err != nil {
+		return feature.Err
+	}
+	if resolved.independentAuth {
+		return errors.New("flint: duplicate IndependentAuth module")
+	}
+	resolved.independentAuth = true
+	resolved.adminSecurity = feature.Config.Security
+	resolved.adminSignInMode = feature.Config.SignInMode
+	resolved.adminLogoutMode = feature.Config.LogoutMode
+	resolved.adminAuthorizeSSO = feature.Config.AuthorizeSSO
+	if feature.Config.OwnerSSO != nil {
+		copied := *feature.Config.OwnerSSO
+		resolved.adminOwnerSSO = &copied
+	}
+	resolved.adminSSO = modadminauth.NormalizeProviders(feature.Config)
+	resolved.adminInvitations = feature.Config.Invitations
+	resolved.adminInvitationConnection = feature.Config.InvitationConnection
+	resolved.adminInvitationQueue = feature.Config.InvitationQueue
+	resolved.firstAdminSetupToken = feature.Config.FirstAdminSetupToken
+	resolved.adminProfile = feature.Config.Profile
+	return nil
 }
 
 func cloneAccessConfig(cfg access.Config) *access.Config {
@@ -497,8 +579,13 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	if err := p.validateIndependent(registrar.Config().App); err != nil {
+	if err := p.validateIndependentConfig(); err != nil {
 		return err
+	}
+	if !isNonServerCLIArgs(os.Args[1:]) {
+		if err := p.validateIndependentOrigin(registrar.Config().App); err != nil {
+			return err
+		}
 	}
 
 	prefix := p.config.TablePrefix
@@ -521,8 +608,14 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err != nil {
 		return err
 	}
+	if perms := (&accessmod.Service{State: &handler.operations.access}).AccessPermissions(); len(perms) > 0 {
+		p.compiledPermissions.Store(&perms)
+	}
 
 	if p.config.independentAuth {
+		authmail.BindSMTPEnv(registrar.Config(), authmail.SMTPFromEnv(func(k string) string {
+			return registrar.Env().String(k, "")
+		}))
 		if err := p.configureIndependentAuth(registrar, handler, prefix); err != nil {
 			return err
 		}
@@ -538,9 +631,26 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if bundle.Files != nil {
 		registrar.Assets("flint", bundle.Files)
 	}
-	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
 	// Commands remain discoverable independently of feature registration and unbuilt UI assets.
 	p.registerCommands(registrar, handler, bundle, bundleErrText, prefix, invitation)
+	p.registerMigrations(registrar, handler, prefix)
+	handler.config.TablePrefix = prefix
+	handler.operations.prefix = prefix
+	if err := handler.registry.RegisterPackages(registrar); err != nil {
+		return err
+	}
+	if bundleErrText != "" {
+		// CLI scaffolding mode only: never mount HTTP routes with an unverified client bundle.
+		return nil
+	}
+	p.registerBrandRoutes(registrar, handler, prefix)
+	p.mountPanelRoutes(registrar, handler)
+
+	return nil
+}
+
+func (p *Panel) registerMigrations(registrar *laravel.Registrar, handler *panelHandler, prefix string) {
+	registrar.Migrations(bindMigrationPrefix(handler.registry.Migrations, prefix)...)
 	if p.setupUsesBuiltInAccess() {
 		registrar.Migrations(bindMigrationPrefix(rbacsql.Migrations(), prefix)...)
 	}
@@ -552,24 +662,23 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 			registrar.Migrations(p.config.adminSSO.Migrations()...)
 		}
 	}
-	handler.config.TablePrefix = prefix
-	handler.operations.prefix = prefix
-	if err := handler.registry.RegisterPackages(registrar); err != nil {
-		return err
+}
+
+func (p *Panel) registerBrandRoutes(registrar *laravel.Registrar, handler *panelHandler, prefix string) {
+	if !handler.registry.Modules[panelweb.AppearanceID] {
+		return
 	}
-	if bundleErrText != "" {
-		// CLI scaffolding mode only: never mount HTTP routes with an unverified client bundle.
-		return nil
-	}
-	if handler.registry.Modules[panelweb.AppearanceID] {
-		registrar.Bare(func(router *routing.Router, _ *config.Config) {
-			for _, mode := range []string{modadminauth.ThemeModeLight, modadminauth.ThemeModeDark} {
-				router.Get("/flint/brand/"+mode, func(r *web.Request) *web.Response {
-					return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
-				}).Name("flint.brand." + mode)
-			}
-		})
-	}
+	registrar.Bare(func(router *routing.Router, _ *config.Config) {
+		for _, mode := range []string{modadminauth.ThemeModeLight, modadminauth.ThemeModeDark} {
+			brandPath := panelweb.URL(p.config.BasePath, "/_brand/"+mode)
+			router.Get(brandPath, func(r *web.Request) *web.Response {
+				return projectappearance.ServeBrandLogo(r.WithContext(panelstore.WithPrefix(r.Context(), prefix)), mode)
+			}).Name("flint.brand." + mode)
+		}
+	})
+}
+
+func (p *Panel) mountPanelRoutes(registrar *laravel.Registrar, handler *panelHandler) {
 	register := func(router *routing.Router, cfg *config.Config) {
 		handler.register(router, cfg)
 		// Laravel also calls Register when collecting migrations. Publish only
@@ -585,8 +694,6 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	} else {
 		registrar.Web(register)
 	}
-
-	return nil
 }
 
 func (p *Panel) compileForRegister(
@@ -629,7 +736,7 @@ func (p *Panel) configureIndependentAuth(registrar *laravel.Registrar, handler *
 	return handler.configureIndependentSession(registrar, prefix)
 }
 
-func (p *Panel) validateIndependent(app config.App) error {
+func (p *Panel) validateIndependentConfig() error {
 	if p.config.adminProfile != nil && (!p.config.independentAuth || p.customProfile) {
 		return errors.New("flint: IndependentAuth.Profile requires the built-in independent profile")
 	}
@@ -639,7 +746,17 @@ func (p *Panel) validateIndependent(app config.App) error {
 	if !p.config.independentAuth {
 		return nil
 	}
-	if err := intadminauth.ValidateIndependentSettings(p.config.adminSecurity, app.URL, app.Env == config.Local); err != nil {
+	if err := modadminauth.ValidateSignInConfig(adminConfig(p.config)); err != nil {
+		return err
+	}
+	return intadminauth.ValidateIndependentConfig(p.config.adminSecurity)
+}
+
+func (p *Panel) validateIndependentOrigin(app config.App) error {
+	if !p.config.independentAuth {
+		return nil
+	}
+	if err := intadminauth.ValidateIndependentOrigin(p.config.adminSecurity, app.URL, app.Env == config.Local); err != nil {
 		return err
 	}
 	return p.config.adminSSO.Validate(app.URL, p.config.BasePath, p.config.adminSecurity.MFA == adminauth.MFARequired)
@@ -671,7 +788,7 @@ func (p *Panel) validate() error {
 		return errors.New("flint: panel authorization is required")
 	}
 
-	if !panelweb.LocalURL(p.config.HomeURL) || !panelweb.LocalURL(p.config.LoginURL) {
+	if (!p.config.DisableHomeLink && !panelweb.LocalURL(p.config.HomeURL)) || !panelweb.LocalURL(p.config.LoginURL) {
 		return errors.New("flint: home and login URLs must be local absolute paths")
 	}
 
@@ -752,7 +869,7 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		bundle:     bundle,
 		invitation: invitation,
 		modules:    make([]Module, 0, len(p.modules)+1),
-		operations: &panelOperations{},
+		operations: &panelOperations{invitation: invitation},
 	}
 	for _, module := range p.modules {
 		ctx.modules = append(ctx.modules, panelweb.CloneModule(module))
@@ -776,6 +893,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	ctx.operations.resources = resources
 
 	if err := runBeforeCompileHooks(ctx); err != nil {
+		return nil, err
+	}
+	if err := compilePanelActions(ctx.modules); err != nil {
 		return nil, err
 	}
 
@@ -860,7 +980,7 @@ func compileStaffProfilesBefore(ctx *compileContext, opts staffprofiles.Options)
 			if !hasAdminDirectory {
 				return ""
 			}
-			if err := p.Access().CanManage(r.Context()); err != nil {
+			if err := p.accessService().CanViewAdministrators(r.Context()); err != nil {
 				return ""
 			}
 			return panelweb.URL(panelweb.BasePath(r.Context()), accessAdministratorsPath)

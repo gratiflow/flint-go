@@ -121,7 +121,7 @@ func (s *store[T]) evaluateUpdateCandidate(
 		prospective = s.applyCandidate(original, opts.Fields, resource.Update, effective)
 	}
 
-	needCheck := opts.Prepare != nil || len(opts.AccessOps) > 0 || s.hasFormRules() ||
+	needCheck := opts.Prepare != nil || s.options.BeforeSave != nil || len(opts.AccessOps) > 0 || s.hasFormRules() ||
 		s.options.ValidateUpdate != nil || s.options.ValidateUpdateWith != nil ||
 		(accesscheck.From(ctx) != nil && s.options.AccessScopes != nil)
 	if !needCheck {
@@ -138,16 +138,15 @@ func (s *store[T]) evaluateUpdateCandidate(
 			return rowCandidate[T]{}, err
 		}
 	}
-	if len(opts.AccessOps) > 0 {
-		for _, op := range opts.AccessOps {
-			if err := s.checkAccess(ctx, op, &prospective); err != nil {
-				return rowCandidate[T]{}, err
-			}
-		}
-	} else if s.options.AccessScopes != nil {
-		if err := s.checkAccess(ctx, resource.Update, &prospective); err != nil {
+	if s.options.BeforeSave != nil {
+		var err error
+		effective, changed, err = s.runBeforeSaveUpdate(ctx, &prospective, effective)
+		if err != nil {
 			return rowCandidate[T]{}, err
 		}
+	}
+	if err := s.runUpdateCandidateAccess(ctx, &prospective, opts.AccessOps); err != nil {
+		return rowCandidate[T]{}, err
 	}
 	if err := s.checkFormRules(resource.Update, prospective, effective); err != nil {
 		return rowCandidate[T]{}, err
@@ -162,4 +161,35 @@ func (s *store[T]) evaluateUpdateCandidate(
 		Changes:     effective,
 		Changed:     changed,
 	}, nil
+}
+
+func (s *store[T]) runBeforeSaveUpdate(
+	ctx context.Context, prospective *T, effective db.Values,
+) (db.Values, bool, error) {
+	beforeHook := *prospective
+	if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Update, prospective); err != nil {
+		return nil, false, err
+	}
+	if effective == nil {
+		effective = make(db.Values)
+	}
+	s.syncBeforeSave(beforeHook, *prospective, effective)
+	return effective, len(effective) > 0, nil
+}
+
+func (s *store[T]) runUpdateCandidateAccess(
+	ctx context.Context, prospective *T, ops []resource.Operation,
+) error {
+	if len(ops) > 0 {
+		for _, op := range ops {
+			if err := s.checkAccess(ctx, op, prospective); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if s.options.AccessScopes != nil {
+		return s.checkAccess(ctx, resource.Update, prospective)
+	}
+	return nil
 }

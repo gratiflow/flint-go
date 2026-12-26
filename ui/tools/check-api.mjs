@@ -135,24 +135,47 @@ async function packed(work, dir, source) {
   }
 }
 
+function rootPackagePatterns(dir) {
+  const excluded = new Set(['.git', '.cache', '.codegraph', '.github', '.agents', '.openidea', 'tmp', 'output', 'ui', 'site', 'docs', 'reference', 'maintainers', 'scripts', 'views', 'testdata'])
+  const patterns = ['.']
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || excluded.has(entry.name) || entry.name.startsWith('.')) continue
+    const full = join(dir, entry.name)
+    if (existsSync(join(full, 'go.mod'))) continue
+    const children = readdirSync(full, { withFileTypes: true })
+    if (children.some(child => child.isDirectory() && existsSync(join(full, child.name, 'go.mod')))) {
+      if (children.some(child => child.isFile() && child.name.endsWith('.go'))) patterns.push('./' + entry.name)
+      for (const child of children.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (child.isDirectory() && !child.name.startsWith('.') && !existsSync(join(full, child.name, 'go.mod'))) {
+          patterns.push('./' + entry.name + '/' + child.name + '/...')
+        }
+      }
+    } else {
+      patterns.push('./' + entry.name + '/...')
+    }
+  }
+  return patterns
+}
+
 async function goAPI(checker, tree, cache) {
   const env = { ...process.env, GOWORK: 'off' }
   if (cache) env.GOCACHE = cache
-  const collect = async cwd => {
+  const collect = async (cwd, isRoot) => {
+    const patterns = isRoot ? rootPackagePatterns(cwd) : ['./...']
     const input = await outputAsync(go, ['list', '-mod=readonly', '-export', '-deps', '-f',
-      '{{.ImportPath}}|{{.Name}}|{{.Export}}', './...'], { cwd, env })
+      '{{.ImportPath}}|{{.Name}}|{{.Export}}', ...patterns], { cwd, env })
     return JSON.parse(await outputAsync(checker, [], { input }))
   }
-  const tasks = [{ prefix: null, cwd: tree }]
+  const tasks = [{ prefix: null, cwd: tree, isRoot: true }]
   const integrations = join(tree, 'integrations')
   if (existsSync(integrations)) {
     for (const dir of readdirSync(integrations).sort()) {
       const folder = join(integrations, dir)
       if (!existsSync(join(folder, 'go.mod'))) continue
-      tasks.push({ prefix: 'github.com/gratiflow/flint-go/integrations/' + dir, cwd: folder })
+      tasks.push({ prefix: 'github.com/gratiflow/flint-go/integrations/' + dir, cwd: folder, isRoot: false })
     }
   }
-  const collected = await mapPool(tasks, 4, async task => ({ prefix: task.prefix, packages: await collect(task.cwd) }))
+  const collected = await mapPool(tasks, 4, async task => ({ prefix: task.prefix, packages: await collect(task.cwd, task.isRoot) }))
   const result = {}
   for (const { prefix, packages } of collected) {
     if (!prefix) {

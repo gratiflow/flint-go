@@ -103,7 +103,31 @@ func ValidateIndependentSettings(s Settings, origin string, local bool) error {
 	return s.validate(origin, local)
 }
 
+// ValidateIndependentConfig checks structural auth security settings without requiring
+// runtime HTTP origin checks (used during CLI startup).
+func ValidateIndependentConfig(s Settings) error {
+	if err := s.validateStructure(); err != nil {
+		return err
+	}
+	if s.Mail != nil {
+		return s.Mail.Validate()
+	}
+	return nil
+}
+
+// ValidateIndependentOrigin checks runtime HTTP origin and preview-mail constraints.
+func ValidateIndependentOrigin(s Settings, origin string, local bool) error {
+	return validateMail(s.Mail, origin, local)
+}
+
 func (s Settings) validate(origin string, local bool) error {
+	if err := s.validateStructure(); err != nil {
+		return err
+	}
+	return validateMail(s.Mail, origin, local)
+}
+
+func (s Settings) validateStructure() error {
 	if s.EmailDigits != 0 && s.EmailDigits != 6 && s.EmailDigits != 8 {
 		return errors.New("flint: email codes must use six or eight digits")
 	}
@@ -136,7 +160,7 @@ func (s Settings) validate(origin string, local bool) error {
 			return errors.New("flint: recovery requires an administrator email and a 32-byte hex token")
 		}
 	}
-	return validateMail(s.Mail, origin, local)
+	return nil
 }
 
 func validateMail(sender Sender, origin string, local bool) error {

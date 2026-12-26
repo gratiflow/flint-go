@@ -44,6 +44,7 @@ type panelOperations struct {
 	mcp                  *mcpService
 	developer            *developerService
 	background           *opsmod.Service
+	invitation           *invitationPanel
 	inbox                *inboxmod.Service
 	auditLog             *auditlog.Service
 	serverUnavailable    atomic.Bool

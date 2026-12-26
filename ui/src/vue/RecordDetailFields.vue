@@ -8,6 +8,7 @@ import { localized } from '../shared/locale.ts'
 import { recordFieldHref, recordFilePreviewURL, recordFileSize, recordMediaSource } from '../shared/recordDetail.ts'
 import { parseRichTextBlocks, type RichTextInlineRun } from '../shared/richTextLinks.ts'
 import { useLocale } from './locale.ts'
+import MediaPreview from './MediaPreview.vue'
 import RecordValue from './RecordValue.vue'
 import Tooltip from './Tooltip.vue'
 
@@ -51,7 +52,9 @@ const items = computed(() => props.fields.map(field => {
     label: localized(locale.value.language, field.label, field.labels),
     source,
     previewSource: media?.preview ? recordFilePreviewURL(source) : source,
-    preview: media?.preview ?? field.upload?.preview,
+    preview: (media as { preview?: string } | undefined)?.preview ??
+      (field.upload as { preview?: string } | undefined)?.preview ??
+      (media?.mime === 'application/pdf' ? 'pdf' : undefined),
     mime: media?.mime,
     size: media?.size ?? props.fileSizes?.[field.key],
     primaryURL: media?.preview ? recordFilePreviewURL(source, 'primary') : '',
@@ -71,19 +74,25 @@ const items = computed(() => props.fields.map(field => {
       <dt>{{ item.label }}<Tooltip v-if="item.tooltip" v-slot="{ id }" :text="item.tooltip"><span class="flint-field-tip" tabindex="0" :aria-describedby="id">ⓘ</span></Tooltip></dt>
       <dd>
         <component :is="item.custom" v-if="item.custom" :field="item.field" :value="item.value ?? null" :record="shownRecord.values" mode="detail" />
-        <GridImage v-else-if="item.field.display" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
+        <GridImage v-else-if="item.field.display === 'avatar' || item.field.display === 'image'" :value="typeof item.value === 'string' ? item.value : null" :display="item.field.display"
                    :alt="item.label" detail :preview="previewImage(item.label)" />
-        <div v-else-if="item.source" class="flint-record-media">
-          <video v-if="item.preview === 'video'" :src="item.previewSource" controls playsinline preload="metadata" :aria-label="item.label" />
-          <audio v-else-if="item.preview === 'audio'" :src="item.source" controls preload="metadata" :aria-label="item.label" />
-          <GridImage v-else-if="item.preview === 'image' && item.previewSource !== item.source"
-                     :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, item.primaryURL)" />
-          <img v-else-if="item.preview === 'image'" :src="item.source" :alt="item.label" loading="lazy" />
+        <div v-else-if="item.source && item.preview === 'image' && item.previewSource !== item.source" class="flint-record-media">
+          <GridImage :value="item.previewSource" display="image" :alt="item.label" detail :preview="previewImage(item.label, item.primaryURL)" />
           <a v-if="item.primaryURL" :href="item.primaryURL" target="_blank" rel="noopener">{{ t('Open file') }}</a>
           <a :href="item.source" download>{{ t('Download') }}</a>
         </div>
+        <MediaPreview
+          v-else-if="item.source"
+          :src="item.preview === 'video' ? item.previewSource : item.source"
+          :download-url="item.source"
+          :open-url="item.primaryURL || undefined"
+          :mime="item.mime"
+          :kind="item.preview === 'video' || item.preview === 'audio' || item.preview === 'image' || item.preview === 'pdf' ? item.preview : undefined"
+          :alt="item.label"
+          downloadable
+        />
         <a v-else-if="item.link" :href="item.link" :referrerpolicy="item.field.externalLink ? 'no-referrer' : undefined">
-          <RecordValue :field="item.field" :value="item.value" />
+          <RecordValue :field="item.field" :value="item.value" :record="shownRecord.values" />
         </a>
         <div v-else-if="item.richTextBlocks" class="flint-richtext-detail">
           <template v-for="(block, bi) in item.richTextBlocks" :key="bi">
@@ -108,7 +117,7 @@ const items = computed(() => props.fields.map(field => {
             </p>
           </template>
         </div>
-        <RecordValue v-else :field="item.field" :value="item.value" />
+        <RecordValue v-else :field="item.field" :value="item.value" :record="shownRecord.values" />
         <small v-if="item.mime" class="flint-file-meta">{{ item.mime }}</small>
         <small v-if="item.size !== undefined" class="flint-file-meta">{{ recordFileSize(item.size, locale.language) }}</small>
       </dd>

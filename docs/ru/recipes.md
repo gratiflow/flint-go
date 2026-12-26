@@ -73,3 +73,27 @@ res := flint.Resource[Order]{
 
 Дополнительные сценарии — в [Two hosts, one back office (EN)](../recipes.md),
 [Sharing extensions (EN)](../modules-and-slots.md) и [Recipes (EN)](../recipes.md).
+
+## 4. Шпаргалка: пресеты панели, поля CRUD и дашборд
+
+Выбирайте один из трёх уровней сборки панели:
+
+- **Минимальный (`flint.Shell` / `flint.StandardModules`):** без лишних таблиц настроек и уведомлений, для встраивания отдельных экранов в существующий сайт.
+- **Базовый (`flint.BaseModules` — дефолт `flint:install`):** включает `CRUD`, `Settings`, `PersonalTheme`, `Locale`, `Workspace`, `ProjectAppearance`, `Version`, `Inbox` (а с `flint.WithIndependentAuth()` — ещё `MFAOptional`, `Access{Administrators: true}` и `RolePreview`). Работает сразу после `migrate` без почты и воркера очереди.
+- **Полный (`flint.FullModules`):** добавляет `operations.Module`, `monitor.Queues`, `monitor.Workflows` (с уже преднастроенным `monitor.AdminInvitationScenario()`) и приглашения администраторов при настроенной почте. Любой модуль отключается опциями `flint.Without*()`.
+
+Короткая шпаргалка по часто упускаемым возможностям CRUD и эксплуатации:
+
+| Задача | Штатный API Flint |
+| --- | --- |
+| Красивое форматирование ячейки в таблице без смены типа в БД | `fields.DisplayUsing` |
+| Цветные статусы и кликабельные переходы по колонкам | `fields.Badges`, `fields.LinkUsing`, `fields.ExternalLinkUsing` |
+| Итоги по колонкам в подвале таблицы | `fields.Summarize` |
+| Редактирование JSON, словарей и повторяемых списков | `fields.JSON`, `fields.KeyValue`, `fields.JSONRepeater` |
+| Вложенные связанные списки внутри карточки записи | `flint.Related` (`RelationManagers`) |
+| KPI-метрики и графики динамики на дашборде | `dashboard.Metric`, `dashboard.CountModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| Встроенный SQL Inspector под отдельными правами | `flint.WithSQLInspector()` (`flint.inspector.view`, `flint.inspector.debug`) |
+| Скрыть ссылку «Вернуться в приложение» | `flint.Config{DisableHomeLink: true}` |
+| Настроить доверенные прокси (Dokploy Traefik / явный список) | `flint.ConfigureTrustedProxies(m, flint.ProxyConfigFromEnv(...))` |
+| Перенести штатную страницу в нужную группу меню | `flint.RelocateNavigation(id, parentGroupID, ...)` |
+

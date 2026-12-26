@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	excel "github.com/assurrussa/laravel-go-excel"
@@ -31,10 +33,11 @@ type (
 type importColumn struct {
 	key string
 	binding
-	target      Compiled
-	resolve     importLookup
-	maxChars    int
-	createMatch *binding
+	target       Compiled
+	resolve      importLookup
+	maxChars     int
+	createMatch  *binding
+	decimalMoney bool
 }
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
@@ -43,6 +46,7 @@ type ImportOptions[T any] struct {
 	derivedSlugs          []slugPlan
 	planFields            []string
 	fields, match, unique []string
+	decimalMoney          []string
 	aliases               []importAlias
 	relations             []importResolution
 	lengths               []importLength
@@ -66,6 +70,13 @@ func (o *ImportOptions[T]) Observe(observer telemetry.ImportObserver) *ImportOpt
 // Fields declares required public input keys in display order.
 func (o *ImportOptions[T]) Fields(keys ...string) *ImportOptions[T] {
 	o.fields = slices.Clone(keys)
+	return o
+}
+
+// DecimalMoney opts the listed minor-unit currency integer fields into exact
+// decimal parsing (for example "1250.50" -> 125050) during spreadsheet import.
+func (o *ImportOptions[T]) DecimalMoney(keys ...string) *ImportOptions[T] {
+	o.decimalMoney = append(o.decimalMoney, keys...)
 	return o
 }
 
@@ -199,6 +210,14 @@ func (s *store[T]) bindImport() error {
 		c.maxChars = limit.chars
 	}
 	o.lengths = nil
+	for _, key := range o.decimalMoney {
+		c := o.columns[key]
+		if c == nil || c.field.Kind != resource.Integer {
+			return fmt.Errorf("invalid decimal money import field %q", key)
+		}
+		c.decimalMoney = true
+	}
+	o.decimalMoney = nil
 	for _, b := range s.fields {
 		if o.create && b.field.Create && b.field.Required && o.columns[b.field.Key] == nil {
 			return fmt.Errorf("missing required import field %q", b.field.Key)
@@ -437,4 +456,66 @@ func (o *ImportOptions[T]) inputFieldsFor(allowed []string) []importing.Field {
 		fields = append(fields, importing.Field{Key: key, Label: f.Label, Labels: f.Labels})
 	}
 	return fields
+}
+
+func currencyExponent(code string) int {
+	switch strings.ToUpper(strings.TrimSpace(code)) {
+	case "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF":
+		return 0
+	case "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND":
+		return 3
+	default:
+		return 2
+	}
+}
+
+func parseDecimalMinorUnits(raw string, exp int) (int64, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return 0, false
+	}
+	neg := false
+	switch s[0] {
+	case '-':
+		neg = true
+		s = s[1:]
+	case '+':
+		s = s[1:]
+	}
+	if s == "" {
+		return 0, false
+	}
+	whole, frac, hasDot := strings.Cut(s, ".")
+	if hasDot && strings.Contains(frac, ".") {
+		return 0, false
+	}
+	if whole == "" && frac == "" {
+		return 0, false
+	}
+	if whole == "" {
+		whole = "0"
+	}
+	if len(frac) > exp {
+		return 0, false
+	}
+	for _, r := range whole {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	for _, r := range frac {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	padded := frac + strings.Repeat("0", exp-len(frac))
+	combined := whole + padded
+	if neg {
+		combined = "-" + combined
+	}
+	val, err := strconv.ParseInt(combined, 10, 64)
+	if err != nil || (val == math.MinInt64 && !neg) {
+		return 0, false
+	}
+	return val, true
 }

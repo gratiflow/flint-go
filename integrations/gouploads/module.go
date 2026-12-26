@@ -181,6 +181,7 @@ func (u *Uploads) RequiresVideoProcessing() bool {
 func (u *Uploads) Module() flint.Module {
 	module := flint.Module{
 		ID: "flint.gouploads", Package: uploadPackage{uploads: u}, Validate: u.validate, ServerRuntime: u.serve,
+		DoctorChecks: u.doctorChecks,
 	}
 	if u.options.ProcessingOnly {
 		module.Migrations = []db.Migration{processingJobsMigration(), mappingMigration()}

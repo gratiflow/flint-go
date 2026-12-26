@@ -43,6 +43,9 @@ func validateValuesFor[V any](
 		if provided {
 			matched++
 		}
+		if field.field.Kind == resource.Password && operation == resource.Update && isBlankPasswordInput(raw) {
+			continue
+		}
 		value, problem := decode(field, raw, provided, operation)
 		if provided && problem.code == "" && field.field.Rating != nil {
 			problem = field.ratingProblem(value)
@@ -61,6 +64,22 @@ func validateValuesFor[V any](
 	}
 
 	return validated, nil
+}
+
+func isBlankPasswordInput[V any](raw V) bool {
+	switch v := any(raw).(type) {
+	case json.RawMessage:
+		trimmed := bytes.TrimSpace(v)
+		return len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || bytes.Equal(trimmed, []byte(`""`))
+	case string:
+		return v == ""
+	case *string:
+		return v == nil || *v == ""
+	case nil:
+		return true
+	default:
+		return false
+	}
 }
 
 func (b binding) writable(operation resource.Operation) bool {

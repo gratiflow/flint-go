@@ -34,9 +34,11 @@ var (
 )
 
 type Service struct {
-	Prefix    string
-	AcceptURL url.URL
-	Mail      adminauth.Settings
+	Prefix     string
+	AcceptURL  url.URL
+	Mail       adminauth.Settings
+	Connection string
+	Queue      string
 }
 
 type Record struct {
@@ -202,6 +204,71 @@ func (s *Service) pending(ctx context.Context, id, proof string) (Record, error)
 		return Record{}, ErrUnavailable
 	}
 	return row, err
+}
+
+// VerifyPending checks that id and proof match a live pending invitation without
+// consuming it (used before starting an SSO acceptance handshake).
+func (s *Service) VerifyPending(ctx context.Context, id, proof string) (Record, error) {
+	ctx = panelstore.WithPrefix(ctx, s.Prefix)
+	return s.pending(ctx, id, proof)
+}
+
+// AcceptSSO atomically accepts a pending invitation for an SSO-only installation:
+// it locks the inviter's active capability, verifies authorize (AuthorizeSSO),
+// binds the unique (provider, issuer, subject) identity with an empty password hash,
+// and admits an ordinary member without ownership or a browser session.
+func (s *Service) AcceptSSO(
+	ctx context.Context, id, provider, issuer, subject string, authorize func(context.Context) error,
+) (uint64, error) {
+	ctx = adminauth.WithOperation(panelstore.WithPrefix(ctx, s.Prefix))
+	if !validID(id) || provider == "" || issuer == "" || subject == "" {
+		return 0, ErrUnavailable
+	}
+	row, err := record(ctx, id)
+	if db.IsNotFound(err) || err == nil && (row.Status != admininvite.Pending || date.Now(ctx).Unix() >= row.ExpiresAt) {
+		return 0, ErrUnavailable
+	}
+	if err != nil {
+		return 0, err
+	}
+	if authorize != nil {
+		if err := authorize(ctx); err != nil {
+			return 0, err
+		}
+	}
+	return db.TransactionValue(ctx, func(ctx context.Context) (uint64, error) {
+		if err := rbacsql.LockInvitationOwner(ctx, row.OwnerID); err != nil {
+			return 0, err
+		}
+		n, err := rows(ctx).WhereEq("id", id).WhereEq("status", string(admininvite.Pending)).
+			WhereGt("expires_at", date.Now(ctx).Unix()).Update(ctx, terminal(admininvite.Accepted))
+		if err != nil {
+			return 0, err
+		}
+		if n != 1 {
+			return 0, ErrUnavailable
+		}
+		generation, err := rbacsql.InsertInvitedSSOAdmin(ctx, row.Email, func(ctx context.Context, accountID int64) error {
+			if err := adminauth.InsertSSOLinkTx(ctx, accountID, provider, issuer, subject); err != nil {
+				return err
+			}
+			if err := adminauth.RecordEmailPolicy(ctx, accountID, s.Mail.EmailVerification, row.Email); err != nil {
+				return err
+			}
+			return adminauth.Audit(ctx, accountID, "admin.invite.accept_sso", "succeeded")
+		})
+		if rbacsql.AdminEmailInUse(err) || errors.Is(err, adminauth.ErrInvalid) {
+			return 0, ErrUnavailable
+		}
+		if err != nil {
+			return 0, err
+		}
+		current, err := record(ctx, row.ID)
+		if err != nil {
+			return 0, err
+		}
+		return generation, adminauth.CancelDelivery(ctx, current.DeliveryID)
+	})
 }
 
 func (s *Service) Accept(ctx context.Context, id, proof, password string) (uint64, error) {

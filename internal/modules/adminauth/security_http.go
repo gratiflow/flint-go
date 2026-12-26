@@ -1,6 +1,7 @@
 package adminauth
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -72,20 +73,22 @@ func authPage(r *web.Request, title string, props map[string]any, status int) *w
 }
 
 func (h *Handler) registerAdminSecurity(group *routing.Router) {
-	if h.config.Security.MFAOn() || h.config.Security.RecoveryToken != "" {
-		h.securityRoute(group, "factor", h.factorPage, h.factorSubmit)
+	if !h.config.SSOOnly() {
+		if h.config.Security.MFAOn() || h.config.Security.RecoveryToken != "" {
+			h.securityRoute(group, "factor", h.factorPage, h.factorSubmit)
+		}
+		if h.config.Security.Mail != nil {
+			h.securityRoute(group, "forgot", h.forgotPage, h.forgotSubmit)
+			h.securityRoute(group, "reset", h.resetPage, h.resetSubmit)
+		}
+		if h.config.Security.RecoveryToken != "" {
+			h.securityRoute(group, "recover", h.recoveryPage, h.recoverySubmit)
+		}
 	}
 	if h.config.Security.VerificationEnabled() {
 		h.securityRoute(group, "verify-email", h.verifyEmailPage, h.verifyEmailSubmit)
 	}
 	h.securityRoute(group, "account", h.accountPage, h.accountSubmit)
-	if h.config.Security.Mail != nil {
-		h.securityRoute(group, "forgot", h.forgotPage, h.forgotSubmit)
-		h.securityRoute(group, "reset", h.resetPage, h.resetSubmit)
-	}
-	if h.config.Security.RecoveryToken != "" {
-		h.securityRoute(group, "recover", h.recoveryPage, h.recoverySubmit)
-	}
 }
 
 func (h *Handler) securityRoute(group *routing.Router, path string, get, post func(*web.Request) *web.Response) {
@@ -258,9 +261,25 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 		}
 	}
 	section, action := h.accountPresentation(r)
+	ssoOnly := h.config.SSOOnly()
+	if !ssoOnly {
+		if hasPwd, pwdErr := adminauth.HasPassword(r.Context(), a.ID); pwdErr == nil && !hasPwd {
+			ssoOnly = true
+		}
+	}
+	freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
+	ssoFresh := adminauth.AuthorizeFreshSSO(r.Context(), freshAt) == nil
+	var ssoReauthURL string
+	if ssoOnly {
+		if p, ok := h.resolveSSOOnlyProvider(""); ok {
+			selected := ssoHandler{Handler: h, provider: p}
+			ssoReauthURL = selected.ssoFormURL("", "", true)
+		}
+	}
 	state := accountSecurityState{
 		Section: section, Action: action, Email: a.Email, PendingEmail: target, Message: message,
 		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, Providers: h.config.Providers, Linked: linked,
+		SSOOnly: ssoOnly, SSOFresh: ssoFresh, SSOReauthURL: ssoReauthURL,
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)
@@ -289,7 +308,6 @@ func (h *Handler) accountPresentation(r *web.Request) (section, action string) {
 }
 
 func (h *Handler) accountSubmit(r *web.Request) *web.Response {
-	s := h.config.Security
 	r, a, ok, err := h.securityAccount(r)
 	if err != nil {
 		if errors.Is(err, ErrSSOUnavailable) {
@@ -307,7 +325,6 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return h.accountFailure(r, a, adminauth.ErrInvalid)
 	}
-	ctx := r.Context()
 	action, key, named := strings.Cut(form.Action, ":")
 	if !named {
 		key = adminauth.DefaultSSOProvider
@@ -315,62 +332,111 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 	if named && action != linkSSOAction && action != unlinkSSOAction {
 		return web.Abort(http.StatusNotFound)
 	}
-	switch action {
-	case linkSSOAction, unlinkSSOAction:
-		provider, ok := h.config.Providers.lookup(key)
-		if !ok {
-			return web.Abort(http.StatusNotFound)
-		}
-		if action == linkSSOAction {
-			selected := ssoHandler{Handler: h, provider: provider}
-			return selected.startSSOLink(r, a, form)
-		}
-		err = adminauth.UnlinkSSO(ctx, s, a, key, form.Current, form.Code)
-	case accountPasswordField:
-		if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
-			return h.renderAccount(r, a, issue, http.StatusUnprocessableEntity)
-		}
-		err = adminauth.ChangePassword(ctx, s, a, form.Current, form.Password, form.Code, false)
-	case accountEmailField:
-		err = adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
-		if err == nil {
-			_, target := h.accountPresentation(r)
-			return Redirect(target + "#confirm-email")
-		}
-	case "confirm_email":
-		err = adminauth.ConfirmEmailChange(ctx, s, a, form.Code)
-		if adminauth.IsDenied(err) {
-			return h.renderAccount(r, a, "The address or code could not be confirmed.", http.StatusUnprocessableEntity)
-		}
-	case "send_reauth":
-		err = adminauth.BeginReauth(ctx, s, a, form.Current)
-		if err == nil {
-			_, target := h.accountPresentation(r)
-			return Redirect(target)
-		}
-	case "setup_factor":
-		if !s.MFAOn() {
-			return h.accountFailure(r, a, adminauth.ErrUnavailable)
-		}
-		var id string
-		id, err = adminauth.BeginMFAChange(ctx, s, a, form.Current, form.Code)
-		if err == nil {
-			r.Session().Invalidate()
-			r.Session().Put(pendingKey, pendingFactor{
-				Account: a, ID: id, Mode: factorEnrollMode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix(),
-			})
-			return Redirect(h.authPath("factor"))
-		}
-	case "disable_factor":
-		err = adminauth.DisableFactor(ctx, s, a, form.Current, form.Code)
-	default:
-		err = adminauth.ErrInvalid
-	}
-	if err != nil {
-		return h.accountFailure(r, a, err)
+	ssoOnly := h.accountIsSSOOnly(r.Context(), a.ID)
+	if resp, handled, actionErr := h.dispatchAccountAction(r, a, form, action, key, ssoOnly); handled {
+		return resp
+	} else if actionErr != nil {
+		return h.accountFailure(r, a, actionErr)
 	}
 	r.Session().Invalidate()
 	return Redirect(h.config.LoginURL)
+}
+
+func (h *Handler) accountIsSSOOnly(ctx context.Context, accountID int64) bool {
+	if h.config.SSOOnly() {
+		return true
+	}
+	hasPwd, err := adminauth.HasPassword(ctx, accountID)
+	return err == nil && !hasPwd
+}
+
+func (h *Handler) dispatchAccountAction(
+	r *web.Request, a adminauth.Account, form securityForm, action, key string, ssoOnly bool,
+) (*web.Response, bool, error) {
+	ctx, s := r.Context(), h.config.Security
+	switch action {
+	case linkSSOAction, unlinkSSOAction:
+		return h.dispatchSSOAccountAction(r, a, form, action, key, ssoOnly)
+	case accountPasswordField:
+		if ssoOnly {
+			return web.Abort(http.StatusForbidden), true, nil
+		}
+		if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
+			return h.renderAccount(r, a, issue, http.StatusUnprocessableEntity), true, nil
+		}
+		return nil, false, adminauth.ChangePassword(ctx, s, a, form.Current, form.Password, form.Code, false)
+	case accountEmailField:
+		if ssoOnly {
+			return web.Abort(http.StatusForbidden), true, nil
+		}
+		err := adminauth.StartEmailChange(ctx, s, a, form.Current, form.Code, form.Email)
+		if err == nil {
+			_, target := h.accountPresentation(r)
+			return Redirect(target + "#confirm-email"), true, nil
+		}
+		return nil, false, err
+	case "confirm_email":
+		err := adminauth.ConfirmEmailChange(ctx, s, a, form.Code)
+		if adminauth.IsDenied(err) {
+			return h.renderAccount(r, a, "The address or code could not be confirmed.", http.StatusUnprocessableEntity), true, nil
+		}
+		return nil, false, err
+	case "send_reauth":
+		if ssoOnly {
+			return web.Abort(http.StatusForbidden), true, nil
+		}
+		err := adminauth.BeginReauth(ctx, s, a, form.Current)
+		if err == nil {
+			_, target := h.accountPresentation(r)
+			return Redirect(target), true, nil
+		}
+		return nil, false, err
+	case "setup_factor":
+		return h.dispatchSetupFactorAction(r, a, form, ssoOnly)
+	case "disable_factor":
+		if ssoOnly {
+			return web.Abort(http.StatusForbidden), true, nil
+		}
+		return nil, false, adminauth.DisableFactor(ctx, s, a, form.Current, form.Code)
+	default:
+		return nil, false, adminauth.ErrInvalid
+	}
+}
+
+func (h *Handler) dispatchSSOAccountAction(
+	r *web.Request, a adminauth.Account, form securityForm, action, key string, ssoOnly bool,
+) (*web.Response, bool, error) {
+	provider, ok := h.config.Providers.lookup(key)
+	if !ok {
+		return web.Abort(http.StatusNotFound), true, nil
+	}
+	if action == linkSSOAction {
+		selected := ssoHandler{Handler: h, provider: provider}
+		return selected.startSSOLink(r, a, form), true, nil
+	}
+	if ssoOnly {
+		freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
+		return nil, false, adminauth.UnlinkSSOWithFreshSSO(r.Context(), h.config.Security, a, key, freshAt)
+	}
+	return nil, false, adminauth.UnlinkSSO(r.Context(), h.config.Security, a, key, form.Current, form.Code)
+}
+
+func (h *Handler) dispatchSetupFactorAction(
+	r *web.Request, a adminauth.Account, form securityForm, ssoOnly bool,
+) (*web.Response, bool, error) {
+	s := h.config.Security
+	if ssoOnly || !s.MFAOn() {
+		return h.accountFailure(r, a, adminauth.ErrUnavailable), true, nil
+	}
+	id, err := adminauth.BeginMFAChange(r.Context(), s, a, form.Current, form.Code)
+	if err != nil {
+		return nil, false, err
+	}
+	r.Session().Invalidate()
+	r.Session().Put(pendingKey, pendingFactor{
+		Account: a, ID: id, Mode: factorEnrollMode, Expires: date.Now(r).Add(adminauth.PendingLifetime).Unix(),
+	})
+	return Redirect(h.authPath("factor")), true, nil
 }
 
 func passwordIssue(password, confirm string) string {
@@ -467,6 +533,9 @@ func (h *Handler) resetSubmit(r *web.Request) *web.Response {
 }
 
 func (h *Handler) recoveryAvailable(r *web.Request) bool {
+	if h.config.SSOOnly() {
+		return false
+	}
 	s := h.config.Security
 	if s.RecoveryToken == "" {
 		return false

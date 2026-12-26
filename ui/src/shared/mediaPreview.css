@@ -1,0 +1,42 @@
+@layer flint.components {
+.flint-media-preview {
+  display: grid;
+  gap: 8px;
+  max-inline-size: 100%;
+}
+.flint-media-preview img,
+.flint-media-preview video {
+  display: block;
+  max-inline-size: min(100%, 32rem);
+  max-block-size: 20rem;
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted);
+}
+.flint-media-preview audio {
+  inline-size: min(100%, 24rem);
+}
+.flint-media-preview-pdf {
+  inline-size: min(100%, 42rem);
+  block-size: 24rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface);
+}
+.flint-media-preview-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--flint-border);
+  border-inline-start: 3px solid var(--flint-danger);
+  border-radius: var(--flint-control-radius);
+  font-size: .875rem;
+}
+.flint-media-preview-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: .875rem;
+}
+}

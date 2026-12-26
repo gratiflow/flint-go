@@ -272,3 +272,29 @@ func TestRunServerRuntimeRejectsUnboundHost(t *testing.T) {
 		t.Fatalf("missing serve: %v", err)
 	}
 }
+
+func TestDirectRunServerRuntimeRejectsSilentModuleExit(t *testing.T) {
+	panel := New(Config{Authorize: denyRunTestPrincipal}, append(StandardModules(), Module{
+		ID: "test.silent-exit",
+		ServerRuntime: func(context.Context, func(context.Context) error) error {
+			return nil
+		},
+	})...)
+	options := runTestOptions(t)
+	options.Packages = []laravel.Package{panel}
+	app := laraveltest.New(t, options)
+	served := false
+	err := panel.RunServerRuntime(app.Context(), func(context.Context) error {
+		served = true
+		return nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "without serving") {
+		t.Fatalf("expected RunServerRuntime to reject silent nil return, got %v", err)
+	}
+	if served {
+		t.Fatal("serve must not have been called")
+	}
+	if panel.ServerReady() {
+		t.Fatal("ServerReady() must be false after a silent module exit")
+	}
+}

@@ -21,12 +21,21 @@ type Queue struct {
 }
 
 type Snapshot struct {
-	Backend, Title   string
-	Ready, Active    *int64
-	OldestEligibleAt time.Time
+	Backend, Title, JobsURL string
+	Ready, Active           *int64
+	OldestEligibleAt        time.Time
 }
 
 func RenderQueues(rows []Queue, snapshots []Snapshot) *web.Response {
+	if len(rows) == 0 && len(snapshots) != 0 {
+		t := snapshotTable(nil, snapshots)
+		return render(QueuesPage, screen{
+			Title:       cell{Key: QueuesTitle},
+			Description: t.Description,
+			Columns:     t.Columns,
+			Rows:        t.Rows,
+		})
+	}
 	s := screen{
 		Title:       cell{Key: QueuesTitle},
 		Description: "Queue depths at page load.",
@@ -88,7 +97,7 @@ func (snapshot Snapshot) cells(oldest cell) []cell {
 	}
 	return []cell{
 		{Text: snapshot.Backend},
-		{Text: snapshot.Title},
+		{Text: snapshot.Title, URL: snapshot.JobsURL},
 		snapshotCount(snapshot.Ready), snapshotCount(snapshot.Active), oldest,
 	}
 }

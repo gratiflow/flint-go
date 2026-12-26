@@ -76,7 +76,7 @@ func RenderWorkflowSummary(path string, rows []workflowmonitor.ScenarioSummary, 
 func RenderWorkflowRun(path string, run workflowmonitor.Run, diagnostics bool) *web.Response {
 	s := screen{
 		Title: cell{Text: run.Title}, Description: "Steps",
-		Columns: []string{"Step", statusKey, "Attempts", "Details"},
+		Columns: []string{"Step", statusKey, attemptsColumn, "Details"},
 		Rows:    make([][]cell, 0, len(run.Steps)), Empty: "No steps yet",
 		Links:      []cell{{Key: allWorkflowsKey, URL: path}},
 		Highlights: []cell{statusCell(run.Status)},

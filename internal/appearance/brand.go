@@ -58,7 +58,7 @@ func brandQuery(ctx context.Context) *db.Query {
 	return db.Table(panelstore.Table(ctx, brandTable)).On(db.From(ctx).Writer())
 }
 
-func ReadBrand(ctx context.Context) (PublicBrand, error) {
+func ReadBrand(ctx context.Context, basePath ...string) (PublicBrand, error) {
 	brand, err := brandQuery(ctx).WhereEq("id", 1).Select("name", "revision").
 		SelectRaw("CASE WHEN light <> '' THEN 1 ELSE 0 END AS has_light").
 		SelectRaw("CASE WHEN dark <> '' THEN 1 ELSE 0 END AS has_dark").
@@ -70,12 +70,17 @@ func ReadBrand(ctx context.Context) (PublicBrand, error) {
 	if err != nil {
 		return PublicBrand{}, err
 	}
+	base := "/admin"
+	if len(basePath) > 0 && basePath[0] != "" {
+		base = basePath[0]
+	}
+	prefix := strings.TrimSuffix(base, "/") + "/_brand/"
 	out := PublicBrand{Name: brand.Name, Revision: strconv.FormatInt(brand.Revision, 10)}
 	if brand.HasLight != 0 {
-		out.LogoLightURL = "/flint/brand/light?v=" + out.Revision
+		out.LogoLightURL = prefix + "light?v=" + out.Revision
 	}
 	if brand.HasDark != 0 {
-		out.LogoDarkURL = "/flint/brand/dark?v=" + out.Revision
+		out.LogoDarkURL = prefix + "dark?v=" + out.Revision
 	}
 	out.LogoURL = out.LogoLightURL
 	if out.LogoURL == "" {

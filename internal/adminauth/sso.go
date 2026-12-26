@@ -142,22 +142,62 @@ func LinkSSO(
 	})
 }
 
+// InsertSSOLinkTx inserts an SSO identity link inside an existing writer transaction.
+func InsertSSOLinkTx(ctx context.Context, accountID int64, provider, issuer, subject string) error {
+	if accountID <= 0 || provider == "" || issuer == "" || subject == "" {
+		return ErrInvalid
+	}
+	link := SSOLink{AccountID: accountID, ProviderKey: provider, Issuer: issuer, Subject: subject}
+	if err := securityTableQuery(ctx, ssoLinks).Insert(ctx, link.values()); err != nil {
+		if db.IsUniqueViolation(err) {
+			return ErrInvalid
+		}
+		return err
+	}
+	return nil
+}
+
 func UnlinkSSO(ctx context.Context, s Settings, a Account, provider, password, code string) error {
 	ctx = WithOperation(ctx)
 	return accountSecurityUpdate(ctx, a, func(tx context.Context) error {
 		if err := RequireFresh(tx, a, password, code, ReauthID(a), s); err != nil {
 			return err
 		}
-		n, err := securityTableQuery(tx, ssoLinks).WhereEq(accountIDField, a.ID).WhereEq(ssoKeyField, provider).Delete(tx)
+		return unlinkSSOTx(tx, s, a, provider, false)
+	})
+}
+
+// UnlinkSSOWithFreshSSO removes one linked provider for an SSO-only account
+// after fresh SSO re-authentication, refusing to remove the last linked provider.
+func UnlinkSSOWithFreshSSO(ctx context.Context, s Settings, a Account, provider string, freshAt int64) error {
+	ctx = WithOperation(ctx)
+	if err := AuthorizeFreshSSO(ctx, freshAt); err != nil {
+		return err
+	}
+	return accountSecurityUpdate(ctx, a, func(tx context.Context) error {
+		return unlinkSSOTx(tx, s, a, provider, true)
+	})
+}
+
+func unlinkSSOTx(tx context.Context, s Settings, a Account, provider string, requireRemaining bool) error {
+	if requireRemaining {
+		linked, err := LinkedSSO(tx, a.ID)
 		if err != nil {
 			return err
 		}
-		if n == 0 {
+		if len(linked) <= 1 {
 			return ErrInvalid
 		}
-		if err := bumpVersion(tx, a, db.Values{}); err != nil {
-			return err
-		}
-		return changed(tx, s, a, "sso_unlinked")
-	})
+	}
+	n, err := securityTableQuery(tx, ssoLinks).WhereEq(accountIDField, a.ID).WhereEq(ssoKeyField, provider).Delete(tx)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrInvalid
+	}
+	if err := bumpVersion(tx, a, db.Values{}); err != nil {
+		return err
+	}
+	return changed(tx, s, a, "sso_unlinked")
 }

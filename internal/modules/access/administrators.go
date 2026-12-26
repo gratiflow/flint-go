@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -45,7 +46,7 @@ func WithAdministrators() panelweb.Module {
 	})
 	roleDestination := &module.Navigation[0]
 	roleDestination.Title, roleDestination.Titles = "Roles", map[string]string{"ru": "Роли"}
-	parent, authorize := roleDestination.Parent, roleDestination.Authorize
+	parent := roleDestination.Parent
 	roleDestination.Parent, roleDestination.Order = adminGroupID, 952
 	module.Navigation = append(module.Navigation,
 		panelweb.Navigation{
@@ -54,7 +55,14 @@ func WithAdministrators() panelweb.Module {
 		},
 		panelweb.Navigation{
 			ID: AdministratorsID, Title: "Administrators", Titles: map[string]string{"ru": "Администраторы"},
-			Path: AdministratorsPath, Parent: adminGroupID, Order: 951, Authorize: authorize,
+			Path: AdministratorsPath, Parent: adminGroupID, Order: 951,
+			Authorize: func(r *web.Request) error {
+				ops := requestOperations(r.Context())
+				if ops == nil {
+					return resource.ErrForbidden
+				}
+				return ops.CanViewAdministrators(r.Context())
+			},
 		},
 	)
 	return module
@@ -80,6 +88,14 @@ func EnableAdministratorGrid(module *panelweb.Module) {
 					panelweb.Route{
 						Method: http.MethodPatch, Path: administratorRecordPath + "/restore",
 						Destination: AdministratorsID, Handler: restoreAdministrator,
+					},
+					panelweb.Route{
+						Method: http.MethodPost, Path: administratorRecordPath + "/name",
+						Destination: AdministratorsID, Handler: renameAdministrator,
+					},
+					panelweb.Route{
+						Method: http.MethodPatch, Path: administratorRecordPath + "/name",
+						Destination: AdministratorsID, Handler: renameAdministrator,
 					},
 				)
 				return
@@ -126,8 +142,85 @@ type DirectoryRow struct {
 	Roles  []directoryRole `json:"roles"`
 }
 
+const adminDisplayNameField = "displayName"
+
 func directoryField(key, en, ru string) resource.Field {
 	return resource.Field{Key: key, Label: en, Labels: map[string]string{"ru": ru}, Kind: resource.Text, Read: true}
+}
+
+type adminDirectoryPerms struct {
+	canTrash       bool
+	canRestore     bool
+	canRename      bool
+	canManageTrash bool
+	actorID        int64
+	index          *rbac.Index
+	access         rbac.Snapshot
+	principal      panel.Principal
+}
+
+func resolveAdminDirectoryPerms(
+	ctx context.Context, ops operations, access rbac.Snapshot, index *rbac.Index, principal panel.Principal, authenticated bool,
+) adminDirectoryPerms {
+	lifecycle, supported := ops.(administratorLifecycle)
+	activeLocal := authenticated && supported && lifecycle.AdministratorTrashEnabled() &&
+		principal.Namespace == panel.AdminNamespace && accesscheck.AllowsMutation(ctx)
+	isOwnerOrManager := activeLocal && (slices.Contains(access.Superusers, principal) || index.Allows(principal, Manage))
+	canTrash := isOwnerOrManager || (activeLocal && index.Allows(principal, AdministratorsDelete))
+	canRestore := isOwnerOrManager || (activeLocal && index.Allows(principal, AdministratorsUpdate))
+	canRename := isOwnerOrManager || (activeLocal && index.Allows(principal, AdministratorsUpdate))
+	actorID, _ := strconv.ParseInt(principal.Subject, 10, 64)
+	return adminDirectoryPerms{
+		canTrash:       canTrash,
+		canRestore:     canRestore,
+		canRename:      canRename,
+		canManageTrash: canTrash || canRestore,
+		actorID:        actorID,
+		index:          index,
+		access:         access,
+		principal:      principal,
+	}
+}
+
+func attachAdminRowActions(
+	ctx context.Context,
+	viewURL string,
+	projected []DirectoryRow,
+	rows []panelweb.ResourceListRow,
+	perms adminDirectoryPerms,
+	trashed bool,
+) bool {
+	if !perms.canManageTrash && !perms.canRename {
+		return false
+	}
+	var hasRenameAction bool
+	for i, account := range projected {
+		if account.Owner {
+			continue
+		}
+		target := panel.Principal{Namespace: panel.AdminNamespace, Subject: rows[i].ID}
+		if !actorDominatesTarget(perms.index, perms.access, perms.principal, target) {
+			continue
+		}
+		recordURL := viewURL + "/" + rows[i].ID
+		if account.ID != perms.actorID {
+			switch {
+			case trashed && perms.canRestore:
+				rows[i].RestoreURL = panelweb.MutationURL(ctx, recordURL+"/restore")
+			case !trashed && perms.canTrash:
+				rows[i].DeleteURL = panelweb.MutationURL(ctx, recordURL)
+			}
+		}
+		if !trashed && perms.canRename {
+			hasRenameAction = true
+			rows[i].RecordActions = append(rows[i].RecordActions, panelweb.RecordActionLink{
+				RecordActionState: resource.RecordActionState{Key: "rename"},
+				URL:               panelweb.MutationURL(ctx, recordURL+"/name"),
+			})
+		}
+		rows[i].Revision = strconv.FormatInt(account.SecurityVersion, 10)
+	}
+	return hasRenameAction
 }
 
 func readAdministrators(r *web.Request) *web.Response {
@@ -140,19 +233,60 @@ func readAdministrators(r *web.Request) *web.Response {
 		return accessResponseError(r, err)
 	}
 	ctx := r.Context()
+	if err := ops.CanViewAdministrators(ctx); err != nil {
+		return accessResponseError(r, err)
+	}
 	principal, authenticated := panel.PrincipalFrom(ctx)
-	lifecycle, supported := ops.(administratorLifecycle)
-	canManageTrash := authenticated && supported && lifecycle.AdministratorTrashEnabled() &&
-		principal.Namespace == panel.AdminNamespace && slices.Contains(access.Superusers, principal) && accesscheck.AllowsMutation(ctx)
+	index, err := rbac.NewIndex(access)
+	if err != nil {
+		return accessResponseError(r, rbac.ErrUnavailable)
+	}
+	perms := resolveAdminDirectoryPerms(ctx, ops, access, index, principal, authenticated)
 	page, search, trashed, err := directoryQuery(r.URL.RawQuery)
 	if err != nil {
 		return web.Abort(http.StatusBadRequest)
 	}
-	if trashed && !canManageTrash {
+	if trashed && !perms.canManageTrash {
 		return accessResponseError(r, rbac.ErrDenied)
 	}
+	view, filters := buildAdminDirectoryView(r, search, trashed, perms.canManageTrash)
+	pageURL := panelweb.ListPageURL(view.URL, resource.Query{Filters: filters}, 0)
+	requestedPage := pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}
+	accounts, err := pageLocalAdministratorAccounts(ctx, search, trashed, requestedPage)
+	if err != nil {
+		return web.Fail(err)
+	}
+	projected := ProjectDirectory(accounts.Items(), access)
+	rows := directoryTableRows(projected, panelweb.NoticeLocale(r) == "ru")
+	hasRenameAction := attachAdminRowActions(ctx, view.URL, projected, rows, perms, trashed)
+	props := panelweb.ResourceListProps(view,
+		datagrid.Page[panelweb.ResourceListRow]{
+			Rows: rows, Page: accounts.CurrentPage(), PageSize: accounts.PerPage(), Total: accounts.Total(),
+		}, filters,
+	)
+	if hasRenameAction {
+		props["recordActions"] = adminRenameRecordActions()
+	}
+	if accounts.LastPage() > directoryMaximumPage {
+		// Cap navigation, without changing the advertised record count.
+		accounts = pagination.New(accounts.Items(), directoryMaximumPage*DirectoryPageSize, requestedPage)
+	}
+	attachAdminInviteTitleAction(r, ops, trashed, props)
+	navigation := gridlaravel.CountedNavigation(accounts)
+	props["gridPager"] = panelweb.ResourcePager(navigation, datagrid.PreviousNext)
+	// The rows contain server-localized labels. Keep the bounded page and
+	// pagination metadata together when Inertia reloads just the locale.
+	for _, key := range []string{"rows", "page", "pageSize", "total", "filters", "gridPager"} {
+		props[key] = inertia.Always(props[key])
+	}
+	return inertia.Render(AdministratorGridPage, props)
+}
+
+func buildAdminDirectoryView(
+	r *web.Request, search string, trashed, canManageTrash bool,
+) (panelweb.ResourcePage, map[string]string) {
 	fields := []resource.Field{
-		directoryField("displayName", "Display name", "Имя"),
+		directoryField(adminDisplayNameField, "Display name", "Имя"),
 		directoryField("email", "Email", "Почта"),
 		directoryField("membership", "Access", "Доступ"),
 		directoryField("roles", "Roles", "Роли"),
@@ -180,59 +314,42 @@ func readAdministrators(r *web.Request) *web.Response {
 	if trashed {
 		filters[directoryTrashFilter] = directoryTrashActive
 	}
-	pageURL := panelweb.ListPageURL(view.URL, resource.Query{Filters: filters}, 0)
-	requestedPage := pagination.Page{Number: page, Size: DirectoryPageSize, URL: pageURL}
-	accounts, err := pageLocalAdministratorAccounts(ctx, search, trashed, requestedPage)
-	if err != nil {
-		return web.Fail(err)
-	}
-	projected := ProjectDirectory(accounts.Items(), access)
-	rows := directoryTableRows(projected, panelweb.NoticeLocale(r) == "ru")
-	if canManageTrash {
-		for i, account := range projected {
-			if account.Owner {
-				continue
-			}
-			recordURL := view.URL + "/" + rows[i].ID
-			if trashed {
-				rows[i].RestoreURL = panelweb.MutationURL(ctx, recordURL+"/restore")
-			} else {
-				rows[i].DeleteURL = panelweb.MutationURL(ctx, recordURL)
-			}
-			rows[i].Revision = strconv.FormatInt(account.SecurityVersion, 10)
-		}
-	}
-	props := panelweb.ResourceListProps(view,
-		datagrid.Page[panelweb.ResourceListRow]{
-			Rows: rows, Page: accounts.CurrentPage(), PageSize: accounts.PerPage(), Total: accounts.Total(),
-		}, filters,
-	)
-	if accounts.LastPage() > directoryMaximumPage {
-		// Cap navigation, without changing the advertised record count.
-		accounts = pagination.New(accounts.Items(), directoryMaximumPage*DirectoryPageSize, requestedPage)
-	}
-	if issuer, ok := ops.(interface {
+	return view, filters
+}
+
+func adminRenameRecordActions() []resource.RecordActionInfo {
+	return []resource.RecordActionInfo{{
+		Key:    "rename",
+		Label:  "Rename",
+		Labels: map[string]string{"ru": "Переименовать"},
+		Form: &resource.ActionForm{
+			Fields: []resource.Field{{
+				Key: adminDisplayNameField, Label: "Display name", Labels: map[string]string{"ru": "Имя"},
+				Kind: resource.Text, Create: true, Update: true, Required: true,
+			}},
+		},
+	}}
+}
+
+func attachAdminInviteTitleAction(r *web.Request, ops operations, trashed bool, props inertia.Props) {
+	issuer, ok := ops.(interface {
 		AdministratorInvitationLink(r *web.Request) (string, bool)
-	}); ok && !trashed {
-		if link, show := issuer.AdministratorInvitationLink(r); show {
-			action := resource.ListTitleAction{
-				URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"},
-			}
-			if link == "" {
-				action.Label = "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender."
-				action.Labels["ru"] = "Приглашения отключены. Включите приглашения и настройте отправку почты."
-			}
-			props["titleAction"] = action
-		}
+	})
+	if !ok || trashed {
+		return
 	}
-	navigation := gridlaravel.CountedNavigation(accounts)
-	props["gridPager"] = panelweb.ResourcePager(navigation, datagrid.PreviousNext)
-	// The rows contain server-localized labels. Keep the bounded page and
-	// pagination metadata together when Inertia reloads just the locale.
-	for _, key := range []string{"rows", "page", "pageSize", "total", "filters", "gridPager"} {
-		props[key] = inertia.Always(props[key])
+	link, show := issuer.AdministratorInvitationLink(r)
+	if !show {
+		return
 	}
-	return inertia.Render(AdministratorGridPage, props)
+	action := resource.ListTitleAction{
+		URL: link, Label: "Invite administrator", Labels: map[string]string{"ru": "Пригласить администратора"},
+	}
+	if link == "" {
+		action.Label = "Administrator invitations are disabled. Enable invitations and configure an authentication mail sender."
+		action.Labels["ru"] = "Приглашения отключены. Включите приглашения и настройте отправку почты."
+	}
+	props["titleAction"] = action
 }
 
 func directoryQuery(raw string) (int, string, bool, error) {
@@ -339,4 +456,25 @@ func ProjectDirectory(accounts []DirectoryAccount, access rbac.Snapshot) []Direc
 		})
 	}
 	return rows
+}
+
+func actorDominatesTarget(index *rbac.Index, snapshot rbac.Snapshot, actor, target panel.Principal) bool {
+	if index.Superuser(actor) || index.Allows(actor, Manage) {
+		return true
+	}
+	rolePerms := make(map[string][]string, len(snapshot.Roles))
+	for _, role := range snapshot.Roles {
+		rolePerms[role.ID] = role.Permissions
+	}
+	for _, assignment := range snapshot.Assignments {
+		if assignment.Principal != target {
+			continue
+		}
+		for _, perm := range rolePerms[assignment.RoleID] {
+			if !index.Allows(actor, perm) {
+				return false
+			}
+		}
+	}
+	return true
 }

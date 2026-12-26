@@ -95,6 +95,10 @@
 }
 .datagrid-table tbody tr:last-child td { border-block-end: 0; }
 .datagrid-table tbody tr:hover { background: var(--datagrid-hover, #fafafa); }
+.datagrid-table tbody tr[data-clickable="true"],
+.datagrid-summary li[data-clickable="true"] { cursor: pointer; }
+.datagrid-table tbody tr[data-clickable="true"]:focus-visible,
+.datagrid-summary li[data-clickable="true"]:focus-visible { outline: 2px solid var(--flint-focus, currentColor); outline-offset: -2px; }
 .datagrid-table tbody tr[data-trashed="true"],
 .datagrid-summary li[data-trashed="true"] { opacity: .72; background: color-mix(in srgb, var(--datagrid-heading, #f4f4f5) 55%, transparent); }
 .datagrid-table tfoot td {

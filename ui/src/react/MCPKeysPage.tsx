@@ -39,16 +39,25 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
         </div>
         {screen.lifetime && <MCPDuration policy={screen.lifetime} />}
         <MCPResources options={screen.resources} state={state} select={controller.select} />
-        <div className="flint-field">
-          <label htmlFor="mcp-current">{t('Current password')}</label>
-          <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />
-        </div>
+        {screen.ssoReauth ? (
+          !screen.ssoFresh && screen.ssoReauthUrl ? (
+            <div className="flint-field">
+              <p className="flint-field-hint">{t('Re-authenticate with SSO to issue a new MCP key.')}</p>
+              <a className="flint-button flint-button-secondary" href={screen.ssoReauthUrl}>{t('Re-authenticate with SSO')}</a>
+            </div>
+          ) : null
+        ) : (
+          <div className="flint-field">
+            <label htmlFor="mcp-current">{t('Current password')}</label>
+            <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />
+          </div>
+        )}
         {screen.codeLabel && <div className="flint-field">
           <label htmlFor="mcp-code">{localized(language, screen.codeLabel, screen.codeLabels)}</label>
           <input id="mcp-code" name="code" required maxLength={32} autoComplete="one-time-code" />
         </div>}
         <div className="flint-actions">
-          <button type="submit" className="flint-button" disabled={state.busy}>{t('Create key')}</button>
+          <button type="submit" className="flint-button" disabled={state.busy || (screen.ssoReauth && !screen.ssoFresh)}>{t('Create key')}</button>
           {screen.sendCodeUrl && <button type="submit" className="flint-button flint-button-secondary" name="sendCode"
             formNoValidate disabled={state.busy}>{t('Send verification code')}</button>}
           <button type="button" className="flint-button flint-button-secondary" disabled={state.busy} onClick={controller.close}>{t('Cancel')}</button>

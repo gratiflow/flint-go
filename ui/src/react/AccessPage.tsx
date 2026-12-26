@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import {
-  accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
+  accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, effectiveCapabilities, memberChange,
   matchingRoles, principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessData, type AccessRole,
 } from '../shared/access.ts'
 import '../shared/access.css'
@@ -96,7 +96,8 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
   const roleTrigger = useRef<HTMLButtonElement>(null)
   const [scopeMode, setScopeMode] = useState('')
   const [scopeKind, setScopeKind] = useState('')
-  const { writable, snapshot } = data
+  const { snapshot } = data
+  const caps = effectiveCapabilities(data)
   const permissions = data.permissions ?? []
   const { preserved: preservedPermissions, dormant: dormantPermissions } = rolePermissionState(editingRole, data)
   const members = snapshot.members ?? []
@@ -109,7 +110,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
   const path = data.url || accessURL
   const roleNames = new Map(roles.map(role => [role.id, role.name]))
   const memberAssignments = assignmentsByMember(assignments)
-  const roleEditor = writable && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''}
+  const roleEditor = caps.canManageRoles && roleForm && <form className="flint-role-form" key={editingRole?.id ?? ''}
     onChange={event => {
       const target = event.nativeEvent.target
       if (target instanceof HTMLInputElement && target.type !== 'search') editor.markDraft('roles')
@@ -129,7 +130,8 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
           <input id="access-role-name" name="roleName" defaultValue={editingRole?.name} autoFocus={!!editingRole} required />
         </div>
       </div>
-      <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []} />
+      <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []}
+        onSelectTemplate={() => editor.markDraft('roles')} />
       {preservedPermissions.length > 0 && <small>
         {t('Preserved permissions')}: {preservedPermissions.join(', ')}
         {preservedPermissions.map(permission => <input key={permission} type="hidden" name="permission" value={permission} />)}
@@ -157,7 +159,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
       <section className="flint-panel flint-section" aria-labelledby="access-roles">
         <div className="flint-access-heading">
           <h2 id="access-roles">{t('Roles')}</h2>
-          {writable && <button className="flint-button" type="button" disabled={disabled || !!roleForm}
+          {caps.canManageRoles && <button className="flint-button" type="button" disabled={disabled || !!roleForm}
             onClick={event => { roleTrigger.current = event.currentTarget; setRoleForm('new') }}><Icon name="plus" />{t('Create role')}</button>}
         </div>
         <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member under Assignments to grant access.')}</p>
@@ -178,13 +180,53 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
                     </div>
                   ))}
                 </details> : <small>{t('No permissions.')}</small>}
+                <details className="flint-role-members">
+                  <summary>{t('Members: {count}', { count: counts.get(role.id) ?? 0 })}</summary>
+                  <div className="flint-role-members-body">
+                    {assignments.filter(a => a.roleId === role.id).length === 0
+                      ? <small>{t('No members assigned to this role.')}</small>
+                      : <ul className="flint-role-member-list">
+                        {assignments.filter(a => a.roleId === role.id).map(assignment => {
+                          const name = principalLabel(assignment.principal)
+                          const scope = assignment.scope.kind
+                            ? assignment.scope.kind + '/' + assignment.scope.id : t('Entire panel')
+                          return (
+                            <li key={assignmentKey(assignment)}>
+                              <span>{name} <small>{scope}</small></span>
+                              {caps.canManageAssignments && <button className="flint-button flint-button-danger flint-button-sm" type="button"
+                                disabled={disabled} onClick={event => void editor.remove({ operation: 'revoke_role', assignment }, {
+                                  title: t('Revoke {role} from {name} in {scope}?', { role: role.name, name, scope }),
+                                  message: t('This removes only this role assignment in the selected scope. Other assignments and the account are unchanged.'),
+                                  danger: true, confirmLabel: t('Revoke role'), trigger: event.currentTarget,
+                                })}>{t('Revoke')}</button>}
+                            </li>
+                          )
+                        })}
+                      </ul>}
+                    {caps.canManageAssignments && members.length > 0 && (
+                      <form className="flint-role-quick-assign" onSubmit={event => {
+                        event.preventDefault()
+                        const form = new FormData(event.currentTarget)
+                        form.set('role', role.id)
+                        form.set('scopeMode', 'panel')
+                        void editor.submit(assignmentChange(form, members))
+                      }}>
+                        <select aria-label={t('Assign member to {role}', { role: role.name })} name="principal" defaultValue="" required disabled={disabled}>
+                          <option value="" disabled>{t('Select member...')}</option>
+                          {members.map(member => <option key={principalKey(member)} value={principalKey(member)}>{principalLabel(member)}</option>)}
+                        </select>
+                        <button className="flint-button flint-button-secondary flint-button-sm" type="submit" disabled={disabled}>{t('Assign')}</button>
+                      </form>
+                    )}
+                  </div>
+                </details>
               </div>
               <a href={assignmentURL(path, role.id)} className="flint-role-assignments"
                 aria-label={t('Assignments {count} for {role}', { role: role.name, count: counts.get(role.id) ?? 0 })}
                 onClick={event => follow(event.nativeEvent, role.id)}>
                 {t('Assignments')} <Badge>{counts.get(role.id) ?? 0}</Badge>
               </a>
-              {writable && <div className="flint-actions">
+              {caps.canManageRoles && <div className="flint-actions">
                 <button className="flint-button flint-button-secondary" type="button" disabled={disabled || editingRole?.id === role.id}
                   onClick={async event => {
                     const trigger = event.currentTarget
@@ -221,7 +263,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
                 )}
                 {!memberAssignments.has(principalKey(member)) && <small>{t('No role assignments.')}</small>}
               </div>
-              {writable && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
+              {caps.canDeleteMembers && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                 onClick={event => void editor.remove({ operation: 'remove_member', principal: member }, {
                   title: t('Remove membership for {name}?', { name: principalLabel(member) }),
                   message: t('This removes panel access and all role assignments for this member. The account is not deleted.'),
@@ -230,7 +272,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
             </li>
           ))}
         </ul>}
-        {writable && <form onChange={() => editor.markDraft('members')} onSubmit={event => {
+        {caps.canCreateMembers && <form onChange={() => editor.markDraft('members')} onSubmit={event => {
           event.preventDefault()
           void editor.submit(memberChange(new FormData(event.currentTarget)))
         }}>
@@ -271,7 +313,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
             return (
               <li key={assignmentKey(assignment)}>
                 <span>{name}<small>{role} · {scope}</small></span>
-                {writable && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
+                {caps.canManageAssignments && <button className="flint-button flint-button-danger" type="button" disabled={disabled}
                   onClick={event => void editor.remove({ operation: 'revoke_role', assignment }, {
                     title: t('Revoke {role} from {name} in {scope}?', { role, name, scope }),
                     message: t('This removes only this role assignment in the selected scope. Other assignments and the account are unchanged.'),
@@ -281,7 +323,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
             )
           })}
         </ul>}
-        {writable && members.length !== 0 && roles.length !== 0 && <form onChange={() => editor.markDraft('assignments')} onSubmit={event => {
+        {caps.canManageAssignments && members.length !== 0 && roles.length !== 0 && <form onChange={() => editor.markDraft('assignments')} onSubmit={event => {
           event.preventDefault()
           void editor.submit(assignmentChange(new FormData(event.currentTarget), members))
         }}>

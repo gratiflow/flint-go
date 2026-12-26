@@ -34,6 +34,16 @@ const (
 	SSOCallback = modadminauth.AdminSSOCallback
 	// InvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 	InvitationsRecover = modadminauth.AdminInvitationsRecover
+	// SignInPasswordAndSSO allows both local password login and configured SSO providers (default).
+	SignInPasswordAndSSO = modadminauth.SignInPasswordAndSSO
+	// SignInSSOOnly disables local password sign-in, password recovery, and non-SSO sessions.
+	SignInSSOOnly = modadminauth.SignInSSOOnly
+	// LogoutLocal signs out of the Flint panel session only (default).
+	LogoutLocal = modadminauth.LogoutLocal
+	// LogoutProvider signs out of Flint and initiates provider-side SSO logout when supported.
+	LogoutProvider = modadminauth.LogoutProvider
+	// LogoutChoice lets the administrator choose between local-only and provider-wide sign-out.
+	LogoutChoice = modadminauth.LogoutChoice
 )
 
 var (
@@ -61,6 +71,14 @@ type (
 	SSOProvider = modadminauth.Provider
 	// SSOWithCallback is supported by providers that can move their browser callback route.
 	SSOWithCallback = modadminauth.SSOWithCallback
+	// SSOWithLogout is supported by providers that clear cookies or revoke provider sessions on sign-out.
+	SSOWithLogout = modadminauth.SSOWithLogout
+	// SignInMode controls whether local password sign-in is enabled alongside SSO.
+	SignInMode = modadminauth.SignInMode
+	// LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session.
+	LogoutMode = modadminauth.LogoutMode
+	// SSOIdentity pins an exact external identity (provider, issuer, subject) for initial owner setup.
+	SSOIdentity = modadminauth.SSOIdentity
 	// SSOProof contains verified identity and the provider session ownership fence.
 	SSOProof = modadminauth.SSOProof
 	// SocialProvider selects a Laravel Social driver for independent sign-in.

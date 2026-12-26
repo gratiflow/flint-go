@@ -18,6 +18,8 @@ import (
 
 	"github.com/gratiflow/flint-go/internal/identifier"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // DoctorResource summarizes one compiled CRUD resource for diagnostics.
@@ -42,6 +44,11 @@ type DoctorSnapshot struct {
 	models                map[string]laravelmodel.Compiled
 	capabilityErrors      []string
 	ssoReady              map[string]func(context.Context) error
+	ssoCallbacks          map[string]string
+	moduleChecks          []func(context.Context, bool) []panelweb.DoctorCheck
+	uploadCheckers        []resource.UploadDoctorChecker
+	unguardedWidgets      []string
+	inspectorInstalled    func() bool
 	tables                map[string][]string
 	histories             []auditTarget
 	imports               []importTarget
@@ -54,8 +61,16 @@ type DoctorSnapshot struct {
 	BasePath              string
 	TablePrefix           string
 	IndependentAuth       bool
+	HasAccess             bool
+	HasAuthMail           bool
+	InvitationsEnabled    bool
+	OriginError           string
+	InspectorQueries      bool
 	RequiresServerRuntime bool
 	AppEnv                string
+	AppURL                string
+	QueueDefault          string
+	WorkflowStore         string
 	ViteConfigured        bool
 	ViteHotFile           string
 	Modules               []string
@@ -182,13 +197,38 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 }
 
 func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix) DoctorReport {
-	checks := make([]DoctorCheck, 0, 7)
+	checks := make([]DoctorCheck, 0, 10)
 	checks = append(checks,
 		checkClientBundle(s),
 		checkManifestParity(s),
 		checkConfigAndVite(s),
 		checkRegistryInventory(s),
 	)
+	if originCheck, has := checkOriginAndHTTPS(s, strict); has {
+		checks = append(checks, originCheck)
+	}
+	if featureCheck, has := checkFeatureWiring(s); has {
+		checks = append(checks, featureCheck)
+	}
+	if s.InspectorQueries && (s.inspectorInstalled == nil || !s.inspectorInstalled()) {
+		checks = append(checks, DoctorCheck{
+			ID:     "inspector.listener",
+			Status: statusWarn,
+			Message: "SQL Inspector is configured but QueryListener is not installed; " +
+				"start via panel.Run(options) or call panel.InstallOptions(&options) before laravel.New",
+		})
+	}
+	if len(s.unguardedWidgets) > 0 {
+		checks = append(checks, DoctorCheck{
+			ID:     "dashboard.widgets",
+			Status: statusWarn,
+			Message: fmt.Sprintf(
+				"%d dashboard widget(s) have no explicit Permission, Authorize or ForResource under Access",
+				len(s.unguardedWidgets),
+			),
+			Details: slices.Clone(s.unguardedWidgets),
+		})
+	}
 	if s.RequiresServerRuntime {
 		checks = append(checks, DoctorCheck{
 			ID:     "runtime.lifecycle",
@@ -210,11 +250,29 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 
 	for _, key := range slices.Sorted(maps.Keys(s.ssoReady)) {
 		check := DoctorCheck{ID: "auth.sso." + key, Status: statusOK, Message: "SSO provider ready"}
+		if cb := s.ssoCallbacks[key]; cb != "" {
+			check.Details = append(check.Details, "Callback URL: "+cb)
+		}
 		if err := s.ssoReady[key](ctx); err != nil {
 			// Provider errors can contain credentials, endpoint URLs or responses.
 			check.Status, check.Message = statusWarn, "SSO provider unavailable. Verify its configuration and connectivity."
 		}
 		checks = append(checks, check)
+	}
+
+	for _, runCheck := range s.moduleChecks {
+		for _, c := range runCheck(ctx, strict) {
+			checks = append(checks, DoctorCheck{
+				ID: c.ID, Status: normalizeDoctorStatus(c.Status), Message: c.Message, Details: slices.Clone(c.Details),
+			})
+		}
+	}
+	for _, checker := range s.uploadCheckers {
+		for _, c := range checker.CheckUploadStorage(ctx, strict) {
+			checks = append(checks, DoctorCheck{
+				ID: c.ID, Status: normalizeDoctorStatus(c.Status), Message: c.Message, Details: slices.Clone(c.Details),
+			})
+		}
 	}
 
 	if prefix.table != "" {
@@ -483,6 +541,67 @@ func checkDatabase(ctx context.Context, s DoctorSnapshot) []DoctorCheck {
 		Status:  statusOK,
 		Message: fmt.Sprintf("All %d Flint migration(s) applied", len(s.MigrationNames)),
 	})
+}
+
+func normalizeDoctorStatus(status string) string {
+	switch status {
+	case statusOK, statusWarn, statusFail:
+		return status
+	default:
+		return statusWarn
+	}
+}
+
+func checkOriginAndHTTPS(s DoctorSnapshot, strict bool) (DoctorCheck, bool) {
+	if s.OriginError != "" {
+		st := statusWarn
+		if strict {
+			st = statusFail
+		}
+		return DoctorCheck{
+			ID:      "config.origin",
+			Status:  st,
+			Message: s.OriginError,
+			Details: []string{"APP_URL=" + s.AppURL},
+		}, true
+	}
+	if strings.EqualFold(s.AppEnv, "production") && s.AppURL != "" && !strings.HasPrefix(s.AppURL, "https://") {
+		return DoctorCheck{
+			ID:      "config.origin",
+			Status:  statusWarn,
+			Message: "APP_URL does not use https:// in production; verify reverse proxy and TLS settings",
+			Details: []string{"APP_URL=" + s.AppURL},
+		}, true
+	}
+	return DoctorCheck{}, false
+}
+
+func checkFeatureWiring(s DoctorSnapshot) (DoctorCheck, bool) {
+	var details []string
+	if s.IndependentAuth && !s.InvitationsEnabled {
+		switch {
+		case !s.HasAccess:
+			details = append(details, "Admin invitations disabled (missing dependency: access.Module)")
+		case !s.HasAuthMail:
+			details = append(details, "Admin invitations disabled (missing dependency: adminauth Security.Mail)")
+		default:
+			details = append(details, "Admin invitations disabled (disabled by application config)")
+		}
+	}
+	if s.QueueDefault != "" && s.QueueDefault != "sync" && !slices.Contains(s.Modules, "flint.queues") {
+		details = append(details, fmt.Sprintf(
+			"Queue connection %q is active without monitor.Queues (optional recommendation)", s.QueueDefault,
+		))
+	}
+	if len(details) == 0 {
+		return DoctorCheck{}, false
+	}
+	return DoctorCheck{
+		ID:      "config.features",
+		Status:  statusOK,
+		Message: "Optional panel features and dependencies",
+		Details: details,
+	}, true
 }
 
 func resolveOptionalDB(ctx context.Context) (conn *db.DB) {

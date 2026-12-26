@@ -145,7 +145,7 @@ func patchPathFilter(target reflect.Type, changed map[string]bool) func(string) 
 	}
 	collectAllowedPatchPaths(target, "", changed, allowed)
 	return func(path string) bool {
-		if path == "" || path == "_form" || allowed[path] {
+		if path == "" || path == formErrorKey || allowed[path] {
 			return true
 		}
 		head, _, _ := strings.Cut(path, ".")

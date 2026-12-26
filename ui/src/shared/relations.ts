@@ -96,7 +96,7 @@ export function relationRows(page: ListProps, language: Language, editing: boole
     columns: [
       ...fields.map(field => ({
         key: field.key, label: localized(language, field.label, field.labels), sortable: field.sortable,
-        image: field.display,
+        image: field.display === 'avatar' || field.display === 'image' ? field.display : undefined,
       })),
       ...pivotFields.map(pf => ({
         key: '__pivot:' + pf.key,

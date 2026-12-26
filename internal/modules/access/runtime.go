@@ -44,6 +44,20 @@ type (
 const (
 	// Manage grants global administration of the access catalogue.
 	Manage = rbac.AccessManage
+	// AdministratorsView permits viewing the administrator directory.
+	AdministratorsView = rbac.AccessAdministratorsView
+	// AdministratorsCreate permits adding members and issuing administrator invitations.
+	AdministratorsCreate = rbac.AccessAdministratorsCreate
+	// AdministratorsUpdate permits renaming non-owner administrators and restoring trashed accounts.
+	AdministratorsUpdate = rbac.AccessAdministratorsUpdate
+	// AdministratorsDelete permits removing non-owner members and trashing non-owner accounts.
+	AdministratorsDelete = rbac.AccessAdministratorsDelete
+	// AssignmentsManage permits assigning and revoking roles within the actor's own grants.
+	AssignmentsManage = rbac.AccessAssignmentsManage
+	// RolesView permits viewing roles and their permissions.
+	RolesView = rbac.AccessRolesView
+	// RolesManage permits creating, updating and deleting roles within the actor's own grants.
+	RolesManage = rbac.AccessRolesManage
 	// AppearanceUpdate grants edits to project-wide appearance.
 	AppearanceUpdate = accesscheck.AppearanceUpdate
 	// AddMember adds a participant to the panel.
@@ -90,6 +104,10 @@ type Config struct {
 	// Administrators adds the local administrator directory to the Access UI.
 	// Requires IndependentAuth and the built-in Access database store.
 	Administrators bool
+	// SeedStarterRoles seeds non-destructive initial roles (administrator, editor, viewer)
+	// when the role catalog is empty during owner/manager bootstrap. Enabled automatically
+	// by flint.BaseModules and flint.FullModules.
+	SeedStarterRoles bool
 	// VerifyBootstrapTarget verifies that an operator-supplied identity names a
 	// current account the host already admits to the panel, independently of this grant.
 	// A custom admission policy must be reflected in this check. Return an

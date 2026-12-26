@@ -1,4 +1,4 @@
-import type { ActionEffect, EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import type { ActionEffect, CollectionAction, EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
 import { confirmAction, hasConfirmationOverride, notify } from './feedback.ts'
 import { applyRules, fieldEntry } from './formRules.ts'
 import { icons, type IconName } from './icons.ts'
@@ -18,9 +18,36 @@ export interface ActionControl {
   disabled?: string
   url: string
   confirm: boolean
+  collection?: boolean
   row?: ListRecord
   records: { id: string; revision: string }[]
   skipped: { id?: string, reason?: string }[]
+}
+
+export function collectionActionControl(item: CollectionAction, language: Language): ActionControl {
+  const label = localized(language, item.label, item.labels)
+  const title = item.title ? localized(language, item.title, item.titles) : label
+  const icon = item.icon && Object.hasOwn(icons, item.icon) ? item.icon as IconName : undefined
+  return {
+    action: {
+      key: item.key,
+      label: item.label,
+      labels: item.labels,
+      icon: item.icon,
+      tooltip: item.tooltip,
+      danger: item.danger,
+      confirm: item.confirm ? title : undefined,
+      form: item.form,
+    },
+    label,
+    title,
+    icon,
+    url: item.url,
+    confirm: !!item.confirm,
+    collection: true,
+    records: [],
+    skipped: [],
+  }
 }
 
 // A partial infinite-scroll response only appends rows. The first permitted
@@ -281,7 +308,7 @@ export function actionPayload(control: ActionControl, draft?: ActionDraft) {
     .filter(field => !field.inactive && Object.hasOwn(draft.values, field.key))
     .map(({ key }) => [key, draft.values[key]]))
   return {
-    ...(control.row ? { revision: control.records[0].revision } : { records: control.records }),
+    ...(control.collection ? {} : control.row ? { revision: control.records[0].revision } : { records: control.records }),
     ...(values && { values }),
     ...(control.confirm && { confirmed: true }),
   }

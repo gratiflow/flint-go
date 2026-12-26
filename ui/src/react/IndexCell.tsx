@@ -2,8 +2,9 @@ import type { ComponentType } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { GridImage } from '../datagrid/react/GridImage.tsx'
-import type { Field, FieldChoice, FieldValue, ListRecord } from '../shared/contracts.ts'
+import type { Field, FieldChoice, FieldValue, ListRecord, Values } from '../shared/contracts.ts'
 import { display } from '../shared/list.ts'
+import { resolveFieldCurrency } from '../shared/money.ts'
 import { isValidHexColor, normalizeTagList } from '../shared/extraFields.ts'
 import '../shared/extraFields.css'
 import type { Language } from '../shared/locale.ts'
@@ -16,7 +17,7 @@ import { useLocale } from './locale.ts'
 
 const displayRenderers = registeredFields as Record<string, ComponentType<FieldDisplayProps> | undefined>
 
-export function recordValue(field: Field, value: FieldValue | undefined, language: Language, booleanIcon = false) {
+export function recordValue(field: Field, value: FieldValue | undefined, language: Language, booleanIcon = false, record?: Values) {
   const badge = fieldBadge(field, value, language)
   if (badge) {
     return (
@@ -52,7 +53,7 @@ export function recordValue(field: Field, value: FieldValue | undefined, languag
   if (field.kind === 'json_repeater' && Array.isArray(value)) {
     return value.length ? `${value.length}` : '—'
   }
-  return display(value, language, field.currency, undefined, field.kind)
+  return display(value, language, resolveFieldCurrency(field, record), undefined, field.kind, field.format ?? field.display, field.scaleDecimals)
 }
 
 export interface IndexCellProps {
@@ -86,7 +87,7 @@ export function IndexCell({
       </InlineEdit>
     )
   }
-  if (field.display) {
+  if (field.display === 'avatar' || field.display === 'image') {
     return <GridImage value={typeof value === 'string' ? value : null} display={field.display} alt={label} preview={previewImage(label)} />
   }
   const file = row.fileInfo?.[field.key]
@@ -116,12 +117,12 @@ export function IndexCell({
     return <a href={value} download>{t('Download')}</a>
   }
   if (link) {
-    return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+    return <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language, false, row.values)}</a>
   }
-  if (secondary) return recordValue(field, value, language)
+  if (secondary) return recordValue(field, value, language, false, row.values)
   return (
     <InlineEdit trackEditor={trackEditor} row={row} field={field} blocked={blocked} choices={choices}>
-      {recordValue(field, value, language, true)}
+      {recordValue(field, value, language, true, row.values)}
     </InlineEdit>
   )
 }

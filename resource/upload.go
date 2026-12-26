@@ -190,6 +190,20 @@ const (
 	ProcessingFailed  = "failed"
 )
 
+// UploadDoctorCheck is a single storage/schema diagnostic reported to flint:doctor.
+type UploadDoctorCheck struct {
+	ID      string
+	Status  string
+	Message string
+	Details []string
+}
+
+// UploadDoctorChecker is optionally implemented by ResumableUpload bridges to report
+// storage schema, index and migration diagnostics to flint:doctor without coupling core.
+type UploadDoctorChecker interface {
+	CheckUploadStorage(ctx context.Context, strict bool) []UploadDoctorCheck
+}
+
 // ProcessingResult may be empty when no processing is known for the original.
 // Key is populated only for a finalized private copy on the original's disk.
 type ProcessingResult struct {

@@ -22,6 +22,7 @@ type loadedWidget struct {
 	Value      string                     `json:"value,omitempty"`
 	Delta      *panelweb.WidgetDelta      `json:"delta,omitempty"`
 	Chart      *panelweb.WidgetChart      `json:"chart,omitempty"`
+	Table      *panelweb.WidgetTable      `json:"table,omitempty"`
 	MetricURL  string                     `json:"metricUrl,omitempty"`
 	Items      []widgetLink               `json:"items,omitempty"`
 	Data       any                        `json:"data,omitempty"`
@@ -57,6 +58,9 @@ func ShareWidgets(r *web.Request, state *panelweb.PanelState, items []panelweb.D
 	resources map[string]laravelmodel.Compiled,
 ) {
 	if len(items) == 0 || state.Destination != panelweb.HomeDestination {
+		return
+	}
+	if _, err := panelweb.VerifiedPrincipal(r.Context()); err != nil {
 		return
 	}
 	links := make(map[string]string, len(state.Navigation))
@@ -98,6 +102,9 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 	widget.Value = values.Value
 	widget.Delta = values.Delta
 	widget.Chart = values.Chart
+	if values.Table != nil {
+		widget.Table = projectWidgetTable(values.Table, links)
+	}
 	// Offer a drill-down only through the request's authorized navigation.
 	if item.Kind == panelweb.MetricWidget && item.Destination != "" {
 		widget.MetricURL = links[item.Destination]
@@ -112,10 +119,35 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
-	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil && (widget.Chart == nil || len(widget.Chart.Series) == 0) {
+	hasTable := widget.Table != nil && len(widget.Table.Rows) > 0
+	if widget.Value == "" && len(widget.Items) == 0 && widget.Data == nil && !hasTable &&
+		(widget.Chart == nil || len(widget.Chart.Series) == 0) {
 		widget.EmptyState = item.EmptyState
 	}
 	return widget, item.Kind != panelweb.ActionsWidget || len(widget.Items) > 0
+}
+
+func projectWidgetTable(src *panelweb.WidgetTable, links map[string]string) *panelweb.WidgetTable {
+	cols := make([]panelweb.WidgetTableColumn, len(src.Columns))
+	for i, c := range src.Columns {
+		c.Labels = maps.Clone(c.Labels)
+		cols[i] = c
+	}
+	rows := make([]map[string]panelweb.WidgetTableCell, len(src.Rows))
+	for i, row := range src.Rows {
+		projected := make(map[string]panelweb.WidgetTableCell, len(row))
+		for k, cell := range row {
+			if cell.Destination != "" {
+				cell.URL = links[cell.Destination]
+			} else if cell.URL != "" && !panelweb.LocalURL(cell.URL) {
+				cell.URL = ""
+			}
+			cell.Destination = ""
+			projected[k] = cell
+		}
+		rows[i] = projected
+	}
+	return &panelweb.WidgetTable{Columns: cols, Rows: rows}
 }
 
 func validateWidgetKind(w panelweb.DashboardWidget) error {
@@ -124,7 +156,8 @@ func validateWidgetKind(w panelweb.DashboardWidget) error {
 		if w.EmptyState != nil {
 			return fmt.Errorf("flint: dashboard widget %q needs a row widget kind for an empty state", w.Key)
 		}
-	case panelweb.ChartWidget, panelweb.DistributionWidget, panelweb.ListWidget, panelweb.ActivityWidget, panelweb.MonitorWidget:
+	case panelweb.ChartWidget, panelweb.DistributionWidget, panelweb.ListWidget,
+		panelweb.ActivityWidget, panelweb.MonitorWidget, panelweb.TableWidget:
 		if w.EmptyState != nil && strings.TrimSpace(w.EmptyState.Text) == "" {
 			return fmt.Errorf("flint: dashboard widget %q needs nonblank empty state text", w.Key)
 		}

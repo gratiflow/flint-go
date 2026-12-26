@@ -42,20 +42,22 @@ type QueueMonitorTarget struct {
 	Workflows *workflowmonitor.Config
 }
 
-// QueueMonitorOptions configures read-only queue monitoring targets and
-// optional host-owned queue snapshots.
+// QueueMonitorOptions configures read-only queue monitoring targets,
+// optional host-owned queue snapshots, and inspectable external queue adapters.
 type QueueMonitorOptions struct {
 	Targets   []QueueMonitorTarget
 	Snapshots []QueueSnapshotSource
+	Adapters  []ExternalQueueAdapter
 }
 
 type Translate func(lang, text string) string
 
 // QueueModule exposes read-only depths from Laravel's configured queue drivers
-// and optional host-owned queue snapshots. It requires Flint Access and never
-// registers queues, jobs, or migrations.
+// and optional host-owned queue snapshots or external queue adapters. It requires
+// Flint Access and never registers queues, jobs, or migrations.
 func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Module {
 	sources := slices.Clone(options.Snapshots)
+	adapters := slices.Clone(options.Adapters)
 	targets := slices.Clone(options.Targets)
 	for i, t := range targets {
 		if t.Workflows != nil {
@@ -64,9 +66,15 @@ func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Modu
 		}
 	}
 	module := panelweb.Module{
-		ID:       queueMonitorID,
-		Pages:    []string{QueuesPage},
-		Validate: func() error { return errors.Join(validateQueueTargets(targets), validateQueueSnapshotSources(sources)) },
+		ID:    queueMonitorID,
+		Pages: []string{QueuesPage},
+		Validate: func() error {
+			return errors.Join(
+				validateQueueMonitor(targets, sources, adapters),
+				validateQueueSnapshotSources(sources),
+				validateExternalAdapters(adapters),
+			)
+		},
 		Navigation: []panelweb.Navigation{{
 			ID: queueMonitorID, Path: queueMonitorPath, Title: QueuesTitle, Parent: panelweb.HomeDestination, Order: 86,
 			Titles: map[string]string{"ru": "Очереди"}, Authorize: canViewQueues,
@@ -74,9 +82,10 @@ func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Modu
 		Routes: []panelweb.Route{{
 			Method: http.MethodGet, Path: queueMonitorPath, Destination: queueMonitorID, Permission: QueuesView,
 			Page:    QueuesPage,
-			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets, sources) },
+			Handler: func(r *web.Request) *web.Response { return queueMonitorPage(r, targets, sources, adapters) },
 		}},
 	}
+	hasQueueJobsPage := false
 	if slices.ContainsFunc(targets, func(t QueueMonitorTarget) bool { return t.DatabaseJobs }) {
 		module.Routes = append(module.Routes,
 			panelweb.Route{
@@ -84,7 +93,7 @@ func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Modu
 				Page:    QueueJobsPage,
 				Handler: func(r *web.Request) *web.Response { return queueJobsPage(r, targets, translate) },
 			}.WithNavigation(panelweb.Navigation{
-				ID: queueMonitorID + ".jobs", Title: "Queued tasks", Parent: queueMonitorID, Hidden: true,
+				ID: queueMonitorID + ".jobs", Title: queuedTasksTitle, Parent: queueMonitorID, Hidden: true,
 				Titles: map[string]string{"ru": "Задачи очереди"},
 			}),
 			panelweb.Route{
@@ -93,14 +102,40 @@ func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Modu
 				Handler:   func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
 			},
 		)
+		hasQueueJobsPage = true
+	}
+	if slices.ContainsFunc(adapters, func(a ExternalQueueAdapter) bool { return a.Jobs != nil }) {
+		module.Routes = append(module.Routes,
+			panelweb.Route{
+				Method: http.MethodGet, Path: externalJobsPath, Permission: QueuesView,
+				Page:    QueueJobsPage,
+				Handler: func(r *web.Request) *web.Response { return externalQueueJobsPage(r, adapters) },
+			}.WithNavigation(panelweb.Navigation{
+				ID: queueMonitorID + ".external-jobs", Title: queuedTasksTitle, Parent: queueMonitorID, Hidden: true,
+				Titles: map[string]string{"ru": "Задачи очереди"},
+			}),
+		)
+		hasQueueJobsPage = true
+	}
+	if slices.ContainsFunc(adapters, func(a ExternalQueueAdapter) bool { return a.Retry != nil }) {
+		panelweb.MarkPanelJournalWriter(&module)
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: externalJobRetryPath, Permission: QueuesRetry,
+			Handler: func(r *web.Request) *web.Response { return retryExternalQueueJob(r, adapters) },
+		})
+	}
+	if hasQueueJobsPage {
 		module.Pages = append(module.Pages, QueueJobsPage)
 	}
 	return module
 }
 
-func validateQueueTargets(targets []QueueMonitorTarget) error {
-	if len(targets) == 0 || len(targets) > queueMonitorLimit {
-		return errors.New("queue monitoring requires between one and twelve configured targets")
+func validateQueueMonitor(targets []QueueMonitorTarget, sources []QueueSnapshotSource, adapters []ExternalQueueAdapter) error {
+	if len(targets) == 0 && len(sources) == 0 && len(adapters) == 0 {
+		return errors.New("queue monitoring requires at least one configured target, snapshot source, or external adapter")
+	}
+	if len(targets) > queueMonitorLimit {
+		return errors.New("queue monitoring accepts at most twelve configured targets")
 	}
 	seen := map[[2]string]bool{}
 	for _, target := range targets {
@@ -125,19 +160,25 @@ func canViewQueues(r *web.Request) error {
 	return err
 }
 
-func queueMonitorPage(r *web.Request, targets []QueueMonitorTarget, sources []QueueSnapshotSource) *web.Response {
+func queueMonitorPage(
+	r *web.Request, targets []QueueMonitorTarget, sources []QueueSnapshotSource, adapters []ExternalQueueAdapter,
+) *web.Response {
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
-	native := queue.From(ctx)
 	rows := make([]Queue, 0, len(targets))
-	for i, target := range targets {
-		row := queueMonitorDepth(ctx, native, target)
-		if _, ok := queueJobsSource(ctx, target); ok {
-			row.JobsURL = panelURL(r, queueMonitorPath+"/"+strconv.Itoa(i)+"/jobs")
+	if len(targets) > 0 {
+		native := queue.From(ctx)
+		for i, target := range targets {
+			row := queueMonitorDepth(ctx, native, target)
+			if _, ok := queueJobsSource(ctx, target); ok {
+				row.JobsURL = panelURL(r, queueMonitorPath+"/"+strconv.Itoa(i)+"/jobs")
+			}
+			rows = append(rows, row)
 		}
-		rows = append(rows, row)
 	}
-	return RenderQueues(rows, readQueueSnapshots(ctx, sources))
+	snapshots := readQueueSnapshots(ctx, sources)
+	snapshots = append(snapshots, readExternalSnapshots(ctx, adapters)...)
+	return RenderQueues(rows, snapshots)
 }
 
 func queueMonitorDepth(ctx context.Context, native *queue.Queue, target QueueMonitorTarget) Queue {

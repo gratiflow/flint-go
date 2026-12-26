@@ -193,10 +193,30 @@
     gap: 0.25rem;
   }
 
-  .flint-json-repeater-grid {
+  .flint-json-repeater-grid,
+  .flint-json-object-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
     gap: 0.5rem;
+  }
+
+  .flint-json-object {
+    padding: 0.75rem;
+    border: 1px solid var(--flint-border);
+    border-radius: var(--flint-radius-sm, 8px);
+    background: var(--flint-surface);
+    margin: 0;
+  }
+
+  .flint-password-field {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .flint-password-field > input {
+    flex: 1 1 0%;
+    min-width: 0;
   }
 
   .flint-md-editor {

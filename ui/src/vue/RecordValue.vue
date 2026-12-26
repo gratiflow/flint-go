@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Field, FieldValue } from '../shared/contracts.ts'
+import type { Field, FieldValue, Values } from '../shared/contracts.ts'
 import { isValidHexColor, normalizeTagList } from '../shared/extraFields.ts'
 import '../shared/extraFields.css'
 import { display } from '../shared/list.ts'
+import { resolveFieldCurrency } from '../shared/money.ts'
 import { fieldBadge } from '../shared/recordActions.ts'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<{ field: Field, value?: FieldValue, booleanIcon?: boolean }>()
+const props = defineProps<{ field: Field, value?: FieldValue, booleanIcon?: boolean, record?: Values }>()
 const { locale } = useLocale()
 const badge = computed(() => fieldBadge(props.field, props.value, locale.value.language))
 const colorHex = computed(() => props.field.kind === 'color' && typeof props.value === 'string' && isValidHexColor(props.value) ? props.value : '')
@@ -36,5 +37,5 @@ const repeaterSummary = computed(() => props.field.kind === 'json_repeater' && A
   <template v-else-if="tagsList">—</template>
   <template v-else-if="kvSummary !== null">{{ kvSummary }}</template>
   <template v-else-if="repeaterSummary !== null">{{ repeaterSummary }}</template>
-  <template v-else>{{ display(value, locale.language, field.currency, undefined, field.kind) }}</template>
+  <template v-else>{{ display(value, locale.language, resolveFieldCurrency(field, record), undefined, field.kind, field.format ?? field.display, field.scaleDecimals) }}</template>
 </template>

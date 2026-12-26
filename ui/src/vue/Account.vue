@@ -59,7 +59,12 @@ watch(details, (element, _, cleanup) => {
       <button v-if="rolePreviewUrl" type="button" @click="openPreview"><Icon name="eye" />{{ rolePreviewLabel(locale.language) }}</button>
       <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post" data-flint-exit>
         <input name="_token" type="hidden" :value="csrfToken()">
-        <button type="submit"><Icon name="logout" />{{ t('Sign out') }}</button>
+        <button type="submit" :name="profile.logoutChoice ? 'mode' : undefined" :value="profile.logoutChoice ? 'local' : undefined">
+          <Icon name="logout" />{{ t('Sign out') }}
+        </button>
+        <button v-if="profile.logoutChoice" type="submit" name="mode" value="provider">
+          <Icon name="logout" />{{ t('Sign out everywhere') }}
+        </button>
       </form>
     </div>
   </details>

@@ -2,6 +2,7 @@ package adminauth
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"go.laravel.com/db"
@@ -44,6 +45,7 @@ func (h *Handler) adminLoginPage(r *web.Request, message string, status int) *we
 		attemptQuery: attempt.ID,
 		"message":    message, "loginURL": h.config.LoginURL, "setupAvailable": h.adminSetupAvailable(r),
 		"mailEnabled": s.Mail != nil, "recoveryAvailable": h.recoveryAvailable(r),
+		guestSSOOnlyKey: h.config.SSOOnly(),
 	}
 	cookies := newSSOResponse()
 	forms := make([]ssoLoginOption, 0, len(h.config.Providers))
@@ -57,6 +59,9 @@ func (h *Handler) adminLoginPage(r *web.Request, message string, status int) *we
 }
 
 func (h *Handler) signInAdmin(r *web.Request) *web.Response {
+	if h.config.SSOOnly() {
+		return web.Abort(http.StatusForbidden)
+	}
 	ctx := adminauth.WithOperation(r.Context())
 	const invalid = "Email or password is incorrect."
 	var credentials struct {
@@ -137,19 +142,65 @@ func setIndependentSession(r *web.Request, account adminauth.Account, mfa bool) 
 }
 
 func (h *Handler) signOutAdmin(r *web.Request) *web.Response {
+	var form struct {
+		Mode string `json:"mode"`
+	}
+	_ = r.BindInto(&form)
+	binding, hasSSO := r.Session().Value[ssoSession](ssoSessionKey)
 	r.Session().Invalidate()
-	return Redirect(h.config.LoginURL)
+
+	w := newSSOResponse()
+	redirectTarget := h.performSSOLogout(r, w, binding, hasSSO, form.Mode)
+	return w.response(Redirect(redirectTarget))
+}
+
+func (h *Handler) performSSOLogout(
+	r *web.Request, w *ssoResponse, binding ssoSession, hasSSO bool, mode string,
+) string {
+	if !hasSSO {
+		return h.config.LoginURL
+	}
+	provider, ok := h.config.Providers.lookup(binding.Provider)
+	if !ok || provider.social != nil {
+		return h.config.LoginURL
+	}
+	logoutAdapter, ok := provider.Adapter.(SSOWithLogout)
+	if !ok {
+		return h.config.LoginURL
+	}
+	remote := h.config.LogoutMode == LogoutProvider ||
+		(h.config.LogoutMode == LogoutChoice && mode == "provider")
+	target, err := logoutAdapter.Logout(r.Context(), w, r.Request, binding.SSOProof, remote)
+	if err == nil && remote && isHTTPSLogoutURL(target) {
+		return target
+	}
+	return h.config.LoginURL
+}
+
+func isHTTPSLogoutURL(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == ""
 }
 
 func IndependentPrincipal(r *web.Request, settings adminauth.Settings, providers Providers) (panel.Principal, bool, error) {
-	account, ok, err := independentAccount(r, settings, providers)
+	return IndependentPrincipalWithConfig(r, Config{
+		Enabled: true, Providers: providers, Options: Options{Security: settings},
+	})
+}
+
+func IndependentPrincipalWithConfig(r *web.Request, cfg Config) (panel.Principal, bool, error) {
+	account, ok, err := independentAccountWithConfig(r, cfg)
 	if err != nil || !ok {
 		return panel.Principal{}, false, err
 	}
 	return panel.Principal{Namespace: panel.AdminNamespace, Subject: strconv.FormatInt(account.ID, 10)}, true, nil
 }
 
-func independentAccount(r *web.Request, settings adminauth.Settings, providers Providers) (adminauth.Account, bool, error) {
+func independentAccountWithConfig(r *web.Request, cfg Config) (adminauth.Account, bool, error) {
+	settings := cfg.Security
 	if !r.HasSession() {
 		return adminauth.Account{}, false, nil
 	}
@@ -178,7 +229,7 @@ func independentAccount(r *web.Request, settings adminauth.Settings, providers P
 			return adminauth.Account{}, false, nil
 		}
 	}
-	valid, err := validateSSOSession(r, providers, settings.MFA, account.ID)
+	valid, err := validateSSOSessionWithConfig(r, cfg, account.ID)
 	if err != nil {
 		return account, false, err
 	}

@@ -86,7 +86,7 @@ func slugSuggestionsFor(
 				continue
 			}
 			raw, ok := inputs[b.field.Key]
-			if !ok && op == resource.Create || ok && (string(raw) == "null" || string(raw) == `""`) {
+			if !ok && op == resource.Create || ok && (string(raw) == jsonNullLiteral || string(raw) == `""`) {
 				continue
 			}
 			value := row.FieldByIndex(b.index)

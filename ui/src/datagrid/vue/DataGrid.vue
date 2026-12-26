@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="Row extends GridRow">
 import { computed, ref, watch } from 'vue'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
+import { isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
@@ -15,6 +15,19 @@ const slots = defineSlots<{
   actions?: (slot: { row: Row }) => unknown
 }>()
 const actions = computed(() => !!slots.actions || (!!props.onAction && props.rows.some(row => row.actions?.length)))
+const rowClickable = computed(() => Boolean(props.onRowClick && !props.busy))
+function handleRowClick(row: Row, event: MouseEvent) {
+  if (!rowClickable.value) return
+  if (isGridInteractiveTarget(event.target, event.currentTarget as HTMLElement | null)) return
+  props.onRowClick?.(row)
+}
+function handleRowKeyDown(row: Row, event: KeyboardEvent) {
+  if (!rowClickable.value) return
+  if (event.key === 'Enter' && event.target === event.currentTarget) {
+    event.preventDefault()
+    props.onRowClick?.(row)
+  }
+}
 const scroll = ref<HTMLDivElement>()
 const current = computed(() => normalizeGridLayout(props.columns, props.layout))
 const headers = computed(() => gridHeaders(props.columns, current.value))
@@ -74,7 +87,11 @@ function resize(key: string) {
     <template v-if="compact && rows.length">
       <div v-if="slots.leadingCell && slots.leadingHeader" class="datagrid-summary-leading"><slot name="leadingHeader" /></div>
       <ul class="datagrid-summary" :aria-label="label">
-        <li v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined">
+        <li v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined"
+            :data-clickable="rowClickable ? 'true' : undefined"
+            :tabindex="rowClickable ? 0 : undefined"
+            @click="handleRowClick(row, $event)"
+            @keydown="handleRowKeyDown(row, $event)">
           <div v-if="slots.leadingCell" class="datagrid-summary-leading"><slot name="leadingCell" :row="row" /></div>
           <template v-for="(fields, index) in [summary.primary, summary.details]" :key="index">
             <component v-if="fields.length" :is="index ? 'details' : 'div'">
@@ -133,7 +150,11 @@ function resize(key: string) {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined">
+        <tr v-for="row in rows" :key="row.id" :data-trashed="row.trashed ? 'true' : undefined"
+            :data-clickable="rowClickable ? 'true' : undefined"
+            :tabindex="rowClickable ? 0 : undefined"
+            @click="handleRowClick(row, $event)"
+            @keydown="handleRowKeyDown(row, $event)">
           <td v-if="slots.leadingCell" class="datagrid-leading"><slot name="leadingCell" :row="row" /></td>
           <td v-for="{ column, pin, position } in headers" :key="column.key" :data-grid-column="column.key"
               :tabindex="cellTooltip(row, column) ? 0 : undefined" :data-flint-tooltip="cellTooltip(row, column)"

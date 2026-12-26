@@ -11,6 +11,7 @@ import (
 
 	"github.com/gratiflow/flint-go/internal/appearance"
 	"github.com/gratiflow/flint-go/internal/appearance/project"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const (
@@ -64,6 +65,44 @@ type IconSpec struct {
 	Paths   []string `json:"paths"`
 }
 
+// DoctorCheck is one diagnostic check reported by a module or integration to flint:doctor.
+type DoctorCheck struct {
+	ID      string   `json:"id"`
+	Status  string   `json:"status"`
+	Message string   `json:"message"`
+	Details []string `json:"details,omitempty"`
+}
+
+// NavigationPatch relocates or adjusts an existing navigation item after all
+// modules and inline routes have registered their navigation entries.
+type NavigationPatch struct {
+	ID     string
+	Parent string
+	Order  *int
+	Icon   string
+	Title  string
+	Titles map[string]string
+}
+
+// PanelAction declares a module- or panel-level command without a CRUD resource.
+// Successful runs are automatically recorded in Config.Journal when configured.
+type PanelAction struct {
+	Key        string
+	Label      string
+	Labels     map[string]string
+	Title      string
+	Titles     map[string]string
+	Icon       string
+	Tooltip    string
+	Danger     bool
+	Confirm    bool
+	Permission string
+	Feature    string
+	Authorize  func(*web.Request) error
+	Fields     []resource.Field
+	Run        func(*web.Request, map[string]any) (resource.ActionEffect, error)
+}
+
 // Module contributes routes, navigation and client components to a panel.
 // Install one implementation of a module ID per panel. Requires lists module
 // IDs that must also be present and whose Share callbacks run first.
@@ -76,13 +115,18 @@ type Module struct {
 	// Middleware wraps every route owned by this module after panel admission and RBAC.
 	Middleware []web.Middleware
 	Navigation []Navigation
-	Slots      []Slot
-	Settings   []Setting
-	Migrations []db.Migration
+	// NavigationPatches relocates existing navigation items (including built-in pages)
+	// into another parent group or order after module registration.
+	NavigationPatches []NavigationPatch
+	Slots             []Slot
+	Settings          []Setting
+	Migrations        []db.Migration
 	// Resources adds model registrations to the panel's installed CRUD module.
 	Resources []Registration
 	// ResourcePatches extends already-registered resources before compilation.
 	ResourcePatches []ResourcePatch
+	// Actions registers panel-wide commands mounted at POST /_actions/{key}.
+	Actions []PanelAction
 	// Widgets contributes home-page widgets aggregated across all installed modules.
 	Widgets []DashboardWidget
 	// HeaderLinks adds shortcuts to the shared header in module order.
@@ -93,6 +137,11 @@ type Module struct {
 	SearchProviders []SearchProvider
 	// Permissions declares RBAC permission keys registered when Access is installed.
 	Permissions []string
+	// DoctorChecks contributes optional diagnostic checks executed by flint:doctor.
+	DoctorChecks func(ctx context.Context, strict bool) []DoctorCheck
+	// DefaultAuthorize supplies an optional fallback policy inherited by this module's
+	// widgets (and resources/actions in Wave 2) when no explicit policy is set.
+	DefaultAuthorize func(*web.Request) error
 	// Package registers this optional module's Laravel services and external routes.
 	Package  laravel.Package
 	Validate func() error
@@ -334,6 +383,7 @@ const (
 	ActivityWidget     WidgetKind = "activity"
 	ActionsWidget      WidgetKind = "actions"
 	MonitorWidget      WidgetKind = "monitor"
+	TableWidget        WidgetKind = "table"
 	CustomWidget       WidgetKind = "custom"
 )
 
@@ -397,11 +447,34 @@ type WidgetChart struct {
 	YLabels      map[string]string `json:"yLabels,omitempty"`
 }
 
+// WidgetTableColumn defines one column in a dashboard table widget.
+type WidgetTableColumn struct {
+	Key    string            `json:"key"`
+	Label  string            `json:"label"`
+	Labels map[string]string `json:"labels,omitempty"`
+	Align  string            `json:"align,omitempty"` // left | center | right
+}
+
+// WidgetTableCell holds one display cell in a dashboard table widget.
+type WidgetTableCell struct {
+	Text        string `json:"text"`
+	Tone        string `json:"tone,omitempty"` // neutral | info | success | warning | danger
+	URL         string `json:"url,omitempty"`
+	Destination string `json:"-"`
+}
+
+// WidgetTable carries structured columns and rows for a TableWidget.
+type WidgetTable struct {
+	Columns []WidgetTableColumn          `json:"columns"`
+	Rows    []map[string]WidgetTableCell `json:"rows"`
+}
+
 // WidgetData is display data, never executable content.
 type WidgetData struct {
 	Value string       `json:"value,omitempty"`
 	Delta *WidgetDelta `json:"delta,omitempty"`
 	Chart *WidgetChart `json:"chart,omitempty"`
+	Table *WidgetTable `json:"table,omitempty"`
 	Items []WidgetItem `json:"items,omitempty"`
 	Data  any          `json:"data,omitempty"`
 }

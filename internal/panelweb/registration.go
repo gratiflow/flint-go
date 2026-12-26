@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"slices"
 
+	"go.laravel.com/web"
+
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -49,18 +51,27 @@ func PatchApply(p ResourcePatch, target any) error {
 
 // Registration binds a typed model declaration to a resource at startup.
 type Registration struct {
-	key       string
-	modelType reflect.Type
-	compile   func(map[string]resource.Upload, []ResourcePatch) (laravelmodel.Compiled, error)
+	key         string
+	modelType   reflect.Type
+	defaultAuth func(*web.Request) error
+	compile     func(map[string]resource.Upload, []ResourcePatch, func(*web.Request) error) (laravelmodel.Compiled, error)
 }
 
 // NewRegistration builds a two-phase resource registration supporting typed patches.
 func NewRegistration(
 	key string,
 	modelType reflect.Type,
-	compile func(map[string]resource.Upload, []ResourcePatch) (laravelmodel.Compiled, error),
+	compile func(map[string]resource.Upload, []ResourcePatch, func(*web.Request) error) (laravelmodel.Compiled, error),
 ) Registration {
 	return Registration{key: key, modelType: modelType, compile: compile}
+}
+
+// WithDefaultAuthorize attaches a fallback module authorization check to a registration.
+func WithDefaultAuthorize(r Registration, auth func(*web.Request) error) Registration {
+	if r.defaultAuth == nil {
+		r.defaultAuth = auth
+	}
+	return r
 }
 
 // RegistrationKey returns the declared resource key.
@@ -87,7 +98,7 @@ func CompileRegistration(
 			)
 		}
 	}
-	compiled, err := registration.compile(profiles, patches)
+	compiled, err := registration.compile(profiles, patches, registration.defaultAuth)
 	if err != nil {
 		return nil, fmt.Errorf("compile resource: %w", err)
 	}

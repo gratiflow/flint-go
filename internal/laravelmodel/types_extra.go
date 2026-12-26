@@ -41,7 +41,7 @@ func isDBJSONType(typ reflect.Type) bool {
 func isNativeTypedKind(kind string) bool {
 	switch kind {
 	case resource.Date, resource.DateTime, resource.Decimal, resource.Float, resource.JSON,
-		resource.KeyValue, resource.JSONRepeater, resource.Tags, resource.ActionFile:
+		resource.KeyValue, resource.JSONRepeater, resource.JSONObject, resource.Tags, resource.ActionFile:
 		return true
 	default:
 		return false
@@ -70,7 +70,14 @@ func compatibleFieldType(field resource.Field, typ reflect.Type) error {
 		if typ.Kind() == reflect.Float64 {
 			return nil
 		}
-	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.Tags:
+	case resource.Password:
+		if field.Read || field.Sortable || field.Filter || field.Searchable {
+			return errors.New("password fields cannot be readable, sorted, filtered or searched")
+		}
+		if typ.Kind() == reflect.String {
+			return nil
+		}
+	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.JSONObject, resource.Tags:
 		if field.Sortable || field.Filter || field.Searchable {
 			return errors.New("JSON fields cannot be sorted, filtered or searched")
 		}
@@ -116,6 +123,10 @@ func validateExtraJSONFieldConfig(field resource.Field, typ reflect.Type) error 
 		}
 		if valField.Type.Kind() != reflect.Slice {
 			return fmt.Errorf("JSON repeater field %q requires db.JSON[[]Item], got %s", field.Key, typ)
+		}
+	case resource.JSONObject:
+		if valField.Type.Kind() != reflect.Struct {
+			return fmt.Errorf("JSON object field %q requires db.JSON[Struct], got %s", field.Key, typ)
 		}
 	}
 	return nil
@@ -186,6 +197,12 @@ func (b binding) decodeExtraJSON(raw json.RawMessage, operation resource.Operati
 		return val, fieldProblem{}, true
 	case resource.JSONRepeater:
 		val, problem := b.decodeJSONRepeaterRaw(trimmed)
+		if problem.code != "" {
+			return nil, problem, true
+		}
+		return val, fieldProblem{}, true
+	case resource.JSONObject:
+		val, problem := b.decodeJSONObjectRaw(trimmed)
 		if problem.code != "" {
 			return nil, problem, true
 		}
@@ -415,6 +432,28 @@ func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
 			sanitized[i] = cleanRow
 		}
 		encoded, err := json.Marshal(sanitized)
+		if err != nil {
+			return nil, b.invalidValue()
+		}
+		return b.decodeJSONRaw(encoded)
+	}
+	return b.decodeJSONRaw(trimmed)
+}
+
+func (b binding) decodeJSONObjectRaw(trimmed []byte) (any, fieldProblem) {
+	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
+		return nil, problem
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(trimmed, &obj); err != nil || obj == nil {
+		return nil, b.invalidValue()
+	}
+	if cfg := b.field.JSONObject; cfg != nil && len(cfg.Fields) > 0 {
+		cleanObj, problem := sanitizeJSONRepeaterRow(obj, cfg.Fields)
+		if problem.code != "" {
+			return nil, problem
+		}
+		encoded, err := json.Marshal(cleanObj)
 		if err != nil {
 			return nil, b.invalidValue()
 		}
@@ -709,6 +748,13 @@ func (b binding) decodeExtraGoValue(input any, operation resource.Operation) (an
 		}
 		val, problem := b.decodeJSONRepeaterRaw(raw)
 		return val, problem, true
+	case resource.JSONObject:
+		raw, err := json.Marshal(input)
+		if err != nil {
+			return nil, b.invalidValue(), true
+		}
+		val, problem := b.decodeJSONObjectRaw(raw)
+		return val, problem, true
 	case resource.Tags:
 		raw, err := json.Marshal(input)
 		if err != nil {
@@ -856,7 +902,7 @@ func (b binding) publicExtraValue(value reflect.Value) (any, bool) {
 			return nil, true
 		}
 		return f, true
-	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.Tags:
+	case resource.JSON, resource.KeyValue, resource.JSONRepeater, resource.JSONObject, resource.Tags:
 		return value.Interface(), true
 	default:
 		return nil, false

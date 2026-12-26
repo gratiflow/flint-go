@@ -15,13 +15,42 @@ import (
 const (
 	// QueuesView permits reading the configured queue snapshots.
 	QueuesView = monitormod.QueuesView
+	// QueuesRetry permits triggering an idempotent retry on an external queue job.
+	QueuesRetry = monitormod.QueuesRetry
+	// HealthView permits reading the service health page and dashboard widget.
+	HealthView = monitormod.HealthView
+	// HealthOK indicates a healthy service check.
+	HealthOK = monitormod.HealthOK
+	// HealthWarning indicates a degraded or warning service check.
+	HealthWarning = monitormod.HealthWarning
+	// HealthFailed indicates a failed service check.
+	HealthFailed = monitormod.HealthFailed
+	// HealthSkipped indicates a skipped service check.
+	HealthSkipped = monitormod.HealthSkipped
 	// WorkflowsView permits reading configured workflow runs.
 	WorkflowsView = workflowmonitor.View
 	// WorkflowsErrorsView permits reading workflow failure diagnostics.
 	WorkflowsErrorsView = workflowmonitor.ErrorsView
 	// ModelFieldsView is the permission registered for the model field map with Access.
 	ModelFieldsView = modelfields.View
+	// AdminInvitationWorkflowName is the native Laravel Workflow name for Flint admin invitations.
+	AdminInvitationWorkflowName = "flint.admin-invitation.v1"
 )
+
+// AdminInvitationScenario returns the built-in workflow monitor metadata for
+// Flint's administrator invitation workflow so hosts do not copy internal step names.
+func AdminInvitationScenario() WorkflowScenario {
+	return WorkflowScenario{
+		Title: "Administrator invitation",
+		Steps: map[string]string{
+			"queue delivery":      "Queue invitation email",
+			"settle invitation 1": "Confirm invitation state",
+		},
+		SafeErrors: map[string]string{
+			"administrator invitation did not reach a terminal state": "Invitation state could not be confirmed",
+		},
+	}
+}
 
 type (
 	// QueueOptions configures read-only queue monitoring targets and optional snapshots.
@@ -32,16 +61,36 @@ type (
 	QueueSnapshot = monitormod.QueueSnapshot
 	// QueueSnapshotSource reads one queue from a host-owned backend.
 	QueueSnapshotSource = monitormod.QueueSnapshotSource
+	// ExternalQueueAttempt records one historical execution attempt of an external job.
+	ExternalQueueAttempt = monitormod.ExternalQueueAttempt
+	// ExternalQueueJob is a safe projection of one job in a host-owned external queue.
+	ExternalQueueJob = monitormod.ExternalQueueJob
+	// ExternalQueueAdapter connects an inspectable external queue to the queue monitor.
+	ExternalQueueAdapter = monitormod.ExternalQueueAdapter
+	// HealthStatus classifies one service health reading.
+	HealthStatus = monitormod.HealthStatus
+	// HealthCheckResult is one service or background worker health reading.
+	HealthCheckResult = monitormod.HealthCheckResult
+	// HealthSource reads health checks from a host dependency or background worker.
+	HealthSource = monitormod.HealthSource
+	// HealthConfig configures the built-in read-only service health module.
+	HealthConfig = monitormod.HealthConfig
 	// WorkflowConfig controls which native runs a panel may show.
 	WorkflowConfig = workflowmonitor.Config
 	// WorkflowScenario describes an explicitly visible workflow type.
 	WorkflowScenario = workflowmonitor.Scenario
 )
 
-// Queues exposes read-only depths from Laravel's configured queue drivers
-// and optional host-owned queue snapshots.
+// Queues exposes read-only depths from Laravel's configured queue drivers,
+// optional host-owned queue snapshots, and external queue adapters.
 func Queues(options QueueOptions) panelweb.Module {
 	return monitormod.QueueModule(options, modadminauth.Text)
+}
+
+// Health adds a read-only service health page and optional dashboard monitor
+// widget backed by host-provided health sources.
+func Health(cfg HealthConfig) panelweb.Module {
+	return monitormod.HealthModule(cfg)
 }
 
 // Workflows adds optional read-only views of the native Laravel journal.

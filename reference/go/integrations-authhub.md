@@ -11,41 +11,46 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(config Config) *Provider` · [Source](../../integrations/authhub/provider.go#L43)
+`func New(config Config) *Provider` · [Source](../../integrations/authhub/provider.go#L58)
 
 ## Types
 
 ### Config
 
-`type Config struct` · [Source](../../integrations/authhub/provider.go#L26)
+`type Config struct` · [Source](../../integrations/authhub/provider.go#L31)
 
 Config pins the authority, OIDC client and durable encryption key.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Issuer`](../../integrations/authhub/provider.go#L27) | `string` |
-| [`ClientID`](../../integrations/authhub/provider.go#L27) | `string` |
-| [`ClientSecret`](../../integrations/authhub/provider.go#L27) | `string` |
-| [`ProjectID`](../../integrations/authhub/provider.go#L27) | `string` |
-| [`StorageKey`](../../integrations/authhub/provider.go#L27) | `string` |
-| [`ReverseProxy`](../../integrations/authhub/provider.go#L28) | `bool` |
+| [`Issuer`](../../integrations/authhub/provider.go#L32) | `string` |
+| [`ClientID`](../../integrations/authhub/provider.go#L32) | `string` |
+| [`ClientSecret`](../../integrations/authhub/provider.go#L32) | `string` |
+| [`ProjectID`](../../integrations/authhub/provider.go#L32) | `string` |
+| [`StorageKey`](../../integrations/authhub/provider.go#L32) | `string` |
+| [`ReverseProxy`](../../integrations/authhub/provider.go#L33) | `bool` |
+| [`CAFile`](../../integrations/authhub/provider.go#L35) | `string` CAFile optionally points to a PEM CA bundle trusted when talking to the AuthHub issuer. |
+| [`PostgresSchema`](../../integrations/authhub/provider.go#L38) | `string` PostgresSchema optionally isolates gossoclient tables into a dedicated PostgreSQL schema. Empty preserves the default search&#95;path (v1.0.0-rc.1 compatible). |
+| [`LogoutURL`](../../integrations/authhub/provider.go#L40) | `string` LogoutURL optionally redirects the browser after provider-side logout. |
 
 ### Provider
 
-`type Provider struct` · [Source](../../integrations/authhub/provider.go#L32)
+`type Provider struct` · [Source](../../integrations/authhub/provider.go#L44)
 
 Provider owns the SDK client and borrows the host's writer pool.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../integrations/authhub/provider.go#L190) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../integrations/authhub/provider.go#L210) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
-| [`Check`](../../integrations/authhub/provider.go#L255) | `Check(ctx context.Context, proof adminauth.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
-| [`Discard`](../../integrations/authhub/provider.go#L277) | `Discard(ctx context.Context, proof adminauth.SSOProof) error` |
-| [`FactorSettingsURL`](../../integrations/authhub/provider.go#L87) | `FactorSettingsURL() string` |
-| [`Migrations`](../../integrations/authhub/provider.go#L91) | `Migrations() []db.Migration` |
-| [`Prepare`](../../integrations/authhub/provider.go#L173) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../integrations/authhub/provider.go#L117) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../integrations/authhub/provider.go#L45) | `Validate(origin string, requireMFA bool) error` |
-| [`ValidateCallback`](../../integrations/authhub/provider.go#L49) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../integrations/authhub/provider.go#L225) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |
+| [`Begin`](../../integrations/authhub/provider.go#L259) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../integrations/authhub/provider.go#L279) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
+| [`Check`](../../integrations/authhub/provider.go#L324) | `Check(ctx context.Context, proof adminauth.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
+| [`Discard`](../../integrations/authhub/provider.go#L346) | `Discard(ctx context.Context, proof adminauth.SSOProof) error` |
+| [`FactorSettingsURL`](../../integrations/authhub/provider.go#L114) | `FactorSettingsURL() string` |
+| [`Logout`](../../integrations/authhub/provider.go#L363) | `Logout(ctx context.Context, w http.ResponseWriter, _ *http.Request, proof adminauth.SSOProof, remote bool) (string, error)` Logout clears the local AuthHub browser cookie and, when remote is true, revokes the exact stored binding at AuthHub and returns any configured LogoutURL. |
+| [`Migrations`](../../integrations/authhub/provider.go#L118) | `Migrations() []db.Migration` |
+| [`Prepare`](../../integrations/authhub/provider.go#L242) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../integrations/authhub/provider.go#L179) | `Ready(ctx context.Context) error` |
+| [`SupportsProviderLogout`](../../integrations/authhub/provider.go#L359) | `SupportsProviderLogout() bool` SupportsProviderLogout reports that AuthHub can revoke the provider session binding. |
+| [`Validate`](../../integrations/authhub/provider.go#L60) | `Validate(origin string, requireMFA bool) error` |
+| [`ValidateCallback`](../../integrations/authhub/provider.go#L64) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
+| [`Verify`](../../integrations/authhub/provider.go#L294) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |

@@ -106,6 +106,9 @@ func (p *Service) readIndependentRealtimeSession(ctx context.Context, id string)
 	}
 	mfa, _ := current.Value[bool](adminMFAKey)
 	sso := current.Exists(ssoSessionKey)
+	if p.config.SSOOnly() && !sso {
+		return RealtimeSession{}, resource.ErrForbidden
+	}
 	binding, _ := current.Value[ssoSession](ssoSessionKey)
 	if err := p.checkRealtimeMFA(ctx, account, sso && !binding.Social, mfa); err != nil {
 		return RealtimeSession{}, err
@@ -158,7 +161,9 @@ func (p *Service) renewRealtimeSSO(r *web.Request, id string) (RealtimeSession, 
 		if !ok {
 			return ssoSession{}, resource.ErrForbidden
 		}
-		proof, allowed, err := verifySSOProof(r, p.config.Providers, p.config.Security.MFA, account.ID, binding)
+		proof, allowed, err := verifySSOProofWithPolicy(
+			r, p.config.Providers, p.config.Security.MFA, p.config.AuthorizeSSO, account.ID, binding,
+		)
 		if err != nil {
 			return ssoSession{}, err
 		}
@@ -232,6 +237,14 @@ func (p *Service) realtimeSSODeadline(
 			return time.Time{}, errors.Join(rbac.ErrUnavailable, err)
 		}
 		return time.Time{}, resource.ErrForbidden
+	}
+	if p.config.AuthorizeSSO != nil {
+		if err := p.config.AuthorizeSSO(ctx, proof.SSOProof); err != nil {
+			if errors.Is(err, ErrSSOUnavailable) {
+				return time.Time{}, errors.Join(rbac.ErrUnavailable, err)
+			}
+			return time.Time{}, resource.ErrForbidden
+		}
 	}
 	link, err := adminauth.FindSSOLink(ctx, proof.Issuer, proof.Subject)
 	if db.IsNotFound(err) || err == nil && (link.AccountID != account.ID || link.ProviderKey != proof.Provider) {

@@ -72,24 +72,80 @@ func (t *timer) snapshot() Timing {
 
 var statusClasses = [...]string{"other", "1xx", "2xx", "3xx", "4xx", "5xx"}
 
+// Event describes one bounded, non-sensitive runtime metric observation.
+type Event struct {
+	Kind     string
+	Name     string
+	Outcome  string
+	Duration time.Duration
+}
+
+// Observer records runtime and background activity using the Null Object pattern.
+// Implementations must be safe for concurrent use without nil checks at call sites.
+type Observer interface {
+	Install(options *laravel.Options)
+	Observe(ctx context.Context, event Event)
+}
+
+// NoopObserver is the default Null Object observer that discards all events.
+type NoopObserver struct{}
+
+// Install leaves Laravel options untouched.
+func (NoopObserver) Install(*laravel.Options) {}
+
+// Observe discards the event.
+func (NoopObserver) Observe(context.Context, Event) {}
+
+// NormalizeObserver returns o when non-nil or a NoopObserver otherwise.
+func NormalizeObserver(o Observer) Observer {
+	if o == nil {
+		return NoopObserver{}
+	}
+	return o
+}
+
 // Monitor contains only local counters and a reference to the selected pool.
 // The zero value is off.
 type Monitor struct {
-	cfg     Config
-	http    [len(statusClasses)]timer
-	jobs    [queue.Failed + 1]timer
-	pool    atomic.Pointer[sql.DB]
-	imports importCounters
+	cfg       Config
+	http      [len(statusClasses)]timer
+	jobs      [queue.Failed + 1]timer
+	pool      atomic.Pointer[sql.DB]
+	imports   importCounters
+	installed atomic.Bool
 }
+
+var _ Observer = (*Monitor)(nil)
 
 // New creates a monitor. Call Install once before Laravel boots.
 func New(cfg Config) *Monitor { return &Monitor{cfg: cfg} }
+
+// Observe records a runtime or background event when monitoring is enabled.
+func (m *Monitor) Observe(ctx context.Context, event Event) {
+	if m == nil || (m.cfg.Mode != Basic && m.cfg.Mode != Extended) {
+		return
+	}
+	switch event.Outcome {
+	case "ok", "completed", "processed":
+		m.jobs[queue.Outcome(0)].record(event.Duration)
+	case "retry", "released", "retrying":
+		m.jobs[queue.Retrying].record(event.Duration)
+	case "failed", "error":
+		m.jobs[queue.Failed].record(event.Duration)
+	}
+	if ctx != nil {
+		m.observePool(ctx)
+	}
+}
 
 // Install preserves host listeners and middleware. Off leaves the options
 // untouched. The single JobProcessed event includes final failures as well
 // as intermediate attempts, so no JobFailed listener is needed.
 func (m *Monitor) Install(options *laravel.Options) {
-	if m.cfg.Mode != Basic && m.cfg.Mode != Extended {
+	if m == nil || (m.cfg.Mode != Basic && m.cfg.Mode != Extended) {
+		return
+	}
+	if !m.installed.CompareAndSwap(false, true) {
 		return
 	}
 	prior := options.Middleware

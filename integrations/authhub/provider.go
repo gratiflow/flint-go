@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,10 +23,21 @@ import (
 	"github.com/gratiflow/flint-go/adminauth"
 )
 
+const authhubCookieName = "__Host-flint-sso"
+
+var pgSchemaName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]{0,62}$`)
+
 // Config pins the authority, OIDC client and durable encryption key.
 type Config struct {
 	Issuer, ClientID, ClientSecret, ProjectID, StorageKey string
 	ReverseProxy                                          bool
+	// CAFile optionally points to a PEM CA bundle trusted when talking to the AuthHub issuer.
+	CAFile string
+	// PostgresSchema optionally isolates gossoclient tables into a dedicated PostgreSQL schema.
+	// Empty preserves the default search_path (v1.0.0-rc.1 compatible).
+	PostgresSchema string
+	// LogoutURL optionally redirects the browser after provider-side logout.
+	LogoutURL string
 }
 
 // Provider owns the SDK client and borrows the host's writer pool.
@@ -38,7 +50,10 @@ type Provider struct {
 	callbackPath string
 }
 
-var _ adminauth.SSOWithCallback = (*Provider)(nil)
+var (
+	_ adminauth.SSOWithCallback = (*Provider)(nil)
+	_ adminauth.SSOWithLogout   = (*Provider)(nil)
+)
 
 func New(config Config) *Provider { return &Provider{config: config} }
 
@@ -65,6 +80,18 @@ func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool
 	if err != nil || len(key) != 32 || p.config.ClientID == "" || p.config.ClientSecret == "" {
 		return errors.New("flint AuthHub: configure client ID, secret and a base64 32-byte storage key")
 	}
+	if p.config.PostgresSchema != "" && !pgSchemaName.MatchString(p.config.PostgresSchema) {
+		return errors.New("flint AuthHub: invalid PostgreSQL schema identifier")
+	}
+	if strings.ContainsRune(p.config.CAFile, 0) {
+		return errors.New("flint AuthHub: invalid CAFile path")
+	}
+	if p.config.LogoutURL != "" {
+		u, err := url.Parse(p.config.LogoutURL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
+			return errors.New("flint AuthHub: LogoutURL must be an HTTPS URL")
+		}
+	}
 	origin = strings.TrimRight(origin, "/")
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -89,29 +116,64 @@ func (p *Provider) FactorSettingsURL() string {
 }
 
 func (p *Provider) Migrations() []db.Migration {
+	schemaName := p.config.PostgresSchema
 	return []db.Migration{{Name: "2026_12_04_010009_flint_authhub_store", Run: func(ctx context.Context) error {
 		writer := db.From(ctx).Writer()
-		var ddl string
-		switch writer.Dialect() {
-		case db.Postgres:
-			ddl = browser.Schema()
-		case db.SQLite:
-			ddl = browser.SQLiteSchema()
-		case db.MySQL:
-			ddl = browser.MySQLSchema()
-		default:
-			return errors.New("flint AuthHub: requires PostgreSQL, SQLite or MySQL")
+		if writer.Dialect() == db.Postgres && schemaName != "" {
+			return migratePostgresSchema(ctx, writer, schemaName)
 		}
-		for statement := range strings.SplitSeq(ddl, ";") {
-			if strings.TrimSpace(statement) == "" {
-				continue
-			}
-			if _, err := writer.Exec(ctx, statement); err != nil {
-				return errors.New("flint AuthHub: cannot migrate OIDC store")
-			}
+		ddl, err := dialectDDL(writer.Dialect())
+		if err != nil {
+			return err
 		}
-		return nil
+		return execDDLStatements(ddl, func(stmt string) error {
+			_, execErr := writer.Exec(ctx, stmt)
+			return execErr
+		})
 	}}}
+}
+
+func migratePostgresSchema(ctx context.Context, writer *db.DB, schemaName string) error {
+	if !pgSchemaName.MatchString(schemaName) {
+		return errors.New("flint AuthHub: invalid PostgreSQL schema identifier")
+	}
+	return db.Transaction(writer.Context(ctx), func(tx context.Context) error {
+		if _, err := db.Exec(tx, `CREATE SCHEMA IF NOT EXISTS "`+schemaName+`"`); err != nil {
+			return errors.New("flint AuthHub: cannot create PostgreSQL schema")
+		}
+		if _, err := db.Exec(tx, `SET LOCAL search_path TO "`+schemaName+`"`); err != nil {
+			return errors.New("flint AuthHub: cannot select PostgreSQL schema")
+		}
+		return execDDLStatements(browser.Schema(), func(stmt string) error {
+			_, execErr := db.Exec(tx, stmt)
+			return execErr
+		})
+	})
+}
+
+func dialectDDL(dialect db.Dialect) (string, error) {
+	switch dialect {
+	case db.Postgres:
+		return browser.Schema(), nil
+	case db.SQLite:
+		return browser.SQLiteSchema(), nil
+	case db.MySQL:
+		return browser.MySQLSchema(), nil
+	default:
+		return "", errors.New("flint AuthHub: requires PostgreSQL, SQLite or MySQL")
+	}
+}
+
+func execDDLStatements(ddl string, execFn func(string) error) error {
+	for statement := range strings.SplitSeq(ddl, ";") {
+		if strings.TrimSpace(statement) == "" {
+			continue
+		}
+		if err := execFn(statement); err != nil {
+			return errors.New("flint AuthHub: cannot migrate OIDC store")
+		}
+	}
+	return nil
 }
 
 func (p *Provider) Ready(ctx context.Context) error { _, err := p.runtime(ctx); return err }
@@ -134,7 +196,11 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	var err error
 	switch writer.Dialect() {
 	case db.Postgres:
-		store, err = browser.NewPostgresStore(ctx, pool)
+		if p.config.PostgresSchema != "" {
+			store, err = browser.NewPostgresStoreWithSchema(ctx, pool, p.config.PostgresSchema)
+		} else {
+			store, err = browser.NewPostgresStore(ctx, pool)
+		}
 	case db.SQLite:
 		store, err = browser.NewSQLiteStore(ctx, pool)
 	case db.MySQL:
@@ -149,8 +215,11 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	options := []browser.Option{
 		browser.WithIssuer(strings.TrimRight(p.config.Issuer, "/")), browser.WithOrigin(p.origin),
 		browser.WithClientID(p.config.ClientID), browser.WithClientSecret(p.config.ClientSecret),
-		browser.WithStorageKey(key), browser.WithStore(store), browser.WithCookieName("__Host-flint-sso"),
+		browser.WithStorageKey(key), browser.WithStore(store), browser.WithCookieName(authhubCookieName),
 		browser.WithCallback(p.origin + p.callbackPath),
+	}
+	if p.config.CAFile != "" {
+		options = append(options, browser.WithIssuerCAFile(p.config.CAFile))
 	}
 	if p.config.ProjectID == "" {
 		options = append(options, browser.WithAuthHubClientBoundProject())
@@ -284,6 +353,32 @@ func (p *Provider) Discard(ctx context.Context, proof adminauth.SSOProof) error 
 		return errors.New("flint AuthHub: discard requires a callback result")
 	}
 	return mapError(c.DiscardCallback(ctx, outcome))
+}
+
+// SupportsProviderLogout reports that AuthHub can revoke the provider session binding.
+func (*Provider) SupportsProviderLogout() bool { return true }
+
+// Logout clears the local AuthHub browser cookie and, when remote is true,
+// revokes the exact stored binding at AuthHub and returns any configured LogoutURL.
+func (p *Provider) Logout(
+	ctx context.Context, w http.ResponseWriter, _ *http.Request, proof adminauth.SSOProof, remote bool,
+) (string, error) {
+	http.SetCookie(w, &http.Cookie{
+		Name: authhubCookieName, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
+	if !remote {
+		return "", nil
+	}
+	if proof.Binding != "" {
+		var binding browser.Binding
+		if json.Unmarshal([]byte(proof.Binding), &binding) == nil {
+			if c, err := p.runtime(ctx); err == nil {
+				_ = c.RevokeBinding(ctx, binding)
+			}
+		}
+	}
+	return p.config.LogoutURL, nil
 }
 
 func toFlint(value browser.Proof) adminauth.SSOProof {

@@ -6,11 +6,14 @@ import (
 	"os/signal"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
+
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 type serverPanelKey struct{}
@@ -30,6 +33,18 @@ func (p *Panel) ServerReady() bool {
 	}
 	ops := p.operations.Load()
 	return ops != nil && !ops.serverUnavailable.Load()
+}
+
+// InstallOptions attaches optional Laravel-level hooks required by enabled
+// panel features (such as the SQL Inspector QueryListener and telemetry Observer).
+// Panel.Run calls InstallOptions automatically; hosts that mount Flint via
+// laravel.Options.Packages and RunServerRuntime should call it once before laravel.New.
+func (p *Panel) InstallOptions(options *laravel.Options) {
+	if p == nil || options == nil {
+		return
+	}
+	p.config.Inspector.Install(options)
+	p.config.Observer.Install(options)
 }
 
 // Run registers the panel alongside the host's packages and runs Laravel's
@@ -52,6 +67,7 @@ func (p *Panel) run(
 	if !slices.Contains(options.Packages, laravel.Package(p)) {
 		options.Packages = append(slices.Clone(options.Packages), p)
 	}
+	p.InstallOptions(&options)
 	ctx, stop := context.WithCancel(context.WithValue(parent, serverPanelKey{}, p))
 	defer stop()
 	var app *laravel.App
@@ -151,10 +167,20 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 	if serve == nil {
 		return errors.New("flint: server runtime requires a serve function")
 	}
+	if err := p.validateIndependentOrigin(ops.app.App); err != nil {
+		return err
+	}
 	ops.serverRuntimeStarted.Store(true)
+	var served atomic.Bool
+	rawServe := serve
+	wrappedServe := func(ctx context.Context) error {
+		served.Store(true)
+		return rawServe(ctx)
+	}
+	chain := wrappedServe
 	for _, run := range slices.Backward(ops.serverRuntimes) {
-		next := serve
-		serve = func(ctx context.Context) error { return run(ctx, next) }
+		next := chain
+		chain = func(ctx context.Context) error { return run(ctx, next) }
 	}
 	ctx = context.WithValue(ctx, serverPanelKey{}, p)
 	ctx, cancel := context.WithCancel(ctx)
@@ -176,23 +202,27 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 		}
 		defer p.Access().Stop()
 	}
+	runServe := func() error {
+		start := time.Now()
+		err := chain(ctx)
+		if err == nil && !served.Load() && ctx.Err() == nil {
+			ops.serverUnavailable.Store(true)
+			err = errors.New("flint: HTTP service returned without serving")
+		}
+		outcome := telemetryOutcomeOK
+		if err != nil {
+			outcome = telemetryOutcomeError
+		}
+		p.config.Observer.Observe(ctx, telemetry.Event{
+			Kind: "runtime", Name: "server", Outcome: outcome, Duration: time.Since(start),
+		})
+		return err
+	}
 	if !p.config.independentAuth {
-		return serve(ctx)
+		return runServe()
 	}
 
-	maintain := p.Auth().RunMailCleanup
-	if p.config.adminSecurity.Mail != nil {
-		maintain = p.Auth().RunMail
-	}
-	stopped := make(chan error, 1)
-	go func() {
-		err := maintain(ctx)
-		if err == nil && ctx.Err() == nil {
-			err = errors.New("flint: auth mail maintenance stopped unexpectedly")
-		}
-		stopped <- err
-		cancel()
-	}()
+	stopped := p.startAuthMailMaintenance(ctx, cancel)
 	defer func() {
 		cancel()
 		workerErr := <-stopped
@@ -200,5 +230,30 @@ func (p *Panel) RunServerRuntime(ctx context.Context, serve func(context.Context
 			result = errors.Join(result, workerErr)
 		}
 	}()
-	return serve(ctx)
+	return runServe()
+}
+
+func (p *Panel) startAuthMailMaintenance(ctx context.Context, cancel context.CancelFunc) <-chan error {
+	maintain := p.Auth().RunMailCleanup
+	if p.config.adminSecurity.Mail != nil {
+		maintain = p.Auth().RunMail
+	}
+	stopped := make(chan error, 1)
+	go func() {
+		start := time.Now()
+		err := maintain(ctx)
+		if err == nil && ctx.Err() == nil {
+			err = errors.New("flint: auth mail maintenance stopped unexpectedly")
+		}
+		outcome := telemetryOutcomeOK
+		if err != nil && !errors.Is(err, context.Canceled) {
+			outcome = telemetryOutcomeError
+		}
+		p.config.Observer.Observe(ctx, telemetry.Event{
+			Kind: "mail_outbox", Name: "maintain", Outcome: outcome, Duration: time.Since(start),
+		})
+		stopped <- err
+		cancel()
+	}()
+	return stopped
 }

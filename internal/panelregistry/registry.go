@@ -99,6 +99,9 @@ func Compile(modules []panelweb.Module, bundle clientbundle.Bundle, basePath str
 			return nil, fmt.Errorf("flint: module %q: %w", module.ID, err)
 		}
 	}
+	if err := reg.applyNavigationPatches(ordered); err != nil {
+		return nil, fmt.Errorf("flint: %w", err)
+	}
 	if err := reg.compileContributions(hooks); err != nil {
 		return nil, err
 	}
@@ -471,11 +474,62 @@ func (reg *Registry) addContributions(module panelweb.Module) error {
 	}
 	reg.HeaderLinks = append(reg.HeaderLinks, module.HeaderLinks...)
 	for _, widget := range module.Widgets {
+		if widget.Authorize == nil && widget.Permission == "" && widget.Destination == "" && module.DefaultAuthorize != nil {
+			widget.Authorize = module.DefaultAuthorize
+		}
 		reg.Widgets = append(reg.Widgets, widget)
 		if widget.Kind == panelweb.CustomWidget && strings.TrimSpace(widget.Component) != "" {
 			if _, exists := reg.WidgetComponents[widget.Component]; !exists {
 				reg.WidgetComponents[widget.Component] = module.ID
 			}
+		}
+	}
+	return nil
+}
+
+func (reg *Registry) applyNavigationPatches(ordered []panelweb.Module) error {
+	for _, module := range ordered {
+		for _, patch := range module.NavigationPatches {
+			if err := reg.applySingleNavigationPatch(module.ID, patch); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (reg *Registry) applySingleNavigationPatch(moduleID string, patch panelweb.NavigationPatch) error {
+	if patch.ID == "" || patch.ID == panelweb.HomeDestination {
+		return fmt.Errorf("module %q: invalid navigation relocation target %q", moduleID, patch.ID)
+	}
+	dest, exists := reg.NavByID[patch.ID]
+	if !exists {
+		return fmt.Errorf("module %q: cannot relocate unknown navigation destination %q", moduleID, patch.ID)
+	}
+	if _, parameterized := reg.pageOnly[patch.ID]; parameterized {
+		return fmt.Errorf("module %q: cannot relocate parameterized route destination %q into menu", moduleID, patch.ID)
+	}
+	if patch.Parent != "" {
+		dest.Parent = patch.Parent
+	}
+	if patch.Order != nil {
+		dest.Order = *patch.Order
+	}
+	if patch.Icon != "" {
+		dest.Icon = patch.Icon
+	}
+	if patch.Title != "" {
+		dest.Title = patch.Title
+	}
+	if len(patch.Titles) > 0 {
+		dest.Titles = maps.Clone(patch.Titles)
+	}
+	dest.Hidden = false
+	reg.NavByID[patch.ID] = dest
+	for i := range reg.Navigation {
+		if reg.Navigation[i].ID == patch.ID {
+			reg.Navigation[i] = dest
+			break
 		}
 	}
 	return nil

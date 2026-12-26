@@ -150,7 +150,31 @@ async function save() {
           <polyline :points="chart" stroke="currentColor" fill="none" stroke-width="2.5"
                     stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
         </svg>
-        <ul v-if="rows.length" class="flint-widget-items">
+        <div v-if="widget.table?.rows?.length" class="flint-widget-table-wrap">
+          <table class="flint-widget-table">
+            <thead>
+              <tr>
+                <th v-for="col in widget.table.columns" :key="col.key" scope="col" :data-align="col.align">
+                  {{ localized(locale.language, col.label, col.labels) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, ri) in widget.table.rows" :key="ri">
+                <td v-for="col in widget.table.columns" :key="col.key" :data-align="col.align">
+                  <template v-if="!row[col.key]">–</template>
+                  <Link v-else-if="row[col.key].url" :href="row[col.key].url!">
+                    <Badge v-if="row[col.key].tone" :tone="row[col.key].tone">{{ row[col.key].text }}</Badge>
+                    <template v-else>{{ row[col.key].text }}</template>
+                  </Link>
+                  <Badge v-else-if="row[col.key].tone" :tone="row[col.key].tone">{{ row[col.key].text }}</Badge>
+                  <template v-else>{{ row[col.key].text }}</template>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ul v-else-if="rows.length" class="flint-widget-items">
           <li v-for="(item, i) in rows" :key="i" :data-flint-tooltip="item.tooltip" :tabindex="item.tooltip && !item.url ? 0 : undefined">
             <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
               <span>{{ item.label }}</span><Icon v-if="widget.kind === 'actions'" name="chevron" />
@@ -160,7 +184,7 @@ async function save() {
             <small>{{ item.detail }}</small>
           </li>
         </ul>
-        <p v-else-if="!widget.value && !widget.chart?.series?.length" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
+        <p v-else-if="!widget.value && !widget.chart?.series?.length && !widget.table?.rows?.length" class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
       </template>
     </section>
   </div>

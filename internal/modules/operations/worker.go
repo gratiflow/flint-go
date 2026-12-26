@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -235,7 +236,8 @@ func operationFailure(err error) string {
 		return importing.FailureStale
 	case errors.Is(err, importing.ErrInvalid):
 		return importing.FailureInvalid
-	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied), errors.Is(err, panel.ErrOperationUnavailable):
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, rbac.ErrDenied), errors.Is(err, panel.ErrOperationUnavailable),
+		errors.Is(err, auth.ErrUnauthenticated):
 		return "forbidden"
 	case errors.Is(err, resource.ErrInvalidQuery), errors.Is(err, ErrOperationExpired):
 		return OperationFailed

@@ -106,6 +106,35 @@ func ProvisionAdmin(
 	})
 }
 
+// ProvisionSSOAdmin atomically creates the first SSO-only owner account
+// (empty password hash) and executes onCreate (e.g. inserting the SSO link and audit)
+// under the setup and generation locks.
+func ProvisionSSOAdmin(
+	ctx context.Context, builtInAccess, browser bool, email string,
+	onCreate func(context.Context, int64) error,
+) (int64, uint64, error) {
+	var createdID int64
+	gen, err := changeAdminOwner(ctx, builtInAccess, func(ctx context.Context, state adminSetupState) (int64, error) {
+		if browser && state.Complete {
+			return 0, ErrAdminSetupClosed
+		}
+		exists, err := adminAccounts(ctx).Exists(ctx)
+		if err != nil {
+			return 0, err
+		}
+		if exists {
+			return 0, ErrAdminSetupClosed
+		}
+		id, err := insertAdmin(ctx, email, "", onCreate)
+		if err != nil {
+			return 0, err
+		}
+		createdID = id
+		return id, nil
+	})
+	return createdID, gen, err
+}
+
 // ProvisionAdditionalAdmin creates a regular account only in an existing
 // installation. An empty catalog must still use the atomic owner bootstrap.
 func ProvisionAdditionalAdmin(

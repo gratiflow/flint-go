@@ -20,21 +20,28 @@ import (
 	"github.com/gratiflow/flint-go/internal/panelregistry"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbacsql"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 // DoctorConfig describes the selected panel and its optional migration sources.
 type DoctorConfig struct {
-	AuditSources                   map[string]*db.DB
-	Journal                        *audit.Journal
-	Client                         panelweb.Client
-	CustomClient                   bool
-	BasePath, TablePrefix, AppEnv  string
-	Vite                           *vite.Vite
-	BuiltInAccess, IndependentAuth bool
-	RequiresServerRuntime          bool
-	BundleError                    string
-	SSO                            []db.Migration
-	SSOReady                       map[string]func(context.Context) error
+	AuditSources                              map[string]*db.DB
+	Journal                                   *audit.Journal
+	Client                                    panelweb.Client
+	CustomClient                              bool
+	BasePath, TablePrefix, AppEnv, AppURL     string
+	QueueDefault, WorkflowStore               string
+	Vite                                      *vite.Vite
+	BuiltInAccess, HasAccess, IndependentAuth bool
+	HasAuthMail, InvitationsEnabled           bool
+	OriginError                               string
+	InspectorQueries                          bool
+	InspectorInstalled                        func() bool
+	RequiresServerRuntime                     bool
+	BundleError                               string
+	SSO                                       []db.Migration
+	SSOReady                                  map[string]func(context.Context) error
+	SSOCallbacks                              map[string]string
 }
 
 // Snapshot captures immutable inputs for the diagnostic command at registration.
@@ -42,16 +49,11 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	models map[string]laravelmodel.Compiled,
 ) DoctorSnapshot {
 	tables := rbacsql.RequiredTables(cfg.IndependentAuth, cfg.BuiltInAccess)
-	modules := make([]string, 0, len(registry.Ordered))
-	for _, mod := range registry.Ordered {
-		modules = append(modules, mod.ID)
-		maps.Copy(tables, panelweb.RequiredTables(mod))
-	}
+	modules, moduleChecks := snapshotModules(registry, tables)
+	unguardedWidgets := snapshotUnguardedWidgets(cfg.HasAccess, registry)
 
 	var journalMigrations []string
 	var histories []auditTarget
-	var imports []importTarget
-	var capabilityErrors []string
 	if cfg.Journal != nil {
 		journalMigrations = appendUniqueMigrations(nil, cfg.Journal.Migrations())
 		for _, key := range slices.Sorted(maps.Keys(cfg.AuditSources)) {
@@ -61,40 +63,8 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			})
 		}
 	}
-	resources := make([]DoctorResource, 0, len(models))
-	for _, key := range slices.Sorted(maps.Keys(models)) {
-		def := models[key].Definition()
-		if err := bundle.CheckCapabilities(def); err != nil {
-			capabilityErrors = append(capabilityErrors, err.Error())
-		}
-		if imp, ok := models[key].(laravelmodel.Importable); ok && imp.CanApplyImport() && imp.ImportConnection() != nil {
-			imports = append(imports, importTarget{
-				resource: key, connection: imp.ImportConnection(), queued: imp.CanQueueImport(),
-			})
-		}
-		if cfg.Journal != nil {
-			if model, ok := models[key].(interface {
-				laravelmodel.HistoryDatabase
-				HasJournalHistory() bool
-			}); ok && model.HasJournalHistory() {
-				histories = append(histories, auditTarget{
-					resource: key, name: model.HistoryConnectionName(), connection: model.HistoryConnection(),
-					migrations: journalMigrations,
-				})
-			}
-		}
-		var customComponents []string
-		for _, field := range def.Fields {
-			if field.Component != "" && !slices.Contains(customComponents, field.Component) {
-				customComponents = append(customComponents, field.Component)
-			}
-		}
-		resources = append(resources, DoctorResource{
-			Key:              def.Key,
-			FieldCount:       len(def.Fields),
-			CustomComponents: customComponents,
-		})
-	}
+	resSnap := snapshotResources(cfg.Journal != nil, journalMigrations, bundle, models)
+	histories = append(histories, resSnap.histories...)
 
 	// Record history may live on a business connection while export and
 	// staff profile events are always written on the application connection.
@@ -103,16 +73,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		histories = append(histories, auditTarget{name: panelWriter, migrations: journalMigrations, strictOnly: true})
 	}
 
-	migrationNames := appendUniqueMigrations(make([]string, 0, len(registry.Migrations)), registry.Migrations)
-	if cfg.BuiltInAccess {
-		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
-	}
-	if cfg.IndependentAuth {
-		maps.Copy(tables, adminauth.RequiredTables(cfg.SSO != nil))
-		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
-		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
-		migrationNames = appendUniqueMigrations(migrationNames, cfg.SSO)
-	}
+	migrationNames := collectSnapshotMigrations(cfg, registry, tables)
 
 	var viteHotFile string
 	if cfg.Vite != nil {
@@ -122,11 +83,15 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 	return DoctorSnapshot{
 		ClientMetadata:        clientMetadata(bundle.Manifest),
 		models:                maps.Clone(models),
-		capabilityErrors:      capabilityErrors,
+		capabilityErrors:      resSnap.capabilityErrors,
 		ssoReady:              maps.Clone(cfg.SSOReady),
+		ssoCallbacks:          maps.Clone(cfg.SSOCallbacks),
+		moduleChecks:          moduleChecks,
+		uploadCheckers:        resSnap.uploadCheckers,
+		unguardedWidgets:      unguardedWidgets,
 		tables:                tables,
 		histories:             histories,
-		imports:               imports,
+		imports:               resSnap.imports,
 		Client:                string(cfg.Client),
 		BundleError:           cfg.BundleError,
 		Contract:              bundle.Contract,
@@ -136,8 +101,17 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		BasePath:              cfg.BasePath,
 		TablePrefix:           cfg.TablePrefix,
 		IndependentAuth:       cfg.IndependentAuth,
+		HasAccess:             cfg.HasAccess,
+		HasAuthMail:           cfg.HasAuthMail,
+		InvitationsEnabled:    cfg.InvitationsEnabled,
+		OriginError:           cfg.OriginError,
+		InspectorQueries:      cfg.InspectorQueries,
+		inspectorInstalled:    cfg.InspectorInstalled,
 		RequiresServerRuntime: cfg.RequiresServerRuntime,
 		AppEnv:                cfg.AppEnv,
+		AppURL:                cfg.AppURL,
+		QueueDefault:          cfg.QueueDefault,
+		WorkflowStore:         cfg.WorkflowStore,
 		ViteConfigured:        cfg.Vite != nil,
 		ViteHotFile:           viteHotFile,
 		Modules:               modules,
@@ -151,8 +125,119 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		RequiredSlots:         maps.Clone(registry.SlotOwners),
 		RequiredSettings:      maps.Clone(registry.SettingSlots),
 		RequiredWidgets:       maps.Clone(registry.WidgetComponents),
-		Resources:             resources,
+		Resources:             resSnap.resources,
 	}
+}
+
+func snapshotModules(
+	registry *panelregistry.Registry, tables map[string][]string,
+) ([]string, []func(context.Context, bool) []panelweb.DoctorCheck) {
+	modules := make([]string, 0, len(registry.Ordered))
+	var moduleChecks []func(context.Context, bool) []panelweb.DoctorCheck
+	for _, mod := range registry.Ordered {
+		modules = append(modules, mod.ID)
+		maps.Copy(tables, panelweb.RequiredTables(mod))
+		if mod.DoctorChecks != nil {
+			moduleChecks = append(moduleChecks, mod.DoctorChecks)
+		}
+	}
+	return modules, moduleChecks
+}
+
+func snapshotUnguardedWidgets(hasAccess bool, registry *panelregistry.Registry) []string {
+	if !hasAccess {
+		return nil
+	}
+	var unguarded []string
+	for _, w := range registry.Widgets {
+		if w.Permission == "" && w.Destination == "" && w.Authorize == nil {
+			unguarded = append(unguarded, w.Key)
+		}
+	}
+	return unguarded
+}
+
+type resourceSnapshot struct {
+	resources        []DoctorResource
+	histories        []auditTarget
+	imports          []importTarget
+	capabilityErrors []string
+	uploadCheckers   []resource.UploadDoctorChecker
+}
+
+func snapshotResources(
+	hasJournal bool,
+	journalMigrations []string,
+	bundle clientbundle.Bundle,
+	models map[string]laravelmodel.Compiled,
+) resourceSnapshot {
+	snap := resourceSnapshot{resources: make([]DoctorResource, 0, len(models))}
+	seenCheckers := map[any]bool{}
+	for _, key := range slices.Sorted(maps.Keys(models)) {
+		def := models[key].Definition()
+		if err := bundle.CheckCapabilities(def); err != nil {
+			snap.capabilityErrors = append(snap.capabilityErrors, err.Error())
+		}
+		if imp, ok := models[key].(laravelmodel.Importable); ok && imp.CanApplyImport() && imp.ImportConnection() != nil {
+			snap.imports = append(snap.imports, importTarget{
+				resource: key, connection: imp.ImportConnection(), queued: imp.CanQueueImport(),
+			})
+		}
+		if hasJournal {
+			if model, ok := models[key].(interface {
+				laravelmodel.HistoryDatabase
+				HasJournalHistory() bool
+			}); ok && model.HasJournalHistory() {
+				snap.histories = append(snap.histories, auditTarget{
+					resource: key, name: model.HistoryConnectionName(), connection: model.HistoryConnection(),
+					migrations: journalMigrations,
+				})
+			}
+		}
+		customComponents, checkers := snapshotFieldDiagnostics(def.Fields, seenCheckers)
+		snap.uploadCheckers = append(snap.uploadCheckers, checkers...)
+		snap.resources = append(snap.resources, DoctorResource{
+			Key:              def.Key,
+			FieldCount:       len(def.Fields),
+			CustomComponents: customComponents,
+		})
+	}
+	return snap
+}
+
+func snapshotFieldDiagnostics(
+	fields []resource.Field, seenCheckers map[any]bool,
+) ([]string, []resource.UploadDoctorChecker) {
+	var customComponents []string
+	var uploadCheckers []resource.UploadDoctorChecker
+	for _, field := range fields {
+		if field.Component != "" && !slices.Contains(customComponents, field.Component) {
+			customComponents = append(customComponents, field.Component)
+		}
+		if field.Upload != nil && field.Upload.Resumable != nil {
+			if checker, ok := field.Upload.Resumable.(resource.UploadDoctorChecker); ok && !seenCheckers[checker] {
+				seenCheckers[checker] = true
+				uploadCheckers = append(uploadCheckers, checker)
+			}
+		}
+	}
+	return customComponents, uploadCheckers
+}
+
+func collectSnapshotMigrations(
+	cfg DoctorConfig, registry *panelregistry.Registry, tables map[string][]string,
+) []string {
+	migrationNames := appendUniqueMigrations(make([]string, 0, len(registry.Migrations)), registry.Migrations)
+	if cfg.BuiltInAccess {
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.Migrations())
+	}
+	if cfg.IndependentAuth {
+		maps.Copy(tables, adminauth.RequiredTables(cfg.SSO != nil))
+		migrationNames = appendUniqueMigrations(migrationNames, adminauth.Migrations())
+		migrationNames = appendUniqueMigrations(migrationNames, rbacsql.AdminSetupMigrations())
+		migrationNames = appendUniqueMigrations(migrationNames, cfg.SSO)
+	}
+	return migrationNames
 }
 
 func clientMetadata(m clientbundle.Manifest) ClientMetadata {

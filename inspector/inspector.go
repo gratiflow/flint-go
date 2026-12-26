@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	laravel "go.laravel.com"
@@ -58,6 +59,9 @@ type Access struct {
 // Off elsewhere. Only an explicit scoped Debug can reveal SQL in production.
 type Config struct {
 	Enabled, Development bool
+	// AllowProductionDebug permits Default/scope Debug settings outside development
+	// when Authorize also returns Access{Max: Debug, ProductionDebug: true}.
+	AllowProductionDebug bool
 	Default              *Settings
 	Resources            map[string]Settings
 	Pages                map[string]Settings
@@ -71,6 +75,7 @@ type Inspector struct {
 	base       Settings
 	tablePages map[string]bool
 	queries    bool
+	installed  atomic.Bool
 }
 
 // New freezes the configuration. A missing policy denies all access.
@@ -79,13 +84,13 @@ func New(cfg Config) *Inspector {
 		return nil
 	}
 	i := &Inspector{cfg: cfg, tablePages: make(map[string]bool)}
-	if cfg.Development {
+	if cfg.Development || cfg.AllowProductionDebug {
 		i.base.Mode = Debug
 	}
 	if cfg.Default != nil {
 		i.base = *cfg.Default
 	}
-	if !cfg.Development && i.base.Mode == Debug {
+	if !cfg.Development && !cfg.AllowProductionDebug && i.base.Mode == Debug {
 		i.base.Mode = Detailed
 	}
 	i.cfg.Default = nil
@@ -125,6 +130,9 @@ func (i *Inspector) Install(options *laravel.Options) {
 	if i == nil || !i.queries {
 		return
 	}
+	if !i.installed.CompareAndSwap(false, true) {
+		return
+	}
 	host := options.QueryListener
 	options.QueryListener = func(ctx context.Context, q db.ExecutedQuery) {
 		if host != nil {
@@ -135,6 +143,12 @@ func (i *Inspector) Install(options *laravel.Options) {
 		}
 	}
 }
+
+// QueriesEnabled reports whether the inspector collects SQL queries.
+func (i *Inspector) QueriesEnabled() bool { return i != nil && i.queries }
+
+// Installed reports whether Install attached the SQL QueryListener to Laravel options.
+func (i *Inspector) Installed() bool { return i != nil && i.installed.Load() }
 
 func (s Settings) visible() bool {
 	return s.Mode > Off && s.Mode <= Debug && (!s.HideFooter || !s.HideHeader)

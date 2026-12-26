@@ -99,8 +99,7 @@ go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
 Ожидаемые версии: `github.com/gratiflow/flint-go v1.0.0-rc.1` и
-`go.laravel.com v0.5.0`. До публикации тега используйте локальный
-checkout или прокси. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+`go.laravel.com v0.5.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
 `v0.1.0-rc.1` ([подробнее об интеграциях](integrations.md)).
 

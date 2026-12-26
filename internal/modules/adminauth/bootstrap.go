@@ -2,16 +2,20 @@ package adminauth
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
+	"go.laravel.com/date"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -87,9 +91,20 @@ func (h *Handler) showAdminSetup(r *web.Request) *web.Response {
 }
 
 func (h *Handler) adminSetupPage(r *web.Request, message string, status int) *web.Response {
-	return guestAuthPage(r, guestSetup, map[string]any{
+	props := map[string]any{
 		"setupURL": h.url(adminSetupPath), "loginURL": h.config.LoginURL, "message": message,
-	}, "Set up the first administrator", status, false)
+		guestSSOOnlyKey: h.config.SSOOnly(),
+	}
+	if h.config.SSOOnly() {
+		var choices []guestChoice
+		for _, p := range h.config.Providers {
+			if p.social == nil {
+				choices = append(choices, guestChoice{Value: p.Key, Label: p.Label})
+			}
+		}
+		props["ssoChoices"] = choices
+	}
+	return guestAuthPage(r, guestSetup, props, "Set up the first administrator", status, false)
 }
 
 func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
@@ -101,6 +116,7 @@ func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 		Password     string `json:"password"`
 		Confirmation string `json:"confirmation"`
 		Token        string `json:"token"`
+		Provider     string `json:"provider"`
 	}
 	if err := r.BindInto(&form); err != nil || len(form.Token) != sha256.Size*2 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)
@@ -109,6 +125,26 @@ func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 	provided := sha256.Sum256([]byte(strings.ToLower(form.Token)))
 	if subtle.ConstantTimeCompare(expected[:], provided[:]) != 1 {
 		return h.adminSetupPage(r, "Check the setup token and form fields.", http.StatusUnprocessableEntity)
+	}
+	if h.config.SSOOnly() {
+		email, ok := adminauth.NormalizeAdminEmail(form.Email)
+		if !ok {
+			return h.adminSetupPage(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
+		}
+		provider, ok := h.resolveSSOOnlyProvider(form.Provider)
+		if !ok {
+			return h.adminSetupPage(r, "Select an SSO provider.", http.StatusUnprocessableEntity)
+		}
+		intent := ssoSetupIntent{
+			ID: rand.Text(), Provider: provider.Key, Email: email,
+			Expires: date.Now(r).Add(5 * time.Minute).Unix(),
+		}
+		r.Session().Put(ssoSetupIntentKey, intent)
+		q := url.Values{"setupIntent": {intent.ID}, guestFreshParam: {"1"}}
+		if provider.Key != adminauth.DefaultSSOProvider {
+			q.Set(providerQuery, provider.Key)
+		}
+		return Redirect(h.authPath("sso") + "?" + q.Encode())
 	}
 	if form.Password != form.Confirmation {
 		return h.adminSetupPage(r, "The passwords do not match.", http.StatusUnprocessableEntity)
@@ -130,6 +166,11 @@ func (h *Handler) submitAdminSetup(r *web.Request) *web.Response {
 		return h.adminSetupPage(r, "Administrator setup is temporarily unavailable.", http.StatusServiceUnavailable)
 	}
 	adminauth.LogSecurity(ctx, action, "succeeded")
+	if h.host.UsesBuiltInAccess() && h.host.SeedStarterRoles != nil {
+		if seededGen := h.host.SeedStarterRoles(context.WithoutCancel(ctx), h.config.TablePrefix); seededGen > generation {
+			generation = seededGen
+		}
+	}
 	h.host.PublishOwnerChange(context.WithoutCancel(ctx), h.config.TablePrefix, generation)
 	r.Session().Invalidate()
 	return web.Redirect(h.config.LoginURL).WithStatus(http.StatusSeeOther)
@@ -153,7 +194,25 @@ func (p *Service) ProvisionCommands(prefix string) []laravel.Command {
 	}
 }
 
+func (h *Handler) resolveSSOOnlyProvider(requested string) (method, bool) {
+	if requested != "" {
+		p, ok := h.config.Providers.lookup(requested)
+		return p, ok && p.social == nil
+	}
+	for _, p := range h.config.Providers {
+		if p.social == nil {
+			return p, true
+		}
+	}
+	return method{}, false
+}
+
 func (p *Service) provisionCLIAdmin(ctx context.Context, prefix, email, digest string) error {
+	if p.config.SSOOnly() {
+		return errors.New(
+			"flint: password account provisioning is disabled in SignInSSOOnly mode; use FirstAdminSetupToken or OwnerSSO",
+		)
+	}
 	const createAction, setupAction = "admin.create.cli", "admin.setup.cli"
 	ctx = adminauth.WithOperation(ctx)
 	tryAdditional := func() (bool, error) {
@@ -178,6 +237,11 @@ func (p *Service) provisionCLIAdmin(ctx context.Context, prefix, email, digest s
 		return err
 	}
 	adminauth.LogSecurity(ctx, setupAction, "succeeded")
+	if p.host.UsesBuiltInAccess() && p.host.SeedStarterRoles != nil {
+		if seededGen := p.host.SeedStarterRoles(context.WithoutCancel(ctx), prefix); seededGen > generation {
+			generation = seededGen
+		}
+	}
 	p.host.PublishOwnerChange(context.WithoutCancel(ctx), prefix, generation)
 	return nil
 }

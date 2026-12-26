@@ -41,7 +41,7 @@ go run . flint:admin:create admin@example.test
 go run . serve
 ```
 
-Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here.
+Keep the generated `.env` private. For an existing installation, reuse it and skip initialization. Use `key:generate --show` in this checkout: the plain command writes to the Go module root, not the starter directory. Run the commands from this directory so Laravel loads this application's environment and SQLite opens `./starter.sqlite` here. In a fresh Git checkout of this repository, build local Flint client bundles once from the repository root (`make deps ui-build`) before `go run . serve` (`make starter-assets` already includes it); external Go applications importing `github.com/gratiflow/flint-go-assets/{react,vue}` need no UI build.
 
 Open `http://localhost:8000/admin/login` and use the account
 and password you just created. The local seed only creates the Laravel site

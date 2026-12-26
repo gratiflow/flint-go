@@ -6,7 +6,7 @@ panel (`adminauth.Module()`) to an AuthHub OpenID Connect issuer.
 ## Installation
 
 ```sh
-go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0
+go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.1
 ```
 
 ## Configuration

@@ -267,8 +267,8 @@ type mcpIssueForm struct {
 	Code          string          `json:"code"`
 }
 
-func (s *Service) issue(ctx context.Context, account adminauth.Account, generation uint64,
-	form mcpIssueForm,
+func (s *Service) issueWithFreshSSO(ctx context.Context, account adminauth.Account, generation uint64,
+	form mcpIssueForm, ssoFreshAt int64,
 ) (mcpKey, string, error) {
 	lifetime, err := s.lifetimePolicy.lifetime(form.Days)
 	if err != nil {
@@ -320,7 +320,15 @@ func (s *Service) issue(ctx context.Context, account adminauth.Account, generati
 		return key.insert(tx, s.security, lifetime)
 	}
 	ctx = adminauth.WithOperation(ctx)
-	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
+	hasPwd, pwdErr := adminauth.HasPassword(ctx, account.ID)
+	if pwdErr != nil {
+		return mcpKey{}, "", pwdErr
+	}
+	if !hasPwd {
+		err = adminauth.WithFreshAccountSSO(ctx, account, ssoFreshAt, rbacsql.LockGeneration, apply)
+	} else {
+		err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
+	}
 	if err != nil {
 		return mcpKey{}, "", err
 	}

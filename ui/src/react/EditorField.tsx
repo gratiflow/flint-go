@@ -10,6 +10,7 @@ import type { FileRemoval } from '../shared/editor.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
+import { currencyDecimals, formatMinorDecimal, parseDecimalToMinor, resolveFieldCurrency } from '../shared/money.ts'
 import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
@@ -25,6 +26,8 @@ import { RichTextField } from './RichTextField.tsx'
 import { ColorField } from './ColorField.tsx'
 import { KeyValueField } from './KeyValueField.tsx'
 import { JSONRepeaterField } from './JSONRepeaterField.tsx'
+import { JSONObjectField } from './JSONObjectField.tsx'
+import { Icon } from './Icon.tsx'
 import { TagsField } from './TagsField.tsx'
 import { PivotFieldsEditor } from './PivotFieldsEditor.tsx'
 import { QuickCreateModal } from './QuickCreateModal.tsx'
@@ -84,8 +87,13 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
   const id = prefix + `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
   const Custom = field.component ? customFields[field.component] : undefined
-  const hint = !Custom && !choices && field.kind === 'integer' && currencyInputHint(field.currency, language)
+  const resolvedCurrency = resolveFieldCurrency(field, record)
+  const decimalScale = field.moneyInput ? currencyDecimals(resolvedCurrency) : (field.scaleDecimals ?? 0)
+  const useDecimalInt = field.kind === 'integer' && (!!field.moneyInput || decimalScale > 0)
+  const hint = !Custom && !choices && field.kind === 'integer' && !useDecimalInt && currencyInputHint(resolvedCurrency, language)
   const [rejected, setRejected] = useState(false)
+  const [showPassword, setShowPassword] = useState(false)
+  const [decimalDraft, setDecimalDraft] = useState(() => useDecimalInt ? formatMinorDecimal(value, decimalScale) : '')
   const [quickCreateOpen, setQuickCreateOpen] = useState(false)
   const [quickCreateBtn, setQuickCreateBtn] = useState<HTMLButtonElement | null>(null)
   const [morphTypeDraft, setMorphTypeDraft] = useState('')
@@ -93,6 +101,12 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
   const actionFileInput = useRef<HTMLInputElement>(null)
   const actionFileSeq = useRef(0)
   useEffect(() => setRejected(false), [value, field.key])
+  useEffect(() => {
+    if (!useDecimalInt) return
+    const parsed = parseDecimalToMinor(decimalDraft, decimalScale)
+    const current = value == null ? '' : String(value)
+    if (parsed !== current) setDecimalDraft(formatMinorDecimal(value, decimalScale))
+  }, [value, decimalScale, useDecimalInt, field.key])
   useEffect(() => { setMorphTypeDraft(''); setActionFileError('') }, [field.key])
   const morphValue = field.kind === 'morph_to' && typeof value === 'string' ? value : ''
   const morphColon = morphValue.indexOf(':')
@@ -283,6 +297,19 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
               </Suspense>
           : field.kind === 'json_repeater'
             ? <JSONRepeaterField id={id} field={field} value={value} disabled={disabled} errorId={errorID} onChange={onChange} />
+          : field.kind === 'json_object'
+            ? <JSONObjectField id={id} field={field} value={value} disabled={disabled} errorId={errorID} onChange={onChange} />
+          : field.kind === 'password'
+            ? <div className="flint-password-field">
+                <input {...attributes} type={showPassword ? 'text' : 'password'} autoComplete="new-password"
+                  value={value == null ? '' : String(value)}
+                  onChange={event => editText(event.currentTarget)} />
+                <button type="button" className="flint-button flint-button-secondary flint-button-sm"
+                  disabled={disabled} aria-label={t(showPassword ? 'Hide password' : 'Show password')}
+                  onClick={() => setShowPassword(s => !s)}>
+                  <Icon name="eye" />
+                </button>
+              </div>
           : field.kind === 'tags'
             ? <TagsField id={id} field={field} value={value} disabled={disabled} errorId={errorID}
                 placeholder={attributes.placeholder} onChange={onChange} />
@@ -290,6 +317,14 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
             ? <textarea {...attributes} value={String(value ?? '')}
                 onChange={event => {
                   editText(event.currentTarget)
+                }} />
+          : useDecimalInt
+            ? <input {...attributes} type="text" inputMode="decimal" value={decimalDraft}
+                onChange={event => {
+                  const raw = event.currentTarget.value
+                  setDecimalDraft(raw)
+                  const minor = parseDecimalToMinor(raw, decimalScale)
+                  if (minor !== null) onChange(minor)
                 }} />
             : <input {...attributes} type="text" value={value == null ? '' : String(value)}
                 inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
@@ -307,7 +342,7 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
       </div>}
       {hint && <p id={`${id}-hint`} className="flint-field-hint">
         <span>{hint}</span>
-        {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, field.currency)}</span>}
+        {/^-?\d+$/.test(String(value)) && <span className="flint-money-preview">{display(value, language, resolvedCurrency)}</span>}
       </p>}
       {!field.rating && !field.upload && !field.gallery && !field.tree && field.kind !== 'action_file' && field.kind !== 'morph_to' && !choices && field.nullable && !field.required && value != null && (
         <button className="flint-clear" type="button" disabled={disabled} onClick={() => onChange(null)}>

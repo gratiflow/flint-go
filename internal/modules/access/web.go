@@ -33,7 +33,7 @@ func (p *Service) BindWebAccess(r *web.Request, management bool, permission stri
 	}
 	// Management checks membership and access.manage on the authoritative source.
 	ctx = context.WithValue(ctx, verifiedWebAccess{}, accessIdentity{p.State, principal})
-	if r.Method == http.MethodPost && permission == "" {
+	if r.Method == http.MethodPost && permission == "" && r.URL != nil && r.URL.Path == panelweb.URL(panelweb.BasePath(ctx), Path) {
 		return r.WithContext(ctx), nil
 	}
 	observedAt := time.Now()
@@ -73,7 +73,15 @@ func IsRoute(installed bool, route panelweb.Route) bool {
 	if route.Destination == ID && route.Path == Path {
 		return true
 	}
-	return route.Destination == AdministratorsID &&
-		route.Path == AdministratorsPath &&
-		(route.Page == AdministratorsPage || route.Page == AdministratorGridPage)
+	if route.Destination != AdministratorsID {
+		return false
+	}
+	if route.Path == AdministratorsPath &&
+		(route.Page == AdministratorsPage || route.Page == AdministratorGridPage) {
+		return true
+	}
+	return (route.Method == http.MethodDelete || route.Method == http.MethodPatch || route.Method == http.MethodPost) &&
+		(route.Path == administratorRecordPath ||
+			route.Path == administratorRecordPath+"/restore" ||
+			route.Path == administratorRecordPath+"/name")
 }

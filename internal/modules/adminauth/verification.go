@@ -98,7 +98,7 @@ func (h *Handler) verifyEmailSubmit(r *web.Request) *web.Response {
 // Recheck the original login before issuing a code as well as consuming it.
 func (h *Handler) checkPendingEmailLogin(r *web.Request, p emailPending) *web.Response {
 	s := h.config.Security
-	valid, err := validateSSOSession(r, h.config.Providers, s.MFA, p.Account.ID)
+	valid, err := validateSSOSessionWithConfig(r, h.config, p.Account.ID)
 	if err != nil {
 		return authFailure(r, err)
 	}

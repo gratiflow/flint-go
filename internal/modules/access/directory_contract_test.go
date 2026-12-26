@@ -25,7 +25,7 @@ func TestAdministratorDirectoryNegotiatesAdditivePageContract(t *testing.T) {
 		{
 			name:   "new directory page",
 			bundle: []string{AdministratorsPage, AdministratorGridPage},
-			page:   AdministratorGridPage, mutations: 2,
+			page:   AdministratorGridPage, mutations: 4,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -55,7 +55,8 @@ func checkAdministratorDirectoryRoutes(t *testing.T, module panelweb.Module, pag
 			reads++
 			continue
 		}
-		if route.ReadOnlyView || route.Method != http.MethodDelete && route.Method != http.MethodPatch {
+		if route.ReadOnlyView ||
+			route.Method != http.MethodDelete && route.Method != http.MethodPatch && route.Method != http.MethodPost {
 			t.Fatalf("unexpected directory mutation boundary: %+v", route)
 		}
 		mutations++

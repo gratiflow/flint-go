@@ -46,7 +46,11 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
         </div>
         <MCPDuration v-if="mcpKeys.lifetime" :policy="mcpKeys.lifetime" />
         <MCPResources :options="mcpKeys.resources" :state="state" :select="controller.select" />
-        <div class="flint-field">
+        <div v-if="mcpKeys.ssoReauth && !mcpKeys.ssoFresh && mcpKeys.ssoReauthUrl" class="flint-field">
+          <p class="flint-field-hint">{{ t('Re-authenticate with SSO to issue a new MCP key.') }}</p>
+          <a class="flint-button flint-button-secondary" :href="mcpKeys.ssoReauthUrl">{{ t('Re-authenticate with SSO') }}</a>
+        </div>
+        <div v-else-if="!mcpKeys.ssoReauth" class="flint-field">
           <label for="mcp-current">{{ t('Current password') }}</label>
           <input id="mcp-current" name="current" type="password" required autocomplete="current-password">
         </div>
@@ -55,7 +59,7 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <input id="mcp-code" name="code" required maxlength="32" autocomplete="one-time-code">
         </div>
         <div class="flint-actions">
-          <button type="submit" class="flint-button" :disabled="state.busy">{{ t('Create key') }}</button>
+          <button type="submit" class="flint-button" :disabled="state.busy || (mcpKeys.ssoReauth && !mcpKeys.ssoFresh)">{{ t('Create key') }}</button>
           <button v-if="mcpKeys.sendCodeUrl" type="submit" class="flint-button flint-button-secondary" name="sendCode"
             formnovalidate :disabled="state.busy">{{ t('Send verification code') }}</button>
           <button type="button" class="flint-button flint-button-secondary" :disabled="state.busy" @click="controller.close">{{ t('Cancel') }}</button>

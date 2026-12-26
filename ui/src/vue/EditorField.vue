@@ -14,6 +14,7 @@ import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, Pending
 import type { FileRemoval } from '../shared/editor.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
+import { currencyDecimals, formatMinorDecimal, parseDecimalToMinor, resolveFieldCurrency } from '../shared/money.ts'
 import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
@@ -29,6 +30,8 @@ import RichTextField from './RichTextField.vue'
 import ColorField from './ColorField.vue'
 import KeyValueField from './KeyValueField.vue'
 import JSONRepeaterField from './JSONRepeaterField.vue'
+import JSONObjectField from './JSONObjectField.vue'
+import Icon from './Icon.vue'
 import TagsField from './TagsField.vue'
 import PivotFieldsEditor from './PivotFieldsEditor.vue'
 import QuickCreateModal from './QuickCreateModal.vue'
@@ -161,9 +164,26 @@ const options = computed(() => props.choices)
 const id = computed(() => (props.prefix ?? '') + 'field-' + props.field.key)
 const errorID = computed(() => props.error ? id.value + '-error' : undefined)
 const custom = computed(() => props.field.component ? customFields[props.field.component] : undefined)
-const hint = computed(() => !custom.value && !props.choices && props.field.kind === 'integer' &&
-  currencyInputHint(props.field.currency, locale.value.language))
+const resolvedCurrency = computed(() => resolveFieldCurrency(props.field, props.record))
+const decimalScale = computed(() => props.field.moneyInput ? currencyDecimals(resolvedCurrency.value) : (props.field.scaleDecimals ?? 0))
+const useDecimalInt = computed(() => props.field.kind === 'integer' && (!!props.field.moneyInput || decimalScale.value > 0))
+const hint = computed(() => !custom.value && !props.choices && props.field.kind === 'integer' && !useDecimalInt.value &&
+  currencyInputHint(resolvedCurrency.value, locale.value.language))
 const rejected = ref(false)
+const showPassword = ref(false)
+const decimalDraft = ref(useDecimalInt.value ? formatMinorDecimal(props.modelValue, decimalScale.value) : '')
+watch([() => props.modelValue, decimalScale, useDecimalInt, () => props.field.key], () => {
+  if (!useDecimalInt.value) return
+  const parsed = parseDecimalToMinor(decimalDraft.value, decimalScale.value)
+  const current = props.modelValue == null ? '' : String(props.modelValue)
+  if (parsed !== current) decimalDraft.value = formatMinorDecimal(props.modelValue, decimalScale.value)
+})
+function updateDecimalInt(event: Event) {
+  const raw = (event.currentTarget as HTMLInputElement).value
+  decimalDraft.value = raw
+  const minor = parseDecimalToMinor(raw, decimalScale.value)
+  if (minor !== null) emit('update:modelValue', minor)
+}
 watch([() => props.modelValue, () => props.field.key], () => { rejected.value = false })
 const limit = computed(() => textLimit(props.field, props.modelValue, rejected.value, t))
 const attributes = computed(() => ({
@@ -312,11 +332,24 @@ function update(event: Event) {
                 @update:model-value="emit('update:modelValue', $event)" />
     <JSONRepeaterField v-else-if="field.kind === 'json_repeater'" :id="id" :field="field" :model-value="modelValue"
                        :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <JSONObjectField v-else-if="field.kind === 'json_object'" :id="id" :field="field" :model-value="modelValue"
+                     :disabled="disabled" :error-id="errorID" @update:model-value="emit('update:modelValue', $event)" />
+    <div v-else-if="field.kind === 'password'" class="flint-password-field">
+      <input v-bind="attributes" :type="showPassword ? 'text' : 'password'" autocomplete="new-password"
+             :value="modelValue == null ? '' : String(modelValue)" @input="update">
+      <button type="button" class="flint-button flint-button-secondary flint-button-sm"
+              :disabled="disabled" :aria-label="t(showPassword ? 'Hide password' : 'Show password')"
+              @click="showPassword = !showPassword">
+        <Icon name="eye" />
+      </button>
+    </div>
     <TagsField v-else-if="field.kind === 'tags'" :id="id" :field="field" :model-value="modelValue"
                :disabled="disabled" :error-id="errorID" :placeholder="attributes.placeholder"
                @update:model-value="emit('update:modelValue', $event)" />
     <textarea v-else-if="field.kind === 'textarea'" v-bind="attributes" :value="String(modelValue ?? '')"
               @input="update" />
+    <input v-else-if="useDecimalInt" v-bind="attributes" type="text" inputmode="decimal"
+           :value="decimalDraft" @input="updateDecimalInt">
     <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
            :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
     <p v-if="slug?.preview" class="flint-field-hint" :id="id + '-slug'">{{ slug.preview }}</p>
@@ -327,7 +360,7 @@ function update(event: Event) {
     </div>
     <p v-if="hint" :id="id + '-hint'" class="flint-field-hint">
       <span>{{ hint }}</span>
-      <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, field.currency) }}</span>
+      <span v-if="/^-?\d+$/.test(String(modelValue))" class="flint-money-preview">{{ display(modelValue, locale.language, resolvedCurrency) }}</span>
     </p>
     <button v-if="!field.rating && !field.upload && !field.gallery && !field.tree && field.kind !== 'action_file' && field.kind !== 'morph_to' && !choices && field.nullable && !field.required && modelValue != null" class="flint-clear" type="button"
             :disabled="disabled" @click="emit('update:modelValue', null)">{{ t('Clear value') }}</button>

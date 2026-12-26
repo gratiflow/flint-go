@@ -11,41 +11,46 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(config Config) *Provider` · [Source](../../integrations/oidc/provider.go#L58)
+`func New(config Config) *Provider` · [Source](../../integrations/oidc/provider.go#L72)
 
 ## Types
 
 ### Config
 
-`type Config struct` · [Source](../../integrations/oidc/provider.go#L30)
+`type Config struct` · [Source](../../integrations/oidc/provider.go#L33)
 
 Config identifies a confidential client. MFAAMR is an exact value the issuer documents as proof of MFA. Leave it empty to make no MFA assertion.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Issuer`](../../integrations/oidc/provider.go#L31) | `string` |
-| [`ClientID`](../../integrations/oidc/provider.go#L31) | `string` |
-| [`ClientSecret`](../../integrations/oidc/provider.go#L31) | `string` |
-| [`MFAAMR`](../../integrations/oidc/provider.go#L32) | `string` |
-| [`FactorSettingsURL`](../../integrations/oidc/provider.go#L32) | `string` |
-| [`CheckSession`](../../integrations/oidc/provider.go#L35) | `func(context.Context, adminauth.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return adminauth.ErrSSOUnavailable for a temporary outage. |
+| [`Issuer`](../../integrations/oidc/provider.go#L34) | `string` |
+| [`ClientID`](../../integrations/oidc/provider.go#L34) | `string` |
+| [`ClientSecret`](../../integrations/oidc/provider.go#L34) | `string` |
+| [`MFAAMR`](../../integrations/oidc/provider.go#L35) | `string` |
+| [`FactorSettingsURL`](../../integrations/oidc/provider.go#L35) | `string` |
+| [`CAFile`](../../integrations/oidc/provider.go#L37) | `string` CAFile optionally points to a PEM CA bundle trusted when talking to the OIDC issuer. |
+| [`RootCAs`](../../integrations/oidc/provider.go#L39) | `*x509.CertPool` RootCAs optionally supplies a custom root certificate pool for OIDC HTTP requests. |
+| [`LogoutURL`](../../integrations/oidc/provider.go#L41) | `string` LogoutURL optionally overrides the discovered OIDC end&#95;session&#95;endpoint on provider logout. |
+| [`CheckSession`](../../integrations/oidc/provider.go#L44) | `func(context.Context, adminauth.SSOProof) error` CheckSession optionally checks a live host policy on HTTP and realtime requests. Return adminauth.ErrSSOUnavailable for a temporary outage. |
 
 ### Provider
 
-`type Provider struct` · [Source](../../integrations/oidc/provider.go#L39)
+`type Provider struct` · [Source](../../integrations/oidc/provider.go#L48)
 
 Provider is bound to one registered callback.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../integrations/oidc/provider.go#L149) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../integrations/oidc/provider.go#L174) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
-| [`Check`](../../integrations/oidc/provider.go#L256) | `Check(ctx context.Context, proof adminauth.SSOProof) error` |
-| [`Discard`](../../integrations/oidc/provider.go#L267) | `Discard(_ context.Context, proof adminauth.SSOProof) error` |
-| [`FactorSettingsURL`](../../integrations/oidc/provider.go#L98) | `FactorSettingsURL() string` |
-| [`Migrations`](../../integrations/oidc/provider.go#L99) | `Migrations() []db.Migration` |
-| [`Prepare`](../../integrations/oidc/provider.go#L138) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../integrations/oidc/provider.go#L100) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../integrations/oidc/provider.go#L60) | `Validate(origin string, requireMFA bool) error` |
-| [`ValidateCallback`](../../integrations/oidc/provider.go#L70) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../integrations/oidc/provider.go#L248) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |
+| [`Begin`](../../integrations/oidc/provider.go#L229) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../integrations/oidc/provider.go#L254) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
+| [`Check`](../../integrations/oidc/provider.go#L336) | `Check(ctx context.Context, proof adminauth.SSOProof) error` |
+| [`Discard`](../../integrations/oidc/provider.go#L347) | `Discard(_ context.Context, proof adminauth.SSOProof) error` |
+| [`FactorSettingsURL`](../../integrations/oidc/provider.go#L165) | `FactorSettingsURL() string` |
+| [`Logout`](../../integrations/oidc/provider.go#L375) | `Logout(_ context.Context, w http.ResponseWriter, _ *http.Request, _ adminauth.SSOProof, remote bool) (string, error)` Logout always clears the adapter's &#95;&#95;Host-flint-oidc-&#42; browser cookies (even on LogoutLocal) and returns the provider logout URL when remote is true. |
+| [`Migrations`](../../integrations/oidc/provider.go#L166) | `Migrations() []db.Migration` |
+| [`Prepare`](../../integrations/oidc/provider.go#L218) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../integrations/oidc/provider.go#L167) | `Ready(ctx context.Context) error` |
+| [`SupportsProviderLogout`](../../integrations/oidc/provider.go#L364) | `SupportsProviderLogout() bool` SupportsProviderLogout reports whether an explicit LogoutURL or discovered OIDC end&#95;session&#95;endpoint is available. |
+| [`Validate`](../../integrations/oidc/provider.go#L74) | `Validate(origin string, requireMFA bool) error` |
+| [`ValidateCallback`](../../integrations/oidc/provider.go#L84) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
+| [`Verify`](../../integrations/oidc/provider.go#L328) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |

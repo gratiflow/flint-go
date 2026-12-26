@@ -101,7 +101,7 @@ func (p *Service) runMCP(ctx context.Context, row operationRow) error {
 	}
 	restored, err := p.restoreOperation(ctx, row, &in)
 	if err != nil {
-		return p.endMCP(ctx, row, "forbidden")
+		return p.failOrRetryMCP(ctx, row, err)
 	}
 	end := min(row.Processed+mcpBatchSize, row.Total)
 	if row.Processed < 0 || end <= row.Processed || row.RowsCount != row.Processed {
@@ -111,7 +111,12 @@ func (p *Service) runMCP(ctx context.Context, row operationRow) error {
 		if e := p.host.MCPBatch(tx, row.ID, in.MCPProposal, row.Resource, row.Processed, end, row.Total); e != nil {
 			return e
 		}
-		changes := db.Values{opStatus: OperationQueued, opProcessed: end, opRowsCount: end, opNext: date.Now(tx).UnixMilli()}
+		// Normalize opAttempt on each committed batch so isolated transient
+		// retries on earlier chunks do not exhaust later batches.
+		changes := db.Values{
+			opStatus: OperationQueued, opAttempt: end / mcpBatchSize,
+			opProcessed: end, opRowsCount: end, opNext: date.Now(tx).UnixMilli(),
+		}
 		if end == row.Total {
 			changes = p.mcpTerminal(tx, row.Total, end, "")
 		}
@@ -139,15 +144,19 @@ func (p *Service) runMCP(ctx context.Context, row operationRow) error {
 	if errors.Is(err, resource.ErrNotFound) {
 		return p.endMCP(ctx, row, "forbidden")
 	}
-	if code := operationFailure(err); code != "" {
+	return p.failOrRetryMCP(ctx, row, err)
+}
+
+func (p *Service) failOrRetryMCP(ctx context.Context, row operationRow, cause error) error {
+	if code := operationFailure(cause); code != "" {
 		return p.endMCP(ctx, row, code)
 	}
-	// Unknown commit: never overwrite a cursor that may already have advanced.
-	// A lost connection leaves a recoverable running lease for maintenance.
+	// Unknown commit or transient lookup outage: never overwrite a cursor that
+	// may already have advanced. Retry up to operationAttempts per batch.
 	if row.Attempt-row.Processed/mcpBatchSize >= operationAttempts {
 		return p.endMCP(ctx, row, OperationFailed)
 	}
-	_, err = row.running(ctx).Update(ctx, db.Values{
+	_, err := row.running(ctx).Update(ctx, db.Values{
 		opStatus: operationRetry,
 		opNext:   date.Now(ctx).Add(operationLease - operationTimeout).UnixMilli(),
 	})

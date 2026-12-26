@@ -37,6 +37,10 @@ type Options struct {
 	IntervalSeconds *int
 	// Scope must be supplied when the principal alone does not identify a tenant.
 	Scope panel.OperationScope
+	// Connection optionally routes queued inbox notifications to a named Laravel queue connection.
+	Connection string
+	// Queue optionally routes queued inbox notifications to a named queue.
+	Queue string
 	// ResolveReference checks record visibility and returns a panel URL, or an
 	// empty string. Called only for authorized destinations.
 	ResolveReference func(r *web.Request, destination, reference string) string
@@ -59,10 +63,12 @@ type Host struct {
 
 // Service is one panel's notification center.
 type Service struct {
-	seconds int
-	scope   panel.OperationScope
-	resolve func(*web.Request, string, string) string
-	host    Host
+	seconds    int
+	scope      panel.OperationScope
+	connection string
+	queue      string
+	resolve    func(*web.Request, string, string) string
+	host       Host
 }
 
 // Feature carries the inbox service binder attached before panel compilation.
@@ -98,7 +104,14 @@ func New(options ...Options) (panelweb.Module, func(Host) *Service) {
 		},
 	})
 	return module, func(host Host) *Service {
-		return &Service{seconds: seconds, scope: opts.Scope, resolve: opts.ResolveReference, host: host}
+		return &Service{
+			seconds:    seconds,
+			scope:      opts.Scope,
+			connection: strings.TrimSpace(opts.Connection),
+			queue:      strings.TrimSpace(opts.Queue),
+			resolve:    opts.ResolveReference,
+			host:       host,
+		}
 	}
 }
 
@@ -218,7 +231,17 @@ func (s *Service) QueueNotification(ctx context.Context, msg Message) error {
 	if err != nil {
 		return err
 	}
-	return notification.Queue(ctx, msg, notification.Routes{contact.Name: contact.Value})
+	routes := notification.Routes{contact.Name: contact.Value}
+	switch {
+	case s.connection != "" && s.queue != "":
+		return notification.OnConnection(s.connection).OnQueue(s.queue).Queue(ctx, msg, routes)
+	case s.connection != "":
+		return notification.OnConnection(s.connection).Queue(ctx, msg, routes)
+	case s.queue != "":
+		return notification.OnQueue(s.queue).Queue(ctx, msg, routes)
+	default:
+		return notification.Queue(ctx, msg, routes)
+	}
 }
 
 func (s *Service) restore(ctx context.Context, recipient Recipient) (context.Context, error) {

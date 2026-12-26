@@ -294,6 +294,7 @@ fields.Gallery("gallery", "Photos", resource.GalleryUpload{
   <KeyValueField id="meta" field={metaField} value={meta} disabled={false} onChange={setMeta} />
   <JSONRepeaterField id="items" field={itemsField} value={items} disabled={false} onChange={setItems} />
   <FileUpload id="photo" label="Photo" config={config} onSelect={selectFile} />
+  <MediaPreview src={recordingUrl} mime="audio/mpeg" alt="Recording" downloadable />
   <GalleryEditor id="gallery" label="Photos" gallery={gallery} onSaved={setGallery} />
 </>`,
   vue: `<!-- Use the authorized field config and GalleryState from the server.
@@ -308,6 +309,7 @@ fields.Gallery("gallery", "Photos", resource.GalleryUpload{
 <KeyValueField id="meta" :field="metaField" v-model="meta" :disabled="false" />
 <JSONRepeaterField id="items" :field="itemsField" v-model="items" :disabled="false" />
 <FileUpload id="photo" label="Photo" :config="config" @select="selectFile" />
+<MediaPreview :src="recordingUrl" mime="audio/mpeg" alt="Recording" downloadable />
 <GalleryEditor id="gallery" label="Photos" :gallery="gallery" @saved="setGallery" />`,
 }
 

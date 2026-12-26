@@ -16,6 +16,7 @@ export { default as ProfilePage } from './ProfilePage.vue'
 export { default as RootPage } from './RootPage.vue'
 export { default as SecurityPage } from './SecurityPage.vue'
 export { default as SettingsPage } from './SettingsPage.vue'
+export { default as TypedSettingsPage } from './TypedSettingsPage.vue'
 
 export { default as OperationsPage } from './OperationsPage.vue'
 export { default as MonitorPage } from './MonitorPage.vue'

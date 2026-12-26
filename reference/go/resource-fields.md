@@ -33,6 +33,12 @@ Badges displays a text or boolean field using the label and tone for its stored 
 
 Boolean declares a boolean field.
 
+### Bytes
+
+`func Bytes() Option` · [Source](../../resource/fields/formatters.go#L17)
+
+Bytes formats a readable integer byte count as a human-readable size (B/KB/MB/GB/TB).
+
 ### CanRateUsing
 
 `func CanRateUsing[T any](allowed func(context.Context, T) bool) Option` · [Source](../../resource/fields/rating.go#L48)
@@ -123,6 +129,12 @@ CreateOnly includes the field on the create form only (immutable after creation)
 
 Currency formats an integer amount in minor units for display. Editing still accepts the exact integer, without floating-point conversion.
 
+### CurrencyColumn
+
+`func CurrencyColumn(fieldKey string) Option` · [Source](../../resource/fields/currency.go#L13)
+
+CurrencyColumn resolves a record's ISO-4217 currency code dynamically from another readable field key on the same row.
+
 ### Date
 
 `func Date(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/temporal.go#L6)
@@ -152,6 +164,12 @@ DisplayComponent selects a registered client component used to render this field
 `func DisplayUsing[T any](format func(T) string) Option` · [Source](../../resource/fields/fields.go#L181)
 
 DisplayUsing formats a readable field's list value using the loaded model. Image and avatar renderers expect a URL. Forms, sorting and filtering still use the original mapped column.
+
+### DurationMs
+
+`func DurationMs() Option` · [Source](../../resource/fields/formatters.go#L22)
+
+DurationMs formats a readable integer millisecond value as a human-readable duration.
 
 ### DynamicSelect
 
@@ -273,6 +291,12 @@ Integer declares an integer field.
 
 JSON declares a structured document field backed by go.laravel.com/db.JSON&#91;T&#93; or &#42;db.JSON&#91;T&#93;. JSON fields enforce size and nesting depth limits and cannot be sorted or filtered directly.
 
+### JSONObject
+
+`func JSONObject[Obj any](key string, label string, subfields []resource.Field, options ...Option) resource.Field` · [Source](../../resource/fields/json_object.go#L10)
+
+JSONObject declares an inline structured object editor backed by db.JSON&#91;Obj&#93;.
+
 ### JSONRepeater
 
 `func JSONRepeater[Item any](key string, label string, subfields []resource.Field, options ...Option) resource.Field` · [Source](../../resource/fields/json_repeater.go#L10)
@@ -381,6 +405,12 @@ Merge concatenates multiple field slices (such as read-only metadata fields and 
 
 MinItems sets the minimum number of items required for multi-value fields.
 
+### MoneyMinor
+
+`func MoneyMinor(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/currency.go#L20)
+
+MoneyMinor declares an integer minor-unit currency field whose wire contract remains strictly int64 while browser clients render an exact decimal input (converting without floating-point arithmetic using the ISO-4217 exponent).
+
 ### MultiSelect
 
 `func MultiSelect(key string, label string, choices []resource.Choice, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L145)
@@ -392,6 +422,12 @@ MultiSelect declares multiple choices stored as a Laravel db.JSON&#91;&#91;&#93;
 `func Nullable() Option` · [Source](../../resource/fields/fields.go#L301)
 
 Nullable marks the field (such as a join-table pivot field) as accepting null values.
+
+### Password
+
+`func Password(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/password.go#L8)
+
+Password declares a write-only secret text field with keep-on-blank update semantics. Password fields are never readable, never exported or logged in history, and submitting an empty value on Update preserves the existing stored secret.
 
 ### Placeholder
 
@@ -452,6 +488,12 @@ RequiredLocales requires a nonblank value in each listed language.
 `func RichText(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L81)
 
 RichText declares a Tiptap JSON document stored in a string or &#42;string. Lists display plain-text summaries. Pass Editable() to expose the editor.
+
+### ScaledInt
+
+`func ScaledInt(key string, label string, decimals int, options ...Option) resource.Field` · [Source](../../resource/fields/formatters.go#L8)
+
+ScaledInt declares an integer field displayed and edited with a fixed decimal scale (for example decimals=2 stores 1250 for 12.50) while keeping exact int64 values on the wire.
 
 ### SearchChoicesBy
 

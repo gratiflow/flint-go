@@ -98,6 +98,10 @@ const (
 	Code = "code"
 	// JSONRepeater stores a structured slice of items in a single db.JSON[[]Item] column.
 	JSONRepeater = "json_repeater"
+	// JSONObject stores a single structured object in a db.JSON[Obj] column.
+	JSONObject = "json_object"
+	// Password stores a write-only secret string with keep-on-blank update semantics.
+	Password = "password"
 	// Tags stores free-form string tag chips in a db.JSON[[]string] column.
 	Tags = "tags"
 	// ActionFile uploads a validated inline file into a FormAction modal.
@@ -124,6 +128,10 @@ const (
 	Avatar = "avatar"
 	// Image displays a text URL as a thumbnail.
 	Image = "image"
+	// Bytes displays an integer byte count as a human-readable size (KB/MB/GB).
+	Bytes = "bytes"
+	// DurationMs displays an integer millisecond count as a human-readable duration.
+	DurationMs = "duration_ms"
 )
 
 // RichTextPreset controls the toolbar only; it does not restrict stored documents.
@@ -186,6 +194,12 @@ type JSONRepeaterConfig struct {
 	AddLabel    string              `json:"addLabel,omitempty"`
 }
 
+// JSONObjectConfig configures an inline structured object editor backed by db.JSON[Obj].
+type JSONObjectConfig struct {
+	Fields  []Field             `json:"fields"`
+	Choices map[string][]Choice `json:"choices,omitempty"`
+}
+
 // TagsConfig configures free-form string tags backed by db.JSON[[]string].
 type TagsConfig struct {
 	MaxItems     int      `json:"maxItems,omitempty"`
@@ -245,7 +259,11 @@ type Field struct {
 	DisplayComponent string              `json:"displayComponent,omitempty"`
 	IndexComponent   string              `json:"indexComponent,omitempty"`
 	Display          string              `json:"display,omitempty"`
+	Format           string              `json:"format,omitempty"`
 	Currency         string              `json:"currency,omitempty"`
+	CurrencyColumn   string              `json:"currencyColumn,omitempty"`
+	MoneyInput       bool                `json:"moneyInput,omitempty"`
+	ScaleDecimals    int                 `json:"scaleDecimals,omitempty"`
 	Badges           map[string]Badge    `json:"badges,omitempty"`
 	Read             bool                `json:"read"`
 	// HideOnIndex and HideOnDetail change presentation only. Read controls disclosure.
@@ -284,6 +302,8 @@ type Field struct {
 	Code *CodeConfig `json:"code,omitempty"`
 	// JSONRepeater configures a JSONRepeater field backed by db.JSON[[]Item].
 	JSONRepeater *JSONRepeaterConfig `json:"jsonRepeater,omitempty"`
+	// JSONObject configures a JSONObject field backed by db.JSON[Obj].
+	JSONObject *JSONObjectConfig `json:"jsonObject,omitempty"`
 	// Tags configures a free-form Tags field backed by db.JSON[[]string].
 	Tags *TagsConfig `json:"tags,omitempty"`
 	// ActionFile configures an inline file upload inside a FormAction modal.
@@ -309,6 +329,24 @@ type Field struct {
 	MaxJSONBytes int `json:"-"`
 	// MaxJSONDepth limits the container nesting depth of a JSON field (default 16).
 	MaxJSONDepth int `json:"-"`
+}
+
+// WritePolicy declaratively disables CRUD mutations on a resource.
+type WritePolicy struct {
+	ReadOnly      bool
+	DisableCreate bool
+	DisableUpdate bool
+	DisableDelete bool
+}
+
+// ReadOnlyPolicy returns a WritePolicy that disables Create, Update and Delete.
+func ReadOnlyPolicy() WritePolicy {
+	return WritePolicy{
+		ReadOnly:      true,
+		DisableCreate: true,
+		DisableUpdate: true,
+		DisableDelete: true,
+	}
 }
 
 // Concurrency selects a revision, a state snapshot or explicit last-write-wins updates.
@@ -490,6 +528,7 @@ type RecordDetail struct {
 // Record exposes only fields approved for a particular operation.
 type Record struct {
 	LockedRatings     map[string]bool                      `json:"lockedRatings,omitempty"`
+	HasSavedValues    map[string]bool                      `json:"hasSavedValues,omitempty"`
 	Snapshot          string                               `json:"snapshot,omitempty"`
 	FieldTooltips     map[string]string                    `json:"-"`
 	FieldLinks        map[string]string                    `json:"-"`

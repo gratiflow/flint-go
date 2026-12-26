@@ -21,11 +21,11 @@ import (
 // AdministratorInvitationLink projects only what the existing invitation
 // destination would allow; visiting the destination still does its own check.
 func (ops *Service) AdministratorInvitationLink(r *web.Request) (url string, show bool) {
-	if !ops.AdministratorTrashEnabled() || accesscheck.IndependentOwner(r.Context()) != nil {
+	if !ops.AdministratorTrashEnabled() || accesscheck.IndependentCapability(r.Context(), rbac.AccessAdministratorsCreate) != nil {
 		return "", false
 	}
 	if !ops.Invitations {
-		return "", true
+		return "", accesscheck.IndependentOwner(r.Context()) == nil
 	}
 	return panelweb.URL(panelweb.BasePath(r.Context()), panelweb.InvitationSettings), true
 }
@@ -63,6 +63,26 @@ func (ops *Service) ChangeAdministratorTrash(ctx context.Context, id, revision i
 		laravel.Report(ctx, fmt.Errorf("dispatch %T for local administrator %d: %w", changed, id, err))
 	}
 	return nil
+}
+
+// UpdateAdministratorDisplayName renames a non-owner administrator when the
+// caller is an active owner or holds global access.manage or access.administrators.update.
+func (ops *Service) UpdateAdministratorDisplayName(ctx context.Context, id int64, displayName string) error {
+	if !ops.AdministratorTrashEnabled() || !accesscheck.AllowsMutation(ctx) {
+		return rbac.ErrDenied
+	}
+	ctx, principal, _, err := ops.managementContext(ctx)
+	if err != nil {
+		return err
+	}
+	if principal.Namespace != panel.AdminNamespace {
+		return rbac.ErrDenied
+	}
+	actorID, err := strconv.ParseInt(principal.Subject, 10, 64)
+	if err != nil || actorID <= 0 || strconv.FormatInt(actorID, 10) != principal.Subject {
+		return rbac.ErrDenied
+	}
+	return rbacsql.UpdateAdminDisplayName(ctx, actorID, id, displayName)
 }
 
 // WithAdministratorGrid selects an additive SDK page at registration, not at

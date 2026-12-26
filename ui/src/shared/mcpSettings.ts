@@ -26,6 +26,9 @@ export interface MCPSettings {
   codeLabel?: string
   codeLabels?: Localized
   sendCodeUrl?: string
+  ssoReauth?: boolean
+  ssoFresh?: boolean
+  ssoReauthUrl?: string
   issueUrl: string
   pageSize: number
   previousUrl?: string

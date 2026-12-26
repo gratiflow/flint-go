@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -115,6 +116,78 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 	if len(actions) > 0 {
 		props["recordActions"] = actions
 	}
+}
+
+func (h resourceHandler) putCollectionActions(r *web.Request, props inertia.Props) error {
+	ca, ok := h.resource.(laravelmodel.CollectionActionExecutable)
+	if !ok || !ca.HasCollectionActions() {
+		return nil
+	}
+	items, err := ca.AuthorizedCollectionActions(r)
+	if err != nil {
+		return err
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	collection := h.collectionURL(r)
+	for i := range items {
+		items[i].URL = panelweb.MutationURL(r.Context(), collection+"/collection-actions/"+items[i].Key)
+	}
+	props["collectionActions"] = items
+	return nil
+}
+
+func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
+	ca, ok := h.resource.(laravelmodel.CollectionActionExecutable)
+	if !ok {
+		return h.resourceError(r, resource.ErrNotFound)
+	}
+	var payload struct {
+		Values    map[string]json.RawMessage `json:"values"`
+		Confirmed bool                       `json:"confirmed"`
+	}
+	if r.Body != nil && r.ContentLength != 0 {
+		parsed, invalid := panelweb.ReadJSON[struct {
+			Values    map[string]json.RawMessage `json:"values"`
+			Confirmed bool                       `json:"confirmed"`
+		}](r)
+		if invalid != nil {
+			return invalid
+		}
+		payload = parsed
+	}
+	key := r.PathValue("action")
+	effect, err := ca.ExecuteCollectionAction(r, key, payload.Values, payload.Confirmed)
+	if err != nil {
+		var ve *resource.ValidationError
+		if errors.As(err, &ve) {
+			return web.JSON(map[string]any{"errors": ve.Fields}).WithStatus(http.StatusUnprocessableEntity)
+		}
+		return h.resourceError(r, err)
+	}
+	if journal, actor, source := laravelmodel.ExportJournal(r.Context()); journal != nil &&
+		actor.Namespace != "" && actor.Subject != "" {
+		ev := audit.Event("collection.action").
+			Subject(h.resource.Definition().Key, key).
+			Actor(actor).
+			Source(source).
+			Action(key).
+			Outcome(audit.Success)
+		_ = journal.Log(r.Context(), ev)
+	}
+	out := map[string]any{"ok": true}
+	if effect != (resource.ActionEffect{}) {
+		out["effect"] = effect
+	}
+	if effect.Notice != "" {
+		tone := effect.Tone
+		if tone == "" {
+			tone = "success"
+		}
+		out["notification"] = panelweb.Notice(r, tone, effect.Notice)
+	}
+	return web.JSON(out)
 }
 
 func (h resourceHandler) runRecordAction(r *web.Request) *web.Response {

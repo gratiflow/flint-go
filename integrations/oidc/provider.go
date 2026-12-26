@@ -8,10 +8,13 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -30,6 +33,12 @@ import (
 type Config struct {
 	Issuer, ClientID, ClientSecret string
 	MFAAMR, FactorSettingsURL      string
+	// CAFile optionally points to a PEM CA bundle trusted when talking to the OIDC issuer.
+	CAFile string
+	// RootCAs optionally supplies a custom root certificate pool for OIDC HTTP requests.
+	RootCAs *x509.CertPool
+	// LogoutURL optionally overrides the discovered OIDC end_session_endpoint on provider logout.
+	LogoutURL string
 	// CheckSession optionally checks a live host policy on HTTP and realtime
 	// requests. Return adminauth.ErrSSOUnavailable for a temporary outage.
 	CheckSession func(context.Context, adminauth.SSOProof) error
@@ -41,15 +50,20 @@ type Provider struct {
 	mu               sync.Mutex
 	callback, cookie string
 	requireMFA       bool
+	httpClient       *http.Client
 	client           *client
 }
 
 type client struct {
 	*oauth2.Config
-	verifier *core.IDTokenVerifier
+	verifier      *core.IDTokenVerifier
+	endSessionURL string
 }
 
-var _ adminauth.SSOWithCallback = (*Provider)(nil)
+var (
+	_ adminauth.SSOWithCallback = (*Provider)(nil)
+	_ adminauth.SSOWithLogout   = (*Provider)(nil)
+)
 
 var errDenied = errors.New("oidc: sign-in denied")
 
@@ -80,6 +94,16 @@ func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool
 	if requireMFA && strings.TrimSpace(cfg.MFAAMR) == "" {
 		return errors.New("oidc: required MFA needs a trusted MFAAMR value")
 	}
+	if cfg.LogoutURL != "" && !httpsURL(cfg.LogoutURL) {
+		return errors.New("oidc: LogoutURL must be an exact HTTPS URL")
+	}
+	if strings.ContainsRune(cfg.CAFile, 0) {
+		return errors.New("oidc: invalid CAFile path")
+	}
+	httpClient, err := buildHTTPClient(cfg)
+	if err != nil {
+		return err
+	}
 	callback := strings.TrimSuffix(origin, "/") + callbackPath
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -91,18 +115,65 @@ func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool
 	}
 	tag := sha256.Sum256([]byte(callback + "\x00" + cfg.Issuer + "\x00" + cfg.ClientID))
 	p.cookie = "__Host-flint-oidc-" + hex.EncodeToString(tag[:12])
-	p.callback, p.requireMFA = callback, requireMFA
+	p.callback, p.requireMFA, p.httpClient = callback, requireMFA, httpClient
 	return nil
+}
+
+func buildHTTPClient(cfg Config) (*http.Client, error) {
+	c := &http.Client{
+		Timeout: 8 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	if cfg.RootCAs == nil && cfg.CAFile == "" {
+		return c, nil
+	}
+	var pool *x509.CertPool
+	if cfg.RootCAs != nil {
+		pool = cfg.RootCAs.Clone()
+	} else {
+		var err error
+		pool, err = x509.SystemCertPool()
+		if err != nil || pool == nil {
+			pool = x509.NewCertPool()
+		}
+	}
+	if cfg.CAFile != "" {
+		pemBytes, err := os.ReadFile(cfg.CAFile)
+		if err != nil {
+			return nil, errors.New("oidc: cannot read CAFile")
+		}
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, errors.New("oidc: CAFile contains no valid PEM certificates")
+		}
+	}
+	var transport *http.Transport
+	if base, ok := http.DefaultTransport.(*http.Transport); ok && base != nil {
+		transport = base.Clone()
+	} else {
+		transport = &http.Transport{}
+	}
+	if transport.TLSClientConfig == nil {
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	transport.TLSClientConfig.RootCAs = pool
+	c.Transport = transport
+	return c, nil
 }
 
 func (p *Provider) FactorSettingsURL() string       { return p.config.FactorSettingsURL }
 func (*Provider) Migrations() []db.Migration        { return nil }
 func (p *Provider) Ready(ctx context.Context) error { _, err := p.runtime(ctx); return err }
 
-func oidcContext(ctx context.Context) context.Context {
-	return core.ClientContext(ctx, &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}})
+func (p *Provider) oidcContext(ctx context.Context) context.Context {
+	hc := p.httpClient
+	if hc == nil {
+		hc = &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}}
+	}
+	return core.ClientContext(ctx, hc)
 }
 
 func (p *Provider) runtime(ctx context.Context) (*client, error) {
@@ -115,23 +186,32 @@ func (p *Provider) runtime(ctx context.Context) (*client, error) {
 		return nil, adminauth.ErrSSOUnavailable
 	}
 	cfg := p.config
-	ctx = oidcContext(ctx)
+	ctx = p.oidcContext(ctx)
 	issuer, err := core.NewProvider(ctx, cfg.Issuer)
 	if err != nil {
 		return nil, adminauth.ErrSSOUnavailable
 	}
 	endpoints := issuer.Endpoint()
 	var discovery struct {
-		Keys string `json:"jwks_uri"` //nolint:tagliatelle // OpenID Provider Metadata uses jwks_uri.
+		Keys       string `json:"jwks_uri"`             //nolint:tagliatelle // OpenID Provider Metadata uses jwks_uri.
+		EndSession string `json:"end_session_endpoint"` //nolint:tagliatelle // OpenID Provider Metadata uses end_session_endpoint.
 	}
 	if issuer.Claims(&discovery) != nil || !httpsURL(endpoints.AuthURL) ||
 		!httpsURL(endpoints.TokenURL) || !httpsURL(discovery.Keys) {
 		return nil, errors.New("oidc: HTTPS authorization, token and key endpoints required")
 	}
-	p.client = &client{Config: &oauth2.Config{
-		ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Endpoint: endpoints,
-		RedirectURL: p.callback, Scopes: []string{core.ScopeOpenID},
-	}, verifier: issuer.VerifierContext(ctx, &core.Config{ClientID: cfg.ClientID})}
+	endSession := ""
+	if discovery.EndSession != "" && httpsURL(discovery.EndSession) {
+		endSession = discovery.EndSession
+	}
+	p.client = &client{
+		Config: &oauth2.Config{
+			ClientID: cfg.ClientID, ClientSecret: cfg.ClientSecret, Endpoint: endpoints,
+			RedirectURL: p.callback, Scopes: []string{core.ScopeOpenID},
+		},
+		verifier:      issuer.VerifierContext(ctx, &core.Config{ClientID: cfg.ClientID}),
+		endSessionURL: endSession,
+	}
 	return p.client, nil
 }
 
@@ -205,7 +285,7 @@ func (p *Provider) callbackProof(w http.ResponseWriter, r *http.Request) (admina
 	if err != nil {
 		return adminauth.SSOProof{}, err
 	}
-	ctx := oidcContext(r.Context())
+	ctx := p.oidcContext(r.Context())
 	token, err := c.Exchange(ctx, q.Get("code"), oauth2.VerifierOption(attempt.Verifier))
 	if err != nil {
 		var rejected *oauth2.RetrieveError
@@ -277,4 +357,38 @@ func (p *Provider) Discard(_ context.Context, proof adminauth.SSOProof) error {
 		}
 	}
 	return nil
+}
+
+// SupportsProviderLogout reports whether an explicit LogoutURL or discovered
+// OIDC end_session_endpoint is available.
+func (p *Provider) SupportsProviderLogout() bool {
+	if p.config.LogoutURL != "" {
+		return true
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.client != nil && p.client.endSessionURL != ""
+}
+
+// Logout always clears the adapter's __Host-flint-oidc-* browser cookies
+// (even on LogoutLocal) and returns the provider logout URL when remote is true.
+func (p *Provider) Logout(
+	_ context.Context, w http.ResponseWriter, _ *http.Request, _ adminauth.SSOProof, remote bool,
+) (string, error) {
+	if p.cookie != "" {
+		setCookie(w, p.cookie, "")
+		setCookie(w, p.cookie+"-csrf", "")
+	}
+	if !remote {
+		return "", nil
+	}
+	if p.config.LogoutURL != "" {
+		return p.config.LogoutURL, nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.client != nil {
+		return p.client.endSessionURL, nil
+	}
+	return "", nil
 }

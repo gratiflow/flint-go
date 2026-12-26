@@ -54,6 +54,7 @@ func runInstall(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	var client string
 	fs.StringVar(&client, "client", string(panelweb.React), "UI stack: react or vue")
 	fs.StringVar(&opts.Auth, "auth", "host", "Authentication mode: host or independent")
+	fs.StringVar(&opts.Preset, "preset", "base", "Module preset: minimal, base or full")
 	fs.StringVar(&opts.BasePath, "base-path", "/admin", "Panel mount path prefix")
 	fs.StringVar(&opts.Dir, "dir", "internal/panel", "Output directory for panel.go")
 	fs.StringVar(&opts.Package, "pkg", "", "Go package name (defaults to directory basename)")
@@ -96,6 +97,7 @@ func runPrepareUI(ctx context.Context, args []string, stdout, stderr io.Writer) 
 func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "Usage:")
 	_, _ = fmt.Fprintln(w, "  go run github.com/gratiflow/flint-go/cmd/flint install "+
-		"[--client=react|vue] [--auth=host|independent] [--base-path=/admin] [--dir=internal/panel] [--ui] [--force]")
+		"[--client=react|vue] [--auth=host|independent] [--preset=minimal|base|full] "+
+		"[--base-path=/admin] [--dir=internal/panel] [--ui] [--force]")
 	_, _ = fmt.Fprintln(w, "  go run github.com/gratiflow/flint-go/cmd/flint prepare-ui [--client=react|vue]")
 }

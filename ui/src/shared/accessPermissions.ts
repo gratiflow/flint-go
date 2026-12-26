@@ -53,3 +53,49 @@ export function withChoices(selected: ReadonlySet<string>, keys: Iterable<string
   for (const key of keys) checked ? next.add(key) : next.delete(key)
   return next
 }
+
+export type PermissionTemplate = { id: string; label: string; keys: string[] }
+
+const adminExcluded = new Set([
+  'access.manage',
+  'access.roles.manage',
+  'access.administrators.delete',
+  'flint.inspector.debug',
+])
+
+const teamAdminAccess = new Set([
+  'access.administrators.view',
+  'access.administrators.create',
+  'access.administrators.update',
+  'access.assignments.manage',
+  'access.roles.view',
+  'access.preview',
+])
+
+const teamAdminOps = new Set([
+  'flint.appearance.update',
+  'queues:view',
+  'workflows:view',
+  'audit.view',
+  'health:view',
+  'flint.inspector.view',
+])
+
+export function permissionTemplates(keys: readonly string[], t: Translate): PermissionTemplate[] {
+  const unique = Array.from(new Set(keys))
+  const readOnly = unique.filter(k => k.endsWith('.list'))
+  const editor = unique.filter(k =>
+    k.endsWith('.list') || k.endsWith('.create') || k.endsWith('.update') || k.endsWith('.export'))
+  const teamAdmin = unique.filter(k => {
+    if (adminExcluded.has(k)) return false
+    if (k.startsWith('access.')) return teamAdminAccess.has(k)
+    if (teamAdminOps.has(k)) return true
+    return k.endsWith('.list') || k.endsWith('.create') || k.endsWith('.update') ||
+      k.endsWith('.delete') || k.endsWith('.restore') || k.endsWith('.export') || k.endsWith('.import')
+  })
+  const templates: PermissionTemplate[] = []
+  if (readOnly.length) templates.push({ id: 'readonly', label: t('Read-only'), keys: readOnly })
+  if (editor.length) templates.push({ id: 'editor', label: t('Resource editor'), keys: editor })
+  if (teamAdmin.length) templates.push({ id: 'team-admin', label: t('Team administrator'), keys: teamAdmin })
+  return templates
+}

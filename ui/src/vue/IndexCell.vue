@@ -43,7 +43,7 @@ const link = computed(() => recordFieldHref(props.row.fieldLinks?.[props.field.k
       <component :is="custom" :field="field" :value="value ?? null" :record="row.values" mode="index" />
     </InlineEdit>
   </template>
-  <GridImage v-else-if="field.display" :value="typeof value === 'string' ? value : null" :display="field.display" :alt="label" :preview="previewImage(label)" />
+  <GridImage v-else-if="field.display === 'avatar' || field.display === 'image'" :value="typeof value === 'string' ? value : null" :display="field.display" :alt="label" :preview="previewImage(label)" />
   <div v-else-if="file && source" class="flint-list-file-preview">
     <GridImage v-if="file.preview === 'image'" :value="recordFilePreviewURL(source)" display="image" :alt="label" :preview="previewImage(label, primary)" />
     <div>
@@ -58,10 +58,10 @@ const link = computed(() => recordFieldHref(props.row.fieldLinks?.[props.field.k
   </div>
   <a v-else-if="typeof value === 'string' && value && field.upload" :href="value" download>{{ t('Download') }}</a>
   <a v-else-if="link" :href="link" :referrerpolicy="field.externalLink ? 'no-referrer' : undefined">
-    <RecordValue :field="field" :value="value" />
+    <RecordValue :field="field" :value="value" :record="row.values" />
   </a>
-  <RecordValue v-else-if="secondary" :field="field" :value="value" />
+  <RecordValue v-else-if="secondary" :field="field" :value="value" :record="row.values" />
   <InlineEdit v-else :track-editor="trackEditor" :row="row" :field="field" :blocked="blocked" :choices="choices">
-    <RecordValue boolean-icon :field="field" :value="value" />
+    <RecordValue boolean-icon :field="field" :value="value" :record="row.values" />
   </InlineEdit>
 </template>

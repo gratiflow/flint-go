@@ -25,6 +25,7 @@ const (
 	ActivityWidget     = panelweb.ActivityWidget
 	ActionsWidget      = panelweb.ActionsWidget
 	MonitorWidget      = panelweb.MonitorWidget
+	TableWidget        = panelweb.TableWidget
 	CustomWidget       = panelweb.CustomWidget
 )
 
@@ -45,6 +46,12 @@ type (
 	ChartSeries = panelweb.ChartSeries
 	// ChartPoint describes one labelled data point inside a ChartSeries.
 	ChartPoint = panelweb.ChartPoint
+	// WidgetTable carries structured columns and rows for a TableWidget.
+	WidgetTable = panelweb.WidgetTable
+	// WidgetTableColumn defines one column in a dashboard table widget.
+	WidgetTableColumn = panelweb.WidgetTableColumn
+	// WidgetTableCell holds one display cell in a dashboard table widget.
+	WidgetTableCell = panelweb.WidgetTableCell
 	// WidgetItem links to an authorized panel destination.
 	WidgetItem = panelweb.WidgetItem
 )
@@ -57,6 +64,12 @@ type ActionsSpec struct{ declaration }
 
 // RowsSpec declares a widget populated with labeled rows.
 type RowsSpec struct{ declaration }
+
+// TableSpec declares a compact tabular dashboard widget with columns, badges, and links.
+type TableSpec struct {
+	declaration
+	columns []WidgetTableColumn
+}
 
 // CustomSpec declares a custom client-rendered dashboard widget with typed data T.
 type CustomSpec[T any] struct{ declaration }
@@ -106,6 +119,11 @@ func Monitor(key, title string) RowsSpec {
 	return RowsSpec{declare(key, title, MonitorWidget, 6)}
 }
 
+// Table displays a compact tabular widget with columns, badges, and safe panel links.
+func Table(key, title string) TableSpec {
+	return TableSpec{declaration: declare(key, title, TableWidget, 6)}
+}
+
 // Custom starts a custom widget rendered by componentID from the client slot registry.
 func Custom[T any](key, title, componentID string) CustomSpec[T] {
 	d := declare(key, title, CustomWidget, 6)
@@ -144,8 +162,15 @@ func (d declaration) build(load func(*web.Request) (WidgetData, error)) Widget {
 	}
 	// Leave Load unset on invalid input so the usual module validation rejects
 	// the declaration at startup, before any request or host callback.
-	if !d.invalid {
-		d.widget.Load = load
+	if !d.invalid && load != nil {
+		d.widget.Load = func(r *web.Request) (WidgetData, error) {
+			if r != nil && r.Request != nil {
+				if _, err := panelweb.VerifiedPrincipal(r.Context()); err != nil {
+					return WidgetData{}, resource.ErrForbidden
+				}
+			}
+			return load(r)
+		}
 	}
 	return d.widget
 }
@@ -367,5 +392,79 @@ func (s CustomSpec[T]) Load(load func(*web.Request) (T, error)) Widget {
 	return s.build(func(r *web.Request) (WidgetData, error) {
 		data, err := load(r)
 		return WidgetData{Data: data}, err
+	})
+}
+
+// Span overrides the default width in a twelve-column grid.
+func (s TableSpec) Span(n int) TableSpec {
+	s.widget.Span = n
+	return s
+}
+
+// Tooltip sets plain text help for this widget's heading.
+func (s TableSpec) Tooltip(text string) TableSpec {
+	s.widget.Tooltip = text
+	return s
+}
+
+// Titles supplies translations of the default title.
+func (s TableSpec) Titles(titles map[string]string) TableSpec {
+	s.widget.Titles = maps.Clone(titles)
+	return s
+}
+
+// EmptyState supplies plain text for a successful load with no visible rows.
+func (s TableSpec) EmptyState(text string, translations map[string]string) TableSpec {
+	s.widget.EmptyState = &WidgetEmptyState{Text: text, Translations: maps.Clone(translations)}
+	return s
+}
+
+// ForResource requires the resource to be visible in navigation.
+func (s TableSpec) ForResource(key string) TableSpec {
+	s.forResource(key)
+	return s
+}
+
+// Permission restricts the table widget using a registered RBAC grant on the request RCU decision.
+func (s TableSpec) Permission(key string) TableSpec {
+	s.permission(key)
+	return s
+}
+
+// Feature hides the table widget when the named go.laravel.com/feature flag is inactive.
+func (s TableSpec) Feature(name string) TableSpec {
+	s.feature(name)
+	return s
+}
+
+// Authorize restricts the table widget before its loader runs.
+func (s TableSpec) Authorize(check func(*web.Request) error) TableSpec {
+	s.authorize(check)
+	return s
+}
+
+// Columns declares the table widget's ordered columns.
+func (s TableSpec) Columns(columns ...WidgetTableColumn) TableSpec {
+	cloned := make([]WidgetTableColumn, len(columns))
+	for i, c := range columns {
+		c.Labels = maps.Clone(c.Labels)
+		cloned[i] = c
+	}
+	s.columns = cloned
+	return s
+}
+
+// Rows loads structured row cells keyed by column key.
+func (s TableSpec) Rows(load func(*web.Request) ([]map[string]WidgetTableCell, error)) Widget {
+	if load == nil || len(s.columns) == 0 {
+		return s.build(nil)
+	}
+	cols := s.columns
+	return s.build(func(r *web.Request) (WidgetData, error) {
+		rows, err := load(r)
+		if err != nil {
+			return WidgetData{}, err
+		}
+		return WidgetData{Table: &WidgetTable{Columns: cols, Rows: rows}}, nil
 	})
 }

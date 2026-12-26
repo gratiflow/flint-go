@@ -3,6 +3,24 @@ import { hostLabel, localized, localizedTitle, translate, type Language } from '
 import { navigationIcon } from './navigation.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
+export interface WidgetTableColumn {
+  key: string
+  label: string
+  labels?: Localized
+  align?: 'left' | 'center' | 'right'
+}
+
+export interface WidgetTableCell {
+  text: string
+  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  url?: string
+}
+
+export interface WidgetTable {
+  columns: WidgetTableColumn[]
+  rows: Array<Record<string, WidgetTableCell>>
+}
+
 export interface Widget {
   tooltip?: string
   key: string
@@ -27,6 +45,7 @@ export interface Widget {
     yLabel?: string
     yLabels?: Localized
   }
+  table?: WidgetTable
   metricUrl?: string
   items?: Array<{ tooltip?: string, label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
   data?: unknown

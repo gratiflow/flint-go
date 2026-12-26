@@ -102,7 +102,7 @@ func (s *store[T]) previewInputFor(
 		if !fp.canWrite(f.field, op) || f.field.Upload != nil {
 			return nil, resource.ErrForbidden
 		}
-		if string(raw) == "null" || string(raw) == `""` {
+		if string(raw) == jsonNullLiteral || string(raw) == `""` {
 			changes[f.field.Column] = reflect.Zero(f.typ).Interface()
 			continue
 		}

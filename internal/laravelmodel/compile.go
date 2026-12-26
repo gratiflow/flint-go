@@ -63,6 +63,16 @@ type Options[T any] struct {
 	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
 	// Actions are typed, explicitly authorized transitions on a saved record.
 	Actions []RecordAction[T]
+	// CollectionActions are resource-level commands rendered in the list header
+	// without requiring row selection.
+	CollectionActions []CollectionAction
+	// WritePolicy declaratively disables Create, Update and Delete mutations.
+	resource.WritePolicy
+	// BeforeSave runs inside the write path after field policies and before model
+	// validation, allowing normalization or derived columns compatible with BatchEdit and Import.
+	BeforeSave func(context.Context, resource.Operation, *T) error
+	// AfterCommit runs via db.AfterCommit strictly after the outermost transaction commits.
+	AfterCommit func(context.Context, resource.Operation, T) error
 	// History declares the subset of the record that may enter the application journal.
 	History *HistoryOptions[T]
 	// Export declares the readable scalar columns and allowed formats for full-list downloads.
@@ -183,6 +193,8 @@ type store[T any] struct {
 	batchEdit          []binding
 	galleries          map[string]*boundGallery
 	recordActions      []boundAction[T]
+	collectionActions  []boundCollectionAction
+	mappedCols         map[string]binding
 	lastWriteWins      bool
 	deletedAt          binding
 }
@@ -222,6 +234,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.bindRecordActions(); err != nil {
+		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.bindCollectionActions(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
 	}
 	if err := compiled.compileBatchEdit(def.BatchEdit); err != nil {
@@ -296,7 +311,27 @@ func buildResourceDescriptor[T any](
 	return descriptor
 }
 
+func applyWritePolicyFlags[T any](def *resource.Definition[T], options *Options[T]) {
+	if options.ReadOnly {
+		options.DisableCreate = true
+		options.DisableUpdate = true
+		options.DisableDelete = true
+	}
+	if options.DisableCreate || options.DisableUpdate {
+		def.Fields = slices.Clone(def.Fields)
+		for i := range def.Fields {
+			if options.DisableCreate {
+				def.Fields[i].Create = false
+			}
+			if options.DisableUpdate {
+				def.Fields[i].Update = false
+			}
+		}
+	}
+}
+
 func compileModel[T any](def resource.Definition[T], options Options[T]) (*store[T], error) {
+	applyWritePolicyFlags(&def, &options)
 	typ := reflect.TypeFor[T]()
 	columns, err := mappedColumns(typ)
 	if err != nil {
@@ -324,13 +359,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	if err := bindPrecognition(fields, &options, def.Presentation); err != nil {
-		return nil, err
-	}
-	if err := validateResourceConnection(def, options, fields); err != nil {
-		return nil, err
-	}
-	if err := validateWriteMode(def, options, fields); err != nil {
+	if err := validateCompiledModel(def, &options, fields); err != nil {
 		return nil, err
 	}
 	filters, err := compileFilters(fields, options.Filters, options.DefaultFilters)
@@ -359,15 +388,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	listTooltips, err := compileTooltips[T](fields)
-	if err != nil {
-		return nil, err
-	}
-	listText, err := compileListFormatters[T](fields)
-	if err != nil {
-		return nil, err
-	}
-	listLinks, err := compileListLinks[T](fields)
+	listTooltips, listText, listLinks, err := compileListDisplayHelpers[T](fields)
 	if err != nil {
 		return nil, err
 	}
@@ -398,13 +419,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		return nil, err
 	}
 
-	knownFields := make(map[string]bool, len(descriptor.Fields))
-	for _, field := range descriptor.Fields {
-		knownFields[field.Key] = true
-		for _, pf := range field.PivotFields {
-			knownFields[field.Key+"."+pf.Key] = true
-		}
-	}
+	knownFields := buildKnownFieldSet(descriptor.Fields)
 
 	return &store[T]{
 		slugs:         slugs,
@@ -414,8 +429,48 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 		key: key, revision: revision, options: options, filters: filters, bulkUpdates: bulkUpdates,
 		projectedRelations: projectedRelationNames(fields),
 		aggregates:         aggregates,
+		mappedCols:         columns,
 		lastWriteWins:      def.Concurrency.LastWriteWins, deletedAt: deletedAt,
 	}, nil
+}
+
+func validateCompiledModel[T any](def resource.Definition[T], options *Options[T], fields []binding) error {
+	if err := bindPrecognition(fields, options, def.Presentation); err != nil {
+		return err
+	}
+	if err := validateResourceConnection(def, *options, fields); err != nil {
+		return err
+	}
+	return validateWriteMode(def, *options, fields)
+}
+
+func compileListDisplayHelpers[T any](
+	fields []binding,
+) (listTooltips, listText []listFormatter[T], listLinks []listLink[T], err error) {
+	listTooltips, err = compileTooltips[T](fields)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	listText, err = compileListFormatters[T](fields)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	listLinks, err = compileListLinks[T](fields)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return listTooltips, listText, listLinks, nil
+}
+
+func buildKnownFieldSet(fields []resource.Field) map[string]bool {
+	knownFields := make(map[string]bool, len(fields))
+	for _, field := range fields {
+		knownFields[field.Key] = true
+		for _, pf := range field.PivotFields {
+			knownFields[field.Key+"."+pf.Key] = true
+		}
+	}
+	return knownFields
 }
 
 func mappedColumns(typ reflect.Type) (columns map[string]binding, err error) {
@@ -634,6 +689,12 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if err := validateRichTextField(declared); err != nil {
 		return binding{}, err
 	}
+	if declared.Display == resource.Bytes || declared.Display == resource.DurationMs {
+		if declared.Format == "" {
+			declared.Format = declared.Display
+		}
+		declared.Display = ""
+	}
 	if err := validateFieldDisplay(declared); err != nil {
 		return binding{}, err
 	}
@@ -708,7 +769,7 @@ func normalizeUpload(field *resource.Field, typ reflect.Type) error {
 		return errors.New("a file field requires a writable string and cannot be searched, filtered or sorted")
 	}
 	switch settings.Preview {
-	case "", "image", "audio", "video", resource.PreviewMedia:
+	case "", "image", "audio", "video", "pdf", resource.PreviewMedia:
 	default:
 		return errors.New("unsupported file preview")
 	}
@@ -731,6 +792,12 @@ func validateUploadMedia(types []string, preview string) error {
 		if err != nil || kind != value || len(params) != 0 || !strings.Contains(kind, "/") || strings.Contains(kind, "*") {
 			return fmt.Errorf("invalid file media type %q", value)
 		}
+		if preview == "pdf" {
+			if kind != "application/pdf" {
+				return fmt.Errorf("file media type %q does not support the requested preview", value)
+			}
+			continue
+		}
 		if preview != "" && preview != resource.PreviewMedia &&
 			(!strings.HasPrefix(kind, preview+"/") || kind == "image/svg+xml") {
 			return fmt.Errorf("file media type %q does not support the requested preview", value)
@@ -747,19 +814,28 @@ func validUploadDirectory(name string) bool {
 func validateFieldDisplay(field resource.Field) error {
 	switch field.Display {
 	case "":
-		return nil
 	case resource.Avatar, resource.Image:
-		if field.Read && field.Kind == resource.Text {
+		if !field.Read || field.Kind != resource.Text {
+			return fmt.Errorf("display %q requires a readable field and a supported display type", field.Display)
+		}
+	default:
+		return fmt.Errorf("display %q requires a readable field and a supported display type", field.Display)
+	}
+	switch field.Format {
+	case "":
+		return nil
+	case resource.Bytes, resource.DurationMs:
+		if field.Read && field.Kind == resource.Integer {
 			return nil
 		}
 	}
-	return fmt.Errorf("display %q requires a readable text field and a supported display type", field.Display)
+	return fmt.Errorf("format %q requires a readable integer field", field.Format)
 }
 
 func compatibleKind(kind string, goKind reflect.Kind) error {
 	switch kind {
 	case resource.Text, resource.Textarea, resource.HTML, resource.Select, resource.RichText,
-		resource.Color, resource.Markdown, resource.Code:
+		resource.Color, resource.Markdown, resource.Code, resource.Password:
 		if goKind == reflect.String {
 			return nil
 		}

@@ -25,10 +25,13 @@ const (
 
 type operations interface {
 	CanManageAccess(ctx context.Context) error
+	CanViewAccess(ctx context.Context) error
+	CanViewAdministrators(ctx context.Context) error
 	ReadAccess(ctx context.Context) (rbac.Snapshot, error)
 	ChangeAccess(ctx context.Context, change rbac.Change) (uint64, error)
 	AccessPermissions() []string
 	AssignablePermissions() []string
+	AssignablePermissionsFor(ctx context.Context, snapshot rbac.Snapshot) []string
 	AccessWritable() bool
 }
 
@@ -62,18 +65,58 @@ func New() panelweb.Module {
 					return resource.ErrForbidden
 				}
 
-				return ops.CanManageAccess(r.Context())
+				return ops.CanViewAccess(r.Context())
 			},
 		}},
 	}
 }
 
+type accessCapabilities struct {
+	CanViewRoles         bool `json:"canViewRoles"`
+	CanManageRoles       bool `json:"canManageRoles"`
+	CanViewMembers       bool `json:"canViewMembers"`
+	CanCreateMembers     bool `json:"canCreateMembers"`
+	CanDeleteMembers     bool `json:"canDeleteMembers"`
+	CanManageAssignments bool `json:"canManageAssignments"`
+}
+
 type accessPageData struct {
-	URL                   string        `json:"url"`
-	Snapshot              rbac.Snapshot `json:"snapshot"`
-	Permissions           []string      `json:"permissions"`
-	RegisteredPermissions []string      `json:"registeredPermissions"`
-	Writable              bool          `json:"writable"`
+	URL                   string             `json:"url"`
+	Snapshot              rbac.Snapshot      `json:"snapshot"`
+	Permissions           []string           `json:"permissions"`
+	RegisteredPermissions []string           `json:"registeredPermissions"`
+	Writable              bool               `json:"writable"`
+	Capabilities          accessCapabilities `json:"capabilities"`
+}
+
+func computeAccessCapabilities(ctx context.Context, snapshot rbac.Snapshot, writable bool) accessCapabilities {
+	principal, err := panelweb.VerifiedPrincipal(ctx)
+	if err != nil {
+		return accessCapabilities{}
+	}
+	index, err := rbac.NewIndex(snapshot)
+	if err != nil {
+		return accessCapabilities{}
+	}
+	full := index.Allows(principal, Manage)
+	hasAssign := full || len(index.Grants(principal, AssignmentsManage)) > 0
+	canManageRoles := writable && (full || index.Allows(principal, RolesManage))
+	canCreateMembers := writable &&
+		(full || index.Allows(principal, AdministratorsCreate) || index.Allows(principal, AdministratorsUpdate))
+	canDeleteMembers := writable && (full || index.Allows(principal, AdministratorsDelete))
+	canManageAssignments := writable && hasAssign
+	canViewRoles := full || index.Allows(principal, RolesView) || index.Allows(principal, RolesManage) || hasAssign
+	canViewMembers := full || hasAssign ||
+		index.Allows(principal, AdministratorsView) || index.Allows(principal, AdministratorsCreate) ||
+		index.Allows(principal, AdministratorsUpdate) || index.Allows(principal, AdministratorsDelete)
+	return accessCapabilities{
+		CanViewRoles:         canViewRoles,
+		CanManageRoles:       canManageRoles,
+		CanViewMembers:       canViewMembers,
+		CanCreateMembers:     canCreateMembers,
+		CanDeleteMembers:     canDeleteMembers,
+		CanManageAssignments: canManageAssignments,
+	}
 }
 
 func readAccess(r *web.Request) *web.Response {
@@ -87,9 +130,15 @@ func readAccess(r *web.Request) *web.Response {
 		return accessResponseError(r, err)
 	}
 
+	writable := accesscheck.AllowsMutation(r.Context()) && ops.AccessWritable()
+	caps := computeAccessCapabilities(r.Context(), snapshot, writable)
 	data := accessPageData{
-		URL: panelweb.URL(panelweb.BasePath(r.Context()), Path), Snapshot: snapshot, Permissions: ops.AssignablePermissions(),
-		RegisteredPermissions: ops.AccessPermissions(), Writable: accesscheck.AllowsMutation(r.Context()) && ops.AccessWritable(),
+		URL:                   panelweb.URL(panelweb.BasePath(r.Context()), Path),
+		Snapshot:              snapshot,
+		Permissions:           ops.AssignablePermissionsFor(r.Context(), snapshot),
+		RegisteredPermissions: ops.AccessPermissions(),
+		Writable:              writable,
+		Capabilities:          caps,
 	}
 	if r.ExpectsJSON() {
 		return web.JSON(data)

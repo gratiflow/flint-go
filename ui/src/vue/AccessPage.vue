@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onScopeDispose, shallowRef, watch } from 'vue'
 
 import {
-  accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, memberChange,
+  accessURL, assignmentChange, assignmentKey, assignmentsByMember, createAccessEditor, effectiveCapabilities, memberChange,
   matchingRoles, principalKey, principalLabel, roleAssignments, roleChange, rolePermissionState, type AccessAssignment, type AccessData,
   type AccessPrincipal, type AccessRole,
 } from '../shared/access.ts'
@@ -100,7 +100,19 @@ const knownIDs = computed(() => [...new Set(assignments.value.filter(a => a.scop
 const memberAssignments = computed(() => assignmentsByMember(assignments.value))
 const roleNames = computed(() => new Map(roles.value.map(role => [role.id, role.name])))
 const permissionState = computed(() => rolePermissionState(editingRole.value, state.value.data))
+const caps = computed(() => effectiveCapabilities(state.value.data))
 const disabled = computed(() => state.value.busy || state.value.stale)
+
+function roleMembers(roleId: string) {
+  return assignments.value.filter(a => a.roleId === roleId)
+}
+
+function quickAssign(roleId: string, event: Event) {
+  const form = new FormData(event.currentTarget as HTMLFormElement)
+  form.set('role', roleId)
+  form.set('scopeMode', 'panel')
+  void editor.submit(assignmentChange(form, members.value))
+}
 const refresh = (event: MouseEvent) => void editor.refresh(event.currentTarget as HTMLElement)
 
 function roleInput(event: Event) {
@@ -170,7 +182,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
       <section class="flint-panel flint-section" aria-labelledby="access-roles">
         <div class="flint-access-heading">
           <h2 id="access-roles">{{ t('Roles') }}</h2>
-          <button v-if="state.data.writable" class="flint-button" type="button" :disabled="disabled || !!roleForm"
+          <button v-if="caps.canManageRoles" class="flint-button" type="button" :disabled="disabled || !!roleForm"
             @click="openRole('new', $event)"><Icon name="plus" />{{ t('Create role') }}</button>
         </div>
         <p class="flint-access-hint">{{ t('Define what someone can do. Assign the role to a member under Assignments to grant access.') }}</p>
@@ -191,20 +203,43 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
                   </div>
                 </details>
                 <small v-else>{{ t('No permissions.') }}</small>
+                <details class="flint-role-members">
+                  <summary>{{ t('Members: {count}', { count: filtered.counts.get(role.id) ?? 0 }) }}</summary>
+                  <div class="flint-role-members-body">
+                    <small v-if="!roleMembers(role.id).length">{{ t('No members assigned to this role.') }}</small>
+                    <ul v-else class="flint-role-member-list">
+                      <li v-for="assignment in roleMembers(role.id)" :key="assignmentKey(assignment)">
+                        <span>{{ principalLabel(assignment.principal) }} <small>{{ scopeLabel(assignment) }}</small></span>
+                        <button v-if="caps.canManageAssignments" class="flint-button flint-button-danger flint-button-sm" type="button"
+                          :disabled="disabled" @click="revokeRole(assignment, $event)">{{ t('Revoke') }}</button>
+                      </li>
+                    </ul>
+                    <form v-if="caps.canManageAssignments && members.length > 0" class="flint-role-quick-assign"
+                      @submit.prevent="quickAssign(role.id, $event)">
+                      <select :aria-label="t('Assign member to {role}', { role: role.name })" name="principal" required :disabled="disabled">
+                        <option value="" disabled selected>{{ t('Select member...') }}</option>
+                        <option v-for="member in members" :key="principalKey(member)" :value="principalKey(member)">
+                          {{ principalLabel(member) }}
+                        </option>
+                      </select>
+                      <button class="flint-button flint-button-secondary flint-button-sm" type="submit" :disabled="disabled">{{ t('Assign') }}</button>
+                    </form>
+                  </div>
+                </details>
               </div>
               <a :href="assignmentURL(path, role.id)" class="flint-role-assignments"
                 :aria-label="t('Assignments {count} for {role}', { role: role.name, count: filtered.counts.get(role.id) ?? 0 })"
                 @click="follow($event, role.id)">
                 {{ t('Assignments') }} <Badge>{{ filtered.counts.get(role.id) ?? 0 }}</Badge>
               </a>
-              <div v-if="state.data.writable" class="flint-actions">
+              <div v-if="caps.canManageRoles" class="flint-actions">
                 <button class="flint-button flint-button-secondary" type="button"
                   :disabled="disabled || editingRole?.id === role.id" @click="openRole(role, $event)"><Icon name="pencil" />{{ t('Edit') }}</button>
                 <button class="flint-button flint-button-danger" type="button"
                   :disabled="disabled" @click="removeRole(role, $event)"><Icon name="trash" />{{ t('Delete') }}</button>
               </div>
             </template>
-            <form v-if="state.data.writable && roleForm && editingRole?.id === role?.id" class="flint-role-form" :key="editingRole?.id ?? ''"
+            <form v-if="caps.canManageRoles && roleForm && editingRole?.id === role?.id" class="flint-role-form" :key="editingRole?.id ?? ''"
               @input="roleInput" @change="roleInput" @submit.prevent="onSubmit($event, form => roleChange(form, editingRole))">
               <fieldset :disabled="disabled">
                 <legend>{{ t(editingRole ? 'Edit role' : 'Create role') }}</legend>
@@ -218,7 +253,8 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
                     <input id="access-role-name" v-model="draftName" name="roleName" required />
                   </div>
                 </div>
-                <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []" />
+                <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []"
+                  @select-template="editor.markDraft('roles')" />
                 <small v-if="permissionState.preserved.length > 0">
                   {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}
                   <input v-for="permission in permissionState.preserved" :key="permission" type="hidden"
@@ -258,11 +294,11 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
               </small>
               <small v-if="!memberAssignments.has(principalKey(member))">{{ t('No role assignments.') }}</small>
             </div>
-            <button v-if="state.data.writable" class="flint-button flint-button-danger" type="button"
+            <button v-if="caps.canDeleteMembers" class="flint-button flint-button-danger" type="button"
               :disabled="disabled" @click="removeMember(member, $event)">{{ t('Remove membership') }}</button>
           </li>
         </ul>
-        <form v-if="state.data.writable" @input="editor.markDraft('members')" @submit.prevent="onSubmit($event, memberChange)">
+        <form v-if="caps.canCreateMembers" @input="editor.markDraft('members')" @submit.prevent="onSubmit($event, memberChange)">
           <fieldset :disabled="disabled">
             <div class="flint-access-fields">
               <div class="flint-field">
@@ -306,11 +342,11 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
               {{ principalLabel(assignment.principal) }}
               <small>{{ roleNames.get(assignment.roleId) ?? assignment.roleId }} · {{ scopeLabel(assignment) }}</small>
             </span>
-            <button v-if="state.data.writable" class="flint-button flint-button-danger" type="button"
+            <button v-if="caps.canManageAssignments" class="flint-button flint-button-danger" type="button"
               :disabled="disabled" @click="revokeRole(assignment, $event)">{{ t('Revoke role') }}</button>
           </li>
         </ul>
-        <form v-if="state.data.writable && members.length !== 0 && roles.length !== 0"
+        <form v-if="caps.canManageAssignments && members.length !== 0 && roles.length !== 0"
           @input="editor.markDraft('assignments')" @change="editor.markDraft('assignments')"
           @submit.prevent="onSubmit($event, form => assignmentChange(form, members))">
           <fieldset :disabled="disabled">

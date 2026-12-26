@@ -69,11 +69,25 @@ type Lifecycle interface {
 	Settle(ctx context.Context, invitation Invitation) (Status, error)
 }
 
+// Options configures queue placement for administrator invitation workflows.
+type Options struct {
+	Connection string
+	Queue      string
+}
+
 // Package registers the optional workflow and its host-provided lifecycle.
-type Package struct{ lifecycle Lifecycle }
+type Package struct {
+	lifecycle Lifecycle
+	options   Options
+}
 
 // New creates an optional package. Add it to laravel.Options.Packages.
-func New(lifecycle Lifecycle) *Package { return &Package{lifecycle: lifecycle} }
+func New(lifecycle Lifecycle) *Package { return NewWithOptions(lifecycle, Options{}) }
+
+// NewWithOptions creates an optional package with explicit queue placement.
+func NewWithOptions(lifecycle Lifecycle, opts Options) *Package {
+	return &Package{lifecycle: lifecycle, options: opts}
+}
 
 // Register binds the lifecycle and workflow through the native registrar.
 func (p *Package) Register(app *laravel.Registrar) error {
@@ -81,8 +95,15 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		return errors.New("administrator invitations require a lifecycle")
 	}
 	cfg := app.Config()
-	driver := cfg.Queue.Connections[cfg.Queue.Default].Driver
-	if driver == "sync" || driver == "discard" {
+	connName := p.options.Connection
+	if connName == "" {
+		connName = cfg.Queue.Default
+	}
+	conn, ok := cfg.Queue.Connections[connName]
+	if !ok {
+		return fmt.Errorf("administrator invitations require configured queue connection %q", connName)
+	}
+	if conn.Driver == "sync" || conn.Driver == "discard" {
 		return errors.New("administrator invitations require a queue that can delay jobs")
 	}
 	app.Services(p)
@@ -90,15 +111,43 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	return nil
 }
 
-// Start schedules a run for a persisted invitation. The application controls
-// who may issue an invitation and must not treat a run as an access grant.
+// Start schedules a run for a persisted invitation using the registered package's
+// default queue placement. The application controls who may issue an invitation
+// and must not treat a run as an access grant.
 func Start(ctx context.Context, invitation Invitation) (workflow.Started, error) {
+	return StartWithOptions(ctx, invitation, Options{})
+}
+
+// StartWithOptions schedules a run for a persisted invitation with explicit
+// queue connection and queue name overrides.
+func StartWithOptions(ctx context.Context, invitation Invitation, opts Options) (workflow.Started, error) {
 	if !invitationID.MatchString(invitation.ID) || !invitation.ExpiresAt.After(date.Now(ctx)) {
 		return workflow.Started{}, ErrInvalidInvitation
 	}
-	return workflow.ClaimToken(resumeToken(invitation.ID)).
-		Attribute(invitationAttribute, workflowKey(invitation.ID)).
-		StartOnce(ctx, workflowKey(invitation.ID), invitationRun{Invitation: invitation})
+	defaults := packageOptions(ctx)
+	if opts.Connection == "" {
+		opts.Connection = defaults.Connection
+	}
+	if opts.Queue == "" {
+		opts.Queue = defaults.Queue
+	}
+	pending := workflow.ClaimToken(resumeToken(invitation.ID)).
+		Attribute(invitationAttribute, workflowKey(invitation.ID))
+	if opts.Connection != "" {
+		pending = pending.OnConnection(opts.Connection)
+	}
+	if opts.Queue != "" {
+		pending = pending.OnQueue(opts.Queue)
+	}
+	return pending.StartOnce(ctx, workflowKey(invitation.ID), invitationRun{Invitation: invitation})
+}
+
+func packageOptions(ctx context.Context) (opts Options) {
+	defer func() { _ = recover() }()
+	if pkg := laravel.ServicesOf[*Package](ctx); pkg != nil {
+		return pkg.options
+	}
+	return Options{}
 }
 
 // HasInvitationRun looks up a run carrying the current opaque identity label,

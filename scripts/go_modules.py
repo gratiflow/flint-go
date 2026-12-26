@@ -65,9 +65,31 @@ def ensure_unfiltered(env):
             raise SystemExit(f'GOFLAGS -{name} can change test selection. Run the suite without filters.')
 
 
+def root_package_patterns(root=ROOT):
+    """Return root module Go package patterns while excluding local tmp/output and nested modules."""
+    excluded = {'.git', '.cache', '.codegraph', '.github', '.agents', '.openidea', 'tmp', 'output', 'ui', 'site', 'docs', 'reference', 'maintainers', 'scripts', 'views', 'testdata'}
+    patterns = ['.']
+    for entry in sorted(root.iterdir()):
+        if not entry.is_dir() or entry.name in excluded or entry.name.startswith('.'):
+            continue
+        if (entry / 'go.mod').exists():
+            continue
+        # Walk one level deeper for containers like examples/ that mix root packages and nested modules.
+        submods = [child for child in entry.iterdir() if child.is_dir() and (child / 'go.mod').exists()]
+        if submods:
+            if any(entry.glob('*.go')):
+                patterns.append('./' + entry.name)
+            for child in sorted(entry.iterdir()):
+                if child.is_dir() and not (child / 'go.mod').exists() and not child.name.startswith('.'):
+                    patterns.append(f'./{entry.name}/{child.name}/...')
+        else:
+            patterns.append(f'./{entry.name}/...')
+    return patterns
+
+
 def root_package_split(go=GO, env=None):
     """Split root module packages into shared-DB (serial) and disjoint (parallel) sets."""
-    output = subprocess.check_output([go, 'list', './...'], cwd=ROOT, env=env, text=True)
+    output = subprocess.check_output([go, 'list', *root_package_patterns()], cwd=ROOT, env=env, text=True)
     packages = [line.strip() for line in output.splitlines() if line.strip()]
     shared_set = set(SHARED_DB_PACKAGES)
     shared = [pkg for pkg in packages if pkg in shared_set]
@@ -114,8 +136,9 @@ def selected_modules(env, allowed=CHECK_MODULES):
 
 def cmd_vet(env, workers):
     tasks = []
+    root_patterns = root_package_patterns()
     for mod in selected_modules(env, CHECK_MODULES):
-        cmd = [GO, 'vet', './...'] if mod == '.' else [GO, '-C', mod, 'vet', './...']
+        cmd = [GO, 'vet', *root_patterns] if mod == '.' else [GO, '-C', mod, 'vet', './...']
         tasks.append((mod, lambda c=cmd: run_step(c, ROOT, env)))
     return execute_tasks(tasks, workers)
 
@@ -128,6 +151,7 @@ def cmd_lint(env, workers):
     modules = selected_modules(env, CHECK_MODULES)
     single_conc = max(2, min(8, cpus // 2)) if env.get('FLINT_INNER_WORKERS') else max(4, min(10, cpus - 2))
     sub_conc = max(2, min(4, cpus // 4))
+    root_patterns = root_package_patterns()
     tasks = []
     for mod in modules:
         cwd = ROOT if mod == '.' else ROOT / mod
@@ -139,7 +163,7 @@ def cmd_lint(env, workers):
             cmd += [f'--concurrency={conc}']
         if mod in ('.', 'examples/starter'):
             cmd.append('-v')
-        cmd += ['--timeout=10m', './...']
+        cmd += ['--timeout=10m', *(root_patterns if mod == '.' else ['./...'])]
         tasks.append((mod, lambda c=cmd, d=cwd: run_step(c, d, env)))
     # Bound concurrent golangci-lint instances to stay well within host RAM.
     return execute_tasks(tasks, min(workers, 2))
@@ -147,8 +171,9 @@ def cmd_lint(env, workers):
 
 def cmd_test(env, workers):
     tasks = []
+    root_patterns = root_package_patterns()
     for mod in TEST_MODULES:
-        cmd = [GO, '-C', mod, 'test', '-count=1', './...']
+        cmd = [GO, 'test', '-count=1', *root_patterns] if mod == '.' else [GO, '-C', mod, 'test', '-count=1', './...']
         tasks.append((mod, lambda c=cmd: run_step(c, ROOT, env)))
     return execute_tasks(tasks, workers)
 
@@ -156,7 +181,8 @@ def cmd_test(env, workers):
 def cmd_test_integration_db(env, workers):
     shared, disjoint = root_package_split(GO, env)
     if workers <= 1:
-        tasks = [('.', lambda: run_step([GO, 'test', '-count=1', '-p=1', './...'], ROOT, env))]
+        root_patterns = root_package_patterns()
+        tasks = [('.', lambda: run_step([GO, 'test', '-count=1', '-p=1', *root_patterns], ROOT, env))]
         for mod in TEST_MODULES[1:]:
             tasks.append((mod, lambda m=mod: run_step([GO, '-C', m, 'test', '-count=1', '-p=1', './...'], ROOT, env)))
         return execute_tasks(tasks, 1)

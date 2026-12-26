@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Actions
 
-`func Actions(key string, title string) ActionsSpec` · [Source](../../dashboard/dashboard.go#L80)
+`func Actions(key string, title string) ActionsSpec` · [Source](../../dashboard/dashboard.go#L93)
 
 Actions starts a group of shortcuts.
 
 ### Activity
 
-`func Activity(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L100)
+`func Activity(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L113)
 
 Activity displays events in their supplied order.
 
@@ -29,7 +29,7 @@ AvgModel averages valueCol on rows of T matching scope within period's current w
 
 ### Chart
 
-`func Chart(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L85)
+`func Chart(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L98)
 
 Chart displays numeric points in their supplied order.
 
@@ -47,7 +47,7 @@ Create opens the resource's create form when the viewer can create records.
 
 ### Custom
 
-`func Custom[T any](key string, title string, componentID string) CustomSpec[T]` · [Source](../../dashboard/dashboard.go#L110)
+`func Custom[T any](key string, title string, componentID string) CustomSpec[T]` · [Source](../../dashboard/dashboard.go#L128)
 
 Custom starts a custom widget rendered by componentID from the client slot registry.
 
@@ -59,7 +59,7 @@ CustomPeriod compares &#91;from, to) against the immediately preceding window of
 
 ### Distribution
 
-`func Distribution(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L90)
+`func Distribution(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L103)
 
 Distribution compares labeled numeric values.
 
@@ -119,19 +119,19 @@ Link selects an authorized navigation ID. Flint resolves the URL on each request
 
 ### List
 
-`func List(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L95)
+`func List(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L108)
 
 List displays labeled rows with optional links and details.
 
 ### Metric
 
-`func Metric(key string, title string) MetricSpec` · [Source](../../dashboard/dashboard.go#L75)
+`func Metric(key string, title string) MetricSpec` · [Source](../../dashboard/dashboard.go#L88)
 
 Metric starts a display value or a resource count.
 
 ### Monitor
 
-`func Monitor(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L105)
+`func Monitor(key string, title string) RowsSpec` · [Source](../../dashboard/dashboard.go#L118)
 
 Monitor displays status details or numeric readings.
 
@@ -140,6 +140,12 @@ Monitor displays status details or numeric readings.
 `func SumModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L187)
 
 SumModel sums valueCol on rows of T matching scope within period's current window and computes the delta badge against the preceding equal-length window.
+
+### Table
+
+`func Table(key string, title string) TableSpec` · [Source](../../dashboard/dashboard.go#L123)
+
+Table displays a compact tabular widget with columns, badges, and safe panel links.
 
 ### ThisMonth
 
@@ -169,7 +175,7 @@ TrendSum groups scoped rows of T into zero-filled day/week/month sum buckets com
 
 ### ActionsSpec
 
-`type ActionsSpec struct` · [Source](../../dashboard/dashboard.go#L56)
+`type ActionsSpec struct` · [Source](../../dashboard/dashboard.go#L63)
 
 ActionsSpec declares a group of links to authorized panel pages.
 
@@ -186,48 +192,48 @@ ActionsSpec declares a group of links to authorized panel pages.
 
 ### ChartPoint
 
-`type ChartPoint struct` · [Source](../../dashboard/dashboard.go#L47)
+`type ChartPoint struct` · [Source](../../dashboard/dashboard.go#L48)
 
 ChartPoint describes one labelled data point inside a ChartSeries.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L375) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L376) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L377) | `float64` |
-| [`Detail`](../../internal/panelweb/module.go#L378) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L425) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L426) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L427) | `float64` |
+| [`Detail`](../../internal/panelweb/module.go#L428) | `string` |
 
 ### ChartSeries
 
-`type ChartSeries struct` · [Source](../../dashboard/dashboard.go#L45)
+`type ChartSeries struct` · [Source](../../dashboard/dashboard.go#L46)
 
 ChartSeries describes one named series inside a WidgetChart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L383) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L384) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L385) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L386) | `string` |
-| [`Points`](../../internal/panelweb/module.go#L387) | `[]ChartPoint` |
+| [`Key`](../../internal/panelweb/module.go#L433) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L434) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L435) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L436) | `string` |
+| [`Points`](../../internal/panelweb/module.go#L437) | `[]ChartPoint` |
 
 ### CustomSpec
 
-`type CustomSpec[T any] struct` · [Source](../../dashboard/dashboard.go#L62)
+`type CustomSpec[T any] struct` · [Source](../../dashboard/dashboard.go#L75)
 
 CustomSpec declares a custom client-rendered dashboard widget with typed data T.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../dashboard/dashboard.go#L357) | `Authorize(check func(*web.Request) error) CustomSpec[T]` Authorize restricts the custom widget before its loader runs. |
-| [`EmptyState`](../../dashboard/dashboard.go#L333) | `EmptyState(text string, translations map[string]string) CustomSpec[T]` EmptyState supplies plain text when the custom widget returns nil/empty state. |
-| [`Feature`](../../dashboard/dashboard.go#L351) | `Feature(name string) CustomSpec[T]` Feature hides the custom widget when the named go.laravel.com/feature flag is inactive. |
-| [`ForResource`](../../dashboard/dashboard.go#L339) | `ForResource(key string) CustomSpec[T]` ForResource requires the resource to be visible in navigation. |
-| [`Load`](../../dashboard/dashboard.go#L363) | `Load(load func(*web.Request) (T, error)) Widget` Load attaches a typed data loader for this custom widget. |
-| [`Permission`](../../dashboard/dashboard.go#L345) | `Permission(key string) CustomSpec[T]` Permission restricts the custom widget using a registered RBAC grant on the request RCU decision. |
-| [`Span`](../../dashboard/dashboard.go#L315) | `Span(n int) CustomSpec[T]` Span overrides the default width in a twelve-column grid. |
-| [`Titles`](../../dashboard/dashboard.go#L327) | `Titles(titles map[string]string) CustomSpec[T]` Titles supplies translations of the default title. |
-| [`Tooltip`](../../dashboard/dashboard.go#L321) | `Tooltip(text string) CustomSpec[T]` Tooltip sets plain text help for this widget's heading. |
+| [`Authorize`](../../dashboard/dashboard.go#L382) | `Authorize(check func(*web.Request) error) CustomSpec[T]` Authorize restricts the custom widget before its loader runs. |
+| [`EmptyState`](../../dashboard/dashboard.go#L358) | `EmptyState(text string, translations map[string]string) CustomSpec[T]` EmptyState supplies plain text when the custom widget returns nil/empty state. |
+| [`Feature`](../../dashboard/dashboard.go#L376) | `Feature(name string) CustomSpec[T]` Feature hides the custom widget when the named go.laravel.com/feature flag is inactive. |
+| [`ForResource`](../../dashboard/dashboard.go#L364) | `ForResource(key string) CustomSpec[T]` ForResource requires the resource to be visible in navigation. |
+| [`Load`](../../dashboard/dashboard.go#L388) | `Load(load func(*web.Request) (T, error)) Widget` Load attaches a typed data loader for this custom widget. |
+| [`Permission`](../../dashboard/dashboard.go#L370) | `Permission(key string) CustomSpec[T]` Permission restricts the custom widget using a registered RBAC grant on the request RCU decision. |
+| [`Span`](../../dashboard/dashboard.go#L340) | `Span(n int) CustomSpec[T]` Span overrides the default width in a twelve-column grid. |
+| [`Titles`](../../dashboard/dashboard.go#L352) | `Titles(titles map[string]string) CustomSpec[T]` Titles supplies translations of the default title. |
+| [`Tooltip`](../../dashboard/dashboard.go#L346) | `Tooltip(text string) CustomSpec[T]` Tooltip sets plain text help for this widget's heading. |
 
 ### ItemOption
 
@@ -237,22 +243,22 @@ ItemOption customizes the presentation of a shortcut.
 
 ### MetricSpec
 
-`type MetricSpec struct` · [Source](../../dashboard/dashboard.go#L53)
+`type MetricSpec struct` · [Source](../../dashboard/dashboard.go#L60)
 
 MetricSpec declares a single display value.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../dashboard/dashboard.go#L190) | `Authorize(check func(*web.Request) error) MetricSpec` Authorize restricts the metric before its loader runs. |
-| [`Count`](../../dashboard/dashboard.go#L196) | `Count() Widget` Count counts the viewer's active records in the resource selected by ForResource. |
-| [`Feature`](../../dashboard/dashboard.go#L184) | `Feature(name string) MetricSpec` Feature hides the metric when the named go.laravel.com/feature flag is inactive. |
-| [`ForResource`](../../dashboard/dashboard.go#L172) | `ForResource(key string) MetricSpec` ForResource requires a visible resource destination and selects the resource for Count. |
-| [`MetricValue`](../../dashboard/dashboard.go#L230) | `MetricValue(load func(*web.Request) (string, *WidgetDelta, error)) Widget` MetricValue loads a formatted value together with an optional trend delta badge. |
-| [`Permission`](../../dashboard/dashboard.go#L178) | `Permission(key string) MetricSpec` Permission restricts the metric using a registered RBAC grant on the request RCU decision. |
-| [`Span`](../../dashboard/dashboard.go#L154) | `Span(n int) MetricSpec` Span overrides the default width in a twelve-column grid. |
-| [`Titles`](../../dashboard/dashboard.go#L166) | `Titles(titles map[string]string) MetricSpec` Titles supplies translations of the default title. |
-| [`Tooltip`](../../dashboard/dashboard.go#L160) | `Tooltip(text string) MetricSpec` Tooltip sets plain text help for this widget's heading. |
-| [`Value`](../../dashboard/dashboard.go#L219) | `Value(load func(*web.Request) (string, error)) Widget` Value loads host-formatted text. The host must scope the query to the viewer. |
+| [`Authorize`](../../dashboard/dashboard.go#L215) | `Authorize(check func(*web.Request) error) MetricSpec` Authorize restricts the metric before its loader runs. |
+| [`Count`](../../dashboard/dashboard.go#L221) | `Count() Widget` Count counts the viewer's active records in the resource selected by ForResource. |
+| [`Feature`](../../dashboard/dashboard.go#L209) | `Feature(name string) MetricSpec` Feature hides the metric when the named go.laravel.com/feature flag is inactive. |
+| [`ForResource`](../../dashboard/dashboard.go#L197) | `ForResource(key string) MetricSpec` ForResource requires a visible resource destination and selects the resource for Count. |
+| [`MetricValue`](../../dashboard/dashboard.go#L255) | `MetricValue(load func(*web.Request) (string, *WidgetDelta, error)) Widget` MetricValue loads a formatted value together with an optional trend delta badge. |
+| [`Permission`](../../dashboard/dashboard.go#L203) | `Permission(key string) MetricSpec` Permission restricts the metric using a registered RBAC grant on the request RCU decision. |
+| [`Span`](../../dashboard/dashboard.go#L179) | `Span(n int) MetricSpec` Span overrides the default width in a twelve-column grid. |
+| [`Titles`](../../dashboard/dashboard.go#L191) | `Titles(titles map[string]string) MetricSpec` Titles supplies translations of the default title. |
+| [`Tooltip`](../../dashboard/dashboard.go#L185) | `Tooltip(text string) MetricSpec` Tooltip sets plain text help for this widget's heading. |
+| [`Value`](../../dashboard/dashboard.go#L244) | `Value(load func(*web.Request) (string, error)) Widget` Value loads host-formatted text. The host must scope the query to the viewer. |
 
 ### Period
 
@@ -267,22 +273,41 @@ Period defines a current time window and its equal-length previous window for de
 
 ### RowsSpec
 
-`type RowsSpec struct` · [Source](../../dashboard/dashboard.go#L59)
+`type RowsSpec struct` · [Source](../../dashboard/dashboard.go#L66)
 
 RowsSpec declares a widget populated with labeled rows.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authorize`](../../dashboard/dashboard.go#L284) | `Authorize(check func(*web.Request) error) RowsSpec` Authorize restricts the widget before its loader runs. |
-| [`EmptyState`](../../dashboard/dashboard.go#L260) | `EmptyState(text string, translations map[string]string) RowsSpec` EmptyState supplies plain text for a successful load with no visible rows. Pass nil for translations to use the same text in every language. |
-| [`Feature`](../../dashboard/dashboard.go#L278) | `Feature(name string) RowsSpec` Feature hides the widget when the named go.laravel.com/feature flag is inactive. |
-| [`ForResource`](../../dashboard/dashboard.go#L266) | `ForResource(key string) RowsSpec` ForResource requires the resource to be visible in navigation. |
-| [`Permission`](../../dashboard/dashboard.go#L272) | `Permission(key string) RowsSpec` Permission restricts the widget using a registered RBAC grant on the request RCU decision. |
-| [`Rows`](../../dashboard/dashboard.go#L290) | `Rows(load func(*web.Request) ([]WidgetItem, error)) Widget` Rows loads items scoped by the host to the current viewer. |
-| [`Series`](../../dashboard/dashboard.go#L301) | `Series(load func(*web.Request) (WidgetChart, error)) Widget` Series loads multi-series chart datasets rendered by Flint's SVG Chart component. |
-| [`Span`](../../dashboard/dashboard.go#L241) | `Span(n int) RowsSpec` Span overrides the default width in a twelve-column grid. |
-| [`Titles`](../../dashboard/dashboard.go#L253) | `Titles(titles map[string]string) RowsSpec` Titles supplies translations of the default title. |
-| [`Tooltip`](../../dashboard/dashboard.go#L247) | `Tooltip(text string) RowsSpec` Tooltip sets plain text help for this widget's heading. |
+| [`Authorize`](../../dashboard/dashboard.go#L309) | `Authorize(check func(*web.Request) error) RowsSpec` Authorize restricts the widget before its loader runs. |
+| [`EmptyState`](../../dashboard/dashboard.go#L285) | `EmptyState(text string, translations map[string]string) RowsSpec` EmptyState supplies plain text for a successful load with no visible rows. Pass nil for translations to use the same text in every language. |
+| [`Feature`](../../dashboard/dashboard.go#L303) | `Feature(name string) RowsSpec` Feature hides the widget when the named go.laravel.com/feature flag is inactive. |
+| [`ForResource`](../../dashboard/dashboard.go#L291) | `ForResource(key string) RowsSpec` ForResource requires the resource to be visible in navigation. |
+| [`Permission`](../../dashboard/dashboard.go#L297) | `Permission(key string) RowsSpec` Permission restricts the widget using a registered RBAC grant on the request RCU decision. |
+| [`Rows`](../../dashboard/dashboard.go#L315) | `Rows(load func(*web.Request) ([]WidgetItem, error)) Widget` Rows loads items scoped by the host to the current viewer. |
+| [`Series`](../../dashboard/dashboard.go#L326) | `Series(load func(*web.Request) (WidgetChart, error)) Widget` Series loads multi-series chart datasets rendered by Flint's SVG Chart component. |
+| [`Span`](../../dashboard/dashboard.go#L266) | `Span(n int) RowsSpec` Span overrides the default width in a twelve-column grid. |
+| [`Titles`](../../dashboard/dashboard.go#L278) | `Titles(titles map[string]string) RowsSpec` Titles supplies translations of the default title. |
+| [`Tooltip`](../../dashboard/dashboard.go#L272) | `Tooltip(text string) RowsSpec` Tooltip sets plain text help for this widget's heading. |
+
+### TableSpec
+
+`type TableSpec struct` · [Source](../../dashboard/dashboard.go#L69)
+
+TableSpec declares a compact tabular dashboard widget with columns, badges, and links.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Authorize`](../../dashboard/dashboard.go#L441) | `Authorize(check func(*web.Request) error) TableSpec` Authorize restricts the table widget before its loader runs. |
+| [`Columns`](../../dashboard/dashboard.go#L447) | `Columns(columns ...WidgetTableColumn) TableSpec` Columns declares the table widget's ordered columns. |
+| [`EmptyState`](../../dashboard/dashboard.go#L417) | `EmptyState(text string, translations map[string]string) TableSpec` EmptyState supplies plain text for a successful load with no visible rows. |
+| [`Feature`](../../dashboard/dashboard.go#L435) | `Feature(name string) TableSpec` Feature hides the table widget when the named go.laravel.com/feature flag is inactive. |
+| [`ForResource`](../../dashboard/dashboard.go#L423) | `ForResource(key string) TableSpec` ForResource requires the resource to be visible in navigation. |
+| [`Permission`](../../dashboard/dashboard.go#L429) | `Permission(key string) TableSpec` Permission restricts the table widget using a registered RBAC grant on the request RCU decision. |
+| [`Rows`](../../dashboard/dashboard.go#L458) | `Rows(load func(*web.Request) ([]map[string]WidgetTableCell, error)) Widget` Rows loads structured row cells keyed by column key. |
+| [`Span`](../../dashboard/dashboard.go#L399) | `Span(n int) TableSpec` Span overrides the default width in a twelve-column grid. |
+| [`Titles`](../../dashboard/dashboard.go#L411) | `Titles(titles map[string]string) TableSpec` Titles supplies translations of the default title. |
+| [`Tooltip`](../../dashboard/dashboard.go#L405) | `Tooltip(text string) TableSpec` Tooltip sets plain text help for this widget's heading. |
 
 ### TrendBuckets
 
@@ -308,100 +333,138 @@ TrendInterval selects the bucket granularity for time-series chart helpers.
 
 ### Widget
 
-`type Widget struct` · [Source](../../dashboard/dashboard.go#L35)
+`type Widget struct` · [Source](../../dashboard/dashboard.go#L36)
 
 Widget describes a home-page widget. Span is its width in a twelve-column grid.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L345) | `string` |
-| [`Key`](../../internal/panelweb/module.go#L347) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L348) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L349) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L350) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L351) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L352) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L353) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L354) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L355) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L356) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L357) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L358) | `*WidgetEmptyState` |
+| [`Tooltip`](../../internal/panelweb/module.go#L395) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L397) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L398) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L399) | `map[string]string` |
+| [`Kind`](../../internal/panelweb/module.go#L400) | `WidgetKind` |
+| [`Component`](../../internal/panelweb/module.go#L401) | `string` |
+| [`Span`](../../internal/panelweb/module.go#L402) | `int` |
+| [`Destination`](../../internal/panelweb/module.go#L403) | `string` |
+| [`Permission`](../../internal/panelweb/module.go#L404) | `string` |
+| [`Feature`](../../internal/panelweb/module.go#L405) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L406) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/module.go#L407) | `func(*web.Request) (WidgetData, error)` |
+| [`EmptyState`](../../internal/panelweb/module.go#L408) | `*WidgetEmptyState` |
 
 ### WidgetChart
 
-`type WidgetChart struct` · [Source](../../dashboard/dashboard.go#L43)
+`type WidgetChart struct` · [Source](../../dashboard/dashboard.go#L44)
 
 WidgetChart carries structured chart series data for the built-in SVG chart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Type`](../../internal/panelweb/module.go#L392) | `string` |
-| [`Series`](../../internal/panelweb/module.go#L393) | `[]ChartSeries` |
-| [`Periods`](../../internal/panelweb/module.go#L394) | `[]string` |
-| [`ActivePeriod`](../../internal/panelweb/module.go#L395) | `string` |
-| [`YLabel`](../../internal/panelweb/module.go#L396) | `string` |
-| [`YLabels`](../../internal/panelweb/module.go#L397) | `map[string]string` |
+| [`Type`](../../internal/panelweb/module.go#L442) | `string` |
+| [`Series`](../../internal/panelweb/module.go#L443) | `[]ChartSeries` |
+| [`Periods`](../../internal/panelweb/module.go#L444) | `[]string` |
+| [`ActivePeriod`](../../internal/panelweb/module.go#L445) | `string` |
+| [`YLabel`](../../internal/panelweb/module.go#L446) | `string` |
+| [`YLabels`](../../internal/panelweb/module.go#L447) | `map[string]string` |
 
 ### WidgetData
 
-`type WidgetData struct` · [Source](../../dashboard/dashboard.go#L39)
+`type WidgetData struct` · [Source](../../dashboard/dashboard.go#L40)
 
 WidgetData is display data, never executable content.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L402) | `string` |
-| [`Delta`](../../internal/panelweb/module.go#L403) | `*WidgetDelta` |
-| [`Chart`](../../internal/panelweb/module.go#L404) | `*WidgetChart` |
-| [`Items`](../../internal/panelweb/module.go#L405) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L406) | `any` |
+| [`Value`](../../internal/panelweb/module.go#L474) | `string` |
+| [`Delta`](../../internal/panelweb/module.go#L475) | `*WidgetDelta` |
+| [`Chart`](../../internal/panelweb/module.go#L476) | `*WidgetChart` |
+| [`Table`](../../internal/panelweb/module.go#L477) | `*WidgetTable` |
+| [`Items`](../../internal/panelweb/module.go#L478) | `[]WidgetItem` |
+| [`Data`](../../internal/panelweb/module.go#L479) | `any` |
 
 ### WidgetDelta
 
-`type WidgetDelta struct` · [Source](../../dashboard/dashboard.go#L41)
+`type WidgetDelta struct` · [Source](../../dashboard/dashboard.go#L42)
 
 WidgetDelta carries an optional metric delta badge label and tone.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L369) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L370) | `string` |
+| [`Text`](../../internal/panelweb/module.go#L419) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L420) | `string` |
 
 ### WidgetEmptyState
 
-`type WidgetEmptyState struct` · [Source](../../dashboard/dashboard.go#L37)
+`type WidgetEmptyState struct` · [Source](../../dashboard/dashboard.go#L38)
 
 WidgetEmptyState supplies plain text for a widget with no visible data.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L363) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L364) | `map[string]string` |
+| [`Text`](../../internal/panelweb/module.go#L413) | `string` |
+| [`Translations`](../../internal/panelweb/module.go#L414) | `map[string]string` |
 
 ### WidgetItem
 
-`type WidgetItem struct` · [Source](../../dashboard/dashboard.go#L49)
+`type WidgetItem struct` · [Source](../../dashboard/dashboard.go#L56)
 
 WidgetItem links to an authorized panel destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L412) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L413) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L414) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L415) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L416) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L417) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L418) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L419) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L421) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Tooltip`](../../internal/panelweb/module.go#L485) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L486) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L487) | `map[string]string` |
+| [`Detail`](../../internal/panelweb/module.go#L488) | `string` |
+| [`Details`](../../internal/panelweb/module.go#L489) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L490) | `int64` |
+| [`Destination`](../../internal/panelweb/module.go#L491) | `string` |
+| [`Create`](../../internal/panelweb/module.go#L492) | `bool` |
+| [`Link`](../../internal/panelweb/module.go#L494) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
 
 ### WidgetKind
 
-`type WidgetKind string` · [Source](../../dashboard/dashboard.go#L33)
+`type WidgetKind string` · [Source](../../dashboard/dashboard.go#L34)
 
 WidgetKind selects a built-in or custom widget renderer in both clients.
+
+### WidgetTable
+
+`type WidgetTable struct` · [Source](../../dashboard/dashboard.go#L50)
+
+WidgetTable carries structured columns and rows for a TableWidget.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Columns`](../../internal/panelweb/module.go#L468) | `[]WidgetTableColumn` |
+| [`Rows`](../../internal/panelweb/module.go#L469) | `[]map[string]WidgetTableCell` |
+
+### WidgetTableCell
+
+`type WidgetTableCell struct` · [Source](../../dashboard/dashboard.go#L54)
+
+WidgetTableCell holds one display cell in a dashboard table widget.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Text`](../../internal/panelweb/module.go#L460) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L461) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L462) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L463) | `string` |
+
+### WidgetTableColumn
+
+`type WidgetTableColumn struct` · [Source](../../dashboard/dashboard.go#L52)
+
+WidgetTableColumn defines one column in a dashboard table widget.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/panelweb/module.go#L452) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L453) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L454) | `map[string]string` |
+| [`Align`](../../internal/panelweb/module.go#L455) | `string` |
 
 ## Constants
 
@@ -431,7 +494,7 @@ WidgetKind selects a built-in or custom widget renderer in both clients.
 
 ### CustomWidget
 
-`const CustomWidget WidgetKind = "custom"` · [Source](../../dashboard/dashboard.go#L28)
+`const CustomWidget WidgetKind = "custom"` · [Source](../../dashboard/dashboard.go#L29)
 
 ### DistributionWidget
 
@@ -448,3 +511,7 @@ WidgetKind selects a built-in or custom widget renderer in both clients.
 ### MonitorWidget
 
 `const MonitorWidget WidgetKind = "monitor"` · [Source](../../dashboard/dashboard.go#L27)
+
+### TableWidget
+
+`const TableWidget WidgetKind = "table"` · [Source](../../dashboard/dashboard.go#L28)

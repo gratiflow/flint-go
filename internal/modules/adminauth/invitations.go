@@ -2,6 +2,7 @@ package adminauth
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/console"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
@@ -19,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
+	intadminauth "github.com/gratiflow/flint-go/internal/adminauth"
 	"github.com/gratiflow/flint-go/internal/appearance"
 	"github.com/gratiflow/flint-go/internal/invitations"
 	"github.com/gratiflow/flint-go/internal/panel"
@@ -54,7 +57,7 @@ func (p *Service) NewInvitationPanel(cfg *config.Config, prefix string) (*Invita
 		p.config.Security.Mail == nil {
 		return nil, errors.New("flint: administrator invitations require independent auth, built-in access and an auth mail sender")
 	}
-	if cfg.Workflow.Store != "database" {
+	if cfg.Workflow.Store != "database" && (cfg.Workflow.Store != "" || cfg.App.Env == config.Testing) {
 		return nil, errors.New("flint: administrator invitations require WORKFLOW_STORE=database")
 	}
 	origin, err := url.Parse(cfg.App.URL)
@@ -64,13 +67,19 @@ func (p *Service) NewInvitationPanel(cfg *config.Config, prefix string) (*Invita
 	}
 	origin.Path = panelweb.URL(p.config.BasePath, adminInvitationAccept)
 	return &InvitationPanel{panel: p, service: &invitations.Service{
-		Prefix: prefix, AcceptURL: *origin,
+		Prefix:     prefix,
+		AcceptURL:  *origin,
+		Connection: p.config.InvitationConnection,
+		Queue:      p.config.InvitationQueue,
 	}}, nil
 }
 
 func (i *InvitationPanel) Register(app *laravel.Registrar, settings AdminSecurityConfig) error {
 	i.service.Mail = settings
-	if err := admininvite.New(i.service).Register(app); err != nil {
+	if err := admininvite.NewWithOptions(i.service, admininvite.Options{
+		Connection: i.service.Connection,
+		Queue:      i.service.Queue,
+	}).Register(app); err != nil {
 		return err
 	}
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
@@ -78,6 +87,14 @@ func (i *InvitationPanel) Register(app *laravel.Registrar, settings AdminSecurit
 		s.Command("workflow:recover").EveryMinute().WithoutOverlapping()
 	})
 	return nil
+}
+
+// Recover runs one bounded pass of invitation workflow recovery.
+func (i *InvitationPanel) Recover(ctx context.Context) error {
+	if i == nil || i.service == nil {
+		return nil
+	}
+	return i.service.Recover(ctx)
 }
 
 func (i *InvitationPanel) InvitationModule(
@@ -244,7 +261,7 @@ func (i *InvitationPanel) issue(r *web.Request) *web.Response {
 		return i.issueRejection(r, "Enter a valid email address.", http.StatusUnprocessableEntity)
 	}
 	brand := "Flint"
-	if saved, err := appearance.ReadBrand(r.Context()); err == nil {
+	if saved, err := appearance.ReadBrand(r.Context(), i.panel.config.BasePath); err == nil {
 		brand = saved.Name
 	}
 	invite, err := i.service.Issue(r.Context(), ownerID, form.Email, GuestLanguage(r), brand)
@@ -274,9 +291,20 @@ func (i *InvitationPanel) registerGuest(routes *routing.Router) {
 }
 
 func (i *InvitationPanel) acceptPage(r *web.Request, proof, message string, status int) *web.Response {
-	return guestAuthPage(r, guestInvitation, map[string]any{
-		invitationActionKey: r.URL.Path, "proof": proof, invitationBackKey: i.panel.config.LoginURL, invitationFeedbackKey: message,
-	}, "Accept administrator invitation", status, true)
+	props := map[string]any{
+		invitationActionKey: r.URL.Path, guestProofField: proof, invitationBackKey: i.panel.config.LoginURL,
+		invitationFeedbackKey: message, guestSSOOnlyKey: i.panel.config.SSOOnly(),
+	}
+	if i.panel.config.SSOOnly() {
+		var choices []guestChoice
+		for _, p := range i.panel.config.Providers {
+			if p.social == nil {
+				choices = append(choices, guestChoice{Value: p.Key, Label: p.Label})
+			}
+		}
+		props["ssoChoices"] = choices
+	}
+	return guestAuthPage(r, guestInvitation, props, "Accept administrator invitation", status, true)
 }
 
 func (i *InvitationPanel) showAccept(r *web.Request) *web.Response {
@@ -288,6 +316,7 @@ func (i *InvitationPanel) accept(r *web.Request) *web.Response {
 		Proof        string `json:"proof"`
 		Password     string `json:"password"`
 		Confirmation string `json:"confirmation"`
+		Provider     string `json:"provider"`
 	}
 	if err := r.BindInto(&form); err != nil {
 		return i.acceptPage(r, "", "This invitation is invalid or no longer available.", http.StatusUnprocessableEntity)
@@ -295,10 +324,13 @@ func (i *InvitationPanel) accept(r *web.Request) *web.Response {
 	if len(form.Proof) != 64 {
 		return i.acceptPage(r, "", "This invitation is invalid or no longer available.", http.StatusUnprocessableEntity)
 	}
+	id := r.PathValue("invitation")
+	if i.panel.config.SSOOnly() {
+		return i.acceptSSOOnly(r, id, form.Proof, form.Provider)
+	}
 	if form.Password != form.Confirmation {
 		return i.acceptPage(r, form.Proof, "The passwords do not match.", http.StatusUnprocessableEntity)
 	}
-	id := r.PathValue("invitation")
 	generation, err := i.service.Accept(r.Context(), id, form.Proof, form.Password)
 	switch {
 	case errors.Is(err, invitations.ErrUnavailable), errors.Is(err, rbac.ErrDenied):
@@ -320,6 +352,39 @@ func (i *InvitationPanel) accept(r *web.Request) *web.Response {
 	return web.Redirect(i.panel.config.LoginURL).WithStatus(http.StatusSeeOther)
 }
 
+func (i *InvitationPanel) acceptSSOOnly(r *web.Request, id, proof, requestedProvider string) *web.Response {
+	if _, err := i.service.VerifyPending(r.Context(), id, proof); err != nil {
+		return i.acceptPage(r, "", "This invitation is invalid or no longer available.", http.StatusUnprocessableEntity)
+	}
+	provider, ok := i.selectSSOOnlyProvider(requestedProvider)
+	if !ok {
+		return i.acceptPage(r, proof, "Select an SSO provider.", http.StatusUnprocessableEntity)
+	}
+	intent := ssoInviteIntent{
+		ID: rand.Text(), Provider: provider.Key, InvitationID: id,
+		Expires: date.Now(r).Add(5 * time.Minute).Unix(),
+	}
+	r.Session().Put(ssoInviteIntentKey, intent)
+	q := url.Values{"inviteIntent": {intent.ID}, guestFreshParam: {"1"}}
+	if provider.Key != intadminauth.DefaultSSOProvider {
+		q.Set(providerQuery, provider.Key)
+	}
+	return Redirect(panelweb.URL(i.panel.config.BasePath, "/auth/sso") + "?" + q.Encode())
+}
+
+func (i *InvitationPanel) selectSSOOnlyProvider(requested string) (method, bool) {
+	if requested != "" {
+		provider, ok := i.panel.config.Providers.lookup(requested)
+		return provider, ok && provider.social == nil
+	}
+	for _, candidate := range i.panel.config.Providers {
+		if candidate.social == nil {
+			return candidate, true
+		}
+	}
+	return method{}, false
+}
+
 type invitationRecoveryCommand struct{ service *invitations.Service }
 
 func (invitationRecoveryCommand) Name() string { return invitationsRecovery }
@@ -335,7 +400,9 @@ func (c invitationRecoveryCommand) Run(ctx context.Context, _ *console.Console) 
 	return c.service.Recover(ctx)
 }
 
-func invitationOwner(r *web.Request) error { return accesscheck.IndependentOwner(r.Context()) }
+func invitationOwner(r *web.Request) error {
+	return accesscheck.IndependentCapability(r.Context(), rbac.AccessAdministratorsCreate)
+}
 
 func (i *InvitationPanel) RecoveryCommand() laravel.Command {
 	cmd := invitationRecoveryCommand{}

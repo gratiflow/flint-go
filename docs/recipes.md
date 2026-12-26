@@ -150,3 +150,27 @@ The test uses Laravel's `ActingAs` to supply verified host identities and
 checks the Inertia responses of both embedded clients. It does not enter a
 password or run browser JavaScript. For the separate custom-client package
 and browser scenario, see [Catalog](modules-and-slots.md).
+
+## Panel presets, fields and dashboard cheat sheet
+
+Choose one of three module presets when assembling a panel:
+
+- **Minimal:** `flint.Shell(...)` or `flint.StandardModules()` — zero extra service tables, ideal for embedding into an existing site.
+- **Base (`flint.BaseModules`):** default for `flint:install` — includes `CRUD`, `Settings`, `PersonalTheme`, `Locale`, `Workspace`, `ProjectAppearance`, `Version` and `Inbox` (plus `MFAOptional`, `Access{Administrators: true}` and `RolePreview` with `flint.WithIndependentAuth()`). Runs immediately after `migrate` with no mail provider or queue worker.
+- **Full (`flint.FullModules`):** adds `operations.Module`, `monitor.Queues`, `monitor.Workflows` (pre-populated with `monitor.AdminInvitationScenario()`) and administrator invitations when mail is configured. Any built-in module can be opted out via `flint.Without*()`.
+
+Quick pointers for high-leverage CRUD, field and dashboard features:
+
+| Goal | Flint API |
+| --- | --- |
+| Format a list cell without changing DB storage | `fields.DisplayUsing` |
+| Render status chips / clickable links | `fields.Badges`, `fields.LinkUsing`, `fields.ExternalLinkUsing` |
+| Show footer aggregates (sum/avg/min/max) | `fields.Summarize` |
+| Edit structured JSON arrays or key-value maps | `fields.JSON`, `fields.KeyValue`, `fields.JSONRepeater` |
+| Attach child tables inside a record view | `flint.Related` (`RelationManagers`) |
+| Dashboard metrics and trend sparklines | `dashboard.Metric`, `dashboard.CountModel`, `dashboard.TrendCount`, `dashboard.TrendSum` |
+| One-line SQL Inspector with RBAC | `flint.WithSQLInspector()` (`flint.inspector.view`, `flint.inspector.debug`) |
+| Hide the "Back to application" link | `flint.Config{DisableHomeLink: true}` |
+| Trust Dokploy Traefik or explicit reverse proxies | `flint.ConfigureTrustedProxies(m, flint.ProxyConfigFromEnv(...))` |
+| Move a built-in page into a custom sidebar group | `flint.RelocateNavigation(id, parentGroupID, ...)` |
+

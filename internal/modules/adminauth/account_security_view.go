@@ -56,10 +56,15 @@ type accountSecurityState struct {
 	Mail                                                    bool
 	Providers                                               Providers
 	Linked                                                  []string
+	SSOOnly, SSOFresh                                       bool
+	SSOReauthURL                                            string
 }
 
 func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
 	t := func(text string) string { return Text(locale, text) }
+	if state.SSOOnly {
+		return ssoOnlySecurityAccountView(state, locale)
+	}
 	factor := state.Factor
 	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
 	current := securityInput{
@@ -92,21 +97,7 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 			button("send_reauth", "Send a verification code to the current address", true))
 	}
 	if state.Section != securitySectionName {
-		for _, p := range state.Providers {
-			status, action, label := "Link your account to sign in with SSO.", linkSSOAction, "Link {provider}"
-			linked := slices.Contains(state.Linked, p.Key)
-			if linked {
-				status, action, label = "Your SSO account is linked.", unlinkSSOAction, "Unlink {provider}"
-			}
-			if p.Key != adminauth.DefaultSSOProvider {
-				action += ":" + p.Key
-			}
-			var controls []securityButton
-			if !factor.Locked {
-				controls = append(controls, securityButton{Action: action, Label: providerText(locale, label, p.Label), Secondary: linked})
-			}
-			add("security-sso-"+p.Key+"-heading", p.Label, []string{t(status)}, reauth, controls...)
-		}
+		appendSSOProviderSections(&v, state, locale, reauth, !factor.Locked)
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
 		hints := []string{t("Sign in again after changing your password.")}
@@ -159,6 +150,51 @@ func (factor accountFactorView) buttons(t func(string) string) []securityButton 
 		})
 	}
 	return controls
+}
+
+func ssoOnlySecurityAccountView(state accountSecurityState, locale string) accountSecurityView {
+	t := func(text string) string { return Text(locale, text) }
+	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
+	if !state.SSOFresh && state.SSOReauthURL != "" {
+		v.LockedMessage = t("Confirm your identity with SSO before changing linked providers.")
+		v.LoginURL = state.SSOReauthURL
+		v.LoginLabel = t("Re-authenticate with SSO")
+	}
+	if state.Section == securitySectionName {
+		return v
+	}
+	v.Sections = append(v.Sections, securitySection{
+		ID: "security-email-heading", Title: t("Sign-in email"), Text: []string{state.Email},
+	})
+	appendSSOProviderSections(&v, state, locale, nil, state.SSOFresh)
+	return v
+}
+
+func appendSSOProviderSections(
+	v *accountSecurityView, state accountSecurityState, locale string, inputs []securityInput, allowActions bool,
+) {
+	t := func(text string) string { return Text(locale, text) }
+	for _, p := range state.Providers {
+		status, action, label := "Link your account to sign in with SSO.", linkSSOAction, "Link {provider}"
+		linked := slices.Contains(state.Linked, p.Key)
+		if linked {
+			status, action, label = "Your SSO account is linked.", unlinkSSOAction, "Unlink {provider}"
+		}
+		if p.Key != adminauth.DefaultSSOProvider {
+			action += ":" + p.Key
+		}
+		var controls []securityButton
+		canAct := allowActions && (!state.SSOOnly || !linked || len(state.Linked) > 1)
+		if canAct {
+			controls = append(controls, securityButton{
+				Action: action, Label: providerText(locale, label, p.Label), Secondary: linked,
+			})
+		}
+		v.Sections = append(v.Sections, securitySection{
+			ID: "security-sso-" + p.Key + "-heading", Title: p.Label, Text: []string{t(status)},
+			Inputs: inputs, Buttons: controls,
+		})
+	}
 }
 
 func extendSecurityInputs(base []securityInput, inputs ...securityInput) []securityInput {

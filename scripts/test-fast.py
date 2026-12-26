@@ -6,7 +6,7 @@ import sys
 import time
 
 from fixture_env import fixture_environment
-from go_modules import CHECK_MODULES, GO, ROOT, ensure_unfiltered, execute_tasks, selected_modules, worker_count
+from go_modules import CHECK_MODULES, GO, ROOT, ensure_unfiltered, execute_tasks, root_package_patterns, selected_modules, worker_count
 from release_modules import CORE
 
 
@@ -23,9 +23,10 @@ FLAGS = ['-mod=readonly', '-tags=flintfast']
 def packages(module, env):
     if module not in ('.', 'examples/starter'):
         return ['./...']
+    patterns = root_package_patterns() if module == '.' else ['./...']
     output = subprocess.check_output([GO, '-C', module, 'list', *FLAGS, '-f',
                                       '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}',
-                                      './...'], cwd=ROOT, env=env, text=True)
+                                      *patterns], cwd=ROOT, env=env, text=True)
     selected = [name for name in output.splitlines() if name and name not in FULL]
     if not selected:
         raise SystemExit(f'{module}: no Go unit packages')
@@ -87,7 +88,7 @@ def fast(env):
 def analytics_boundary(env):
     go = os.environ.get("GO", "go")
     module = "github.com/gratiflow/flint-go/integrations/analytics"
-    graph = subprocess.check_output([go, "list", "-mod=readonly", "-deps", "./...", "./examples/minimal"],
+    graph = subprocess.check_output([go, "list", "-mod=readonly", "-deps", *root_package_patterns(), "./examples/minimal"],
                                     env=env, text=True)
     if any(line.startswith((module, "google.golang.org/api/")) for line in graph.splitlines()):
         sys.exit("Core or minimal imports analytics dependencies")

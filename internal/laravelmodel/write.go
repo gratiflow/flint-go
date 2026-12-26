@@ -92,6 +92,13 @@ func (s *store[T]) createInTransaction(
 	if err != nil {
 		return resource.Record{}, err
 	}
+	if s.options.BeforeSave != nil {
+		beforeHook := row
+		if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Create, &row); err != nil {
+			return resource.Record{}, err
+		}
+		s.syncBeforeSave(beforeHook, row, values)
+	}
 	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 		return resource.Record{}, err
 	}
@@ -380,6 +387,9 @@ func (s *store[T]) validateUpdateCandidate(
 	if err != nil {
 		return err
 	}
+	if prospective != nil {
+		*prospective = next.Prospective
+	}
 	return s.checkRequiredTranslations(next.Prospective)
 }
 
@@ -451,6 +461,7 @@ func (s *store[T]) Delete(ctx context.Context, id, revision string) error {
 				Resource: s.descriptor.Key, ID: deletedID, Record: row, Soft: false,
 			})
 		}
+		runAfterCommit(ctx, s.options.AfterCommit, resource.Delete, row)
 		return nil
 	})
 }
@@ -518,6 +529,7 @@ func (s *store[T]) after(
 }
 
 func (s *store[T]) emitWriteEvent(ctx context.Context, operation resource.Operation, recordAction, id string, row T) {
+	runAfterCommit(ctx, s.options.AfterCommit, operation, row)
 	if operation == resource.Create {
 		dispatchAfterCommit(ctx, resource.Created[T]{
 			Resource: s.descriptor.Key, ID: id, Record: row,
@@ -536,6 +548,24 @@ func (s *store[T]) emitWriteEvent(ctx context.Context, operation resource.Operat
 	dispatchAfterCommit(ctx, resource.Updated[T]{
 		Resource: s.descriptor.Key, ID: id, Record: row,
 	})
+}
+
+func (s *store[T]) syncBeforeSave(before, after T, target db.Values) {
+	if target == nil || len(s.mappedCols) == 0 {
+		return
+	}
+	beforeVal := reflect.ValueOf(before)
+	afterVal := reflect.ValueOf(after)
+	for col, b := range s.mappedCols {
+		oldField, err1 := beforeVal.FieldByIndexErr(b.index)
+		newField, err2 := afterVal.FieldByIndexErr(b.index)
+		if err1 != nil || err2 != nil {
+			continue
+		}
+		if !reflect.DeepEqual(oldField.Interface(), newField.Interface()) {
+			target[col] = newField.Interface()
+		}
+	}
 }
 
 func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {

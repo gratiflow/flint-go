@@ -1,19 +1,39 @@
 import { useState } from 'react'
 
-import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../shared/accessPermissions.ts'
+import {
+  groupSelection, permissionGroups, permissionTemplates, selectedChoices, visibleChoices, withChoices,
+} from '../shared/accessPermissions.ts'
 import { useLocale } from './locale.ts'
 
-export function RolePermissions({ permissions, saved }: { permissions: string[]; saved: string[] }) {
+export function RolePermissions({ permissions, saved, onSelectTemplate }: {
+  permissions: string[]; saved: string[]; onSelectTemplate?: () => void
+}) {
   const { t } = useLocale()
   const [selected, setSelected] = useState(() => selectedChoices(permissions, saved))
   const [search, setSearch] = useState('')
+  const templates = permissionTemplates(permissions, t)
   const groups = permissionGroups(permissions, t).map(group => ({
     group, visible: visibleChoices(group, search), ...groupSelection(group, selected),
   })).filter(({ visible }) => visible.length)
+  function applyTemplate(keys: string[]) {
+    setSelected(new Set(keys))
+    onSelectTemplate?.()
+  }
   return (
     <fieldset className="flint-permissions">
       <legend>{t('Permissions')}</legend>
       {permissions.length ? <>
+        {templates.length > 0 && <div className="flint-permission-templates" role="group" aria-label={t('Permission templates')}>
+          <span className="flint-permission-templates-label">{t('Templates')}:</span>
+          {templates.map(tpl => (
+            <button key={tpl.id} type="button" className="flint-button flint-button-secondary flint-button-sm"
+              onClick={() => applyTemplate(tpl.keys)}>{tpl.label}</button>
+          ))}
+          {selected.size > 0 && (
+            <button type="button" className="flint-button flint-button-secondary flint-button-sm"
+              onClick={() => applyTemplate([])}>{t('Clear')}</button>
+          )}
+        </div>}
         <div className="flint-permissions-toolbar">
           <div className="flint-field">
             <label htmlFor="access-permission-search">{t('Find a permission')}</label>

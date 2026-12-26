@@ -211,4 +211,45 @@
   font-size: .8rem;
   font-weight: 650;
 }
+.flint-permission-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+.flint-permission-templates-label {
+  font-size: .85rem;
+  font-weight: 600;
+  color: var(--flint-muted);
+}
+.flint-role-members {
+  font-size: .875rem;
+  color: var(--flint-muted);
+  margin-top: .15rem;
+}
+.flint-role-members summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: .2rem;
+}
+.flint-role-members-body {
+  display: grid;
+  gap: .5rem;
+  margin-top: .35rem;
+  padding: .5rem .65rem;
+  border: 1px solid var(--flint-border);
+  border-radius: .5rem;
+  background: var(--flint-surface-muted);
+  color: var(--flint-ink);
+}
+.flint-role-member-list li {
+  padding: .3rem 0;
+}
+.flint-role-quick-assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-block-start: .25rem;
+}
 }

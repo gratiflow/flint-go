@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net/mail"
 	"strings"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/schema"
@@ -14,7 +16,15 @@ import (
 	"github.com/gratiflow/flint-go/internal/panelstore"
 )
 
-const maxEmailBytes = 254
+const (
+	maxEmailBytes = 254
+	// SSOFreshAtKey stores the unix timestamp of the most recent fresh=true SSO
+	// authentication in the administrator's server-side session.
+	SSOFreshAtKey = "flint.admin.sso_fresh_at"
+	// SSOOnlyFreshWindow bounds how long a fresh SSO authentication authorizes
+	// sensitive actions such as issuing MCP keys or linking a second SSO provider.
+	SSOOnlyFreshWindow = 5 * time.Minute
+)
 
 // Account is an administrator in Flint's own catalog.
 type Account struct {
@@ -63,7 +73,9 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 
 	// Some database collations match different spellings. Authenticate only
 	// against the exact canonical address and give other matches dummy hash work.
-	if record.Email != email {
+	// Accounts provisioned for SSO-only have an empty password hash and can never
+	// authenticate with a password.
+	if record.Email != email || record.PasswordHash == "" {
 		record = credentials{}
 	}
 	hasher := hash.From(ctx)
@@ -121,6 +133,42 @@ var ProfileMigration = db.Migration{Name: "2026_12_05_010030_flint_admin_display
 		b.String("display_name").Length(120).Default("")
 	})
 }}
+
+// HasPassword reports whether the active administrator has a local password hash.
+func HasPassword(ctx context.Context, id int64) (bool, error) {
+	row, err := db.Table(panelstore.Table(ctx, panelstore.AdminAccounts)).On(db.From(ctx).Writer()).
+		Select("password_hash").WhereNull("deleted_at").WhereEq("id", id).First[struct {
+		PasswordHash string
+	}](ctx)
+	if err != nil {
+		return false, err
+	}
+	return row.PasswordHash != "", nil
+}
+
+// AuthorizeFreshSSO verifies that the session holds a recent fresh=true SSO
+// authentication stamp within SSOOnlyFreshWindow.
+func AuthorizeFreshSSO(ctx context.Context, freshAt int64) error {
+	if freshAt <= 0 {
+		return ErrInvalid
+	}
+	now := date.Now(ctx).Unix()
+	if now < freshAt || now-freshAt > int64(SSOOnlyFreshWindow.Seconds()) {
+		return ErrExpired
+	}
+	return nil
+}
+
+// WithFreshAccountSSO runs a protected mutation serialized with the access
+// catalog and account lock after fresh SSO re-authentication has been verified.
+func WithFreshAccountSSO(
+	ctx context.Context, a Account, freshAt int64, lockAccess, apply func(context.Context) error,
+) error {
+	if err := AuthorizeFreshSSO(ctx, freshAt); err != nil {
+		return err
+	}
+	return protectedUpdate(ctx, a, lockAccess, apply)
+}
 
 func UpdateDisplayName(ctx context.Context, account Account, name string) error {
 	if account.DisplayName == name {

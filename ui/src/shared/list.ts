@@ -595,7 +595,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   }
 
   async function beginAction(props: ListProps, control: ActionControl, trigger?: HTMLElement) {
-    if (confirming || state.actionForm || state.busy || state.needsRefresh || !control.records.length || control.disabled) return
+    if (confirming || state.actionForm || state.busy || state.needsRefresh || (!control.records.length && !control.collection) || control.disabled) return
     const approval = confirmWithHost(control, currentLocale.getState().language, trigger)
     if (!approval && (control.action.form || control.confirm)) {
       update({ actionForm: newActionDraft(control, trigger), message: '', conflict: undefined })
@@ -623,7 +623,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
 
   function submitAction(props: ListProps) {
     const draft = state.actionForm
-    if (draft?.control.records.length && !draft.control.disabled) return executeAction(props, draft.control, draft)
+    if ((draft?.control.records.length || draft?.control.collection) && !draft.control.disabled) return executeAction(props, draft.control, draft)
   }
 
   function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {

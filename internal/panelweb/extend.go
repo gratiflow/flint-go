@@ -10,6 +10,7 @@ import (
 
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/crud"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
@@ -88,6 +89,7 @@ func cloneResourceDraft[T any](definition resource.Definition[T], options larave
 	options.RelationManagers = slices.Clone(options.RelationManagers)
 	options.Reactive = slices.Clone(options.Reactive)
 	options.Actions = slices.Clone(options.Actions)
+	options.CollectionActions = slices.Clone(options.CollectionActions)
 	options.Repeaters = slices.Clone(options.Repeaters)
 
 	return resourceDraft[T]{definition: definition, options: options}
@@ -382,11 +384,24 @@ func Model[T any](definition resource.Definition[T], options laravelmodel.Option
 	return NewRegistration(
 		base.definition.Key,
 		reflect.TypeFor[T](),
-		func(profiles map[string]resource.Upload, patches []ResourcePatch) (laravelmodel.Compiled, error) {
+		func(
+			profiles map[string]resource.Upload,
+			patches []ResourcePatch,
+			defaultAuth func(*web.Request) error,
+		) (laravelmodel.Compiled, error) {
 			draft := cloneResourceDraft(base.definition, base.options)
 			for _, patch := range patches {
 				if err := PatchApply(patch, &draft); err != nil {
 					return nil, err
+				}
+			}
+			if draft.options.Authorize == nil && defaultAuth != nil {
+				draft.options.Authorize = func(ctx context.Context, _ resource.Operation, _ *T) error {
+					req := RequestFrom(ctx)
+					if req == nil {
+						return resource.ErrForbidden
+					}
+					return defaultAuth(req)
 				}
 			}
 			resolved, err := laravelmodel.ResolveUploadProfiles(

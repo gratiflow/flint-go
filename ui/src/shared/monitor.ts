@@ -1,6 +1,14 @@
 import { confirmAction, notify } from './feedback.ts'
 import { requestJSON } from './request.ts'
 
+export type MonitorAction = {
+  url: string
+  confirmTitle?: string
+  confirmMessage?: string
+  confirmLabel?: string
+  danger?: boolean
+}
+
 export type MonitorCell = {
   text?: string
   key?: string
@@ -9,6 +17,7 @@ export type MonitorCell = {
   localTime?: boolean
   tone?: string
   remove?: { url: string; confirmation: string }
+  action?: MonitorAction
   note?: MonitorCell
 }
 
@@ -58,6 +67,31 @@ export async function removeWake(cell: MonitorCell, t: (key: string) => string, 
     if (!response.ok) notify({type: 'error', message: t(response.status === 409 ? 'The task has changed. Nothing was removed.' : 'The operation could not be completed.')})
   } catch {
     notify({type: 'warning', message: t('Could not verify the result. Refreshing the queue.')})
+  }
+  reload()
+}
+
+export async function runMonitorAction(cell: MonitorCell, t: (key: string) => string, reload: () => void) {
+  const action = cell.action
+  if (!action) return
+  const source = window.location.href
+  if (action.confirmMessage) {
+    const ok = await confirmAction({
+      title: t(action.confirmTitle || cell.key || 'Confirm action'),
+      message: t(action.confirmMessage),
+      confirmLabel: t(action.confirmLabel || cell.key || 'Confirm'),
+      cancelLabel: t('Cancel'),
+      danger: action.danger === true,
+    })
+    if (!ok || window.location.href !== source) return
+  }
+  try {
+    const { response } = await requestJSON(action.url, 'POST', {})
+    if (!response.ok) {
+      notify({ type: 'error', message: t(response.status === 409 ? 'The task has changed.' : 'The operation could not be completed.') })
+    }
+  } catch {
+    notify({ type: 'warning', message: t('Could not verify the result. Refreshing the queue.') })
   }
   reload()
 }

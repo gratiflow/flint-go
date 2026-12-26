@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -273,6 +274,15 @@ func (o *ImportOptions[T]) trackDuplicates(line *importLine, seen importSeen) {
 }
 
 func (c *importColumn) decodeImport(line *importLine, raw string) {
+	if c.decimalMoney && c.field.Kind == resource.Integer {
+		exp := currencyExponent(c.field.Currency)
+		minor, ok := parseDecimalMinorUnits(raw, exp)
+		if !ok {
+			line.problem(c.key, "invalid_value", "Provide a valid decimal amount.")
+			return
+		}
+		raw = strconv.FormatInt(minor, 10)
+	}
 	encoded, err := json.Marshal(raw)
 	if err != nil {
 		line.problem(c.key, "invalid_value", "Provide a valid value.")
@@ -430,6 +440,13 @@ func (s *store[T]) validateImportFor(
 		return err
 	}
 	candidate = s.applyCandidate(candidate, nil, op, changes)
+	if s.options.BeforeSave != nil {
+		beforeHook := candidate
+		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
+			return err
+		}
+		s.syncBeforeSave(beforeHook, candidate, changes)
+	}
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
 		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
 			return err

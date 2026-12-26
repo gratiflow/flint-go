@@ -217,3 +217,62 @@ func assertConcurrentRemoval(
 		t.Fatalf("concurrent outcome: committed=%d conflicted=%d snapshot=%+v", committed, conflicted, snapshot)
 	}
 }
+
+func TestScopedAssignmentManage(t *testing.T) {
+	t.Parallel()
+	if testing.Short() {
+		t.Skip("full suite")
+	}
+	url := "sqlite:" + filepath.Join(t.TempDir(), "scoped_assign.sqlite")
+	store, _, _ := openStore(t, url, sqlite.Driver)
+	ctx := t.Context()
+	owner := panel.Principal{Namespace: panel.LaravelNamespace, Subject: "1"}
+	delegator := panel.Principal{Namespace: panel.AdminNamespace, Subject: "2"}
+	member := panel.Principal{Namespace: panel.AdminNamespace, Subject: "3"}
+	alpha := rbac.ScopeRef{Kind: "site", ID: "alpha"}
+	beta := rbac.ScopeRef{Kind: "site", ID: "beta"}
+
+	gen, err := store.Bootstrap(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []rbac.Change{
+		{Operation: rbac.AddMember, Principal: delegator},
+		{Operation: rbac.AddMember, Principal: member},
+		{Operation: rbac.CreateRole, Role: rbac.Role{
+			ID: "site_assigner", Name: "Site Assigner",
+			Permissions: []string{rbac.AccessAssignmentsManage, "posts:edit"},
+		}},
+		{Operation: rbac.CreateRole, Role: rbac.Role{
+			ID: "site_editor", Name: "Site Editor",
+			Permissions: []string{"posts:edit"},
+		}},
+		{Operation: rbac.AssignRole, Assignment: rbac.Assignment{
+			Principal: delegator, RoleID: "site_assigner", Scope: alpha,
+		}},
+	} {
+		gen = apply(t, ctx, store, owner, gen, change)
+	}
+
+	gen = apply(t, ctx, store, delegator, gen, rbac.Change{
+		Operation: rbac.AssignRole,
+		Assignment: rbac.Assignment{
+			Principal: member, RoleID: "site_editor", Scope: alpha,
+		},
+	})
+	gen = apply(t, ctx, store, delegator, gen, rbac.Change{
+		Operation: rbac.RevokeRole,
+		Assignment: rbac.Assignment{
+			Principal: member, RoleID: "site_editor", Scope: alpha,
+		},
+	})
+	if _, err := store.Apply(ctx, delegator, rbac.Change{
+		ExpectedGeneration: gen,
+		Operation:          rbac.AssignRole,
+		Assignment: rbac.Assignment{
+			Principal: member, RoleID: "site_editor", Scope: beta,
+		},
+	}); !errors.Is(err, rbac.ErrDenied) {
+		t.Fatalf("assign in ungranted scope beta: got %v, want ErrDenied", err)
+	}
+}

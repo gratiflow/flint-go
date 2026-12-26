@@ -98,6 +98,11 @@ func (s *store[T]) ActionPermissions() []string {
 			keys = append(keys, action.permission)
 		}
 	}
+	for _, action := range s.collectionActions {
+		if action.spec.Permission != "" {
+			keys = append(keys, action.spec.Permission)
+		}
+	}
 	return keys
 }
 

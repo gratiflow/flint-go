@@ -9,6 +9,7 @@ import { recordFieldHref, recordFilePreviewURL, recordFileSize, recordMediaSourc
 import { parseRichTextBlocks, type RichTextInlineRun } from '../shared/richTextLinks.ts'
 import { Tooltip } from './Controls.tsx'
 import { recordValue } from './IndexCell.tsx'
+import { MediaPreview } from './MediaPreview.tsx'
 import { useLocale } from './locale.ts'
 
 const displayRenderers = registeredFields as Record<string, ComponentType<FieldDisplayProps> | undefined>
@@ -91,7 +92,9 @@ export function RecordDetailFields({
         const value = shownRecord.values[field.key]
         const source = field.upload ? recordMediaSource(value) : ''
         const media = viewed.fileInfo?.[field.key]
-        const preview = media?.preview ?? field.upload?.preview
+        const preview = (media as { preview?: string } | undefined)?.preview ??
+          (field.upload as { preview?: string } | undefined)?.preview ??
+          (media?.mime === 'application/pdf' ? 'pdf' : undefined)
         const previewSource = media?.preview ? recordFilePreviewURL(source) : source
         const size = media?.size ?? fileSizes?.[field.key]
         const link = recordFieldHref(viewed.fieldLinks?.[field.key], field.externalLink)
@@ -108,25 +111,33 @@ export function RecordDetailFields({
             <dd>
               {Custom ? (
                 <Custom field={field} value={value ?? null} record={shownRecord.values} mode="detail" />
-              ) : field.display ? (
+              ) : (field.display === 'avatar' || field.display === 'image') ? (
                 <GridImage value={typeof value === 'string' ? value : null} display={field.display}
                   alt={label} detail preview={previewImage(label)} />
               ) : source ? (
-                <div className="flint-record-media">
-                  {preview === 'video' && <video src={previewSource} controls playsInline preload="metadata" aria-label={label} />}
-                  {preview === 'audio' && <audio src={source} controls preload="metadata" aria-label={label} />}
-                  {media?.preview === 'image' ? (
+                media?.preview === 'image' ? (
+                  <div className="flint-record-media">
                     <GridImage value={previewSource} display="image" alt={label} detail
                       preview={previewImage(label, recordFilePreviewURL(source, 'primary'))} />
-                  ) : preview === 'image' && <img src={source} alt={label} loading="lazy" />}
-                  {media?.preview && <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>}
-                  <a href={source} download>{t('Download')}</a>
-                </div>
+                    <a href={recordFilePreviewURL(source, 'primary')} target="_blank" rel="noopener">{t('Open file')}</a>
+                    <a href={source} download>{t('Download')}</a>
+                  </div>
+                ) : (
+                  <MediaPreview
+                    src={preview === 'video' ? previewSource : source}
+                    downloadUrl={source}
+                    openUrl={media?.preview ? recordFilePreviewURL(source, 'primary') : undefined}
+                    mime={media?.mime}
+                    kind={preview === 'video' || preview === 'audio' || preview === 'image' || preview === 'pdf' ? preview : undefined}
+                    alt={label}
+                    downloadable
+                  />
+                )
               ) : link ? (
-                <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language)}</a>
+                <a href={link} referrerPolicy={field.externalLink ? 'no-referrer' : undefined}>{recordValue(field, value, language, false, shownRecord.values)}</a>
               ) : field.kind === 'richtext' && viewed.richTextDocs?.[field.key] ? (
                 <RichTextDetailView raw={viewed.richTextDocs[field.key]!} />
-              ) : recordValue(field, value, language)}
+              ) : recordValue(field, value, language, false, shownRecord.values)}
               {media?.mime && <small className="flint-file-meta">{media.mime}</small>}
               {size !== undefined && <small className="flint-file-meta">{recordFileSize(size, language)}</small>}
             </dd>

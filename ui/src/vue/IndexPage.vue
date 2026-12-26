@@ -9,7 +9,7 @@ import type { BulkUpdateAction, ListProps, ListRecord, RowAction } from '../shar
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
-import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
+import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
 const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
@@ -78,7 +78,7 @@ const inspection = computed(() =>
 provide(inlineInspection, inspection)
 const title = computed(() => localizedTitle(locale.value.language, props.resource))
 const gridColumns = computed(() => columns.value.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip),
-  label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display })))
+  label: localized(locale.value.language, field.label, field.labels), minWidth: columnMinimum(field), sortable: field.sortable, image: field.display === 'avatar' || field.display === 'image' ? field.display : undefined })))
 const fieldsByKey = computed(() => new Map(columns.value.map(field => [field.key, field])))
 const grid = createGridViews({ ...props }, url => router.get(url))
 const layoutState = shallowRef(grid.getSnapshot())
@@ -282,6 +282,8 @@ watch(() => detailSource.value?.id, (id, _, cleanup) => {
 function startAction(control: ActionControl, trigger: HTMLElement) {
   void actions.beginAction(props, control, trigger)
 }
+const collectionActionControls = computed(() =>
+  (props.collectionActions ?? []).filter(a => !!a.url).map(action => collectionActionControl(action, locale.value.language)))
 function view(row: ListRecord) {
   void rememberRecord(props, props.resource.key, row.id)
   detailResult.value = undefined
@@ -289,6 +291,21 @@ function view(row: ListRecord) {
   viewedID.value = row.id
   dialog.value?.showModal()
 }
+const rowClickMode = computed(() => props.resource.presentation?.rowClick)
+const canOpenDetail = computed(() => readableDetail.value.length > 0 || !!props.detailAttachments)
+const handleRowClick = computed(() => {
+  if (rowClickMode.value === 'drawer') {
+    return canOpenDetail.value ? (row: ListRecord) => view(row) : undefined
+  }
+  if (rowClickMode.value === 'navigate') {
+    return (row: ListRecord) => {
+      const target = row.viewUrl || row.editUrl
+      if (target) router.get(target + formSuffix.value)
+      else if (canOpenDetail.value) view(row)
+    }
+  }
+  return undefined
+})
 
 function actionLabel(kind: RowAction) {
   return t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
@@ -305,8 +322,15 @@ function actionLabel(kind: RowAction) {
         <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="editingCells > 0" />
         <ResourceInspector v-if="inspection?.header" :report="inspection" position="header" />
       </div>
-      <div v-if="props.slots?.['resource.header.actions']?.length" class="flint-heading-actions">
-        <ShellSlots :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
+      <div v-if="props.slots?.['resource.header.actions']?.length || collectionActionControls.length" class="flint-heading-actions">
+        <ShellSlots v-if="props.slots?.['resource.header.actions']?.length" :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
+        <button v-for="control in collectionActionControls" :key="control.action.key" type="button"
+          :class="['flint-button', control.action.danger ? 'flint-button-danger' : 'flint-button-secondary']"
+          :disabled="blocked" :data-flint-tooltip="control.action.tooltip && t(control.action.tooltip)"
+          @click="startAction(control, $event.currentTarget as HTMLElement)">
+          <Icon v-if="control.icon" :name="control.icon" />
+          {{ control.label }}
+        </button>
         <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>
@@ -436,6 +460,7 @@ function actionLabel(kind: RowAction) {
         :narrow-mode="layoutState.narrowMode" :on-narrow-mode-change="grid.setNarrowMode"
         :resize-label="column => t('Resize {name}', { name: column.label })"
         :sort="sort" :on-sort="changeSort"
+        :on-row-click="handleRowClick"
         :rows="result.rows" :busy="state.busy || navigating" :empty-label="result.empty.label" :actions-label="t('Actions')">
         <template v-if="checks.page.size" #leadingHeader>
           <label class="flint-list-pick"><input class="flint-list-select" type="checkbox" :aria-label="t(gridScroll ? 'Select all loaded records' : 'Select all on this page')"
@@ -503,7 +528,7 @@ function actionLabel(kind: RowAction) {
       <ResourceInspector v-if="inspection?.footer" :report="inspection" position="footer" />
     </section>
     <ShellSlots :entries="props.slots?.['resource.index.after']" :props="{ ...props, resource }" />
-    <dialog ref="dialog" :data-surface="resource.presentation?.view" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+    <dialog ref="dialog" :data-surface="resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
             @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
         <div>

@@ -4,26 +4,43 @@ import (
 	"context"
 
 	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
+	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
 // FacadeService exposes personal notification delivery and channel preference operations.
 type FacadeService struct {
-	contact func(ctx context.Context) (notifprefs.Contact, error)
-	notify  func(ctx context.Context, msg Message) error
-	queue   func(ctx context.Context, msg Message) error
-	resolve func(ctx context.Context, id string) (notifprefs.Delivery, error)
-	set     func(ctx context.Context, id, choice string) error
+	contact      func(ctx context.Context) (notifprefs.Contact, error)
+	notify       func(ctx context.Context, msg Message) error
+	queue        func(ctx context.Context, msg Message) error
+	notifyRole   func(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error
+	queueRole    func(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error
+	notifyAdmins func(ctx context.Context, msg Message) error
+	queueAdmins  func(ctx context.Context, msg Message) error
+	resolve      func(ctx context.Context, id string) (notifprefs.Delivery, error)
+	set          func(ctx context.Context, id, choice string) error
+}
+
+// FacadeConfig binds panel-owned inbox and preference callbacks into a FacadeService.
+type FacadeConfig struct {
+	Contact      func(ctx context.Context) (notifprefs.Contact, error)
+	Notify       func(ctx context.Context, msg Message) error
+	Queue        func(ctx context.Context, msg Message) error
+	NotifyRole   func(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error
+	QueueRole    func(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error
+	NotifyAdmins func(ctx context.Context, msg Message) error
+	QueueAdmins  func(ctx context.Context, msg Message) error
+	Resolve      func(ctx context.Context, id string) (notifprefs.Delivery, error)
+	Set          func(ctx context.Context, id, choice string) error
 }
 
 // NewFacadeService binds panel-owned inbox and preference operations to a value facade.
-func NewFacadeService(
-	contact func(ctx context.Context) (notifprefs.Contact, error),
-	notify func(ctx context.Context, msg Message) error,
-	queue func(ctx context.Context, msg Message) error,
-	resolve func(ctx context.Context, id string) (notifprefs.Delivery, error),
-	set func(ctx context.Context, id, choice string) error,
-) FacadeService {
-	return FacadeService{contact: contact, notify: notify, queue: queue, resolve: resolve, set: set}
+func NewFacadeService(cfg FacadeConfig) FacadeService {
+	return FacadeService{
+		contact: cfg.Contact, notify: cfg.Notify, queue: cfg.Queue,
+		notifyRole: cfg.NotifyRole, queueRole: cfg.QueueRole,
+		notifyAdmins: cfg.NotifyAdmins, queueAdmins: cfg.QueueAdmins,
+		resolve: cfg.Resolve, set: cfg.Set,
+	}
 }
 
 // Contact returns a native verified destination for notification preferences.
@@ -42,6 +59,29 @@ func (s FacadeService) Notify(ctx context.Context, msg Message) error {
 // transport-independent admission policy and the same inbox module.
 func (s FacadeService) Queue(ctx context.Context, msg Message) error {
 	return s.queue(ctx, msg)
+}
+
+// NotifyRole delivers msg synchronously to every active member holding roleID
+// (optionally narrowed by scopes), deduplicating recipients and deriving
+// deterministic per-recipient idempotency keys.
+func (s FacadeService) NotifyRole(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error {
+	return s.notifyRole(ctx, roleID, msg, scopes...)
+}
+
+// QueueRole enqueues msg for every active member holding roleID (optionally
+// narrowed by scopes), deduplicating recipients and deriving deterministic keys.
+func (s FacadeService) QueueRole(ctx context.Context, roleID string, msg Message, scopes ...rbac.ScopeRef) error {
+	return s.queueRole(ctx, roleID, msg, scopes...)
+}
+
+// NotifyAdmins delivers msg synchronously to all active panel administrators.
+func (s FacadeService) NotifyAdmins(ctx context.Context, msg Message) error {
+	return s.notifyAdmins(ctx, msg)
+}
+
+// QueueAdmins enqueues msg for all active panel administrators.
+func (s FacadeService) QueueAdmins(ctx context.Context, msg Message) error {
+	return s.queueAdmins(ctx, msg)
 }
 
 // ResolvePreference looks up the current principal's policy before the host

@@ -528,7 +528,35 @@ func (s *store[T]) editForm(ctx context.Context, builder *model.Builder[T], row 
 		return resource.Record{}, err
 	}
 	record.LockedRatings = lockedRatingsFor(ctx, row, s.fields, fp)
+	record.HasSavedValues = savedPasswordsFor(row, s.fields, fp)
 	return s.formChoicesFor(ctx, builder, resource.Update, reflect.ValueOf(row), nil, record, fp)
+}
+
+func savedPasswordsFor[T any](row T, fields []binding, fp resolvedFieldPolicy) map[string]bool {
+	var saved map[string]bool
+	val := reflect.ValueOf(row)
+	for _, b := range fields {
+		if b.field.Kind != resource.Password || !fp.canWrite(b.field, resource.Update) {
+			continue
+		}
+		fieldVal, err := val.FieldByIndexErr(b.index)
+		if err != nil {
+			continue
+		}
+		nonEmpty := false
+		if fieldVal.Kind() == reflect.Pointer {
+			nonEmpty = !fieldVal.IsNil() && fieldVal.Elem().String() != ""
+		} else if fieldVal.Kind() == reflect.String {
+			nonEmpty = fieldVal.String() != ""
+		}
+		if nonEmpty {
+			if saved == nil {
+				saved = make(map[string]bool)
+			}
+			saved[b.field.Key] = true
+		}
+	}
+	return saved
 }
 
 func (s *store[T]) find(ctx context.Context, id string, lock bool) (T, error) {
@@ -725,6 +753,9 @@ func (s *store[T]) permission(ctx context.Context, operation resource.Operation,
 }
 
 func (s *store[T]) deleteEnabled() bool {
+	if s.options.DisableDelete {
+		return false
+	}
 	// A revision policy alone must never enable deletion on an existing
 	// resource with an explicit connection.
 	if s.options.Connection != nil {

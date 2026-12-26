@@ -93,6 +93,9 @@ func collectResourceInputs(
 				}
 				registeredKeys[key] = true
 			}
+			if owner.DefaultAuthorize != nil {
+				registration = panelweb.WithDefaultAuthorize(registration, owner.DefaultAuthorize)
+			}
 			registrations = append(registrations, pendingRegistration{owner: owner.ID, registration: registration})
 		}
 		for _, patch := range owner.ResourcePatches {
@@ -271,6 +274,12 @@ func installResource(
 		},
 		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
 	)
+	if ca, ok := compiled.(laravelmodel.CollectionActionExecutable); ok && ca.HasCollectionActions() {
+		panelweb.MarkPanelJournalWriter(module)
+		module.Routes = append(module.Routes, panelweb.Route{
+			Method: http.MethodPost, Path: path + "/collection-actions/{action}", Handler: h.runCollectionAction,
+		})
+	}
 	h.wizardRoutes(module, path)
 	if definition.Presentation != nil && definition.Presentation.LazyDetail {
 		module.Routes = append(module.Routes, panelweb.Route{

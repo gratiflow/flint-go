@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) *Inspector` · [Source](../../inspector/inspector.go#L77)
+`func New(cfg Config) *Inspector` · [Source](../../inspector/inspector.go#L82)
 
 New freezes the configuration. A missing policy denies all access.
 
@@ -19,100 +19,103 @@ New freezes the configuration. A missing policy denies all access.
 
 ### Access
 
-`type Access struct` · [Source](../../inspector/inspector.go#L51)
+`type Access struct` · [Source](../../inspector/inspector.go#L52)
 
 Access limits the effective mode. ProductionDebug is a second, independent permission required for Debug outside development.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Max`](../../inspector/inspector.go#L52) | `Mode` |
-| [`ProductionDebug`](../../inspector/inspector.go#L53) | `bool` |
+| [`Max`](../../inspector/inspector.go#L53) | `Mode` |
+| [`ProductionDebug`](../../inspector/inspector.go#L54) | `bool` |
 
 ### Config
 
-`type Config struct` · [Source](../../inspector/inspector.go#L59)
+`type Config struct` · [Source](../../inspector/inspector.go#L60)
 
 Config enables the inspector explicitly. Precedence from lowest to highest is Default, Resources, Pages, Tables. Default is Debug in development and Off elsewhere. Only an explicit scoped Debug can reveal SQL in production.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Enabled`](../../inspector/inspector.go#L60) | `bool` |
-| [`Development`](../../inspector/inspector.go#L60) | `bool` |
-| [`Default`](../../inspector/inspector.go#L61) | `*Settings` |
-| [`Resources`](../../inspector/inspector.go#L62) | `map[string]Settings` |
-| [`Pages`](../../inspector/inspector.go#L63) | `map[string]Settings` |
-| [`Tables`](../../inspector/inspector.go#L64) | `map[Table]Settings` |
-| [`Authorize`](../../inspector/inspector.go#L65) | `func(*web.Request, Scope) Access` |
+| [`Enabled`](../../inspector/inspector.go#L61) | `bool` |
+| [`Development`](../../inspector/inspector.go#L61) | `bool` |
+| [`AllowProductionDebug`](../../inspector/inspector.go#L64) | `bool` AllowProductionDebug permits Default/scope Debug settings outside development when Authorize also returns Access{Max: Debug, ProductionDebug: true}. |
+| [`Default`](../../inspector/inspector.go#L65) | `*Settings` |
+| [`Resources`](../../inspector/inspector.go#L66) | `map[string]Settings` |
+| [`Pages`](../../inspector/inspector.go#L67) | `map[string]Settings` |
+| [`Tables`](../../inspector/inspector.go#L68) | `map[Table]Settings` |
+| [`Authorize`](../../inspector/inspector.go#L69) | `func(*web.Request, Scope) Access` |
 
 ### Inspector
 
-`type Inspector struct` · [Source](../../inspector/inspector.go#L69)
+`type Inspector struct` · [Source](../../inspector/inspector.go#L73)
 
 Inspector holds immutable configuration shared by panel requests.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../inspector/inspector.go#L193) | `Begin(r *web.Request, scope Scope) *web.Request` Begin starts a page after route authorization and before shared props. Unselected routes pass through without a timer or a new request context. |
-| [`Document`](../../inspector/inspector.go#L252) | `Document(handler web.Handler) web.Handler` Document finishes preparation immediately after the declared page handler returns. Laravel serializes Inertia later in web.Handler.Respond. Flash data is consumed by this render and excluded from history and partial prop merges. |
-| [`ForTable`](../../inspector/inspector.go#L212) | `ForTable(ctx context.Context, key string) context.Context` ForTable derives the context for a single selection, including its pagination and eager loading. Keep the original context for other work. |
-| [`Install`](../../inspector/inspector.go#L124) | `Install(options *go.laravel.com.Options)` Install composes Laravel's existing listener once, before application boot. A fully disabled or Basic-only inspector leaves it untouched. |
+| [`Begin`](../../inspector/inspector.go#L207) | `Begin(r *web.Request, scope Scope) *web.Request` Begin starts a page after route authorization and before shared props. Unselected routes pass through without a timer or a new request context. |
+| [`Document`](../../inspector/inspector.go#L266) | `Document(handler web.Handler) web.Handler` Document finishes preparation immediately after the declared page handler returns. Laravel serializes Inertia later in web.Handler.Respond. Flash data is consumed by this render and excluded from history and partial prop merges. |
+| [`ForTable`](../../inspector/inspector.go#L226) | `ForTable(ctx context.Context, key string) context.Context` ForTable derives the context for a single selection, including its pagination and eager loading. Keep the original context for other work. |
+| [`Install`](../../inspector/inspector.go#L129) | `Install(options *go.laravel.com.Options)` Install composes Laravel's existing listener once, before application boot. A fully disabled or Basic-only inspector leaves it untouched. |
+| [`Installed`](../../inspector/inspector.go#L151) | `Installed() bool` Installed reports whether Install attached the SQL QueryListener to Laravel options. |
+| [`QueriesEnabled`](../../inspector/inspector.go#L148) | `QueriesEnabled() bool` QueriesEnabled reports whether the inspector collects SQL queries. |
 
 ### Mode
 
-`type Mode uint8` · [Source](../../inspector/inspector.go#L20)
+`type Mode uint8` · [Source](../../inspector/inspector.go#L21)
 
 Mode limits what may be collected for a scope.
 
 ### Scope
 
-`type Scope struct` · [Source](../../inspector/inspector.go#L45)
+`type Scope struct` · [Source](../../inspector/inspector.go#L46)
 
 Scope describes a registered route, optional resource and optional table.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Page`](../../inspector/inspector.go#L46) | `string` |
-| [`Resource`](../../inspector/inspector.go#L46) | `string` |
-| [`Table`](../../inspector/inspector.go#L46) | `string` |
+| [`Page`](../../inspector/inspector.go#L47) | `string` |
+| [`Resource`](../../inspector/inspector.go#L47) | `string` |
+| [`Table`](../../inspector/inspector.go#L47) | `string` |
 
 ### Settings
 
-`type Settings struct` · [Source](../../inspector/inspector.go#L31)
+`type Settings struct` · [Source](../../inspector/inspector.go#L32)
 
 Settings replaces the less specific configuration as a unit. A zero Slow threshold uses 100 ms. HideHeader and HideFooter are independent.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Mode`](../../inspector/inspector.go#L32) | `Mode` |
-| [`Slow`](../../inspector/inspector.go#L33) | `time.Duration` |
-| [`HideHeader`](../../inspector/inspector.go#L34) | `bool` |
-| [`HideFooter`](../../inspector/inspector.go#L34) | `bool` |
+| [`Mode`](../../inspector/inspector.go#L33) | `Mode` |
+| [`Slow`](../../inspector/inspector.go#L34) | `time.Duration` |
+| [`HideHeader`](../../inspector/inspector.go#L35) | `bool` |
+| [`HideFooter`](../../inspector/inspector.go#L35) | `bool` |
 
 ### Table
 
-`type Table struct` · [Source](../../inspector/inspector.go#L39)
+`type Table struct` · [Source](../../inspector/inspector.go#L40)
 
 Table identifies a declared table on a panel-relative route template. Neither field is derived from URL parameters.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Page`](../../inspector/inspector.go#L40) | `string` |
-| [`Key`](../../inspector/inspector.go#L41) | `string` |
+| [`Page`](../../inspector/inspector.go#L41) | `string` |
+| [`Key`](../../inspector/inspector.go#L42) | `string` |
 
 ## Constants
 
 ### Basic
 
-`const Basic Mode = 1` · [Source](../../inspector/inspector.go#L24)
+`const Basic Mode = 1` · [Source](../../inspector/inspector.go#L25)
 
 ### Debug
 
-`const Debug Mode = 3` · [Source](../../inspector/inspector.go#L26)
+`const Debug Mode = 3` · [Source](../../inspector/inspector.go#L27)
 
 ### Detailed
 
-`const Detailed Mode = 2` · [Source](../../inspector/inspector.go#L25)
+`const Detailed Mode = 2` · [Source](../../inspector/inspector.go#L26)
 
 ### Off
 
-`const Off Mode = 0` · [Source](../../inspector/inspector.go#L23)
+`const Off Mode = 0` · [Source](../../inspector/inspector.go#L24)

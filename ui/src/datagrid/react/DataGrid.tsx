@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
+import { isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
@@ -14,7 +14,8 @@ interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
 }
 
 export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
-  const { columns, rows, pagination, sort, busy, onAction, onPage, onSort, renderActions, renderCell } = props
+  const { columns, rows, pagination, sort, busy, onAction, onRowClick, onPage, onSort, renderActions, renderCell } = props
+  const rowClickable = Boolean(onRowClick && !busy)
   const actions = Boolean(renderActions || (onAction && rows.some(row => row.actions?.length)))
   const scroll = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { if (scroll.current) return observeTooltips(scroll.current.ownerDocument) }, [])
@@ -79,7 +80,11 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
       {compact && rows.length ? <>
         {props.renderLeadingCell && props.renderLeadingHeader && <div className="datagrid-summary-leading">{props.renderLeadingHeader()}</div>}
         <ul className="datagrid-summary" aria-label={props.label}>
-          {rows.map(row => <li key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
+          {rows.map(row => <li key={row.id} data-trashed={row.trashed ? 'true' : undefined}
+            data-clickable={rowClickable ? 'true' : undefined}
+            tabIndex={rowClickable ? 0 : undefined}
+            onClick={rowClickable ? event => { if (!isGridInteractiveTarget(event.target, event.currentTarget)) onRowClick?.(row) } : undefined}
+            onKeyDown={rowClickable ? event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); onRowClick?.(row) } } : undefined}>
             {props.renderLeadingCell && <div className="datagrid-summary-leading">{props.renderLeadingCell(row)}</div>}
             {values(row, summary.primary)}
             {summary.details.length > 0 && <details>
@@ -116,7 +121,11 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
           </th>)}
           {actions && <th scope="col" className="datagrid-actions">{props.actionsLabel ?? 'Actions'}</th>}
         </tr></thead>
-        <tbody>{rows.map(row => <tr key={row.id} data-trashed={row.trashed ? 'true' : undefined}>
+        <tbody>{rows.map(row => <tr key={row.id} data-trashed={row.trashed ? 'true' : undefined}
+          data-clickable={rowClickable ? 'true' : undefined}
+          tabIndex={rowClickable ? 0 : undefined}
+          onClick={rowClickable ? event => { if (!isGridInteractiveTarget(event.target, event.currentTarget)) onRowClick?.(row) } : undefined}
+          onKeyDown={rowClickable ? event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); onRowClick?.(row) } } : undefined}>
           {props.renderLeadingCell && <td className="datagrid-leading">{props.renderLeadingCell(row)}</td>}
           {headers.map(({ column, pin, position }) => <td key={column.key} data-grid-column={column.key}
             tabIndex={cellTooltip(row, column) ? 0 : undefined} data-flint-tooltip={cellTooltip(row, column)}
@@ -153,6 +162,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </nav>}
   </>
 }
-export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridSort, GridSummaryItem, GridValue } from '../contract.ts'
+export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridRowClickMode, GridSort, GridSummaryItem, GridValue } from '../contract.ts'
+export { isGridInteractiveTarget } from '../contract.ts'
 export { normalizeGridLayout, visibleGridColumns } from '../layout.ts'
 export { GridLayoutEditor } from './GridLayoutEditor.tsx'

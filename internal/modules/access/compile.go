@@ -66,6 +66,11 @@ func (ops *State) Compile(cfg *Config, in CompileInput) error {
 
 func collectAccessPermissions(in CompileInput, cfg *Config) map[string]bool {
 	keys := map[string]bool{Manage: true}
+	if cfg.Source == nil {
+		for _, perm := range rbac.AllGranularAccessPermissions {
+			keys[perm] = true
+		}
+	}
 	if in.Appearance {
 		keys[AppearanceUpdate] = true
 	}

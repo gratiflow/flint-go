@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 
-import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../shared/accessPermissions.ts'
+import {
+  groupSelection, permissionGroups, permissionTemplates, selectedChoices, visibleChoices, withChoices,
+} from '../shared/accessPermissions.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{ permissions: string[]; saved: string[] }>()
+const emit = defineEmits<{ selectTemplate: [] }>()
 const { t } = useLocale()
 const selected = shallowRef(selectedChoices(props.permissions, props.saved))
 const search = ref('')
+const templates = computed(() => permissionTemplates(props.permissions, t))
 const groups = computed(() => permissionGroups(props.permissions, t).map(group => ({
   group, visible: visibleChoices(group, search.value), ...groupSelection(group, selected.value),
 })).filter(({ visible }) => visible.length))
@@ -15,12 +19,24 @@ const groups = computed(() => permissionGroups(props.permissions, t).map(group =
 function toggle(keys: string[], event: Event) {
   selected.value = withChoices(selected.value, keys, (event.currentTarget as HTMLInputElement).checked)
 }
+
+function applyTemplate(keys: string[]) {
+  selected.value = new Set(keys)
+  emit('selectTemplate')
+}
 </script>
 
 <template>
   <fieldset class="flint-permissions">
     <legend>{{ t('Permissions') }}</legend>
     <template v-if="permissions.length">
+      <div v-if="templates.length > 0" class="flint-permission-templates" role="group" :aria-label="t('Permission templates')">
+        <span class="flint-permission-templates-label">{{ t('Templates') }}:</span>
+        <button v-for="tpl in templates" :key="tpl.id" type="button" class="flint-button flint-button-secondary flint-button-sm"
+          @click="applyTemplate(tpl.keys)">{{ tpl.label }}</button>
+        <button v-if="selected.size > 0" type="button" class="flint-button flint-button-secondary flint-button-sm"
+          @click="applyTemplate([])">{{ t('Clear') }}</button>
+      </div>
       <div class="flint-permissions-toolbar">
         <div class="flint-field">
           <label for="access-permission-search">{{ t('Find a permission') }}</label>

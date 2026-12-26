@@ -240,7 +240,9 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 	principal, _ := PrincipalFrom(r)
 	ctx := h.panel.withJournal(r.Context(), principal, true)
 	ctx = h.operations.withPartition(ctx, principal)
-	r = r.WithContext(context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal}))
+	ctx = context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{h.panel, principal})
+	r = r.WithContext(ctx)
+	r = r.WithContext(panelweb.WithRequest(r.Context(), r))
 	final := func(req *web.Request) *web.Response {
 		req = h.withResourceLinks(req)
 		if req.IsAttemptingPrecognition() {

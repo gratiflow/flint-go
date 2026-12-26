@@ -19,10 +19,17 @@ import (
 	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
+const (
+	presetMinimal = "minimal"
+	presetBase    = "base"
+	presetFull    = "full"
+)
+
 // InstallConfig configures standalone or Artisan Flint panel scaffolding.
 type InstallConfig struct {
 	Client   string
 	Auth     string
+	Preset   string
 	BasePath string
 	Dir      string
 	Package  string
@@ -41,6 +48,7 @@ type installTemplateData struct {
 	Client      string
 	ClientConst string
 	BasePath    string
+	Preset      string
 	Independent bool
 	CustomUI    bool
 	UIDir       string
@@ -54,7 +62,7 @@ import (
 
 	"go.laravel.com/vite"
 {{end}}
-	"github.com/gratiflow/flint-go"{{if .Independent}}
+	"github.com/gratiflow/flint-go"{{if and .Independent (eq .Preset "minimal")}}
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/adminauth"{{end}}{{if not .CustomUI}}
 	flintassets "github.com/gratiflow/flint-go-assets/{{.Client}}"{{end}}
@@ -64,10 +72,22 @@ import (
 // NewPanel assembles a Flint administrative panel with independent admin
 // accounts, sessions, and built-in RBAC. Start HTTP servers with panel.Run(opts).
 func NewPanel(modules ...flint.Module) *flint.Panel {
+{{if eq .Preset "minimal" -}}
 	base := append(flint.Shell(
 		adminauth.Module(adminauth.Config{}),
 		access.Module(access.Config{}),
 	), modules...)
+{{else if eq .Preset "full" -}}
+	base := flint.FullModules(
+		flint.WithIndependentAuth(),
+		flint.WithModules(modules...),
+	)
+{{else -}}
+	base := flint.BaseModules(
+		flint.WithIndependentAuth(),
+		flint.WithModules(modules...),
+	)
+{{end -}}
 	return flint.New(flint.Config{
 		Client:   flint.{{.ClientConst}},
 		BasePath: {{printf "%q" .BasePath}},
@@ -79,7 +99,17 @@ func NewPanel(modules ...flint.Module) *flint.Panel {
 {{else -}}
 // NewPanel assembles the Flint administrative panel for this Laravel Go application.
 func NewPanel(authorize func(context.Context, flint.Principal) error, modules ...flint.Module) *flint.Panel {
+{{if eq .Preset "minimal" -}}
 	base := append(flint.Shell(), modules...)
+{{else if eq .Preset "full" -}}
+	base := flint.FullModules(
+		flint.WithModules(modules...),
+	)
+{{else -}}
+	base := flint.BaseModules(
+		flint.WithModules(modules...),
+	)
+{{end -}}
 	return flint.New(flint.Config{
 		Client:    flint.{{.ClientConst}},
 		BasePath:  {{printf "%q" .BasePath}},
@@ -106,6 +136,7 @@ func (*installCommand) Description() string {
 func (c *installCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.cfg.Client, "client", "", "UI stack: react or vue (defaults to configured panel client)")
 	flags.StringVar(&c.cfg.Auth, "auth", authHost, "Authentication mode: host or independent")
+	flags.StringVar(&c.cfg.Preset, "preset", presetBase, "Module preset: minimal, base or full")
 	flags.StringVar(&c.cfg.BasePath, "base-path", panelweb.PanelPath, "Panel mount path prefix")
 	flags.StringVar(&c.cfg.Dir, "dir", "internal/panel", "Output directory for panel.go")
 	flags.StringVar(&c.cfg.Package, "pkg", "", "Go package name (defaults to directory basename)")
@@ -142,6 +173,13 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 	if authMode != authHost && authMode != "independent" {
 		return nil, fmt.Errorf("flint: --auth must be host or independent (got %q)", cfg.Auth)
 	}
+	preset := strings.ToLower(strings.TrimSpace(cfg.Preset))
+	if preset == "" {
+		preset = presetBase
+	}
+	if preset != presetMinimal && preset != presetBase && preset != presetFull {
+		return nil, fmt.Errorf("flint: --preset must be minimal, base or full (got %q)", cfg.Preset)
+	}
 	basePath := strings.TrimSpace(cfg.BasePath)
 	if basePath == "" {
 		basePath = panelweb.PanelPath
@@ -169,6 +207,7 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 		Client:      client,
 		ClientConst: clientConst,
 		BasePath:    basePath,
+		Preset:      preset,
 		Independent: independent,
 		CustomUI:    cfg.UI,
 		UIDir:       uiDir,

@@ -44,8 +44,8 @@ func EligibilityDelay(delay time.Duration, text func(string) string) string {
 
 func RenderQueueJobs(title, queuesURL, nextURL string, jobs []QueueJob) *web.Response {
 	s := screen{
-		Title: cell{Text: title}, Description: "Queued tasks",
-		Columns: []string{"Job ID", "Task", statusKey, "Eligible from", "Attempts", workflowKey, "Actions"},
+		Title: cell{Text: title}, Description: queuedTasksTitle,
+		Columns: []string{"Job ID", "Task", statusKey, "Eligible from", attemptsColumn, workflowKey, "Actions"},
 		Empty:   "No queued tasks",
 		Rows:    make([][]cell, 0, len(jobs)),
 		Links:   []cell{{Key: QueuesTitle, URL: queuesURL}},

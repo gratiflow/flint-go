@@ -227,7 +227,10 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                         const mergedChoices = added?.length
                           ? [...added.filter(c => !ctrl.choices?.some(e => e.value === c.value)), ...(ctrl.choices ?? [])]
                           : ctrl.choices
-                        return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={field}
+                        const editorField = field.kind === 'password' && props.record?.hasSavedValues?.[field.key] && !field.placeholder
+                          ? { ...field, placeholder: '••••••••' }
+                          : field
+                        return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={editorField}
                         record={state.values}
                         {...ctrl}
                         choices={mergedChoices}

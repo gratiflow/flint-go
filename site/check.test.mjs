@@ -230,3 +230,11 @@ test('public ClientFS check handles nested braces and rejects missing ClientFS/V
   assert.throws(() => checkPublicDocLink('docs/index.md', '../maintainers/releasing.md'), /maintainers\//)
   checkPublicDocLink('CONTRIBUTING.md', 'maintainers/releasing.md')
 })
+
+test('integration adapter READMEs do not reference unpublished bare v0.1.0 tags', () => {
+  for (const name of ['analytics', 'authhub', 'gouploads', 'locks', 'mcp', 'mediaresizer', 'notifyhub', 'oidc']) {
+    const readme = read(`integrations/${name}/README.md`)
+    assert.doesNotMatch(readme, /integrations\/[a-z]+@v0\.1\.0(?!-rc\.\d)/,
+      `integrations/${name}/README.md must reference a published release tag`)
+  }
+})

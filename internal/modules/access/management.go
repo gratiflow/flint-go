@@ -29,6 +29,30 @@ func (p *Service) AssignablePermissions() []string {
 	return p.AccessPermissions()
 }
 
+// AssignablePermissionsFor returns the registered permission keys that the
+// current request's principal is allowed to include in roles.
+func (p *Service) AssignablePermissionsFor(ctx context.Context, snapshot Snapshot) []string {
+	all := p.AccessPermissions()
+	principal, err := panelweb.VerifiedPrincipal(ctx)
+	if err != nil {
+		return nil
+	}
+	index, err := rbac.NewIndex(snapshot)
+	if err != nil {
+		return nil
+	}
+	if index.Allows(principal, Manage) {
+		return all
+	}
+	out := make([]string, 0, len(all))
+	for _, key := range all {
+		if index.Allows(principal, key) {
+			out = append(out, key)
+		}
+	}
+	return out
+}
+
 // AccessWritable reports whether the configured authoritative source accepts changes.
 func (p *Service) AccessWritable() bool {
 	if p.Config == nil {
@@ -81,14 +105,14 @@ func (p *Service) managementContext(ctx context.Context) (context.Context, Princ
 	return ctx, principal, runtime, nil
 }
 
-// ReadAccess reads the authoritative catalogue and checks the manager in the same generation.
+// ReadAccess reads the authoritative catalogue and checks access eligibility in the same generation.
 func (p *Service) ReadAccess(ctx context.Context) (Snapshot, error) {
 	if !accesscheck.AllowsMutation(ctx) {
 		decision, err := p.BoundAccess(ctx)
 		if err != nil {
 			return Snapshot{}, err
 		}
-		if err := decision.Check(ctx, Manage); err != nil {
+		if err := p.CanViewAccess(ctx); err != nil {
 			return Snapshot{}, err
 		}
 		return decision.view.index.Catalogue(), nil
@@ -113,6 +137,24 @@ func (p *Service) readAccess(ctx context.Context) (Snapshot, *rbac.Index, error)
 	return loadManagedAccess(ctx, principal, runtime.source)
 }
 
+func canReadCatalog(index *rbac.Index, principal Principal) bool {
+	if index.Allows(principal, Manage) {
+		return true
+	}
+	for _, perm := range rbac.AllGranularAccessPermissions {
+		if perm == AssignmentsManage {
+			if len(index.Grants(principal, perm)) > 0 {
+				return true
+			}
+			continue
+		}
+		if index.Allows(principal, perm) {
+			return true
+		}
+	}
+	return false
+}
+
 func loadManagedAccess(ctx context.Context, principal Principal, source Source) (Snapshot, *rbac.Index, error) {
 	snapshot, err := source.Load(ctx)
 	if err != nil {
@@ -122,7 +164,7 @@ func loadManagedAccess(ctx context.Context, principal Principal, source Source) 
 	if err != nil {
 		return Snapshot{}, nil, errors.Join(ErrAccessUnavailable, err)
 	}
-	if !index.Allows(principal, Manage) {
+	if !canReadCatalog(index, principal) {
 		return Snapshot{}, nil, ErrAccessDenied
 	}
 	return snapshot, index, nil

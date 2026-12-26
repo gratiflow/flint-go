@@ -30,20 +30,22 @@ type Role struct {
 
 // Options connects the profile to the host identity and session.
 type Options struct {
-	UpdateName func(*web.Request) *web.Response
-	Identity   func(*web.Request) (Identity, error)
-	LogoutURL  string
-	Editor     *Editor
+	UpdateName   func(*web.Request) *web.Response
+	Identity     func(*web.Request) (Identity, error)
+	LogoutURL    string
+	LogoutChoice func(*web.Request) bool
+	Editor       *Editor
 }
 
 type view struct {
 	Identity
-	ProfileURL  string `json:"profileUrl"`
-	SettingsURL string `json:"settingsUrl,omitempty"`
-	LogoutURL   string `json:"logoutUrl,omitempty"`
-	SecurityURL string `json:"securityUrl,omitempty"`
-	AccountURL  string `json:"accountUrl,omitempty"`
-	EditURL     string `json:"editUrl,omitempty"`
+	ProfileURL   string `json:"profileUrl"`
+	SettingsURL  string `json:"settingsUrl,omitempty"`
+	LogoutURL    string `json:"logoutUrl,omitempty"`
+	LogoutChoice bool   `json:"logoutChoice,omitempty"`
+	SecurityURL  string `json:"securityUrl,omitempty"`
+	AccountURL   string `json:"accountUrl,omitempty"`
+	EditURL      string `json:"editUrl,omitempty"`
 }
 
 // New uses the host's identity and optional editor.
@@ -111,11 +113,13 @@ func newProfile(options Options, load accountLoader) panelweb.Module {
 					editURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
 				}
 			}
+			logoutChoice := options.LogoutChoice != nil && options.LogoutChoice(r)
 			state.Props["profile"] = view{
-				Identity:    identity,
-				ProfileURL:  panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath),
-				LogoutURL:   logoutURL,
-				SecurityURL: securityURL, AccountURL: accountURL, EditURL: editURL,
+				Identity:     identity,
+				ProfileURL:   panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath),
+				LogoutURL:    logoutURL,
+				LogoutChoice: logoutChoice,
+				SecurityURL:  securityURL, AccountURL: accountURL, EditURL: editURL,
 				SettingsURL: panelweb.ProfileSettingsURL(r, state),
 			}
 

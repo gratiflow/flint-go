@@ -34,7 +34,7 @@ var (
 	errRejected = errors.New("flint: email delivery rejected")
 )
 
-// Laravel selects a built-in Resend or SES transport. Flint prepares it with
+// Laravel selects a built-in Resend, SES, or SMTP transport. Flint prepares it with
 // the worker's Laravel configuration, bypassing the host's mailer registry.
 func Laravel(name string) Sender { return &laravelSender{name: name} }
 
@@ -114,9 +114,11 @@ func validateTransport(transport mail.Transport) error {
 	if transport == nil {
 		return errors.New("flint: authmail transport is required")
 	}
-	switch transport.(type) {
+	switch v := transport.(type) {
 	case mail.LogTransport, *mail.LogTransport:
 		return errors.New("flint: logging transport cannot deliver private auth mail")
+	case interface{ Validate() error }:
+		return v.Validate()
 	default:
 		return nil
 	}
@@ -134,10 +136,10 @@ type laravelSender struct {
 
 func (s *laravelSender) Validate() error {
 	switch s.name {
-	case "resend", "ses":
+	case "resend", "ses", smtpProviderName:
 		return nil
 	default:
-		return errors.New("flint: Laravel authmail transport must be resend or ses")
+		return errors.New("flint: Laravel authmail transport must be resend, ses, or smtp")
 	}
 }
 
@@ -156,13 +158,16 @@ func (s *laravelSender) PrepareAuthMail(ctx context.Context) (Sender, error) {
 	}
 	cfg := app.Mail
 	sender := &transportSender{from: mail.Addr(cfg.FromAddress, cfg.FromName)}
-	if s.name == "resend" {
+	switch s.name {
+	case "resend":
 		if cfg.Resend.Key == "" {
 			return nil, errors.New("flint: RESEND_API_KEY is required for auth mail")
 		}
 		sender.transport = &resend.Transport{Key: cfg.Resend.Key}
-	} else {
+	case "ses":
 		sender.transport = ses.New(cfg.SES)
+	case smtpProviderName:
+		sender.transport = NewSMTPTransport(resolveSMTPEnv(app))
 	}
 	if err := sender.Validate(); err != nil {
 		return nil, err
@@ -207,9 +212,13 @@ func (s *transportSender) Send(ctx context.Context, delivery Delivery) error {
 	if err == nil {
 		return nil
 	}
+	if errors.Is(err, ErrRetry) {
+		return ErrRetry
+	}
 	if rejection, ok := errors.AsType[*mail.RejectedError](err); ok {
 		switch {
-		case rejection.Status == http.StatusTooManyRequests:
+		case rejection.Status == http.StatusTooManyRequests ||
+			(rejection.Status >= 400 && rejection.Status < 500 && !rejection.Permanent()):
 			return ErrRetry
 		case rejection.Permanent():
 			return errRejected

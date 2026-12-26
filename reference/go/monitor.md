@@ -9,29 +9,133 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ## Functions
 
+### AdminInvitationScenario
+
+`func AdminInvitationScenario() WorkflowScenario` · [Source](../../monitor/monitor.go#L42)
+
+AdminInvitationScenario returns the built-in workflow monitor metadata for Flint's administrator invitation workflow so hosts do not copy internal step names.
+
+### Health
+
+`func Health(cfg HealthConfig) flint.Module` · [Source](../../monitor/monitor.go#L92)
+
+Health adds a read-only service health page and optional dashboard monitor widget backed by host-provided health sources.
+
 ### ModelFields
 
-`func ModelFields(authorize func(r *web.Request, resource string) bool) flint.Module` · [Source](../../monitor/monitor.go#L54)
+`func ModelFields(authorize func(r *web.Request, resource string) bool) flint.Module` · [Source](../../monitor/monitor.go#L103)
 
 ModelFields installs an optional read-only diagnostic page. Authorize must explicitly permit disclosure of a resource's storage metadata.
 
 ### Queues
 
-`func Queues(options QueueOptions) flint.Module` · [Source](../../monitor/monitor.go#L43)
+`func Queues(options QueueOptions) flint.Module` · [Source](../../monitor/monitor.go#L86)
 
-Queues exposes read-only depths from Laravel's configured queue drivers and optional host-owned queue snapshots.
+Queues exposes read-only depths from Laravel's configured queue drivers, optional host-owned queue snapshots, and external queue adapters.
 
 ### Workflows
 
-`func Workflows(cfg WorkflowConfig) flint.Module` · [Source](../../monitor/monitor.go#L48)
+`func Workflows(cfg WorkflowConfig) flint.Module` · [Source](../../monitor/monitor.go#L97)
 
 Workflows adds optional read-only views of the native Laravel journal.
 
 ## Types
 
+### ExternalQueueAdapter
+
+`type ExternalQueueAdapter struct` · [Source](../../monitor/monitor.go#L69)
+
+ExternalQueueAdapter connects an inspectable external queue to the queue monitor.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/monitor/external_queues.go#L59) | `string` |
+| [`Backend`](../../internal/modules/monitor/external_queues.go#L60) | `string` |
+| [`Title`](../../internal/modules/monitor/external_queues.go#L61) | `string` |
+| [`Titles`](../../internal/modules/monitor/external_queues.go#L62) | `map[string]string` |
+| [`Summary`](../../internal/modules/monitor/external_queues.go#L63) | `func(context.Context) (QueueSnapshot, error)` |
+| [`Jobs`](../../internal/modules/monitor/external_queues.go#L64) | `func(ctx context.Context, limit int) ([]ExternalQueueJob, error)` |
+| [`Retry`](../../internal/modules/monitor/external_queues.go#L65) | `func(ctx context.Context, jobID string) error` |
+| [`Audit`](../../internal/modules/monitor/external_queues.go#L66) | `func(ctx context.Context, actor flint.Principal, jobID string) error` |
+
+### ExternalQueueAttempt
+
+`type ExternalQueueAttempt struct` · [Source](../../monitor/monitor.go#L65)
+
+ExternalQueueAttempt records one historical execution attempt of an external job.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Attempt`](../../internal/modules/monitor/external_queues.go#L37) | `int` |
+| [`FailedAt`](../../internal/modules/monitor/external_queues.go#L38) | `time.Time` |
+| [`Error`](../../internal/modules/monitor/external_queues.go#L39) | `string` |
+
+### ExternalQueueJob
+
+`type ExternalQueueJob struct` · [Source](../../monitor/monitor.go#L67)
+
+ExternalQueueJob is a safe projection of one job in a host-owned external queue.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/monitor/external_queues.go#L46) | `string` |
+| [`Task`](../../internal/modules/monitor/external_queues.go#L47) | `string` |
+| [`Status`](../../internal/modules/monitor/external_queues.go#L48) | `string` |
+| [`Attempts`](../../internal/modules/monitor/external_queues.go#L49) | `int` |
+| [`AvailableAt`](../../internal/modules/monitor/external_queues.go#L50) | `time.Time` |
+| [`LastError`](../../internal/modules/monitor/external_queues.go#L51) | `string` |
+| [`History`](../../internal/modules/monitor/external_queues.go#L52) | `[]ExternalQueueAttempt` |
+| [`Retryable`](../../internal/modules/monitor/external_queues.go#L53) | `bool` |
+
+### HealthCheckResult
+
+`type HealthCheckResult struct` · [Source](../../monitor/monitor.go#L73)
+
+HealthCheckResult is one service or background worker health reading.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Name`](../../internal/modules/monitor/health_module.go#L42) | `string` |
+| [`Label`](../../internal/modules/monitor/health_module.go#L43) | `string` |
+| [`Status`](../../internal/modules/monitor/health_module.go#L44) | `HealthStatus` |
+| [`Summary`](../../internal/modules/monitor/health_module.go#L45) | `string` |
+| [`CheckedAt`](../../internal/modules/monitor/health_module.go#L46) | `time.Time` |
+
+### HealthConfig
+
+`type HealthConfig struct` · [Source](../../monitor/monitor.go#L77)
+
+HealthConfig configures the built-in read-only service health module.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Title`](../../internal/modules/monitor/health_module.go#L59) | `string` |
+| [`Titles`](../../internal/modules/monitor/health_module.go#L60) | `map[string]string` |
+| [`DisableWidget`](../../internal/modules/monitor/health_module.go#L61) | `bool` |
+| [`Timeout`](../../internal/modules/monitor/health_module.go#L62) | `time.Duration` |
+| [`Sources`](../../internal/modules/monitor/health_module.go#L63) | `[]HealthSource` |
+
+### HealthSource
+
+`type HealthSource struct` · [Source](../../monitor/monitor.go#L75)
+
+HealthSource reads health checks from a host dependency or background worker.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/monitor/health_module.go#L52) | `string` |
+| [`Title`](../../internal/modules/monitor/health_module.go#L53) | `string` |
+| [`Read`](../../internal/modules/monitor/health_module.go#L54) | `func(context.Context) ([]HealthCheckResult, error)` |
+
+### HealthStatus
+
+`type HealthStatus string` · [Source](../../monitor/monitor.go#L71)
+
+HealthStatus classifies one service health reading.
+
 ### QueueOptions
 
-`type QueueOptions struct` · [Source](../../monitor/monitor.go#L28)
+`type QueueOptions struct` · [Source](../../monitor/monitor.go#L57)
 
 QueueOptions configures read-only queue monitoring targets and optional snapshots.
 
@@ -39,10 +143,11 @@ QueueOptions configures read-only queue monitoring targets and optional snapshot
 | --- | --- |
 | [`Targets`](../../internal/modules/monitor/queue_module.go#L48) | `[]QueueTarget` |
 | [`Snapshots`](../../internal/modules/monitor/queue_module.go#L49) | `[]QueueSnapshotSource` |
+| [`Adapters`](../../internal/modules/monitor/queue_module.go#L50) | `[]ExternalQueueAdapter` |
 
 ### QueueSnapshot
 
-`type QueueSnapshot struct` · [Source](../../monitor/monitor.go#L32)
+`type QueueSnapshot struct` · [Source](../../monitor/monitor.go#L61)
 
 QueueSnapshot reports queue depth and optional timing from a host source.
 
@@ -54,7 +159,7 @@ QueueSnapshot reports queue depth and optional timing from a host source.
 
 ### QueueSnapshotSource
 
-`type QueueSnapshotSource struct` · [Source](../../monitor/monitor.go#L34)
+`type QueueSnapshotSource struct` · [Source](../../monitor/monitor.go#L63)
 
 QueueSnapshotSource reads one queue from a host-owned backend.
 
@@ -66,7 +171,7 @@ QueueSnapshotSource reads one queue from a host-owned backend.
 
 ### QueueTarget
 
-`type QueueTarget struct` · [Source](../../monitor/monitor.go#L30)
+`type QueueTarget struct` · [Source](../../monitor/monitor.go#L59)
 
 QueueTarget names one queue the host exposes to operators.
 
@@ -80,7 +185,7 @@ QueueTarget names one queue the host exposes to operators.
 
 ### WorkflowConfig
 
-`type WorkflowConfig struct` · [Source](../../monitor/monitor.go#L36)
+`type WorkflowConfig struct` · [Source](../../monitor/monitor.go#L79)
 
 WorkflowConfig controls which native runs a panel may show.
 
@@ -92,7 +197,7 @@ WorkflowConfig controls which native runs a panel may show.
 
 ### WorkflowScenario
 
-`type WorkflowScenario struct` · [Source](../../monitor/monitor.go#L38)
+`type WorkflowScenario struct` · [Source](../../monitor/monitor.go#L81)
 
 WorkflowScenario describes an explicitly visible workflow type.
 
@@ -104,11 +209,53 @@ WorkflowScenario describes an explicitly visible workflow type.
 
 ## Constants
 
+### AdminInvitationWorkflowName
+
+`const AdminInvitationWorkflowName = "flint.admin-invitation.v1"` · [Source](../../monitor/monitor.go#L37)
+
+AdminInvitationWorkflowName is the native Laravel Workflow name for Flint admin invitations.
+
+### HealthFailed
+
+`const HealthFailed HealthStatus = "failed"` · [Source](../../monitor/monitor.go#L27)
+
+HealthFailed indicates a failed service check.
+
+### HealthOK
+
+`const HealthOK HealthStatus = "ok"` · [Source](../../monitor/monitor.go#L23)
+
+HealthOK indicates a healthy service check.
+
+### HealthSkipped
+
+`const HealthSkipped HealthStatus = "skipped"` · [Source](../../monitor/monitor.go#L29)
+
+HealthSkipped indicates a skipped service check.
+
+### HealthView
+
+`const HealthView = "health:view"` · [Source](../../monitor/monitor.go#L21)
+
+HealthView permits reading the service health page and dashboard widget.
+
+### HealthWarning
+
+`const HealthWarning HealthStatus = "warning"` · [Source](../../monitor/monitor.go#L25)
+
+HealthWarning indicates a degraded or warning service check.
+
 ### ModelFieldsView
 
-`const ModelFieldsView = "model-fields.view"` · [Source](../../monitor/monitor.go#L23)
+`const ModelFieldsView = "model-fields.view"` · [Source](../../monitor/monitor.go#L35)
 
 ModelFieldsView is the permission registered for the model field map with Access.
+
+### QueuesRetry
+
+`const QueuesRetry = "queues:retry"` · [Source](../../monitor/monitor.go#L19)
+
+QueuesRetry permits triggering an idempotent retry on an external queue job.
 
 ### QueuesView
 
@@ -118,12 +265,12 @@ QueuesView permits reading the configured queue snapshots.
 
 ### WorkflowsErrorsView
 
-`const WorkflowsErrorsView = "workflows:errors:view"` · [Source](../../monitor/monitor.go#L21)
+`const WorkflowsErrorsView = "workflows:errors:view"` · [Source](../../monitor/monitor.go#L33)
 
 WorkflowsErrorsView permits reading workflow failure diagnostics.
 
 ### WorkflowsView
 
-`const WorkflowsView = "workflows:view"` · [Source](../../monitor/monitor.go#L19)
+`const WorkflowsView = "workflows:view"` · [Source](../../monitor/monitor.go#L31)
 
 WorkflowsView permits reading configured workflow runs.

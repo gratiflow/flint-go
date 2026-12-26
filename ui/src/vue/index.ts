@@ -39,6 +39,8 @@ export { default as FieldRenderer } from './FieldRenderer.vue'
 export { default as JSONRepeaterField } from './JSONRepeaterField.vue'
 export { default as KeyValueField } from './KeyValueField.vue'
 export { default as MarkdownEditor } from './MarkdownEditor.vue'
+export { default as MediaPreview } from './MediaPreview.vue'
+export type { MediaPreviewKind, MediaPreviewProps } from '../shared/mediaPreview.ts'
 export { default as MetricCard } from './MetricCard.vue'
 export { default as Popover } from './Popover.vue'
 export { default as RowActions } from './RowActions.vue'
@@ -56,6 +58,7 @@ export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
+export { useTusUpload, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type VueTusUploadResult } from './useTusUpload.ts'
 export type {
   WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions,
 } from '../shared/writeState.ts'

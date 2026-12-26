@@ -35,6 +35,8 @@ export { FieldRenderer, type FieldRendererProps } from './FieldRenderer.tsx'
 export { JSONRepeaterField } from './JSONRepeaterField.tsx'
 export { KeyValueField } from './KeyValueField.tsx'
 export { MarkdownEditor } from './MarkdownEditor.tsx'
+export { MediaPreview } from './MediaPreview.tsx'
+export type { MediaPreviewKind, MediaPreviewProps } from '../shared/mediaPreview.ts'
 export { MetricCard } from './MetricCard.tsx'
 export { Popover } from './Popover.tsx'
 export { RowActions } from './RowActions.tsx'
@@ -52,6 +54,7 @@ export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './hooks.ts'
+export { useTusUpload, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type UseTusUploadResult } from './useTusUpload.ts'
 export type {
   WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions,
 } from '../shared/writeState.ts'

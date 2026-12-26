@@ -186,7 +186,7 @@ type fieldProblem struct {
 }
 
 func requiredFieldProblem() fieldProblem {
-	return fieldProblem{code: "field_required", message: "This field is required."}
+	return fieldProblem{code: "field_required", message: fieldRequiredMessage}
 }
 
 type codedValidationError struct {
@@ -200,6 +200,8 @@ func (e *codedValidationError) FieldErrorCodes() map[string]string { return e.co
 
 const (
 	formErrorKey         = "_form"
+	jsonNullLiteral      = "null"
+	fieldRequiredMessage = "This field is required."
 	fieldReadOnlyMessage = "This field cannot be written."
 	checkValuesMessage   = "Check the submitted values."
 )

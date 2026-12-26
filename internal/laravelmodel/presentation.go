@@ -34,7 +34,7 @@ func clonePresentation(p *resource.Presentation) *resource.Presentation { return
 // ClonePresentation returns a deep copy of p, or nil when p is empty.
 func ClonePresentation(p *resource.Presentation) *resource.Presentation {
 	if p == nil || (!p.LazyDetail && p.Tooltip == "" && len(p.RowActionTooltips) == 0 &&
-		p.View == "" && p.Edit == "" && p.Create == "" &&
+		p.View == "" && p.RowClick == "" && p.Edit == "" && p.Create == "" &&
 		p.TitleField == "" && p.PreviewField == "" && len(p.Tabs) == 0 &&
 		p.Grid == nil && p.ViewLayout == nil && p.CreateLayout == nil && p.EditLayout == nil &&
 		len(p.Rules) == 0 && len(p.Duplicate) == 0 && len(p.Inline) == 0) {
@@ -125,6 +125,11 @@ func validatePresentation(p *resource.Presentation, fields []resource.Field) err
 	case "", resource.Modal, resource.Drawer, resource.FullPage:
 	default:
 		return fmt.Errorf("invalid view presentation %q", p.View)
+	}
+	switch p.RowClick {
+	case "", "off", resource.RowClickNavigate, resource.RowClickDrawer:
+	default:
+		return fmt.Errorf("invalid rowClick presentation %q", p.RowClick)
 	}
 	for _, mode := range []resource.PresentationMode{p.Create, p.Edit} {
 		switch mode {

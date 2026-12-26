@@ -168,7 +168,22 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
               <polyline points={chart} stroke="currentColor" fill="none" strokeWidth="2.5"
                 strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             </svg>}
-            {rows.length ? <ul className="flint-widget-items">{rows.map((item, i) => (
+            {widget.table?.rows?.length ? <div className="flint-widget-table-wrap">
+              <table className="flint-widget-table">
+                <thead><tr>{widget.table.columns.map(col => (
+                  <th key={col.key} scope="col" data-align={col.align}>{localized(language, col.label, col.labels)}</th>
+                ))}</tr></thead>
+                <tbody>{widget.table.rows.map((row, ri) => (
+                  <tr key={ri}>{widget.table!.columns.map(col => {
+                    const cell = row[col.key]
+                    return <td key={col.key} data-align={col.align}>
+                      {!cell ? '–' : cell.url ? <Link href={cell.url}>{cell.tone ? <Badge tone={cell.tone}>{cell.text}</Badge> : cell.text}</Link>
+                        : cell.tone ? <Badge tone={cell.tone}>{cell.text}</Badge> : cell.text}
+                    </td>
+                  })}</tr>
+                ))}</tbody>
+              </table>
+            </div> : rows.length ? <ul className="flint-widget-items">{rows.map((item, i) => (
               <li key={i} data-flint-tooltip={item.tooltip} tabIndex={item.tooltip && !item.url ? 0 : undefined}>
                 {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
                   <span>{item.label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
@@ -176,7 +191,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
                 {maximum !== undefined && <progress aria-label={item.label} value={item.value} max={maximum} />}
                 <small>{item.detail}</small>
               </li>
-            ))}</ul> : !widget.value && !widget.chart?.series?.length && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
+            ))}</ul> : !widget.value && !widget.chart?.series?.length && !widget.table?.rows?.length && <p className="flint-widget-empty">{widgetEmptyText(widget, language)}</p>}
           </>}
         </section>
       ))}

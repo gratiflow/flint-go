@@ -1,4 +1,5 @@
 import { translate, type Language } from './locale.ts'
+import { formatBytes, formatDurationMs, formatMinorDecimal } from './money.ts'
 import { formatDateTimeDisplay } from './temporal.ts'
 
 const amounts = new Map<string, Intl.NumberFormat>()
@@ -19,7 +20,15 @@ function money(value: string, currency: string, language: Language, fractionDigi
     .map(part => part.type === 'fraction' ? fraction : part.value).join('')
 }
 
-export function display(value: unknown, language: Language = 'en', currency?: string, fractionDigits?: number, kind?: string) {
+export function display(
+  value: unknown,
+  language: Language = 'en',
+  currency?: string,
+  fractionDigits?: number,
+  kind?: string,
+  displayMode?: string,
+  scaleDecimals?: number,
+) {
   if (value === null || value === undefined || value === '') return '—'
   if (Array.isArray(value)) {
     if (!value.length) return '—'
@@ -33,6 +42,9 @@ export function display(value: unknown, language: Language = 'en', currency?: st
   if ((kind === 'datetime' || kind === 'timestamp') && typeof value === 'string') {
     return formatDateTimeDisplay(value, language, kind === 'timestamp' ? 'medium' : 'short')
   }
+  if (displayMode === 'bytes') return formatBytes(value)
+  if (displayMode === 'duration_ms') return formatDurationMs(value)
   if (currency && /^[A-Z]{3}$/.test(currency) && /^-?\d+$/.test(String(value))) return money(String(value), currency, language, fractionDigits)
+  if (scaleDecimals && scaleDecimals > 0 && /^-?\d+$/.test(String(value))) return formatMinorDecimal(value, scaleDecimals)
   return String(value)
 }

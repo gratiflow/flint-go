@@ -88,6 +88,10 @@ type (
 	SearchItem = panelweb.SearchItem
 	// SearchProvider returns authorized command-palette results for a search term.
 	SearchProvider = panelweb.SearchProvider
+	// DoctorCheck is a diagnostic check contributed by a module to flint:doctor.
+	DoctorCheck = panelweb.DoctorCheck
+	// NavigationPatch relocates an existing navigation item into another parent group or order.
+	NavigationPatch = panelweb.NavigationPatch
 )
 
 type (

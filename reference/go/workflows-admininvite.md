@@ -11,33 +11,45 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### HasInvitationRun
 
-`func HasInvitationRun(ctx context.Context, id string) (bool, error)` · [Source](../../workflows/admininvite/workflow.go#L106)
+`func HasInvitationRun(ctx context.Context, id string) (bool, error)` · [Source](../../workflows/admininvite/workflow.go#L155)
 
 HasInvitationRun looks up a run carrying the current opaque identity label, including terminal runs. Legacy runs require RecentInvitations as a fallback.
 
 ### New
 
-`func New(lifecycle Lifecycle) *Package` · [Source](../../workflows/admininvite/workflow.go#L76)
+`func New(lifecycle Lifecycle) *Package` · [Source](../../workflows/admininvite/workflow.go#L85)
 
 New creates an optional package. Add it to laravel.Options.Packages.
 
+### NewWithOptions
+
+`func NewWithOptions(lifecycle Lifecycle, opts Options) *Package` · [Source](../../workflows/admininvite/workflow.go#L88)
+
+NewWithOptions creates an optional package with explicit queue placement.
+
 ### NotifyDecided
 
-`func NotifyDecided(ctx context.Context, id string) (workflow.Resumed, error)` · [Source](../../workflows/admininvite/workflow.go#L138)
+`func NotifyDecided(ctx context.Context, id string) (workflow.Resumed, error)` · [Source](../../workflows/admininvite/workflow.go#L187)
 
 NotifyDecided wakes a workflow after the application commits verified acceptance or revocation. This is a trusted server hook, not a browser credential or an HTTP handler. The run reads the authoritative state again.
 
 ### RecentInvitations
 
-`func RecentInvitations(ctx context.Context, limit int) (map[string]bool, time.Time, error)` · [Source](../../workflows/admininvite/workflow.go#L115)
+`func RecentInvitations(ctx context.Context, limit int) (map[string]bool, time.Time, error)` · [Source](../../workflows/admininvite/workflow.go#L164)
 
 RecentInvitations returns identities from the newest native invitation runs. Its caller must fail closed when this bounded history does not cover a candidate.
 
 ### Start
 
-`func Start(ctx context.Context, invitation Invitation) (workflow.Started, error)` · [Source](../../workflows/admininvite/workflow.go#L95)
+`func Start(ctx context.Context, invitation Invitation) (workflow.Started, error)` · [Source](../../workflows/admininvite/workflow.go#L117)
 
-Start schedules a run for a persisted invitation. The application controls who may issue an invitation and must not treat a run as an access grant.
+Start schedules a run for a persisted invitation using the registered package's default queue placement. The application controls who may issue an invitation and must not treat a run as an access grant.
+
+### StartWithOptions
+
+`func StartWithOptions(ctx context.Context, invitation Invitation, opts Options) (workflow.Started, error)` · [Source](../../workflows/admininvite/workflow.go#L123)
+
+StartWithOptions schedules a run for a persisted invitation with explicit queue connection and queue name overrides.
 
 ## Types
 
@@ -74,15 +86,26 @@ Lifecycle is the application's invitation domain. The workflow never trusts its 
 | [`QueueDelivery`](../../workflows/admininvite/workflow.go#L65) | `QueueDelivery(ctx context.Context, delivery Delivery) error` QueueDelivery must durably enqueue delivery at most once per key and do nothing for a revoked, accepted, or expired invitation. |
 | [`Settle`](../../workflows/admininvite/workflow.go#L69) | `Settle(ctx context.Context, invitation Invitation) (Status, error)` Settle re-reads the committed domain state and atomically expires a pending invitation only when its deadline is reached. It must return the canonical state (including Pending before the deadline) and be idempotent. |
 
+### Options
+
+`type Options struct` · [Source](../../workflows/admininvite/workflow.go#L73)
+
+Options configures queue placement for administrator invitation workflows.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Connection`](../../workflows/admininvite/workflow.go#L74) | `string` |
+| [`Queue`](../../workflows/admininvite/workflow.go#L75) | `string` |
+
 ### Package
 
-`type Package struct` · [Source](../../workflows/admininvite/workflow.go#L73)
+`type Package struct` · [Source](../../workflows/admininvite/workflow.go#L79)
 
 Package registers the optional workflow and its host-provided lifecycle.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Register`](../../workflows/admininvite/workflow.go#L79) | `Register(app *go.laravel.com.Registrar) error` Register binds the lifecycle and workflow through the native registrar. |
+| [`Register`](../../workflows/admininvite/workflow.go#L93) | `Register(app *go.laravel.com.Registrar) error` Register binds the lifecycle and workflow through the native registrar. |
 
 ### Status
 

@@ -132,12 +132,51 @@ func (p *Service) EvaluateAccess(ctx context.Context, request Request) (Observat
 	return observation, panel.ErrOperationUnavailable
 }
 
-// CanManageAccess checks cached eligibility for displaying the access navigation.
+// CanManageAccess checks cached eligibility for global access management.
 func (p *Service) CanManageAccess(ctx context.Context) error {
 	if decision, err := p.BoundAccess(ctx); err == nil {
 		return decision.Check(ctx, Manage)
 	}
 	return p.CheckAccess(ctx, Manage)
+}
+
+// CanViewAccess checks cached eligibility for viewing the Access catalog page.
+func (p *Service) CanViewAccess(ctx context.Context) error {
+	return p.canAnyAccessPermission(ctx,
+		Manage, RolesView, RolesManage, AssignmentsManage,
+		AdministratorsView, AdministratorsCreate, AdministratorsUpdate, AdministratorsDelete,
+	)
+}
+
+// CanViewAdministrators checks cached eligibility for viewing the Administrators directory.
+func (p *Service) CanViewAdministrators(ctx context.Context) error {
+	return p.canAnyAccessPermission(ctx,
+		Manage, AssignmentsManage,
+		AdministratorsView, AdministratorsCreate, AdministratorsUpdate, AdministratorsDelete,
+	)
+}
+
+func (p *Service) canAnyAccessPermission(ctx context.Context, keys ...string) error {
+	if decision, err := p.BoundAccess(ctx); err == nil {
+		for _, key := range keys {
+			if key == AssignmentsManage {
+				if grants, gErr := decision.Grants(ctx, key); gErr == nil && len(grants) > 0 {
+					return nil
+				}
+				continue
+			}
+			if decision.Check(ctx, key) == nil {
+				return nil
+			}
+		}
+		return resource.ErrForbidden
+	}
+	for _, key := range keys {
+		if p.CheckAccess(ctx, key) == nil {
+			return nil
+		}
+	}
+	return resource.ErrForbidden
 }
 
 // Superseded checks for a known revocation window without reloading access

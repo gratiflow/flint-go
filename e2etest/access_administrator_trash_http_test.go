@@ -43,7 +43,8 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	listenerErr := errors.New("test administrator trash listener failed")
 	checkCommitted := func(ctx context.Context, id, actor, revision int64, deleted bool) {
 		t.Helper()
-		if id != 2 || actor != 1 || db.InTransaction(ctx) {
+		validPair := (id == 2 && actor == 1) || (id == 3 && actor == 2)
+		if !validPair || db.InTransaction(ctx) {
 			t.Errorf("event target=%d actor=%d in transaction=%t", id, actor, db.InTransaction(ctx))
 		}
 		q := db.Table(prefix+"admin_accounts").On(db.From(ctx).Writer()).
@@ -61,7 +62,10 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		laravel.ListenAtDispatch(func(ctx context.Context, event access.AdministratorTrashed) error {
 			checkCommitted(ctx, event.AdministratorID, event.ActorID, 1, true)
 			events = append(events, event)
-			return listenerErr
+			if event.AdministratorID == 2 {
+				return listenerErr
+			}
+			return nil
 		}),
 		laravel.Listen(func(ctx context.Context, event access.AdministratorRestored) error {
 			checkCommitted(ctx, event.AdministratorID, event.ActorID, 2, false)
@@ -113,7 +117,7 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 	changes := []access.Change{
 		{Operation: access.AddMember, Principal: manager},
 		{Operation: access.CreateRole, Role: access.Role{
-			ID: "manager", Name: "Manager", Permissions: []string{access.Manage},
+			ID: "manager", Name: "Manager", Permissions: []string{access.RolesManage, access.AdministratorsView},
 		}},
 		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: manager, RoleID: "manager"}},
 	}
@@ -183,4 +187,61 @@ func checkAdministratorDirectoryTrash(t *testing.T, frontend flint.Client) {
 		AssertInertia("Flint/Access/AdministratorGrid").AssertProp("total", 0)
 	sendAdminCookieRequest(t, client, http.MethodGet, path, nil, owner).AssertOK().AssertInertia("Flint/Access/AdministratorGrid").
 		AssertProp("total", 2).AssertProp("rows.1.deleteUrl", path+"/2").AssertProp("rows.1.revision", "2")
+
+	checkDelegatedAdministratorTrash(t, app, client, owner, freshCookie, manager, token, path)
+}
+
+func checkDelegatedAdministratorTrash(
+	t *testing.T,
+	app *laraveltest.Client,
+	client *webtest.Client,
+	owner, freshCookie *http.Cookie,
+	manager flint.Principal,
+	token, path string,
+) {
+	t.Helper()
+	send := func(cookie *http.Cookie, method, target, body, csrf string) *webtest.Response {
+		r := httptest.NewRequestWithContext(t.Context(), method, recoveryOrigin+target, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Accept", "application/json")
+		r.Header.Set("X-CSRF-Token", csrf)
+		r.AddCookie(cookie)
+		return client.Do(r)
+	}
+	const thirdEmail = "directory-third@example.test"
+	app.Command("flint:admin:create "+thirdEmail, laraveltest.Answer("Administrator password", recoveryPassword),
+		laraveltest.Answer("Repeat the administrator password", recoveryPassword)).AssertSuccessful()
+	third := flint.Principal{Namespace: panelidentity.AdminNamespace, Subject: "3"}
+	catalogue := send(owner, http.MethodGet, "/panel/access", "", token).AssertOK()
+	var snapshot struct {
+		Snapshot struct {
+			Generation uint64 `json:"generation,string"`
+		} `json:"snapshot"`
+	}
+	if err := json.Unmarshal([]byte(catalogue.Body), &snapshot); err != nil {
+		t.Fatal(err)
+	}
+	delegatedChanges := []access.Change{
+		{Operation: access.AddMember, Principal: third},
+		{Operation: access.CreateRole, Role: access.Role{
+			ID: "hr", Name: "HR", Permissions: []string{access.AdministratorsDelete, access.AdministratorsUpdate},
+		}},
+		{Operation: access.AssignRole, Assignment: access.Assignment{Principal: manager, RoleID: "hr"}},
+	}
+	for offset, change := range delegatedChanges {
+		payload, err := json.Marshal(struct {
+			access.Change
+			Generation uint64 `json:"expectedGeneration,string"`
+		}{change, snapshot.Snapshot.Generation + uint64(offset)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		send(owner, http.MethodPost, "/panel/access", string(payload), token).AssertOK()
+	}
+	freshIndex := sendAdminCookieRequest(t, client, http.MethodGet, path+"?filter.deleted=true", nil, freshCookie).AssertOK()
+	freshToken := freshIndex.Request.Session().Token()
+	send(freshCookie, http.MethodDelete, path+"/1", `{"revision":"0"}`, freshToken).AssertForbidden()
+	send(freshCookie, http.MethodDelete, path+"/2", `{"revision":"2"}`, freshToken).AssertForbidden()
+	send(freshCookie, http.MethodDelete, path+"/3", `{"revision":"0"}`, freshToken).AssertOK()
+	send(freshCookie, http.MethodPatch, path+"/3/restore", `{"revision":"1"}`, freshToken).AssertOK()
 }

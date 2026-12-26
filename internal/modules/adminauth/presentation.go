@@ -128,7 +128,7 @@ func guestPresentation(r *web.Request, projectAppearance bool, locales locale.Op
 		if saved, err := (appearance.ProjectStore{}).Read(r.Context()); err == nil {
 			theme = saved
 		}
-		if saved, err := appearance.ReadBrand(r.Context()); err == nil {
+		if saved, err := appearance.ReadBrand(r.Context(), panelweb.CanonicalBasePath(r.Context())); err == nil {
 			brand = saved
 		}
 	}

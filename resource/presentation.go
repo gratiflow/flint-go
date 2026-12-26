@@ -12,6 +12,18 @@ const (
 	Drawer PresentationMode = "drawer"
 )
 
+// RowClickMode controls what happens when clicking an ordinary data cell on a resource list row.
+type RowClickMode string
+
+const (
+	// RowClickOff disables whole-row click navigation (default).
+	RowClickOff RowClickMode = ""
+	// RowClickNavigate navigates to the record's view or edit route when a row is clicked.
+	RowClickNavigate RowClickMode = "navigate"
+	// RowClickDrawer opens the record's detail view in a side drawer when a row is clicked.
+	RowClickDrawer RowClickMode = "drawer"
+)
+
 // Presentation configures the built-in resource UI. Direct form links always
 // work as standalone pages. Omit a mode to retain that action's default.
 type Presentation struct {
@@ -35,6 +47,8 @@ type Presentation struct {
 	Duplicate []string `json:"-"`
 	// View accepts Modal (default) or Drawer.
 	View PresentationMode `json:"view,omitempty"`
+	// RowClick optionally opens a record on row click (off, navigate, or drawer).
+	RowClick RowClickMode `json:"rowClick,omitempty"`
 	// Create and Edit accept FullPage (default), Modal or Drawer.
 	Create PresentationMode `json:"create,omitempty"`
 	Edit   PresentationMode `json:"edit,omitempty"`

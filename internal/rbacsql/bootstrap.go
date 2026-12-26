@@ -18,14 +18,40 @@ import (
 
 var errAlreadyManager = errors.New("flint: bootstrap participant already manages access")
 
+// SeedStarterRoles inserts initial non-destructive roles only when the role
+// catalog is completely empty. Subsequent edits or deletions are never overwritten.
+func (store *Store) SeedStarterRoles(ctx context.Context, roles []rbac.Role) (uint64, bool, error) {
+	if len(roles) == 0 {
+		return 0, false, nil
+	}
+	var seeded bool
+	generation, err := store.mutate(ctx, func(tx *sql.Tx, _ uint64) error {
+		existing, err := store.readRoles(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if len(existing) > 0 {
+			return nil
+		}
+		for _, role := range roles {
+			if err := store.insertRole(ctx, tx, role); err != nil {
+				return err
+			}
+		}
+		seeded = true
+		return nil
+	})
+	return generation, seeded, err
+}
+
 // Bootstrap grants global catalog management to an explicit administrator from either
 // identity source. It is an operator action and does not create login credentials.
 func (store *Store) Bootstrap(ctx context.Context, principal panel.Principal) (uint64, error) {
-	return store.bootstrapManager(ctx, principal, false, false)
+	return store.bootstrapManager(ctx, principal, false, false, nil)
 }
 
 func (store *Store) bootstrapManager(
-	ctx context.Context, principal panel.Principal, independent, requireMember bool,
+	ctx context.Context, principal panel.Principal, independent, requireMember bool, starterRoles []rbac.Role,
 ) (uint64, error) {
 	if !principal.Valid() {
 		return 0, rbac.ErrInvalid
@@ -43,6 +69,9 @@ func (store *Store) bootstrapManager(
 				return err
 			}
 		}
+		if err := store.seedStarterRolesTx(ctx, tx, starterRoles); err != nil {
+			return err
+		}
 		allowed, err := store.managerExists(ctx, tx, principalKey(principal))
 		if err != nil {
 			return err
@@ -56,6 +85,22 @@ func (store *Store) bootstrapManager(
 		return previous, nil
 	}
 	return generation, err
+}
+
+func (store *Store) seedStarterRolesTx(ctx context.Context, tx *sql.Tx, roles []rbac.Role) error {
+	if len(roles) == 0 {
+		return nil
+	}
+	existing, err := store.readRoles(ctx, tx)
+	if err != nil || len(existing) > 0 {
+		return err
+	}
+	for _, role := range roles {
+		if err := store.insertRole(ctx, tx, role); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // The catalogue lock is held, so trash and membership removal cannot race
@@ -137,16 +182,21 @@ type bootstrapCommand struct {
 	requireMember bool
 	verify        func(context.Context, panel.Principal) error
 	publish       func(context.Context, uint64) error
+	starterRoles  func() []rbac.Role
 }
 
 // BootstrapCommand returns the operator command for provisioning or restoring an access manager.
 func BootstrapCommand(
 	prefix string, independent, requireMember bool, verify func(context.Context, panel.Principal) error,
-	publish func(context.Context, uint64) error,
+	publish func(context.Context, uint64) error, starterRoles ...func() []rbac.Role,
 ) laravel.Command {
+	var roles func() []rbac.Role
+	if len(starterRoles) > 0 {
+		roles = starterRoles[0]
+	}
 	return &bootstrapCommand{
 		prefix: prefix, independent: independent, requireMember: requireMember,
-		verify: verify, publish: publish,
+		verify: verify, publish: publish, starterRoles: roles,
 	}
 }
 
@@ -180,7 +230,11 @@ func (cmd *bootstrapCommand) Run(ctx context.Context, output *console.Console) e
 	if cmd.independent {
 		store = NewWithIndependentOwners(cmd.prefix, db.From(ctx).Writer())
 	}
-	generation, err := store.bootstrapManager(ctx, principal, cmd.independent, cmd.requireMember)
+	var roles []rbac.Role
+	if cmd.starterRoles != nil {
+		roles = cmd.starterRoles()
+	}
+	generation, err := store.bootstrapManager(ctx, principal, cmd.independent, cmd.requireMember, roles)
 	if err != nil {
 		return err
 	}

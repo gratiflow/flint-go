@@ -17,13 +17,20 @@ import (
 // outstanding requests, including two sign-ins at the same provider.
 type ssoAttempt struct {
 	StateHash, Provider, Epoch string
-	Login, Link                string
+	Login, Link, Setup, Invite string
+	Fresh                      bool
 	Expires                    int64
 }
 
 const ssoAttemptsKey = "flint.admin.sso_attempts"
 
 func (a ssoAttempt) target() string {
+	if a.Setup != "" {
+		return ssoSetupReturn(a.Setup)
+	}
+	if a.Invite != "" {
+		return ssoInviteReturn(a.Invite)
+	}
 	if a.Link != "" {
 		return ssoIntentReturn(a.Link)
 	}

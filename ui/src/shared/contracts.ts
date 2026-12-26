@@ -23,12 +23,15 @@ export interface Field extends TextOptions {
   precognitive?: boolean
   key: string
   currency?: string
+  currencyColumn?: string
+  moneyInput?: boolean
+  scaleDecimals?: number
   badges?: Record<string, { label: string; tooltip?: string; labels?: Localized; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }>
   label: string
   labels?: Localized
   kind: 'text' | 'textarea' | 'html' | 'richtext' | 'boolean' | 'integer'
     | 'date' | 'datetime' | 'decimal' | 'float' | 'json' | 'keyvalue' | 'color'
-    | 'markdown' | 'code' | 'json_repeater' | 'tags' | 'select' | 'multiselect'
+    | 'markdown' | 'code' | 'json_repeater' | 'json_object' | 'password' | 'tags' | 'select' | 'multiselect'
     | 'action_file' | 'morph_to' | string
   colSpan?: number
   summaries?: string[]
@@ -58,9 +61,11 @@ export interface Field extends TextOptions {
   keyValue?: { keyLabel?: string, valueLabel?: string, keyPlaceholder?: string, valuePlaceholder?: string, maxPairs?: number, maxKeyLength?: number, maxValueLength?: number }
   code?: { language?: string, lineNumbers?: boolean, rows?: number }
   jsonRepeater?: { fields: Field[], choices?: Record<string, FieldChoice[]>, minItems?: number, maxItems?: number, reorderable?: boolean, addLabel?: string }
+  jsonObject?: { fields: Field[], choices?: Record<string, FieldChoice[]> }
   tags?: { maxItems?: number, maxTagLength?: number, suggestions?: string[] }
   richTextPreset?: 'compact' | 'article'
   display?: GridImageDisplay
+  format?: 'bytes' | 'duration_ms'
   upload?: { mode: 'multipart' | 'tus', preview?: 'image' | 'audio' | 'video' | 'media', mediaTypes: string[], maxBytes: number,
     processingMode?: 'manual' | 'automatic' }
 }
@@ -159,6 +164,7 @@ export interface ResourcePresentation {
     emptyState?: { text: string, translations?: Localized }
   }
   view?: 'modal' | 'drawer'
+  rowClick?: 'off' | 'navigate' | 'drawer'
   create?: FormSurface
   edit?: FormSurface
   tabs?: FormTab[]
@@ -237,6 +243,7 @@ export interface Profile {
   accountUrl?: string
   settingsUrl?: string
   logoutUrl?: string
+  logoutChoice?: boolean
   securityUrl?: string
 }
 
@@ -376,6 +383,7 @@ export interface SettingComponentProps<T = Record<string, unknown>> extends Slot
 
 export interface RecordData {
   lockedRatings?: Record<string, boolean>
+  hasSavedValues?: Record<string, boolean>
   id: string
   revision?: string
   snapshot?: string
@@ -511,6 +519,20 @@ export interface BatchEditApplyResult {
   notification?: unknown
 }
 
+export interface CollectionAction {
+  key: string
+  label: string
+  labels?: Localized
+  title?: string
+  titles?: Localized
+  icon?: string
+  tooltip?: string
+  danger?: boolean
+  confirm?: boolean
+  url: string
+  form?: RecordAction['form']
+}
+
 export interface ListProps extends ShellProps {
   openRecord?: ListRecord
   batchEdit?: BatchEditDescriptor
@@ -542,6 +564,7 @@ export interface ListProps extends ShellProps {
   bulkForceDeleteUrl?: string
   bulkUpdates?: BulkUpdateAction[]
   recordActions?: RecordAction[]
+  collectionActions?: CollectionAction[]
   summaries?: Record<string, GridSummaryItem[]>
   gridAutoLoad?: boolean
   gridScroll?: { data: ListRecord[] }

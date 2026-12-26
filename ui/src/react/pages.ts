@@ -19,6 +19,7 @@ export { StandaloneGridPage } from './StandaloneGridPage.tsx'
 export { IndexPage } from './IndexPage.tsx'
 export { SecurityPage } from './SecurityPage.tsx'
 export { SettingsPage } from './SettingsPage.tsx'
+export { TypedSettingsPage } from './TypedSettingsPage.tsx'
 export { ErrorPage, RootPage } from './Shell.tsx'
 export { ProfilePage } from './ProfilePage.tsx'
 

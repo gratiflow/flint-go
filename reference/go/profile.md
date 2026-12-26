@@ -122,7 +122,8 @@ Options configures the account menu and optional profile editor.
 | [`UpdateName`](../../internal/modules/profile/profile.go#L33) | `func(*web.Request) *web.Response` |
 | [`Identity`](../../internal/modules/profile/profile.go#L34) | `func(*web.Request) (Identity, error)` |
 | [`LogoutURL`](../../internal/modules/profile/profile.go#L35) | `string` |
-| [`Editor`](../../internal/modules/profile/profile.go#L36) | `*Editor` |
+| [`LogoutChoice`](../../internal/modules/profile/profile.go#L36) | `func(*web.Request) bool` |
+| [`Editor`](../../internal/modules/profile/profile.go#L37) | `*Editor` |
 
 ### Role
 

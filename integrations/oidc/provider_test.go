@@ -57,6 +57,41 @@ func TestProviderConfiguration(t *testing.T) {
 	}
 }
 
+func TestProviderLogoutClearsCookiesAndValidatesURL(t *testing.T) {
+	bad := oidc.New(oidc.Config{
+		Issuer: "https://login.example.test", ClientID: "staff", ClientSecret: rand.Text(),
+		LogoutURL: "http://insecure.example.test/logout",
+	})
+	if err := bad.Validate(origin, false); err == nil {
+		t.Fatal("expected non-HTTPS LogoutURL to fail validation")
+	}
+	p := oidc.New(oidc.Config{
+		Issuer: "https://login.example.test", ClientID: "staff", ClientSecret: rand.Text(),
+		LogoutURL: "https://login.example.test/logout",
+	})
+	if err := p.Validate(origin, false); err != nil {
+		t.Fatal(err)
+	}
+	if !p.SupportsProviderLogout() {
+		t.Fatal("expected explicit LogoutURL to report SupportsProviderLogout() == true")
+	}
+	w := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/admin/logout", nil)
+	target, err := p.Logout(t.Context(), w, req, adminauth.SSOProof{}, false)
+	if err != nil || target != "" {
+		t.Fatalf("local logout unexpected result: target=%q err=%v", target, err)
+	}
+	cookies := w.Result().Cookies()
+	if len(cookies) < 2 || !strings.HasPrefix(cookies[0].Name, "__Host-flint-oidc-") {
+		t.Fatalf("expected __Host-flint-oidc-* cookies cleared even on local logout, got %+v", cookies)
+	}
+	w2 := httptest.NewRecorder()
+	target, err = p.Logout(t.Context(), w2, req, adminauth.SSOProof{}, true)
+	if err != nil || target != "https://login.example.test/logout" {
+		t.Fatalf("remote logout unexpected result: target=%q err=%v", target, err)
+	}
+}
+
 func TestAuthorizationCodeFlow(t *testing.T) {
 	if testing.Short() {
 		t.Skip("full suite")

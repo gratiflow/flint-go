@@ -102,6 +102,9 @@ type mcpScreen struct {
 	CodeLabel    string            `json:"codeLabel,omitempty"`
 	CodeLabels   map[string]string `json:"codeLabels,omitempty"`
 	SendCodeURL  string            `json:"sendCodeUrl,omitempty"`
+	SSOReauth    bool              `json:"ssoReauth,omitempty"`
+	SSOFresh     bool              `json:"ssoFresh,omitempty"`
+	SSOReauthURL string            `json:"ssoReauthUrl,omitempty"`
 	Back         string            `json:"back"`
 	BackLabel    string            `json:"backLabel"`
 	PreviousURL  string            `json:"previousUrl,omitempty"`
@@ -272,6 +275,13 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 		screen.Resources = append(screen.Resources, option)
 	}
 	screen.CanIssue = len(screen.Resources) > 0
+	if hasPwd, pwdErr := adminauth.HasPassword(r.Context(), account.ID); pwdErr == nil && !hasPwd {
+		screen.SSOReauth = true
+		freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
+		screen.SSOFresh = adminauth.AuthorizeFreshSSO(r.Context(), freshAt) == nil
+		screen.SSOReauthURL = requestURL(r, "/auth/sso?fresh=1")
+		return nil
+	}
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
 		screen.CodeLabel, screen.CodeLabels = s.mcpCodeLabels(r, factor.CodeLabel)
@@ -316,7 +326,8 @@ func (s *Service) create(r *web.Request) *web.Response {
 	if err != nil {
 		return mcpError(r, err)
 	}
-	key, token, err := s.issue(ctx, a, generation, form)
+	freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
+	key, token, err := s.issueWithFreshSSO(ctx, a, generation, form, freshAt)
 	if err != nil {
 		return mcpError(r, err)
 	}

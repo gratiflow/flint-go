@@ -39,6 +39,15 @@ export const icons = {
   logout: 'M10 17l5-5-5-5m5 5H2M8 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8',
 } as const
 
+// Additional built-in icons added after v1.0.0-rc.1 are kept out of `icons`
+// so BuiltInIconName remains strictly backwards compatible with rc.1.
+const extraBuiltInIcons: Record<string, string> = {
+  mail: 'M3 5h18v14H3V5Zm0 2 9 6 9-6',
+  key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
+  heart: 'M12 21s-7-4.35-9.33-8.5C.67 8.83 3.2 4 7.5 4c2.1 0 3.7 1.1 4.5 2.5C12.8 5.1 14.4 4 16.5 4 20.8 4 23.33 8.83 21.33 12.5 19 16.65 12 21 12 21Z',
+  shield: 'M12 2 4 5v6c0 5.25 3.4 10.1 8 11 4.6-.9 8-5.75 8-11V5l-8-3Z',
+}
+
 export type BuiltInIconName = keyof typeof icons
 export type IconName = BuiltInIconName | (string & {})
 
@@ -87,12 +96,15 @@ export function resolveIcon(name?: string): ResolvedIcon {
   if (Object.hasOwn(icons, name)) {
     return { viewBox: DEFAULT_VIEW_BOX, paths: [icons[name as BuiltInIconName]] }
   }
+  if (Object.hasOwn(extraBuiltInIcons, name)) {
+    return { viewBox: DEFAULT_VIEW_BOX, paths: [extraBuiltInIcons[name]] }
+  }
   return { viewBox: DEFAULT_VIEW_BOX, paths: [] }
 }
 
 export function iconName(name?: string): IconName | undefined {
   if (!name) return undefined
-  if (customIcons.has(name) || Object.hasOwn(icons, name)) return name as IconName
+  if (customIcons.has(name) || Object.hasOwn(icons, name) || Object.hasOwn(extraBuiltInIcons, name)) return name as IconName
   return undefined
 }
 

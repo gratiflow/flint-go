@@ -23,12 +23,14 @@ func (store *Store) Apply(ctx context.Context, actor panel.Principal, change rba
 	}
 
 	return store.mutate(ctx, func(tx *sql.Tx, generation uint64) error {
-		allowed, err := store.managerExists(ctx, tx, principalKey(actor))
+		manager, err := store.managerExists(ctx, tx, principalKey(actor))
 		if err != nil {
 			return err
 		}
-		if !allowed {
-			return rbac.ErrDenied
+		if !manager {
+			if err := store.authorizeGranularChange(ctx, tx, actor, change); err != nil {
+				return err
+			}
 		}
 		if change.ExpectedGeneration != generation-1 {
 			return rbac.ErrConflict
@@ -50,6 +52,183 @@ func (store *Store) Apply(ctx context.Context, actor panel.Principal, change rba
 		}
 		return nil
 	})
+}
+
+func (store *Store) authorizeGranularChange(ctx context.Context, tx *sql.Tx, actor panel.Principal, change rbac.Change) error {
+	actorKey := principalKey(actor)
+	actorGlobal, err := store.memberPermissions(ctx, tx, actorKey, rbac.ScopeRef{})
+	if err != nil {
+		return err
+	}
+	switch change.Operation {
+	case rbac.AddMember:
+		if !actorGlobal[rbac.AccessAdministratorsCreate] && !actorGlobal[rbac.AccessAdministratorsUpdate] {
+			return rbac.ErrDenied
+		}
+		return nil
+	case rbac.RemoveMember:
+		return store.authorizeRemoveMember(ctx, tx, actor, actorGlobal, change.Principal)
+	case rbac.CreateRole, rbac.PutRole:
+		return store.authorizeUpsertRole(ctx, tx, actorGlobal, change)
+	case rbac.DeleteRole:
+		return store.authorizeDeleteRole(ctx, tx, actorGlobal, change.Role.ID)
+	case rbac.AssignRole, rbac.RevokeRole:
+		return store.authorizeRoleAssignment(ctx, tx, actorKey, actorGlobal, change)
+	default:
+		return rbac.ErrDenied
+	}
+}
+
+func (store *Store) authorizeRemoveMember(
+	ctx context.Context, tx *sql.Tx, actor panel.Principal, actorGlobal map[string]bool, target panel.Principal,
+) error {
+	if !actorGlobal[rbac.AccessAdministratorsDelete] || actor == target {
+		return rbac.ErrDenied
+	}
+	targetKey := principalKey(target)
+	if err := store.forbidOwnerTarget(ctx, tx, targetKey); err != nil {
+		return err
+	}
+	targetPerms, err := store.memberAllPermissions(ctx, tx, targetKey)
+	if err != nil {
+		return err
+	}
+	return requirePermissionSubset(targetPerms, actorGlobal, nil)
+}
+
+func (store *Store) authorizeUpsertRole(
+	ctx context.Context, tx *sql.Tx, actorGlobal map[string]bool, change rbac.Change,
+) error {
+	if !actorGlobal[rbac.AccessRolesManage] {
+		return rbac.ErrDenied
+	}
+	if change.Operation == rbac.PutRole {
+		existing, err := store.rolePermissionSet(ctx, tx, change.Role.ID)
+		if err != nil {
+			return err
+		}
+		if err := requirePermissionSubset(existing, actorGlobal, nil); err != nil {
+			return err
+		}
+	}
+	for _, perm := range change.Role.Permissions {
+		if !actorGlobal[perm] {
+			return rbac.ErrDenied
+		}
+	}
+	return nil
+}
+
+func (store *Store) authorizeDeleteRole(
+	ctx context.Context, tx *sql.Tx, actorGlobal map[string]bool, roleID string,
+) error {
+	if !actorGlobal[rbac.AccessRolesManage] {
+		return rbac.ErrDenied
+	}
+	existing, err := store.rolePermissionSet(ctx, tx, roleID)
+	if err != nil {
+		return err
+	}
+	return requirePermissionSubset(existing, actorGlobal, nil)
+}
+
+func (store *Store) authorizeRoleAssignment(
+	ctx context.Context, tx *sql.Tx, actorKey string, actorGlobal map[string]bool, change rbac.Change,
+) error {
+	scopePerms, err := store.memberPermissions(ctx, tx, actorKey, change.Assignment.Scope)
+	if err != nil {
+		return err
+	}
+	if !actorGlobal[rbac.AccessAssignmentsManage] && !scopePerms[rbac.AccessAssignmentsManage] {
+		return rbac.ErrDenied
+	}
+	targetKey := principalKey(change.Assignment.Principal)
+	if err := store.forbidOwnerTarget(ctx, tx, targetKey); err != nil {
+		return err
+	}
+	if change.Operation == rbac.RevokeRole {
+		targetManager, err := store.managerExists(ctx, tx, targetKey)
+		if err != nil {
+			return err
+		}
+		if targetManager {
+			return rbac.ErrDenied
+		}
+	}
+	rolePerms, err := store.rolePermissionSet(ctx, tx, change.Assignment.RoleID)
+	if err != nil {
+		return err
+	}
+	return requirePermissionSubset(rolePerms, actorGlobal, scopePerms)
+}
+
+func (store *Store) forbidOwnerTarget(ctx context.Context, tx *sql.Tx, targetKey string) error {
+	if !store.independentOwners {
+		return nil
+	}
+	owner, err := store.ownerExists(ctx, tx, targetKey)
+	if err != nil {
+		return err
+	}
+	if owner {
+		return rbac.ErrDenied
+	}
+	return nil
+}
+
+func requirePermissionSubset(required, global, scoped map[string]bool) error {
+	for perm := range required {
+		if !global[perm] && !scoped[perm] {
+			return rbac.ErrDenied
+		}
+	}
+	return nil
+}
+
+func (store *Store) memberPermissions(
+	ctx context.Context, tx *sql.Tx, memberKey string, scope rbac.ScopeRef,
+) (map[string]bool, error) {
+	query := "SELECT DISTINCT p.permission_key FROM " + store.table(assignmentsTable) + " a JOIN " +
+		store.table(membersTable) + " m ON m.member_key = a.member_key JOIN " +
+		store.table(rolesTable) + " r ON r.role_id = a.role_id JOIN " + store.table(permissionsTable) +
+		" p ON p.role_id = r.role_id WHERE m.member_key = ? AND ((a.scope_kind = '' AND a.scope_id = '')"
+	args := []any{memberKey}
+	if !scope.Global() {
+		query += " OR (a.scope_kind = ? AND a.scope_id = ?)"
+		args = append(args, scope.Kind, encodeText(scope.ID))
+	}
+	query += ")"
+	return scanPermissionSet(ctx, tx, store.bind(query), args...)
+}
+
+func (store *Store) memberAllPermissions(ctx context.Context, tx *sql.Tx, memberKey string) (map[string]bool, error) {
+	query := "SELECT DISTINCT p.permission_key FROM " + store.table(assignmentsTable) + " a JOIN " +
+		store.table(membersTable) + " m ON m.member_key = a.member_key JOIN " +
+		store.table(rolesTable) + " r ON r.role_id = a.role_id JOIN " + store.table(permissionsTable) +
+		" p ON p.role_id = r.role_id WHERE m.member_key = ?"
+	return scanPermissionSet(ctx, tx, store.bind(query), memberKey)
+}
+
+func (store *Store) rolePermissionSet(ctx context.Context, tx *sql.Tx, roleID string) (map[string]bool, error) {
+	query := "SELECT DISTINCT permission_key FROM " + store.table(permissionsTable) + " WHERE role_id = ?"
+	return scanPermissionSet(ctx, tx, store.bind(query), roleID)
+}
+
+func scanPermissionSet(ctx context.Context, tx *sql.Tx, query string, args ...any) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	perms := make(map[string]bool)
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		perms[key] = true
+	}
+	return perms, rows.Err()
 }
 
 func (store *Store) mutate(ctx context.Context, mutate func(*sql.Tx, uint64) error) (uint64, error) {

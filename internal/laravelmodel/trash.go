@@ -236,6 +236,7 @@ func (s *store[T]) writeForceDelete(ctx context.Context, row T, group string) er
 			Resource: s.descriptor.Key, ID: deletedID, Record: row, Soft: false,
 		})
 	}
+	runAfterCommit(ctx, s.options.AfterCommit, resource.ForceDelete, row)
 	return nil
 }
 
@@ -431,6 +432,7 @@ func (s *store[T]) writeTrashTransition(ctx context.Context, row T, operation re
 			})
 		}
 	}
+	runAfterCommit(ctx, s.options.AfterCommit, operation, emitted)
 	return nil
 }
 

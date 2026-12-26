@@ -51,7 +51,7 @@ func New(authorize func(context.Context, panel.Principal) error) panelweb.Module
 			view := &panelweb.StateData(state).Appearance
 			view.Project = project
 			view.CanEditProject = accesscheck.AllowsMutation(r.Context()) && handler.service.CanSave(r.Context()) == nil
-			public, err := appearance.ReadBrand(r.Context())
+			public, err := appearance.ReadBrand(r.Context(), panelweb.CanonicalBasePath(r.Context()))
 			if err != nil {
 				return err
 			}

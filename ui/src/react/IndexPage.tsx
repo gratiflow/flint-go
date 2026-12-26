@@ -8,7 +8,7 @@ import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
-import { actionCatalog, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
+import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.tsx')).ActionDialog }))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
@@ -67,7 +67,7 @@ export function IndexPage(props: ListProps) {
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
   const title = localizedTitle(language, resource)
   const gridColumns = columns.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip), label: localized(language, field.label, field.labels),
-    minWidth: columnMinimum(field), sortable: field.sortable, image: field.display }))
+    minWidth: columnMinimum(field), sortable: field.sortable, image: field.display === 'avatar' || field.display === 'image' ? field.display : undefined }))
   const scope = gridScope(props)
   const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
   const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)
@@ -194,6 +194,17 @@ export function IndexPage(props: ListProps) {
     setViewedID(row.id)
     dialog.current?.showModal()
   }
+  const rowClickMode = resource.presentation?.rowClick
+  const canOpenDetail = detailFields.length > 0 || !!props.detailAttachments
+  const handleRowClick = rowClickMode === 'drawer'
+    ? (canOpenDetail ? (row: ListRecord) => view(row) : undefined)
+    : rowClickMode === 'navigate'
+      ? (row: ListRecord) => {
+          const target = row.viewUrl || row.editUrl
+          if (target) router.get(target + formSuffix)
+          else if (canOpenDetail) view(row)
+        }
+      : undefined
 
   const eligible = selectableRows(props)
   const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
@@ -238,6 +249,7 @@ export function IndexPage(props: ListProps) {
           narrowMode={layoutState.narrowMode} onNarrowModeChange={grid.setNarrowMode}
           resizeLabel={column => t('Resize {name}', { name: column.label })}
           sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
+          onRowClick={handleRowClick}
           rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
           renderCell={(row, column) => {
             const field = columns.find(item => item.key === column.key)!
@@ -293,6 +305,18 @@ export function IndexPage(props: ListProps) {
   )
 
   const headerActionSlots = props.slots?.['resource.header.actions']
+  const collectionActionButtons = (props.collectionActions ?? []).filter(a => !!a.url).map(action => {
+    const control = collectionActionControl(action, language)
+    return (
+      <button key={action.key} type="button"
+        className={'flint-button ' + (action.danger ? 'flint-button-danger' : 'flint-button-secondary')}
+        disabled={blocked} data-flint-tooltip={action.tooltip && t(action.tooltip)}
+        onClick={event => void actions.beginAction(props, control, event.currentTarget)}>
+        {control.icon && <Icon name={control.icon} />}
+        {control.label}
+      </button>
+    )
+  })
   const headingPrimaryAction = props.titleAction?.url ? (
     <a className="flint-button" href={props.titleAction.url} data-flint-tooltip={props.titleAction.tooltip && t(props.titleAction.tooltip)}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
   ) : props.titleAction ? (
@@ -311,9 +335,10 @@ export function IndexPage(props: ListProps) {
           <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
           {inspection?.header && <ResourceInspector report={inspection} position="header" />}
         </div>
-        {headerActionSlots?.length ? (
+        {headerActionSlots?.length || collectionActionButtons.length ? (
           <div className="flint-heading-actions">
-            <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} />
+            {headerActionSlots?.length ? <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} /> : null}
+            {collectionActionButtons}
             {headingPrimaryAction}
           </div>
         ) : headingPrimaryAction}
@@ -452,7 +477,7 @@ export function IndexPage(props: ListProps) {
         {inspection?.footer && <ResourceInspector report={inspection} position="footer" />}
       </section>
       <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
-      <dialog ref={dialog} data-surface={resource.presentation?.view} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+      <dialog ref={dialog} data-surface={resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
         onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
         onClick={event => {
           const dismiss = backdrop.current && isDialogBackdrop(event)

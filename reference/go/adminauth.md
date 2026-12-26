@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### GuestView
 
-`func GuestView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../adminauth/adminauth.go#L95)
+`func GuestView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../adminauth/adminauth.go#L113)
 
 GuestView applies Flint's public brand and guest preferences to a host-owned form.
 
 ### Module
 
-`func Module(cfg ...Config) flint.Module` · [Source](../../adminauth/adminauth.go#L74)
+`func Module(cfg ...Config) flint.Module` · [Source](../../adminauth/adminauth.go#L92)
 
 Module enables Flint's own administrator accounts and a separate browser session scoped under the panel's BasePath.
 
@@ -25,34 +25,46 @@ Module enables Flint's own administrator accounts and a separate browser session
 
 ### Config
 
-`type Config struct` · [Source](../../adminauth/adminauth.go#L51)
+`type Config struct` · [Source](../../adminauth/adminauth.go#L61)
 
 Config configures Flint's separate administrator accounts, browser sessions, MFA, optional SSO, invitations and default profile.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Security`](../../internal/modules/adminauth/module.go#L22) | `SecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
-| [`Providers`](../../internal/modules/adminauth/module.go#L25) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
-| [`SocialProviders`](../../internal/modules/adminauth/module.go#L27) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
-| [`Invitations`](../../internal/modules/adminauth/module.go#L29) | `bool` Invitations enables owner-issued invitations for independent accounts. |
-| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L31) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
-| [`Profile`](../../internal/modules/adminauth/module.go#L34) | `*profile.Editor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
+| [`Security`](../../internal/modules/adminauth/module.go#L52) | `SecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
+| [`SignInMode`](../../internal/modules/adminauth/module.go#L54) | `SignInMode` SignInMode controls whether local password sign-in is enabled alongside SSO. |
+| [`LogoutMode`](../../internal/modules/adminauth/module.go#L56) | `LogoutMode` LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session. |
+| [`AuthorizeSSO`](../../internal/modules/adminauth/module.go#L59) | `func(context.Context, SSOProof) error` AuthorizeSSO optionally enforces a host-defined policy (such as issuer/subject or group allowlists) on every SSO sign-in, link, setup, invitation acceptance, and session check. |
+| [`OwnerSSO`](../../internal/modules/adminauth/module.go#L62) | `*SSOIdentity` OwnerSSO optionally pins an exact external identity (provider, issuer, subject) that can claim the first owner account on an empty SSO-only installation without email matching. |
+| [`Providers`](../../internal/modules/adminauth/module.go#L65) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
+| [`SocialProviders`](../../internal/modules/adminauth/module.go#L67) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
+| [`Invitations`](../../internal/modules/adminauth/module.go#L69) | `bool` Invitations enables owner-issued invitations for independent accounts. |
+| [`InvitationConnection`](../../internal/modules/adminauth/module.go#L71) | `string` InvitationConnection optionally routes invitation workflow advance jobs to a named Laravel queue connection. |
+| [`InvitationQueue`](../../internal/modules/adminauth/module.go#L73) | `string` InvitationQueue optionally routes invitation workflow advance jobs to a named queue. |
+| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L75) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
+| [`Profile`](../../internal/modules/adminauth/module.go#L78) | `*profile.Editor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
 
 ### EmailVerificationPolicy
 
-`type EmailVerificationPolicy string` · [Source](../../adminauth/adminauth.go#L57)
+`type EmailVerificationPolicy string` · [Source](../../adminauth/adminauth.go#L67)
 
 EmailVerificationPolicy controls email verification requirements for independent accounts.
 
+### LogoutMode
+
+`type LogoutMode string` · [Source](../../adminauth/adminauth.go#L79)
+
+LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session.
+
 ### MFAPolicy
 
-`type MFAPolicy string` · [Source](../../adminauth/adminauth.go#L55)
+`type MFAPolicy string` · [Source](../../adminauth/adminauth.go#L65)
 
 MFAPolicy defines when independent password sign-in needs a second factor.
 
 ### RealtimeSession
 
-`type RealtimeSession struct` · [Source](../../adminauth/adminauth.go#L69)
+`type RealtimeSession struct` · [Source](../../adminauth/adminauth.go#L87)
 
 RealtimeSession is an observation of a server-side Flint session.
 
@@ -65,43 +77,56 @@ RealtimeSession is an observation of a server-side Flint session.
 
 ### SSO
 
-`type SSO interface` · [Source](../../adminauth/adminauth.go#L59)
+`type SSO interface` · [Source](../../adminauth/adminauth.go#L69)
 
 SSO is the explicit browser identity integration for independent authentication.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../internal/modules/adminauth/sso.go#L30) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../internal/modules/adminauth/sso.go#L31) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
-| [`Check`](../../internal/modules/adminauth/sso.go#L33) | `Check(ctx context.Context, proof SSOProof) error` |
-| [`Discard`](../../internal/modules/adminauth/sso.go#L34) | `Discard(ctx context.Context, proof SSOProof) error` |
-| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L28) | `FactorSettingsURL() string` |
-| [`Migrations`](../../internal/modules/adminauth/sso.go#L26) | `Migrations() []db.Migration` |
-| [`Prepare`](../../internal/modules/adminauth/sso.go#L29) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../internal/modules/adminauth/sso.go#L27) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../internal/modules/adminauth/sso.go#L25) | `Validate(origin string, requireMFA bool) error` |
-| [`Verify`](../../internal/modules/adminauth/sso.go#L32) | `Verify(r *http.Request) (SSOProof, error)` |
+| [`Begin`](../../internal/modules/adminauth/sso.go#L37) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../internal/modules/adminauth/sso.go#L38) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
+| [`Check`](../../internal/modules/adminauth/sso.go#L40) | `Check(ctx context.Context, proof SSOProof) error` |
+| [`Discard`](../../internal/modules/adminauth/sso.go#L41) | `Discard(ctx context.Context, proof SSOProof) error` |
+| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L35) | `FactorSettingsURL() string` |
+| [`Migrations`](../../internal/modules/adminauth/sso.go#L33) | `Migrations() []db.Migration` |
+| [`Prepare`](../../internal/modules/adminauth/sso.go#L36) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../internal/modules/adminauth/sso.go#L34) | `Ready(ctx context.Context) error` |
+| [`Validate`](../../internal/modules/adminauth/sso.go#L32) | `Validate(origin string, requireMFA bool) error` |
+| [`Verify`](../../internal/modules/adminauth/sso.go#L39) | `Verify(r *http.Request) (SSOProof, error)` |
+
+### SSOIdentity
+
+`type SSOIdentity struct` · [Source](../../adminauth/adminauth.go#L81)
+
+SSOIdentity pins an exact external identity (provider, issuer, subject) for initial owner setup.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Provider`](../../internal/modules/adminauth/module.go#L42) | `string` |
+| [`Issuer`](../../internal/modules/adminauth/module.go#L43) | `string` |
+| [`Subject`](../../internal/modules/adminauth/module.go#L44) | `string` |
+| [`Email`](../../internal/modules/adminauth/module.go#L45) | `string` |
 
 ### SSOProof
 
-`type SSOProof struct` · [Source](../../adminauth/adminauth.go#L65)
+`type SSOProof struct` · [Source](../../adminauth/adminauth.go#L83)
 
 SSOProof contains verified identity and the provider session ownership fence.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Issuer`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Subject`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`ReturnPath`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Login`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Binding`](../../internal/modules/adminauth/sso.go#L52) | `string` |
-| [`Transient`](../../internal/modules/adminauth/sso.go#L53) | `any` |
-| [`MFA`](../../internal/modules/adminauth/sso.go#L54) | `bool` |
-| [`Deadline`](../../internal/modules/adminauth/sso.go#L55) | `time.Time` |
+| [`Issuer`](../../internal/modules/adminauth/sso.go#L115) | `string` |
+| [`Subject`](../../internal/modules/adminauth/sso.go#L115) | `string` |
+| [`ReturnPath`](../../internal/modules/adminauth/sso.go#L115) | `string` |
+| [`Login`](../../internal/modules/adminauth/sso.go#L115) | `string` |
+| [`Binding`](../../internal/modules/adminauth/sso.go#L115) | `string` |
+| [`Transient`](../../internal/modules/adminauth/sso.go#L116) | `any` |
+| [`MFA`](../../internal/modules/adminauth/sso.go#L117) | `bool` |
+| [`Deadline`](../../internal/modules/adminauth/sso.go#L118) | `time.Time` |
 
 ### SSOProvider
 
-`type SSOProvider struct` · [Source](../../adminauth/adminauth.go#L61)
+`type SSOProvider struct` · [Source](../../adminauth/adminauth.go#L71)
 
 SSOProvider names one adapter in Config.Providers.
 
@@ -113,27 +138,48 @@ SSOProvider names one adapter in Config.Providers.
 
 ### SSOWithCallback
 
-`type SSOWithCallback interface` · [Source](../../adminauth/adminauth.go#L63)
+`type SSOWithCallback interface` · [Source](../../adminauth/adminauth.go#L73)
 
 SSOWithCallback is supported by providers that can move their browser callback route.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../internal/modules/adminauth/sso.go#L30) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../internal/modules/adminauth/sso.go#L31) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
-| [`Check`](../../internal/modules/adminauth/sso.go#L33) | `Check(ctx context.Context, proof SSOProof) error` |
-| [`Discard`](../../internal/modules/adminauth/sso.go#L34) | `Discard(ctx context.Context, proof SSOProof) error` |
-| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L28) | `FactorSettingsURL() string` |
-| [`Migrations`](../../internal/modules/adminauth/sso.go#L26) | `Migrations() []db.Migration` |
-| [`Prepare`](../../internal/modules/adminauth/sso.go#L29) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../internal/modules/adminauth/sso.go#L27) | `Ready(ctx context.Context) error` |
-| [`Validate`](../../internal/modules/adminauth/sso.go#L25) | `Validate(origin string, requireMFA bool) error` |
-| [`ValidateCallback`](../../internal/modules/adminauth/sso.go#L41) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../internal/modules/adminauth/sso.go#L32) | `Verify(r *http.Request) (SSOProof, error)` |
+| [`Begin`](../../internal/modules/adminauth/sso.go#L37) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../internal/modules/adminauth/sso.go#L38) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
+| [`Check`](../../internal/modules/adminauth/sso.go#L40) | `Check(ctx context.Context, proof SSOProof) error` |
+| [`Discard`](../../internal/modules/adminauth/sso.go#L41) | `Discard(ctx context.Context, proof SSOProof) error` |
+| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L35) | `FactorSettingsURL() string` |
+| [`Migrations`](../../internal/modules/adminauth/sso.go#L33) | `Migrations() []db.Migration` |
+| [`Prepare`](../../internal/modules/adminauth/sso.go#L36) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../internal/modules/adminauth/sso.go#L34) | `Ready(ctx context.Context) error` |
+| [`Validate`](../../internal/modules/adminauth/sso.go#L32) | `Validate(origin string, requireMFA bool) error` |
+| [`ValidateCallback`](../../internal/modules/adminauth/sso.go#L48) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
+| [`Verify`](../../internal/modules/adminauth/sso.go#L39) | `Verify(r *http.Request) (SSOProof, error)` |
+
+### SSOWithLogout
+
+`type SSOWithLogout interface` · [Source](../../adminauth/adminauth.go#L75)
+
+SSOWithLogout is supported by providers that clear cookies or revoke provider sessions on sign-out.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Begin`](../../internal/modules/adminauth/sso.go#L37) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../internal/modules/adminauth/sso.go#L38) | `Callback(w http.ResponseWriter, r *http.Request) (SSOProof, error)` |
+| [`Check`](../../internal/modules/adminauth/sso.go#L40) | `Check(ctx context.Context, proof SSOProof) error` |
+| [`Discard`](../../internal/modules/adminauth/sso.go#L41) | `Discard(ctx context.Context, proof SSOProof) error` |
+| [`FactorSettingsURL`](../../internal/modules/adminauth/sso.go#L35) | `FactorSettingsURL() string` |
+| [`Logout`](../../internal/modules/adminauth/sso.go#L56) | `Logout(ctx context.Context, w http.ResponseWriter, r *http.Request, proof SSOProof, remote bool) (redirectURL string, err error)` |
+| [`Migrations`](../../internal/modules/adminauth/sso.go#L33) | `Migrations() []db.Migration` |
+| [`Prepare`](../../internal/modules/adminauth/sso.go#L36) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../internal/modules/adminauth/sso.go#L34) | `Ready(ctx context.Context) error` |
+| [`SupportsProviderLogout`](../../internal/modules/adminauth/sso.go#L55) | `SupportsProviderLogout() bool` |
+| [`Validate`](../../internal/modules/adminauth/sso.go#L32) | `Validate(origin string, requireMFA bool) error` |
+| [`Verify`](../../internal/modules/adminauth/sso.go#L39) | `Verify(r *http.Request) (SSOProof, error)` |
 
 ### SecurityConfig
 
-`type SecurityConfig struct` · [Source](../../adminauth/adminauth.go#L53)
+`type SecurityConfig struct` · [Source](../../adminauth/adminauth.go#L63)
 
 SecurityConfig configures optional security features of independent authentication.
 
@@ -152,8 +198,8 @@ SecurityConfig configures optional security features of independent authenticati
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Configured`](../../internal/adminauth/security.go#L384) | `Configured() bool` |
-| [`MFAOn`](../../internal/adminauth/security.go#L165) | `MFAOn() bool` |
+| [`Configured`](../../internal/adminauth/security.go#L408) | `Configured() bool` |
+| [`MFAOn`](../../internal/adminauth/security.go#L189) | `MFAOn() bool` |
 | [`PrepareOTPTemplates`](../../internal/adminauth/mailtemplates.go#L61) | `PrepareOTPTemplates(prefix string) (SecurityConfig, error)` PrepareOTPTemplates keeps a standalone OTP adapter's overrides independent of panel mail. |
 | [`PrepareTemplates`](../../internal/adminauth/mailtemplates.go#L56) | `PrepareTemplates() (SecurityConfig, error)` PrepareTemplates preflights both locales with the configured lifetime before serving requests. |
 | [`RegisterMailViews`](../../internal/adminauth/mailtemplates.go#L78) | `RegisterMailViews(registrar *go.laravel.com.Registrar)` RegisterMailViews installs the effective mail files in the host application's native view registry. |
@@ -162,7 +208,7 @@ SecurityConfig configures optional security features of independent authenticati
 
 ### Service
 
-`type Service struct` · [Source](../../adminauth/adminauth.go#L48)
+`type Service struct` · [Source](../../adminauth/adminauth.go#L58)
 
 Service exposes independent authentication lifecycle, mail outbox, SSO and realtime session helpers.
 
@@ -179,9 +225,15 @@ Service exposes independent authentication lifecycle, mail outbox, SSO and realt
 | [`SSOCallbackPath`](../../internal/modules/adminauth/facade.go#L71) | `SSOCallbackPath() string` SSOCallbackPath returns the browser callback route for this panel. |
 | [`SessionMiddleware`](../../internal/modules/adminauth/facade.go#L54) | `SessionMiddleware(r *web.Request, next web.Next) *web.Response` SessionMiddleware loads the separate Flint cookie and checks its CSRF token on a bare HTTP route beneath BasePath, such as its broadcasting/auth route. |
 
+### SignInMode
+
+`type SignInMode string` · [Source](../../adminauth/adminauth.go#L77)
+
+SignInMode controls whether local password sign-in is enabled alongside SSO.
+
 ### SocialProvider
 
-`type SocialProvider struct` · [Source](../../adminauth/adminauth.go#L67)
+`type SocialProvider struct` · [Source](../../adminauth/adminauth.go#L85)
 
 SocialProvider selects a Laravel Social driver for independent sign-in.
 
@@ -226,6 +278,24 @@ EmailVerificationRequired requires email verification for all independent accoun
 
 InvitationsRecover permits recovering a missing native workflow for a persisted invitation.
 
+### LogoutChoice
+
+`const LogoutChoice LogoutMode = "choice"` · [Source](../../adminauth/adminauth.go#L46)
+
+LogoutChoice lets the administrator choose between local-only and provider-wide sign-out.
+
+### LogoutLocal
+
+`const LogoutLocal LogoutMode = ""` · [Source](../../adminauth/adminauth.go#L42)
+
+LogoutLocal signs out of the Flint panel session only (default).
+
+### LogoutProvider
+
+`const LogoutProvider LogoutMode = "provider"` · [Source](../../adminauth/adminauth.go#L44)
+
+LogoutProvider signs out of Flint and initiates provider-side SSO logout when supported.
+
 ### MFAOff
 
 `const MFAOff MFAPolicy = "off"` · [Source](../../adminauth/adminauth.go#L28)
@@ -256,16 +326,28 @@ ModuleID is the stable module identifier for independent administrator authentic
 
 SSOCallback is the default SSO callback path under the panel BasePath.
 
+### SignInPasswordAndSSO
+
+`const SignInPasswordAndSSO SignInMode = ""` · [Source](../../adminauth/adminauth.go#L38)
+
+SignInPasswordAndSSO allows both local password login and configured SSO providers (default).
+
+### SignInSSOOnly
+
+`const SignInSSOOnly SignInMode = "sso_only"` · [Source](../../adminauth/adminauth.go#L40)
+
+SignInSSOOnly disables local password sign-in, password recovery, and non-SSO sessions.
+
 ## Variables
 
 ### ErrSSOMFA
 
-`var ErrSSOMFA error` · [Source](../../adminauth/adminauth.go#L41)
+`var ErrSSOMFA error` · [Source](../../adminauth/adminauth.go#L51)
 
 ErrSSOMFA indicates the SSO provider response lacked required MFA assurance.
 
 ### ErrSSOUnavailable
 
-`var ErrSSOUnavailable error` · [Source](../../adminauth/adminauth.go#L43)
+`var ErrSSOUnavailable error` · [Source](../../adminauth/adminauth.go#L53)
 
 ErrSSOUnavailable indicates the SSO identity provider is temporarily unavailable.

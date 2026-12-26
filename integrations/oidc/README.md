@@ -7,7 +7,7 @@ authorization-code provider.
 ## Installation
 
 ```sh
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.1
 ```
 
 ## Configuration

@@ -11,6 +11,20 @@ import (
 const (
 	// Manage grants global administration of the access catalogue.
 	Manage = accessmod.Manage
+	// AdministratorsView permits viewing the administrator directory.
+	AdministratorsView = accessmod.AdministratorsView
+	// AdministratorsCreate permits adding members and issuing administrator invitations.
+	AdministratorsCreate = accessmod.AdministratorsCreate
+	// AdministratorsUpdate permits updating non-owner display names and restoring trashed accounts.
+	AdministratorsUpdate = accessmod.AdministratorsUpdate
+	// AdministratorsDelete permits removing non-owner members and trashing non-owner accounts.
+	AdministratorsDelete = accessmod.AdministratorsDelete
+	// AssignmentsManage permits assigning and revoking roles within the actor's own grants.
+	AssignmentsManage = accessmod.AssignmentsManage
+	// RolesView permits viewing roles and their permissions.
+	RolesView = accessmod.RolesView
+	// RolesManage permits creating, editing and deleting roles within the actor's own grants.
+	RolesManage = accessmod.RolesManage
 	// AppearanceUpdate grants edits to project-wide appearance.
 	AppearanceUpdate = accessmod.AppearanceUpdate
 	// Preview grants entry to the read-only role preview.

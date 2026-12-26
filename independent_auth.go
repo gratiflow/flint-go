@@ -10,6 +10,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/adminauth"
@@ -17,7 +18,9 @@ import (
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
 	"github.com/gratiflow/flint-go/internal/panel"
 	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/rbac"
 	"github.com/gratiflow/flint-go/internal/rbaccache"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -55,7 +58,10 @@ func adminConfig(c panelConfig) modadminauth.Config {
 		Providers: c.adminSSO, Locales: c.locales,
 		Options: modadminauth.Options{
 			Security: c.adminSecurity, FirstAdminSetupToken: c.firstAdminSetupToken,
+			SignInMode: c.adminSignInMode, LogoutMode: c.adminLogoutMode,
+			AuthorizeSSO: c.adminAuthorizeSSO, OwnerSSO: c.adminOwnerSSO,
 			Profile: c.adminProfile, Invitations: c.adminInvitations,
+			InvitationConnection: c.adminInvitationConnection, InvitationQueue: c.adminInvitationQueue,
 		},
 	}
 }
@@ -66,6 +72,7 @@ func (p *Panel) adminHooks() modadminauth.HostHooks {
 	return modadminauth.HostHooks{
 		UsesBuiltInAccess:  p.setupUsesBuiltInAccess,
 		PublishOwnerChange: p.publishAdminOwnerChange,
+		SeedStarterRoles:   p.seedStarterRoles,
 		NotifyAccessChange: p.notifyInvitationAccessChange,
 		RealtimeContext:    p.independentRealtimeContext,
 		Registration: func() (string, bool) {
@@ -129,6 +136,39 @@ func (h *panelHandler) bindIndependentAdmission(r *web.Request, id int64) (*web.
 
 func (p *Panel) setupUsesBuiltInAccess() bool {
 	return p.config.access != nil && p.config.access.Source == nil
+}
+
+func (p *Panel) starterRoles() []rbac.Role {
+	if !p.setupUsesBuiltInAccess() || !p.config.access.SeedStarterRoles {
+		return nil
+	}
+	perms := p.accessService().AccessPermissions()
+	if len(perms) == 0 {
+		if saved := p.compiledPermissions.Load(); saved != nil {
+			perms = *saved
+		}
+	}
+	if len(perms) == 0 {
+		return nil
+	}
+	registered := make(map[string]bool, len(perms))
+	for _, key := range perms {
+		registered[key] = true
+	}
+	return rbac.StarterRoles(registered)
+}
+
+func (p *Panel) seedStarterRoles(ctx context.Context, prefix string) uint64 {
+	roles := p.starterRoles()
+	if len(roles) == 0 {
+		return 0
+	}
+	store := rbacsql.NewWithIndependentOwners(prefix, db.From(ctx).Writer())
+	gen, seeded, err := store.SeedStarterRoles(ctx, roles)
+	if err != nil || !seeded {
+		return 0
+	}
+	return gen
 }
 
 func (p *Panel) publishAdminOwnerChange(ctx context.Context, prefix string, generation uint64) {

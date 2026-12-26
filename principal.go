@@ -29,7 +29,7 @@ func WithPrincipal(ctx context.Context, principal Principal) context.Context {
 
 func (h *panelHandler) resolvePrincipal(r *web.Request) (resolved Principal, admitted bool, resolveErr error) {
 	if h.config.independentAuth {
-		return modadminauth.IndependentPrincipal(r, h.config.adminSecurity, h.config.adminSSO)
+		return modadminauth.IndependentPrincipalWithConfig(r, adminConfig(h.config))
 	}
 	if h.config.ResolvePrincipal == nil {
 		if id := auth.ID(r); id != "" {

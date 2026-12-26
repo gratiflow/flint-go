@@ -113,7 +113,7 @@ func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool, local
 	if theme := query.Get("theme"); validGuestMode(theme) {
 		safe.Set("theme", theme)
 	}
-	for _, key := range []string{"manual", "fresh"} {
+	for _, key := range []string{"manual", guestFreshParam} {
 		if query.Get(key) == "1" {
 			safe.Set(key, "1")
 		}

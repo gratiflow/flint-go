@@ -16,6 +16,14 @@ export function matchingRoles(roles: AccessRole[], search: string) {
     [role.id, role.name, ...(role.permissions ?? [])].some(value => value.toLowerCase().includes(term))) : roles
 }
 export interface AccessAssignment { principal: AccessPrincipal; roleId: string; scope: AccessScope }
+export interface AccessCapabilities {
+  canViewRoles?: boolean
+  canManageRoles?: boolean
+  canViewMembers?: boolean
+  canCreateMembers?: boolean
+  canDeleteMembers?: boolean
+  canManageAssignments?: boolean
+}
 export interface AccessData {
   url?: string
   snapshot: {
@@ -28,6 +36,29 @@ export interface AccessData {
   permissions: string[] | null
   registeredPermissions: string[] | null
   writable: boolean
+  capabilities?: AccessCapabilities
+}
+
+export function effectiveCapabilities(data: AccessData): Required<AccessCapabilities> {
+  const c = data.capabilities
+  if (!c) {
+    return {
+      canViewRoles: true,
+      canManageRoles: data.writable,
+      canViewMembers: true,
+      canCreateMembers: data.writable,
+      canDeleteMembers: data.writable,
+      canManageAssignments: data.writable,
+    }
+  }
+  return {
+    canViewRoles: c.canViewRoles ?? true,
+    canManageRoles: data.writable && (c.canManageRoles ?? false),
+    canViewMembers: c.canViewMembers ?? true,
+    canCreateMembers: data.writable && (c.canCreateMembers ?? false),
+    canDeleteMembers: data.writable && (c.canDeleteMembers ?? false),
+    canManageAssignments: data.writable && (c.canManageAssignments ?? false),
+  }
 }
 
 type AccessChange =
@@ -172,6 +203,7 @@ export function createAccessEditor(initial: AccessData) {
         permissions: data.permissions ?? [],
         registeredPermissions: data.registeredPermissions ?? [],
         writable: data.writable === true,
+        capabilities: data.capabilities,
       },
       drafts: [],
       stale: false,
