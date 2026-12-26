@@ -116,7 +116,10 @@ standalone `@gratiflow/flint-{react,vue}-components/ui` entry points) export
 `RowActions` and `RowActionsProps` alongside layout primitives (`Columns`,
 `Stack`, `DescriptionList`), rich form editors (`FieldRenderer`,
 `MarkdownEditor`, `CodeEditor`, `ColorField`, `TagsField`, `KeyValueField`,
-`JSONRepeaterField`), and Top-Layer overlays (`Popover`, `DropdownMenu`).
+`JSONRepeaterField`), media and resumable upload primitives (`MediaPreview` for
+image/audio/video/PDF previews with error retry and `useTusUpload` for custom
+TUS upload screens with progress, pause, resume and cancellation), and Top-Layer
+overlays (`Popover`, `DropdownMenu`).
 Open the [component gallery](ui-components.md) for interactive controls,
 example markup and keyboard behavior. A custom sidebar receives
 `sidebarCollapsed` in its slot props; keep an accessible name on each

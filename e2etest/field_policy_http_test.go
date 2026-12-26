@@ -145,7 +145,8 @@ func checkFieldPolicyRolePreview(t *testing.T, frontend flint.Client) {
 	client.Get("/panel/orders").AssertOK().
 		AssertProp("rows.0.values.cost", "1500").
 		AssertPropMissing("rows.0.values.margin").
-		AssertDontSee("400")
+		AssertDontSee("918273").
+		AssertDontSee("927461")
 	client.Get("/panel/orders?sort=cost").AssertOK()
 
 	// Settled row #2 locks note via NarrowRecordFields.
@@ -422,8 +423,8 @@ func seedFPHTTPOrders(t *testing.T, ctx context.Context) {
 			revision INTEGER NOT NULL DEFAULT 1
 		)`,
 		`INSERT INTO fp_http_orders (id, customer, note, cost, margin, contract, settled, revision) VALUES
-			(1, 'West', 'Rush', 1500, 400, '', 0, 1),
-			(2, 'North', 'Locked', 2500, 700, '', 1, 1)`,
+			(1, 'West', 'Rush', 1500, 918273, '', 0, 1),
+			(2, 'North', 'Locked', 2500, 927461, '', 1, 1)`,
 	} {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)

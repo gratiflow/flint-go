@@ -266,13 +266,19 @@ Cleanup resumes when the application restarts. Backups and
 prior database log records follow the database's retention policy. Operations
 requiring email are unavailable while mail is disabled.
 
-Pass `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
+Pass `authmail.Laravel("smtp")`, `authmail.Laravel("resend")`,
+`authmail.Laravel("ses")`, `authmail.SMTP(cfg)` / `authmail.SMTPFromEnv(env)`,
 `authmail.FromConfig(smtpTransport)` (binding `MAIL_FROM_ADDRESS` /
 `MAIL_FROM_NAME` from Laravel config to an explicit non-logging `mail.Transport`,
 such as SMTP or local Mailpit), or `authmail.Transport(from, smtpTransport)`
 (explicit sender address + non-logging `mail.Transport`) to
-`adminauth.SecurityConfig.Mail`. Logging transports (`mail.LogTransport`) are
-rejected so secret codes never reach application logs. When `Auth().RunMail` starts, Flint uses
+`adminauth.SecurityConfig.Mail`. `authmail.Laravel("smtp")` binds
+`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` and
+`MAIL_ENCRYPTION` (`tls` on 465, `starttls` on 587, or plain for local Mailpit)
+automatically through `authmail.NewSMTPTransport`. Network errors and `4xx`
+SMTP responses before `DATA` retry via `authmail.ErrRetry`; only mid-transfer
+disconnects after `DATA` return `authmail.ErrUnknown`. Logging transports
+(`mail.LogTransport`) are rejected so secret codes never reach application logs. When `Auth().RunMail` starts, Flint uses
 the application's Laravel configuration to prepare the built-in transport
 and sender address. It bypasses the mailer registry, so a host override
 under the same name cannot redirect codes into a log. The worker reuses
@@ -495,6 +501,45 @@ Each administrator can link one identity per provider. One external
 identity can belong to only one administrator, including across aliases.
 Unlinking requires fresh confirmation and revokes existing administrator
 sessions. Other links and local password sign-in remain available.
+
+### Enforce SSO-only sign-in and coordinated logout
+
+Set `SignInMode: adminauth.SignInSSOOnly` on `adminauth.Config` when every
+administrator must authenticate exclusively through configured SSO providers:
+
+```go
+login := adminauth.Module(adminauth.Config{
+    SignInMode:   adminauth.SignInSSOOnly,
+    LogoutMode:   adminauth.LogoutChoice,
+    Providers:    []adminauth.SSOProvider{{Key: "work", Label: "Corporate SSO", Adapter: adapter}},
+    OwnerSSO:     &adminauth.SSOIdentity{Provider: "work", Issuer: issuerURL, Subject: ownerSub},
+    AuthorizeSSO: verifyAllowedSSOUser,
+})
+```
+
+- **Strict session enforcement:** startup requires at least one provider in
+  `Providers`. Password sign-in and password reset routes are disabled, and any
+  prior password-backed browser or realtime session without an active SSO proof
+  is rejected immediately.
+- **No email auto-linking:** bootstrap the first owner either through
+  `/auth/register` with `FirstAdminSetupToken` followed by a fresh SSO sign-in,
+  or via an explicit `OwnerSSO` pin. Administrator invitations accept through
+  fresh SSO verification (`AcceptSSO`), creating an ordinary member without
+  starting a session.
+- **Fresh SSO re-auth & policy hook:** issuing MCP keys and linking an
+  additional SSO provider require fresh SSO re-authentication instead of a
+  local password. Supply `AuthorizeSSO func(context.Context, adminauth.SSOProof) error`
+  to enforce custom issuer, subject or claim allowlists.
+- **Logout modes (`LogoutMode`):** choose `adminauth.LogoutLocal` (default,
+  clears local Flint session), `adminauth.LogoutProvider` (also initiates
+  provider logout through `adminauth.SSOWithLogout`), or `adminauth.LogoutChoice`
+  (offers both options when the provider supports remote logout). Both
+  `integrations/authhub` and `integrations/oidc` support `CAFile` for private
+  TLS roots (`integrations/oidc` also accepts an in-memory `RootCAs` pool, and
+  `integrations/authhub` supports `PostgresSchema` to keep its state tables
+  outside `public`). After logout in `SignInSSOOnly`,
+  the guest `/login` screen shows an explicit sign-in button without
+  auto-redirecting back to the identity provider.
 
 ### Use OpenID Connect on its own
 

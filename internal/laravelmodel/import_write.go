@@ -175,7 +175,9 @@ func (s *store[T]) writeImportLineFor(
 		if err := plan.checkScope(ctx, &row); err != nil {
 			return "", "", err
 		}
-		record, err := s.createInTransaction(withResolvedFieldPolicy(ctx, schemaFP), row, line.values, mutation, plan)
+		createPlan := plan
+		createPlan.skipBeforeSave = true
+		record, err := s.createInTransaction(withResolvedFieldPolicy(ctx, schemaFP), row, line.values, mutation, createPlan)
 		return record.ID, importCreated, err
 	}
 	// Recheck the locked source after preceding hooks, before discarding

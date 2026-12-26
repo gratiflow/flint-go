@@ -260,20 +260,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 		checks = append(checks, check)
 	}
 
-	for _, runCheck := range s.moduleChecks {
-		for _, c := range runCheck(ctx, strict) {
-			checks = append(checks, DoctorCheck{
-				ID: c.ID, Status: normalizeDoctorStatus(c.Status), Message: c.Message, Details: slices.Clone(c.Details),
-			})
-		}
-	}
-	for _, checker := range s.uploadCheckers {
-		for _, c := range checker.CheckUploadStorage(ctx, strict) {
-			checks = append(checks, DoctorCheck{
-				ID: c.ID, Status: normalizeDoctorStatus(c.Status), Message: c.Message, Details: slices.Clone(c.Details),
-			})
-		}
-	}
+	checks = append(checks, collectCustomDoctorChecks(ctx, s, strict)...)
 
 	if prefix.table != "" {
 		checks = append(checks, prefix.check(ctx))
@@ -312,6 +299,34 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 		},
 		Checks: checks,
 	}
+}
+
+func collectCustomDoctorChecks(ctx context.Context, s DoctorSnapshot, strict bool) []DoctorCheck {
+	var checks []DoctorCheck
+	seen := make(map[string]bool)
+	appendCheck := func(id, status, message string, details []string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		checks = append(checks, DoctorCheck{
+			ID:      id,
+			Status:  normalizeDoctorStatus(status),
+			Message: message,
+			Details: slices.Clone(details),
+		})
+	}
+	for _, runCheck := range s.moduleChecks {
+		for _, c := range runCheck(ctx, strict) {
+			appendCheck(c.ID, c.Status, c.Message, c.Details)
+		}
+	}
+	for _, checker := range s.uploadCheckers {
+		for _, c := range checker.CheckUploadStorage(ctx, strict) {
+			appendCheck(c.ID, c.Status, c.Message, c.Details)
+		}
+	}
+	return checks
 }
 
 func checkClientBundle(s DoctorSnapshot) DoctorCheck {

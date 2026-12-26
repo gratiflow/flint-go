@@ -26,6 +26,15 @@ panel := flint.New(flint.Config{
 
 - Запускайте воркер очередью Laravel Go из того же бинарника:
   `go run . queue:work --queue=flint-operations`.
+- Для небольших single-binary установок доступен опциональный модуль
+  `flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{...})`: он
+  запускает воркер выбранных очередей и периодические тики восстановления
+  приглашений/сценариев только внутри HTTP-сервера (`panel.Run` или
+  `panel.RunServerRuntime`, никогда в `migrate` или `flint:doctor`) и ждёт
+  завершения активных задач в пределах `DrainTimeout` до `app.Close()`.
+- Кастомные подключения и очереди для приглашений и отложенных уведомлений
+  задаются через `InvitationConnection` / `InvitationQueue` в `adminauth.Config`
+  и `Connection` / `Queue` в `inbox.Options`.
 - Воркер не наследует HTTP-сессию браузера: перед выполнением он
   восстанавливает владельца операции, повторно проверяет актуальные права в
   основной БД и при отзыве доступа завершает задачу со статусом
@@ -55,6 +64,11 @@ func ExportReady(ctx context.Context, panel *flint.Panel, recipient flint.Princi
 ```
 
 - `IdempotencyKey` защищает от дубликатов при повторной доставке задачи из очереди.
+- Для массовой рассылки событий по роли Access (с опциональными `access.ScopeRef`)
+  или всем активным администраторам используйте `panel.Inbox().NotifyRole`,
+  `QueueRole`, `NotifyAdmins` и `QueueAdmins`: получатели автоматически
+  дедуплицируются, а ключи идемпотентности выводятся индивидуально на каждого
+  адресата.
 - На клиенте вызовите `refreshNotificationCenter()` после завершения собственной
   операции, чтобы сразу обновить счётчик непрочитанных без перезагрузки страницы.
 

@@ -172,10 +172,10 @@
   .flint-access :is(.flint-role-assignments, .flint-assignment-filter a, .flint-access-tabs button, .flint-button, select, input:not([type="checkbox"])) {
     min-block-size: 44px;
   }
-  .flint-role-permissions-summary summary, .flint-permission-header label, .flint-permission-choices label {
+  .flint-role-permissions-summary summary, .flint-role-members summary, .flint-permission-header label, .flint-permission-choices label {
     min-block-size: 44px;
   }
-  .flint-role-permissions-summary summary { padding-block: .8rem; }
+  .flint-role-permissions-summary summary, .flint-role-members summary { padding-block: .8rem; }
   .flint-access-help summary { width: 44px; height: 44px; border: 0; }
   .flint-access-help summary span {
     display: grid;
@@ -231,6 +231,12 @@
   cursor: pointer;
   width: fit-content;
   padding-block: .2rem;
+}
+@media (pointer: coarse), (max-width: 36rem) {
+  .flint-role-members summary {
+    min-block-size: 44px;
+    padding-block: .8rem;
+  }
 }
 .flint-role-members-body {
   display: grid;

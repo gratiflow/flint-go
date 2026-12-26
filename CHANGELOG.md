@@ -2,6 +2,26 @@
 
 All notable changes to Flint are documented in this file.
 
+## [v1.0.0-rc.2]
+
+Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.5.0`, zero breaking Go or npm SDK API changes).
+
+### Highlights
+
+- **Panel presets & onboarding (`BaseModules` / `FullModules`).** Added `flint.BaseModules(opts...)` (new default preset for `flint:install --preset=minimal|base|full`) and `flint.FullModules(opts...)` with granular `Without*` opt-outs, one-line `flint.WithSQLInspector(...)` (`flint.inspector.view`, `flint.inspector.debug`), idempotent `panel.InstallOptions(&options)`, Null-Object `telemetry.Observer` (`Config.Observer`), `flint.ConfigureTrustedProxies` (`ProxyOff`, `ProxyExplicit`, `ProxyDokploy`), `flint.Config.DisableHomeLink`, `flint.RelocateNavigation`, and brand asset routes scoped under `<BasePath>/_brand/{light,dark}`.
+- **Expanded `flint:doctor` & extension checks.** Added feature-availability diagnostics, expected SSO callback URLs, HTTPS/`APP_URL` checks, SQL Inspector listener verification, `Module.DoctorChecks`, and `resource.UploadDoctorChecker` (used by `integrations/gouploads` to inspect tables and `files_slug_idx` uniqueness without importing the adapter into core).
+- **Granular `Access` permissions, starter roles & Access UI.** Added `access.AdministratorsView`, `access.AdministratorsCreate`, `access.AdministratorsUpdate`, `access.AdministratorsDelete`, `access.AssignmentsManage`, `access.RolesView`, and `access.RolesManage` with privilege-escalation guards across SQL write locks, trash/restore, and invitation workflows; opt-in `SeedStarterRoles` (`administrator`, `editor`, `viewer`) across all four bootstrap paths; role permission templates, inline `DisplayName` updates for non-owners, and inline role-member management in React and Vue.
+- **CRUD hooks, actions, Inbox broadcasts, fields & typed settings.** Added `BeforeSave` (compatible with HMAC `BatchEdit`/`Import` plans), `AfterCommit`, `CollectionActions`, audited `PanelActions` (`PanelActionURL`), `ReadOnly` / `DisableCreate` / `DisableUpdate` / `DisableDelete` flags, `flint.AuditLogDefaults()`, `Module.DefaultAuthorize`, `Inbox().NotifyRole` / `QueueRole` / `NotifyAdmins` / `QueueAdmins`, `fields.Password` (strict write-only with keep-on-blank on update), `fields.JSONObject[T]`, `flint.TypedSettingsPage[T]`, `fields.MoneyMinor` (`int64` minor units on the wire with `Currency` / `CurrencyColumn`), `fields.ScaledInt`, `fields.Bytes`, `fields.DurationMs`, and validated `flint.Icon*` constants.
+- **Single-binary workers, external queue adapters, Health monitor, SMTP & strict `SSOOnly`.** Added opt-in `flint.WithEmbeddedBackground` (`HostServer`-only with graceful `DrainTimeout`), custom connection/queue routing for `admininvite` and `inbox.Options`, `monitor.Queues` without Laravel targets via `monitor.ExternalQueueAdapter` (`queues:retry` + audit), lightweight `monitor.Health` (`monitor.HealthSource`), built-in `authmail.SMTPTransport` / `authmail.Laravel("smtp")` with retry classification, `CAFile` and `PostgresSchema` in `authhub`, `CAFile` / `RootCAs` in `oidc`, strict `adminauth.SignInSSOOnly` (no email auto-linking, `FirstAdminSetupToken` / `OwnerSSO`, `AcceptSSO`, SSO re-auth for MCP keys and secondary links, immediate password-session revocation), `LogoutMode` (`LogoutLocal` / `LogoutProvider` / `LogoutChoice`), and `AuthorizeSSO`.
+- **DataGrid row click, `dashboard.Table`, public `useTusUpload` & `<MediaPreview />`.** Added `RowClickOff` / `RowClickNavigate` / `RowClickDrawer` on DataGrid and CRUD lists, `dashboard.Table(key, title)` widgets, and exported `useTusUpload` and `<MediaPreview />` (`image`, `audio`, `video`, `pdf`, retry/refresh) across `@gratiflow/flint-react` and `@gratiflow/flint-vue` (also wired into stock CRUD detail previews with `Preview: "pdf" | "audio"`).
+
+### Fixed
+
+- Deferred strictly server-only checks out of `Panel.Register()` into `RunServerRuntime` / `flint:doctor` so host CLI commands run cleanly under any `APP_URL`, and accepted Laravel Go `v0.5.0`'s default empty `WORKFLOW_STORE` outside `testing`.
+- Hardened `RunServerRuntime` to return an error when a module `ServerRuntime` returns `nil` without calling `next(ctx)`.
+- Normalized MCP batch retry attempts per committed batch and classified transient vs terminal `Scope.Restore` failures in `internal/modules/operations/mcp.go`.
+- Enforced `VerifiedPrincipal` inside `dashboard` widget builders and preserved `ErrRetry` on pre-`DATA` SMTP/network failures in `authmail`.
+
 ## [v1.0.0-rc.1]
 
 First pre-release candidate published under `github.com/gratiflow/flint-go`, `github.com/gratiflow/flint-go-assets`, and `@gratiflow/flint-*` on Laravel Go `v0.5.0`.

@@ -32,6 +32,17 @@ Pagination: datagrid.Pagination{
 go run . flint:doctor --index-prefix=orders:organization_id,status,placed,id --json
 ```
 
+## Клик по строке и `Drawer`
+
+Задайте `Presentation.RowClick` на ресурсе `flint.Resource[T]`:
+
+- `resource.RowClickOff` (по умолчанию) — клик по ячейке не открывает запись.
+- `resource.RowClickNavigate` — клик по обычной ячейке открывает страницу
+  просмотра/редактирования записи.
+- `resource.RowClickDrawer` — клик открывает карточку записи в боковом `Drawer`.
+
+Клики по чекбоксам, ссылкам и меню действий строки не перехватываются.
+
 ## Сохранённые виды и настройки колонок (`flint.Workspace`)
 
 Подключите модуль `flint.Workspace()`, чтобы каждый сотрудник мог сохранять

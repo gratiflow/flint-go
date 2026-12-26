@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/dashboard"
 )
 
@@ -94,7 +95,8 @@ func TestModelMetricsAndTrends(t *testing.T) {
 	scope := func(_ *web.Request, q *model.Builder[metricOrder]) (*model.Builder[metricOrder], error) {
 		return q.WhereEq("tenant_id", 1), nil
 	}
-	req := web.NewRequest(httptest.NewRequestWithContext(ctx, http.MethodGet, "/admin", nil)).WithContext(ctx)
+	reqCtx := flint.WithPrincipal(ctx, flint.Principal{Namespace: "users", Subject: "1"})
+	req := web.NewRequest(httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/admin", nil)).WithContext(reqCtx)
 	period := dashboard.Last7Days().WithNow(clock)
 	checkModelMetrics(t, req, period, scope)
 	checkModelTrends(t, req, clock, scope)
@@ -228,7 +230,8 @@ func TestDateColumnTrendsAndDeltaRounding(t *testing.T) {
 		}
 	}
 	fixedNow := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	req := web.NewRequest(httptest.NewRequestWithContext(ctx, http.MethodGet, "/admin", nil)).WithContext(ctx)
+	reqCtx := flint.WithPrincipal(ctx, flint.Principal{Namespace: "users", Subject: "1"})
+	req := web.NewRequest(httptest.NewRequestWithContext(reqCtx, http.MethodGet, "/admin", nil)).WithContext(reqCtx)
 	scope := func(_ *web.Request, q *model.Builder[metricDatedOrder]) (*model.Builder[metricDatedOrder], error) {
 		return q, nil
 	}

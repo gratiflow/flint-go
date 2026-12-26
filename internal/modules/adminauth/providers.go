@@ -47,6 +47,13 @@ func (p method) Ready(ctx context.Context) error {
 	return p.Adapter.Ready(ctx)
 }
 
+func (p method) CallbackPath() string {
+	if p.social != nil {
+		return "/auth/social/" + p.Key + "/callback"
+	}
+	return p.callback()
+}
+
 var providerKey = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,47}$`)
 
 func NormalizeProviders(o Options) Providers {

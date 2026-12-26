@@ -4,7 +4,7 @@
 можно создать автономной командой:
 
 ```sh
-go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=host
+go run github.com/gratiflow/flint-go/cmd/flint install --client=react --auth=host --preset=base
 go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=react
 ```
 
@@ -18,8 +18,8 @@ go run github.com/gratiflow/flint-go/cmd/flint prepare-ui --client=react
 
 | Команда | Назначение |
 | --- | --- |
-| `flint:install` | Генерирует `internal/panel/panel.go` (`--client=react\|vue`, `--auth=host\|independent`, `--base-path`, `--ui`). |
-| `flint:doctor` | Проверяет конфиг, миграции, схемы БД, манифест клиента, почту и адаптеры (`--strict`, `--json`, `--index-prefix`). |
+| `flint:install` | Генерирует `internal/panel/panel.go` (`--client=react\|vue`, `--auth=host\|independent`, `--preset=minimal\|base\|full`, `--base-path`, `--ui`). |
+| `flint:doctor` | Проверяет конфиг, причины отключения функций, ожидаемые callback-адреса SSO, HTTPS/`APP_URL`, listener SQL Inspector, `Module.DoctorChecks` (включая `files_slug_idx` GoUploads), миграции, схемы БД и манифест клиента (`--strict`, `--json`, `--index-prefix`). |
 | `flint:upgrade` | Проверяет актуальность SDK/контракта и мигрирует устаревшие `file:flint-sdk.tgz` на npm (`--apply`, `--json`). |
 | `flint:prepare-ui` | Подготавливает или обновляет клиентский каталог `flint-ui/<client>` по текущим шаблонам. |
 

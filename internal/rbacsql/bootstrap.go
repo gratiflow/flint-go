@@ -16,7 +16,10 @@ import (
 	"github.com/gratiflow/flint-go/internal/rbac"
 )
 
-var errAlreadyManager = errors.New("flint: bootstrap participant already manages access")
+var (
+	errAlreadyManager = errors.New("flint: bootstrap participant already manages access")
+	errSeedNotNeeded  = errors.New("flint: starter roles already seeded")
+)
 
 // SeedStarterRoles inserts initial non-destructive roles only when the role
 // catalog is completely empty. Subsequent edits or deletions are never overwritten.
@@ -31,7 +34,7 @@ func (store *Store) SeedStarterRoles(ctx context.Context, roles []rbac.Role) (ui
 			return err
 		}
 		if len(existing) > 0 {
-			return nil
+			return errSeedNotNeeded
 		}
 		for _, role := range roles {
 			if err := store.insertRole(ctx, tx, role); err != nil {
@@ -41,6 +44,9 @@ func (store *Store) SeedStarterRoles(ctx context.Context, roles []rbac.Role) (ui
 		seeded = true
 		return nil
 	})
+	if errors.Is(err, errSeedNotNeeded) {
+		return 0, false, nil
+	}
 	return generation, seeded, err
 }
 

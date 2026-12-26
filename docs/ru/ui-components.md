@@ -47,7 +47,13 @@ statusField := fields.Select("status", "Статус", orderStatuses,
   В Go-пакете `github.com/gratiflow/flint-go/dashboard` доступны декларативные
   агрегаты моделей `CountModel`, `SumModel`, `AvgModel`, `TrendCount` и
   `TrendSum` с периодами `Last7Days`, `Last30Days`, `Last90Days`, `ThisMonth`
-  и бакетами `LastNDays`, `LastNWeeks`, `LastNMonths` (требуют явный `scope`).
+  и бакетами `LastNDays`, `LastNWeeks`, `LastNMonths` (требуют явный `scope`),
+  а также табличный виджет `dashboard.Table(key, title)` с колонками, бейджами и
+  авторизованными ссылками.
+- **`<MediaPreview />` и `useTusUpload`** — публичный просмотрщик `image`,
+  `audio`, `video` и `pdf` с повтором при ошибке и `onRefreshSrc` (подключён и в
+  штатный CRUD с `Preview: "pdf" | "audio"`), а также хук/композабл `useTusUpload`
+  для кастомных страниц возобновляемой загрузки TUS.
 - **Примитивы раскладки:** `Columns` (адаптивная сетка 1–4 колонки), `Stack` и
   `DescriptionList`.
 - **Интерактивные примитивы и оверлеи:** `Card`, Top-Layer `Popover` /

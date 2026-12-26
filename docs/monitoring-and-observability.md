@@ -103,10 +103,18 @@ identifiers stay out of the export.
 
 ### SQL Inspector
 
-Inspector works independently of application telemetry. Configure the
-same instance on `flint.Config` before constructing the panel and on
-`laravel.Options` before boot. Register the permissions in the host
-application. This production example selects one panel-relative page.
+For the common RBAC setup, enable SQL Inspector in one line via
+`flint.WithSQLInspector(...)` (in `BaseModules` / `FullModules`) or
+`flint.SQLInspectorModule(...)`. It registers `flint.InspectorView`
+(`flint.inspector.view` for `Detailed` summaries) and `flint.InspectorDebug`
+(`flint.inspector.debug` for redacted SQL shapes, including production). Call
+`panel.Run(options)` or `panel.InstallOptions(&options)` so Flint attaches the
+Laravel `QueryListener` automatically.
+
+Inspector works independently of application telemetry. To customize per-page
+rules manually, configure the same instance on `flint.Config` before constructing
+the panel and on `laravel.Options` before boot. Register the permissions in the
+host application. This production example selects one panel-relative page.
 
 ```go
 i := inspector.New(inspector.Config{
@@ -413,6 +421,52 @@ these timestamps as a comparable waiting age or a worker heartbeat. Unknown
 counts and backend failures show **Unavailable**, while a reported zero stays
 zero. The source callback should honor the remaining two-second shared deadline.
 
+
+### External queue adapters (`ExternalQueueAdapter`)
+
+`monitor.Queues` also works with **no** Laravel queue targets
+(`len(Targets) == 0`) when you supply `Snapshots` or `Adapters`. Implement
+`monitor.ExternalQueueAdapter` to expose summary counts, safe job rows
+(status, attempts, sanitized `LastError`, never raw payloads) and optional
+idempotent `Retry` for a custom queue such as a PostgreSQL Outbox:
+
+```go
+queues := monitor.Queues(monitor.QueueOptions{
+    Adapters: []monitor.ExternalQueueAdapter{{
+        ID:      "pg-outbox",
+        Backend: "PostgreSQL Outbox",
+        Title:   "Domain outbox",
+        Summary: readOutboxSummary,
+        Jobs:    listOutboxJobs,
+        Retry:   retryOutboxJob,
+    }},
+})
+```
+
+Enabling `Retry` registers a protected `POST` route gated by the global
+`monitor.QueuesRetry` (`queues:retry`) permission and records each retry in
+`Config.Journal` when configured.
+
+### Built-in service health monitor (`monitor.Health`)
+
+For a zero-dependency health page and dashboard widget covering PostgreSQL,
+Redis, queue workers, schedulers or external integrations without pulling a
+third-party health package into your module graph, install `monitor.Health`:
+
+```go
+healthMod := monitor.Health(monitor.HealthConfig{
+    Sources: []monitor.HealthSource{{
+        ID:    "workers",
+        Title: "Background workers",
+        Read:  checkWorkerHeartbeats,
+    }},
+})
+```
+
+`monitor.Health` renders `Flint/Monitor/Health` at `/health`, adds a dashboard
+`MonitorWidget` (disable with `DisableWidget: true`), bounds source callbacks
+with `Timeout` (default `3s`), and gates both page and widget on
+`monitor.HealthView` (`health:view`).
 
 ## Workflow monitor
 

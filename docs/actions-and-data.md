@@ -332,12 +332,34 @@ An unchanged record keeps its revision and skips the write hook. Handle
 `resource.ErrActionUnavailable` for a state change, `*resource.ConflictError`
 for stale data and `resource.ErrForbidden` for a policy denial.
 
-### Transaction and limits
+### Transaction, lifecycle hooks and declarative access flags
 
-Keep handlers free of external side effects. Flint validates the candidate
-with `ValidateUpdate`, writes changed fields through the model and runs
-`AfterWrite` in the transaction. An enclosing application transaction still
-controls the final commit. With scoped access, Flint checks an additional
+Keep action handlers free of external side effects. Flint validates the candidate
+with `ValidateUpdate`, runs `BeforeSave` (also executed on Create, Update,
+BatchEdit and Import preview/apply so HMAC confirmation plans stay aligned),
+writes changed fields through the model, runs `AfterWrite` inside the
+transaction, and registers `AfterCommit` via `db.AfterCommit` on Create,
+Update, Delete, ForceDelete and Import apply. An enclosing application
+transaction still controls the final commit.
+
+For resources with limited write capabilities, set flat flags directly on
+`flint.Resource[T]` (`ReadOnly`, `DisableCreate`, `DisableUpdate`,
+`DisableDelete`), or wrap immutable audit/event tables with
+`flint.AuditLogDefaults(res)`.
+
+### Collection actions and global panel actions
+
+- **Resource `CollectionActions`:** add POST commands or form actions to
+  `flint.Resource[T].CollectionActions` to display row-independent commands in
+  the resource list header.
+- **Module `PanelActions`:** declare standalone administrative commands on
+  `flint.Module.Actions` (for example, testing S3 connectivity or purging cache)
+  without registering a CRUD resource. Each action mounts at
+  `flint.PanelActionURL(ctx, key)`, inherits `Module.DefaultAuthorize` when no
+  action-level `Permission` or `Authorize` is set, is blocked in `RolePreview`,
+  and writes a `panel.action` entry to `Config.Journal` when configured.
+
+With scoped access, Flint checks an additional
 action permission against the proposed destination and the stored row,
 including any move made by the write hook. The starter checks product availability when
 confirming an order. Processing and cancellation leave stored line items,

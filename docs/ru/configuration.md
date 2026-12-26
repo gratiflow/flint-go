@@ -8,15 +8,64 @@
 
 ```go
 cfg := flint.Config{
-    Client:          flint.React,          // flint.React (по умолчанию) или flint.Vue
-    ClientFS:        flintreact.FS(),      // предсобранный flint-go-assets или os.DirFS("flint-ui/react/dist")
-    Vite:            vite.New("flint-ui/react"), // опционально: HMR в APP_ENV=local
-    BasePath:        "/office",            // единый префикс панели (по умолчанию "/admin")
-    LoginURL:        "/staff/sign-in",     // адрес входа сайта (в режиме хост-логина)
-    Authorize:       authorizeStaff,       // политика допуска подтверждённого Principal
-    TablePrefix:     "flint_",             // префикс служебных таблиц Flint (зафиксируйте до миграций)
+    Client:          flint.React,                  // flint.React (по умолчанию) или flint.Vue
+    ClientFS:        flintreact.FS(),              // предсобранный flint-go-assets или os.DirFS("flint-ui/react/dist")
+    Vite:            vite.New("flint-ui/react"),   // опционально: HMR в APP_ENV=local
+    BasePath:        "/office",                    // единый префикс панели (по умолчанию "/admin")
+    DisableHomeLink: true,                         // скрывает ссылку «Вернуться в приложение» в оболочке
+    LoginURL:        "/staff/sign-in",             // адрес входа сайта (в режиме хост-логина)
+    Authorize:       authorizeStaff,               // политика допуска подтверждённого Principal
+    TablePrefix:     "flint_",                     // префикс служебных таблиц Flint (зафиксируйте до миграций)
+    Observer:        telemetry.NoopObserver{},     // или *telemetry.Monitor для метрик HTTP, воркеров и recovery
 }
 ```
+
+### Доверенные обратные прокси (`flint.ConfigureTrustedProxies`)
+
+При работе за Traefik или другим обратным прокси используйте публичный хелпер
+`flint.ConfigureTrustedProxies`:
+
+```go
+cfg := flint.ProxyConfigFromEnv(os.Getenv("TRUSTED_PROXIES"), false)
+if err := flint.ConfigureTrustedProxies(&options.Middleware, cfg); err != nil {
+    return err
+}
+```
+
+- Пустое значение выбирает `flint.ProxyOff` (прямое подключение).
+- Значение `"dokploy-traefik"` выбирает `flint.ProxyDokploy` (резолвит алиас в
+  единственный приватный IP; при `FailOnLookupError: true` ошибка DNS остановит
+  старт, иначе запишется предупреждение).
+- Список IP/CIDR через запятую или пробел выбирает `flint.ProxyExplicit`.
+
+### Типизированные страницы настроек (`flint.TypedSettingsPage`)
+
+Чтобы добавить страницу настроек приложения в раздел «Настройки проекта» со
+стандартными полями (включая `fields.Password` с сохранением секрета при пустом
+вводе) и оптимистичной проверкой `revision`, используйте `flint.TypedSettingsPage[T]`:
+
+```go
+type AISettings struct {
+    Model  string `json:"model"`
+    APIKey string `json:"api_key"`
+}
+
+aiSettings := flint.TypedSettingsPage(flint.TypedSettingsConfig[AISettings]{
+    ID:         "app.settings.ai",
+    Path:       "/settings/ai",
+    Title:      "ИИ-помощник",
+    StorageKey: "ai.assistant",
+    Permission: "settings.ai.manage",
+    Fields: []flint.Field{
+        fields.Text("model", "Модель", fields.Required()),
+        fields.Password("api_key", "API-ключ"),
+    },
+})
+```
+
+Передайте `StorageKey` (и опционально `Defaults`), чтобы хранить настройки в
+встроенной таблице `typed_settings` с ревизиями, либо свои `Load` / `Save` с
+ошибкой `flint.ErrSettingsConflict` при конкурентном изменении.
 
 ### Единый префикс (`BasePath`)
 

@@ -48,7 +48,7 @@ selections, structured fields, rating and text.
 | Open a focused view | `Drawer`, `Modal` |
 | Collect input | `Form`, `FormField`, `Input`, `Select`, `Checkbox`, `Rating` |
 | Choose an existing item | `ChoicePicker`, `TreePicker` |
-| Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor` |
+| Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor`, `MediaPreview` |
 | Update part of a page | `SectionEditor`, `ProfileForm` |
 | Work with rows | `DataGrid`, `GridLayoutEditor`, `RecordActionButton`, `BatchEditor` |
 
@@ -420,6 +420,7 @@ save a width or position.
 | Shortcuts | `dashboard.Actions` | `Items` with authorized destinations |
 | Chart or distribution | `dashboard.Chart` or `dashboard.Distribution` | `Rows` of `dashboard.WidgetItem` |
 | Recent updates | `dashboard.Activity` or `dashboard.List` | Scoped, bounded rows |
+| Compact table | `dashboard.Table` | Typed columns, badges and authorized panel links |
 | Application-specific display | `dashboard.Custom[T]` | A matching client extension and a typed loader |
 
 See [dashboard providers](navigation.md#dashboard-providers) for

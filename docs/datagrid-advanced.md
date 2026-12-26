@@ -427,7 +427,7 @@ based on the effective filters.
 
 The resource list can refresh the current query, preview its readable fields, and delete an authorized row after confirmation. Versioned deletions use the row revision so a concurrent update requires another review.
 
-Choose the [presentation of each resource](fields-and-files.md#resource-presentation) in Go. For example, the starter opens product details in a drawer, creates products in a dialog and edits them on a full page with localized tabs.
+Choose the [presentation of each resource](fields-and-files.md#resource-presentation) in Go. For example, the starter opens product details in a drawer, creates products in a dialog and edits them on a full page with localized tabs. Set `Presentation.RowClick` to `resource.RowClickNavigate` (navigate to view/edit) or `resource.RowClickDrawer` (open the record detail drawer) to make ordinary table cells clickable without hijacking checkboxes, links or row menus; the default is `resource.RowClickOff`.
 
 ### List search and relation filters
 

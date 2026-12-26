@@ -19,6 +19,10 @@ Vue 3.5. Только поля с явной опцией `fields.Editable()` п
 | `fields.Code` | Лениво подгружаемый редактор кода (`fields.CodeLanguage`, `fields.CodeLineNumbers`, `fields.CodeRows`). |
 | `fields.JSONRepeater` | Повторяемый массив объектов в одной JSON-колонке (`fields.MinItems`, `fields.MaxItems`, `fields.RepeaterReorderable`, `fields.RepeaterAddLabel`). |
 | `fields.Tags` | Свободный ввод тегов в JSON-массив (`fields.TagSuggestions`, `fields.MaxTagLength`, `fields.MaxItems`). |
+| `fields.Password` | Строго write-only секрет (`Read: false`, исключён из History/Export/BatchEdit/MCP) с режимом `keep-on-blank` на обновлении и флагом `hasSavedValue`. |
+| `fields.JSONObject[Obj]` | Встроенная типизированная форма для вложенного `db.JSON[Obj]` с серверной валидацией подполей. |
+| `fields.MoneyMinor` | Сумма в минорных единицах (`int64` на проводе) со статической `fields.Currency("RUB")` или динамической `fields.CurrencyColumn("currency")`. |
+| `fields.ScaledInt`, `fields.Bytes`, `fields.DurationMs` | Целочисленный ввод с фиксированной десятичной точностью и форматтеры байтов/миллисекунд. |
 
 ```go
 productFields := []flint.Field{
@@ -27,6 +31,10 @@ productFields := []flint.Field{
     fields.Markdown("description", "Описание", fields.Editable()),
     fields.Code("snippet", "HTML-вставка", fields.Editable(), fields.CodeLanguage("html")),
     fields.Tags("tags", "Теги", fields.Editable(), fields.TagSuggestions("новинка", "хит")),
+    fields.Password("webhook_secret", "Секрет вебхука", fields.Editable()),
+    fields.MoneyMinor("price_minor", "Цена", fields.Currency("RUB"), fields.Editable()),
+    fields.Integer("size_bytes", "Размер", fields.Bytes()),
+    fields.Integer("duration_ms", "Длительность", fields.DurationMs()),
 }
 ```
 

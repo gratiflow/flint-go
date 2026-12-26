@@ -277,6 +277,18 @@ structured fields:
   `fields.RepeaterReorderable`.
 - **Inline tags (`fields.Tags`)** — free-form string chips stored as JSON arrays
   with `fields.TagSuggestions` and `fields.MaxTagLength`.
+- **Write-only secrets (`fields.Password`)** — strictly write-only (`Read: false`,
+  excluded from History, Export, BatchEdit, DuplicateForm and MCP) with
+  keep-on-blank update semantics: leaving the input blank preserves the stored
+  secret while sending only `hasSavedValue` to show a placeholder.
+- **Typed nested objects (`fields.JSONObject[Obj]`)** — inline structured form
+  backed by a `db.JSON[Obj]` column with server-side validation of declared subfields.
+- **Minor-unit money and numeric formatters (`fields.MoneyMinor`, `fields.ScaledInt`, `fields.Bytes`, `fields.DurationMs`)** —
+  `fields.MoneyMinor` keeps exact `int64` minor units on the wire with static
+  `fields.Currency("RUB")` or dynamic `fields.CurrencyColumn("currency")`;
+  `fields.ScaledInt` handles fixed-decimal integers; `fields.Bytes()` and
+  `fields.DurationMs()` format readable integer byte counts and millisecond
+  durations.
 
 ```go
 extraFields := []flint.Field{
@@ -285,6 +297,10 @@ extraFields := []flint.Field{
     fields.Markdown("notes", "Release notes", fields.Editable()),
     fields.Code("template", "HTML template", fields.Editable(), fields.CodeLanguage("html")),
     fields.Tags("labels", "Labels", fields.Editable(), fields.TagSuggestions("urgent", "vip")),
+    fields.Password("api_secret", "API secret", fields.Editable()),
+    fields.MoneyMinor("price_cents", "Price", fields.Currency("USD"), fields.Editable()),
+    fields.Integer("size_bytes", "Size", fields.Bytes()),
+    fields.Integer("latency_ms", "Latency", fields.DurationMs()),
 }
 ```
 

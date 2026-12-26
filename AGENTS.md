@@ -33,6 +33,7 @@ Run Make targets from the repository root:
 
 ## Commits and Pull Requests
 
+- Never commit or push directly to `main`. Land every change through a feature branch and Pull Request against `main` (enforced by the repository `main` ruleset).
 - Use a short, imperative commit subject.
 - Summarize behavior changes, checks actually run, linked issues and screenshots for visible UI changes. Use English UI captures (keep Russian localization captures separate, max 2 images).
 - Never mention competing admin panels in public docs, code, comments or site fixtures (`site/public-docs.mjs` enforces this).

@@ -20,10 +20,10 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 следующие точки входа:
 
 - Корневой экспорт `.`: компоненты панели (`Shell`, `ProfileForm`,
-  `GalleryEditor`, `BatchEditor`, `SectionEditor`, `TreePicker`),
+  `GalleryEditor`, `BatchEditor`, `SectionEditor`, `TreePicker`, `MediaPreview`),
   хуки/композаблы (`useWriteState`, `useSectionEditor`, `useCommandEditor`,
-  `useDraftGuard`, `useLocale`, `usePanelRequest`), `FieldRenderer`, богатые
-  редакторы, запросы, уведомления и контракты.
+  `useDraftGuard`, `useLocale`, `usePanelRequest`, `useTusUpload`),
+  `FieldRenderer`, богатые редакторы, запросы, уведомления и контракты.
 - `@gratiflow/flint-react/controllers` (или `vue`): фабрики контроллеров без
   привязки к фреймворку (`createWriteState`, `createSectionEditorState`,
   `createCommandEditorState`, `createBatchEditor`, `createGalleryEditor`,

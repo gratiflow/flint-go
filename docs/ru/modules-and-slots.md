@@ -20,6 +20,15 @@
 | `NavigationBadges` | Динамические счётчики и бейджи на пунктах сайдбара. |
 | `Migrations` | Миграции таблиц, принадлежащих этому модулю. |
 | `Settings` | Ссылки и контролы в центре настроек (`flint.SettingInterface`, `flint.SettingAppearance`, `flint.SettingSecurity`, `flint.SettingProject`). |
+| `Actions` | Глобальные серверные команды модуля (`flint.PanelAction`), автоматически пишущиеся в `Config.Journal`. |
+| `DefaultAuthorize` | Единая политика авторизации по умолчанию для ресурсов, виджетов и `PanelActions` модуля. |
+| `DoctorChecks` | Собственные диагностические проверки модуля для `flint:doctor`. |
+
+## Пресеты сборки (`BaseModules` и `FullModules`)
+
+- **`flint.Shell(...)` / `flint.StandardModules()`** — минимальная оболочка без лишних таблиц.
+- **`flint.BaseModules(opts...)`** — дефолт `flint:install --preset=base`: подключает `CRUD`, `Settings`, `PersonalTheme`, `Locale`, `Workspace`, `ProjectAppearance`, `Version` и `Inbox` (с `flint.WithIndependentAuth()` — также `MFAOptional`, `Access{Administrators: true}` и `RolePreview`). Работает сразу после `migrate` без почты и воркера.
+- **`flint.FullModules(opts...)`** — расширяет базовый набор модулями `operations.Module`, `monitor.Queues`, `monitor.Workflows` (с `monitor.AdminInvitationScenario()`) и приглашениями при настроенной почте. Любой модуль можно отключить через `flint.Without*()`, а SQL Inspector включить через `flint.WithSQLInspector(...)`.
 
 ## Встроенные опциональные модули и разделы Настроек
 
@@ -54,7 +63,9 @@
 
 - Консольные команды (`migrate`, `flint:doctor`, генераторы) не запускают
   HTTP-воркеры и не требуют собранного фронтенда.
-- Если приложение вызывает `app.Serve` самостоятельно, оберните вызов в
+- Если приложение вызывает `app.Serve` самостоятельно, вызовите идемпотентный
+  `panel.InstallOptions(&options)` до `laravel.New(options)` (подключает
+  `QueryListener` инспектора и `Observer`) и оберните вызов `app.Serve` в
   `panel.RunServerRuntime(ctx, fn)` — при пропуске этого шага Flint запишет
   явную диагностическую ошибку при первом запросе и покажет её в `flint:doctor`.
 

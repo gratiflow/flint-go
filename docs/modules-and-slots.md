@@ -12,6 +12,8 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 | --- | --- |
 | `Shell(modules...)` | Dashboard, sidebar, breadcrumbs, navigation search and the supplied modules. [Example with host handlers](host-application.md) |
 | `StandardModules()` | Dashboard, CRUD, sidebar, breadcrumbs and search. The host supplies authentication and panel admission |
+| `BaseModules(opts...)` | Default preset for `flint:install`: Shell, CRUD, Settings, PersonalTheme, Locale, Workspace, ProjectAppearance, Version and Inbox (plus `MFAOptional`, `Access{Administrators: true}` and `RolePreview` with `WithIndependentAuth()`). Runs immediately after `migrate` with no mail or queue worker |
+| `FullModules(opts...)` | Extends `BaseModules` with Access, invitations (when independent auth + mail are configured), `operations.Module`, `monitor.Queues` and `monitor.Workflows` (with `monitor.AdminInvitationScenario()`) under a Monitoring group; customize with `Without*()` and `WithSQLInspector()` |
 | `flint.New(config)` alone | Panel shell and explicit host admission; no Flint tables when storage features are absent |
 | [Standalone grid and form](forms.md) | Use `flint.Prefix`, `Get`, `Menu` and `Child` on ordinary module routes. The host handles submissions |
 | Dashboard, CRUD, Sidebar, Search, Breadcrumbs, `flint.Version()` | Selected routes, navigation, components or model registrations. The host owns its model schema |
@@ -401,16 +403,24 @@ For the single-replica Dokploy starter, auto-migration is enabled by default and
 ### Optional server services
 
 Laravel package registration and ordinary CLI commands do not start Flint workers.
-Use `panel.Run(options)` to dispatch normal Laravel commands and start the
-configured Flint services during the native HTTP lifecycle. For an application
-that calls `app.Serve` directly, wrap its serving function after migrating:
+Use `panel.Run(options)` to attach SQL Inspector and telemetry hooks, dispatch
+normal Laravel commands and start the configured Flint services during the native
+HTTP lifecycle. For an application that builds `*laravel.App` and calls
+`app.Serve` directly, call the idempotent `panel.InstallOptions(&options)` before
+`laravel.New(options)` and wrap `app.Serve` in `panel.RunServerRuntime` after
+migrating:
 
 ```go
+panel.InstallOptions(&options)
 // Construct app with laravel.New(options) and defer app.Close() in the host.
 err := panel.RunServerRuntime(app.Context(ctx), func(ctx context.Context) error {
     return app.Serve(ctx, ":8080")
 })
 ```
+
+Modules can also share one default authorization policy across their resources,
+panel actions and widgets via `Module.DefaultAuthorize`, and contribute custom
+`flint:doctor` diagnostics via `Module.DoctorChecks`.
 
 The helper starts and joins only configured Flint services around the host's serving function. It does not run migrations, replace Laravel's server or register a queue or transport. Hosts with custom orchestration can still use `Access().Start` / `Access().Stop` and the individual auth helpers. Use `Access().Ready()` and `Auth().MailReady()` in the host's readiness check when applicable. Select the actual serve branch before calling this helper; a one-off console command must not start workers.
 

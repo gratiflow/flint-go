@@ -155,7 +155,7 @@ Delete declares a panel DELETE route handled by the application.
 
 ### DeleteDenied
 
-`func DeleteDenied(message string) error` · [Source](../../validation_helpers.go#L202)
+`func DeleteDenied(message string) error` · [Source](../../validation_helpers.go#L204)
 
 DeleteDenied returns a user-facing HTTP 422 validation error for &#91;Resource&#93;.ValidateDelete or Eloquent Deleting(ctx) hooks.
 
@@ -371,7 +371,7 @@ PageWith registers one Inertia screen with a strongly typed loader func(&#42;web
 
 ### PanelActionURL
 
-`func PanelActionURL(ctx context.Context, key string) string` · [Source](../../panel_actions.go#L25)
+`func PanelActionURL(ctx context.Context, key string) string` · [Source](../../panel_actions.go#L11)
 
 PanelActionURL returns the mutation URL for a registered panel action, or an empty string in read-only role preview.
 
@@ -383,7 +383,7 @@ PanelBack returns the nearest accessible ancestor with a link, or the zero item 
 
 ### PanelFromContext
 
-`func PanelFromContext(ctx context.Context) (*Panel, bool)` · [Source](../../runtime.go#L22)
+`func PanelFromContext(ctx context.Context) (*Panel, bool)` · [Source](../../runtime.go#L27)
 
 PanelFromContext returns the panel supplied to a command by Panel.Run or to a module's ServerRuntime.
 
@@ -623,31 +623,31 @@ Translations maps each additional language to an explicit Laravel model column. 
 
 ### TypedSettingsPage
 
-`func TypedSettingsPage[Obj any](cfg TypedSettingsConfig[Obj]) Module` · [Source](../../typed_settings.go#L62)
+`func TypedSettingsPage[Obj any](cfg TypedSettingsConfig[Obj]) Module` · [Source](../../typed_settings.go#L38)
 
 TypedSettingsPage creates a module that registers a typed project settings page reusing Flint's standard field renderers (including Password with keep-on-blank) and optimistic revision checks.
 
 ### ValidateForm
 
-`func ValidateForm[T, F any](toForm func(T) F) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L49)
+`func ValidateForm[T, F any](toForm func(T) F) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L51)
 
 ValidateForm adapts a Store&#42;/Update&#42; DTO implementing either Rules() validation.Rules or Rules(context.Context) (validation.Rules, error) to Resource.ValidateCreate / ValidateUpdate.
 
 ### ValidatePatchForm
 
-`func ValidatePatchForm[T, F any](toForm func(UpdateCheck[T]) (F, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L86)
+`func ValidatePatchForm[T, F any](toForm func(UpdateCheck[T]) (F, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L88)
 
 ValidatePatchForm adapts a form DTO to &#91;Resource&#93;.ValidateUpdateWith. When check.IsPatch is true (independent sections, batch edits, inline edits, or partial updates), Input.Filter runs field rules only on touched paths while keeping untouched fields on the DTO available for cross-field rules.
 
 ### ValidatePatchRules
 
-`func ValidatePatchRules[T any](build func(UpdateCheck[T], *T) ([]validation.FieldRules, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L112)
+`func ValidatePatchRules[T any](build func(UpdateCheck[T], *T) ([]validation.FieldRules, error)) func(context.Context, UpdateCheck[T]) (validation.Errors, error)` · [Source](../../validation_helpers.go#L114)
 
 ValidatePatchRules adapts model-level rule.Field declarations to &#91;Resource&#93;.ValidateUpdateWith. When check.IsPatch is true, Input.Filter limits checks to touched fields while preserving untouched Candidate and Original fields for cross-field rules.
 
 ### ValidateRules
 
-`func ValidateRules[T any](build func(*T) []validation.FieldRules) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L65)
+`func ValidateRules[T any](build func(*T) []validation.FieldRules) func(context.Context, T) (validation.Errors, error)` · [Source](../../validation_helpers.go#L67)
 
 ValidateRules validates rule.Field declarations directly against the model value without defining an intermediate form DTO.
 
@@ -671,7 +671,7 @@ WithAppearancePolicy supplies an explicit authorization callback for ProjectAppe
 
 ### WithEmbeddedBackground
 
-`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L70)
+`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L53)
 
 WithEmbeddedBackground installs an opt-in module that runs configured Laravel queue workers and periodic recovery ticks inside the HTTP server process (laravel.HostServer via RunServerRuntime). Ordinary CLI commands (such as migrate or flint:doctor) never start these workers.
 
@@ -1117,30 +1117,30 @@ EffectActionSpec configures a side-effect action without a form.
 
 ### EmbeddedBackgroundConfig
 
-`type EmbeddedBackgroundConfig struct` · [Source](../../background.go#L48)
+`type EmbeddedBackgroundConfig struct` · [Source](../../background.go#L31)
 
 EmbeddedBackgroundConfig configures opt-in single-binary background workers and periodic invitation/workflow recovery ticks inside the HTTP server process.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Queues`](../../background.go#L50) | `[]EmbeddedQueueWorker` Queues configures optional in-process Laravel queue workers. |
-| [`RecoveryInterval`](../../background.go#L53) | `time.Duration` RecoveryInterval controls how often invitation and workflow recovery ticks run. Zero defaults to 1 minute. |
-| [`InviteRecovery`](../../background.go#L56) | `*bool` InviteRecovery enables periodic invitation workflow recovery. Nil defaults to true whenever administrator invitations are enabled on the panel. |
-| [`WorkflowRecovery`](../../background.go#L59) | `*bool` WorkflowRecovery enables periodic native workflow.Recover ticks. Nil defaults to true whenever a Laravel database workflow store is configured. |
-| [`DrainTimeout`](../../background.go#L63) | `time.Duration` DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may finish after the HTTP server begins shutting down, before app.Close runs. Zero defaults to 15 seconds. |
+| [`Queues`](../../background.go#L33) | `[]EmbeddedQueueWorker` Queues configures optional in-process Laravel queue workers. |
+| [`RecoveryInterval`](../../background.go#L36) | `time.Duration` RecoveryInterval controls how often invitation and workflow recovery ticks run. Zero defaults to 1 minute. |
+| [`InviteRecovery`](../../background.go#L39) | `*bool` InviteRecovery enables periodic invitation workflow recovery. Nil defaults to true whenever administrator invitations are enabled on the panel. |
+| [`WorkflowRecovery`](../../background.go#L42) | `*bool` WorkflowRecovery enables periodic native workflow.Recover ticks. Nil defaults to true whenever a Laravel database workflow store is configured. |
+| [`DrainTimeout`](../../background.go#L46) | `time.Duration` DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may finish after the HTTP server begins shutting down, before app.Close runs. Zero defaults to 15 seconds. |
 
 ### EmbeddedQueueWorker
 
-`type EmbeddedQueueWorker struct` · [Source](../../background.go#L35)
+`type EmbeddedQueueWorker struct` · [Source](../../background.go#L18)
 
 EmbeddedQueueWorker configures one in-process Laravel queue worker group managed by &#91;WithEmbeddedBackground&#93; during HTTP server execution.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Connection`](../../background.go#L37) | `string` Connection selects the Laravel queue connection. Empty uses the default connection. |
-| [`Queues`](../../background.go#L39) | `[]string` Queues lists queues to poll in priority order. Empty uses the connection's default queue. |
-| [`Concurrency`](../../background.go#L41) | `int` Concurrency is the number of concurrent worker goroutines. Zero defaults to 1. |
-| [`PollInterval`](../../background.go#L43) | `time.Duration` PollInterval is the idle pause between empty reserve checks. Zero defaults to 250ms. |
+| [`Connection`](../../background.go#L20) | `string` Connection selects the Laravel queue connection. Empty uses the default connection. |
+| [`Queues`](../../background.go#L22) | `[]string` Queues lists queues to poll in priority order. Empty uses the connection's default queue. |
+| [`Concurrency`](../../background.go#L24) | `int` Concurrency is the number of concurrent worker goroutines. Zero defaults to 1. |
+| [`PollInterval`](../../background.go#L26) | `time.Duration` PollInterval is the idle pause between empty reserve checks. Zero defaults to 250ms. |
 
 ### Failure
 
@@ -1661,13 +1661,13 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Auth`](../../independent_auth.go#L218) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
-| [`InstallOptions`](../../runtime.go#L42) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
-| [`Operations`](../../background.go#L402) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
+| [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
+| [`Operations`](../../background.go#L148) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L199) | `Records() RecordService` Records returns the resource record operations for this panel. |
 | [`Register`](../../flint.go#L578) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
-| [`Run`](../../runtime.go#L54) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
-| [`RunServerRuntime`](../../runtime.go#L159) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
-| [`ServerReady`](../../runtime.go#L30) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
+| [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
+| [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
+| [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
 | [`URL`](../../panel_path.go#L13) | `URL(path string) string` URL returns the configured URL of a panel-relative route, for example panel.URL("/settings/profile"). An empty path or "/" returns the panel home. |
 
 ### PanelAction
@@ -2195,29 +2195,29 @@ Slot installs a client component in a panel position.
 
 ### TypedSettingsConfig
 
-`type TypedSettingsConfig[Obj any] struct` · [Source](../../typed_settings.go#L41)
+`type TypedSettingsConfig[Obj any] struct` · [Source](../../typed_settings.go#L17)
 
 TypedSettingsConfig configures a declarative typed settings page under SettingProject. Provide either Load/Save callbacks or a StorageKey backed by Flint's built-in revisioned JSON settings table.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../typed_settings.go#L42) | `string` |
-| [`Path`](../../typed_settings.go#L43) | `string` |
-| [`Title`](../../typed_settings.go#L44) | `string` |
-| [`Titles`](../../typed_settings.go#L45) | `map[string]string` |
-| [`Description`](../../typed_settings.go#L46) | `string` |
-| [`Order`](../../typed_settings.go#L47) | `int` |
-| [`Permission`](../../typed_settings.go#L48) | `string` |
-| [`Authorize`](../../typed_settings.go#L49) | `func(*web.Request) error` |
-| [`Fields`](../../typed_settings.go#L50) | `[]Field` |
-| [`StorageKey`](../../typed_settings.go#L52) | `string` StorageKey selects Flint's built-in revisioned JSON table when Load/Save are omitted. |
-| [`Defaults`](../../typed_settings.go#L54) | `func() Obj` Defaults returns initial values when StorageKey has not been saved yet. |
-| [`Load`](../../typed_settings.go#L55) | `func(context.Context) (Obj, int64, error)` |
-| [`Save`](../../typed_settings.go#L56) | `func(context.Context, Obj, int64) (int64, error)` |
+| [`ID`](../../typed_settings.go#L18) | `string` |
+| [`Path`](../../typed_settings.go#L19) | `string` |
+| [`Title`](../../typed_settings.go#L20) | `string` |
+| [`Titles`](../../typed_settings.go#L21) | `map[string]string` |
+| [`Description`](../../typed_settings.go#L22) | `string` |
+| [`Order`](../../typed_settings.go#L23) | `int` |
+| [`Permission`](../../typed_settings.go#L24) | `string` |
+| [`Authorize`](../../typed_settings.go#L25) | `func(*web.Request) error` |
+| [`Fields`](../../typed_settings.go#L26) | `[]Field` |
+| [`StorageKey`](../../typed_settings.go#L28) | `string` StorageKey selects Flint's built-in revisioned JSON table when Load/Save are omitted. |
+| [`Defaults`](../../typed_settings.go#L30) | `func() Obj` Defaults returns initial values when StorageKey has not been saved yet. |
+| [`Load`](../../typed_settings.go#L31) | `func(context.Context) (Obj, int64, error)` |
+| [`Save`](../../typed_settings.go#L32) | `func(context.Context, Obj, int64) (int64, error)` |
 
 ### UpdateCheck
 
-`type UpdateCheck[T any] struct` · [Source](../../validation_helpers.go#L15)
+`type UpdateCheck[T any] struct` · [Source](../../validation_helpers.go#L17)
 
 UpdateCheck describes a prospective update for &#91;Resource&#93;.ValidateUpdateWith.
 
@@ -2682,7 +2682,7 @@ ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel ap
 
 ### ErrSettingsConflict
 
-`var ErrSettingsConflict error` · [Source](../../typed_settings.go#L36)
+`var ErrSettingsConflict error` · [Source](../../typed_settings.go#L12)
 
 ErrSettingsConflict indicates that a typed settings document was modified concurrently.
 

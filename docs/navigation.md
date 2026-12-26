@@ -110,6 +110,25 @@ Use the same ID from a [dashboard shortcut](navigation.md) or
 [NavigationBadges](modules-and-slots.md#sidebar-icons-counts-and-labels). Compute
 counts for the current viewer to avoid disclosing hidden records.
 
+### Relocate a built-in page and use typed icon constants
+
+To move an existing built-in destination (such as a settings or invitation
+recovery page) into a custom sidebar group without duplicating routes or
+weakening its authorization policy, register `flint.RelocateNavigation`:
+
+```go
+relocate := flint.RelocateNavigation(
+    "flint.admin-invitations",
+    "reports",
+    flint.RelocateOrder(30),
+    flint.RelocateIcon(flint.IconMail),
+)
+```
+
+Use the typed `flint.Icon*` constants (for example `flint.IconMail`,
+`flint.IconKey`, `flint.IconSettings`, `flint.IconRefresh`) for built-in icon
+names validated at panel compilation.
+
 ## Search and permissions
 
 Navigation search discovers authorized destinations. To return records

@@ -416,6 +416,9 @@ async function exercise(page, name) {
       await button('Preview').click()
       await expect(button('Preview')).toHaveAttribute('aria-pressed', 'true')
       return expect(demo.locator('.flint-md-preview')).toContainText('Release notes')
+    case 'MediaPreview':
+      await expect(demo.locator('img[alt="Lesson preview"]')).toBeVisible()
+      return expect(demo.getByRole('link', { name: 'Download' })).toBeVisible()
     case 'MetricCard':
       await expect(demo).toContainText('Monthly revenue')
       return expect(demo).toContainText('$48,200')

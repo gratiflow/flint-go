@@ -21,8 +21,8 @@ export function resolveMediaKind(input: { kind?: MediaPreviewKind; mime?: string
   if (mime === 'application/pdf') return 'pdf'
   const path = (input.src ?? '').split(/[?#]/, 1)[0]?.toLowerCase() ?? ''
   if (/\.(?:png|jpe?g|webp|gif|avif)$/.test(path)) return 'image'
-  if (/\.(?:mp3|wav|ogg|m4a|flac|aac|opus|webm)$/.test(path) && mime === '') return 'audio'
-  if (/\.(?:mp4|mov|m4v|ogv)$/.test(path)) return 'video'
+  if (/\.(?:mp3|wav|ogg|m4a|flac|aac|opus|weba)$/.test(path) && mime === '') return 'audio'
+  if (/\.(?:mp4|mov|m4v|ogv|webm)$/.test(path)) return 'video'
   if (/\.pdf$/.test(path)) return 'pdf'
   return 'unknown'
 }

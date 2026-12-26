@@ -46,12 +46,16 @@ go run . flint:admin:create owner@example.test
   никогда не попадают в Inertia props или историю браузера.
 - Кастомный guest-layout подключается через реестр слотов и получает только
   готовое содержимое дочернего слота (`children`), без доступа к данным формы.
-- Для исходящих писем аутентификации используйте `authmail.Laravel("resend")`,
-  `authmail.Laravel("ses")`, `authmail.FromConfig(smtpTransport)` (подставляет
-  `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME` из конфига Laravel для явного
-  нелогирующего `mail.Transport`, включая SMTP и локальный Mailpit) или
-  `authmail.Transport(from, smtpTransport)`. Логирующие транспорты
-  (`mail.LogTransport`) отклоняются, чтобы одноразовые коды не попадали в логи.
+- Для исходящих писем аутентификации используйте `authmail.Laravel("smtp")`,
+  `authmail.Laravel("resend")`, `authmail.Laravel("ses")`,
+  `authmail.SMTP(cfg)` / `authmail.SMTPFromEnv(env)`,
+  `authmail.FromConfig(smtpTransport)` или `authmail.Transport(from, smtpTransport)`.
+  `authmail.Laravel("smtp")` автоматически считывает `MAIL_HOST`, `MAIL_PORT`,
+  `MAIL_USERNAME`, `MAIL_PASSWORD` и `MAIL_ENCRYPTION` (`tls` на 465,
+  `starttls` на 587 или plain для Mailpit) через `authmail.NewSMTPTransport`.
+  Сетевые ошибки и ответы `4xx` до команды `DATA` возвращают `authmail.ErrRetry`
+  для безопасного повтора в outbox; обрыв после `DATA` возвращает
+  `authmail.ErrUnknown`. Логирующие транспорты (`mail.LogTransport`) отклоняются.
 - Не забывайте запускать приложение через `panel.Run(options)` (или
   `panel.RunServerRuntime`): при прямом `laravel.Run` без серверного рантайма
   Flint запишет явную диагностическую ошибку и покажет её в `flint:doctor`.
@@ -87,6 +91,36 @@ adminauth.Config{
 
 Привязка внешнего аккаунта выполняется явно; совпадение email само по себе не
 даёт доступа в панель.
+
+### Строгий вход только через SSO (`SignInSSOOnly`) и единый выход
+
+Задайте `SignInMode: adminauth.SignInSSOOnly` в `adminauth.Config`, если все
+администраторы должны входить исключительно через SSO:
+
+```go
+adminauth.Config{
+    SignInMode:   adminauth.SignInSSOOnly,
+    LogoutMode:   adminauth.LogoutChoice,
+    Providers:    []adminauth.SSOProvider{{Key: "work", Label: "Корпоративный SSO", Adapter: oidcAdapter}},
+    OwnerSSO:     &adminauth.SSOIdentity{Provider: "work", Issuer: issuerURL, Subject: ownerSub},
+    AuthorizeSSO: verifyAllowedSSOUser,
+}
+```
+
+- При старте требуется минимум один провайдер; парольные маршруты входа и сброса
+  отключены, а все прежние парольные HTTP- и Realtime-сессии без SSO-доказательства
+  сразу отвергаются.
+- Первый владелец создаётся без автопривязки по email — через `/auth/register` с
+  `FirstAdminSetupToken` и свежим входом SSO либо через явный пин `OwnerSSO`;
+  приглашения принимаются через свежую проверку SSO (`AcceptSSO`).
+- Выпуск ключей MCP и привязка второго провайдера подтверждаются свежим SSO
+  re-auth. Хук `AuthorizeSSO` позволяет дополнительно ограничивать `issuer`,
+  `subject` и клеймы.
+- `LogoutMode` выбирает локальный выход (`adminauth.LogoutLocal`), выход с
+  провайдером (`adminauth.LogoutProvider`) или выбор пользователя
+  (`adminauth.LogoutChoice`, опирается на `adminauth.SSOWithLogout`). В
+  `integrations/authhub` поддерживаются `CAFile` и `PostgresSchema`, а в
+  `integrations/oidc` — `CAFile` / `RootCAs`.
 
 ## Приглашения администраторов и профили сотрудников
 

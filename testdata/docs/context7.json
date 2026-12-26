@@ -652,5 +652,62 @@
       "--index-prefix",
       "database.index-prefix"
     ]
+  },
+  {
+    "id": "presets",
+    "title": "Base and Full presets",
+    "lookup": "How do I assemble a ready-to-use panel without demo data using BaseModules or FullModules?",
+    "en": "How do I start a full Flint panel without manually listing every built-in module?",
+    "ru": "Как подключить готовую базовую или полную панель Flint без ручного перечисления всех модулей?",
+    "from": [
+      "docs/recipes.md",
+      "docs/modules-and-slots.md"
+    ],
+    "evidence": [
+      "BaseModules",
+      "FullModules"
+    ]
+  },
+  {
+    "id": "sso-only",
+    "title": "SSO-only authentication",
+    "lookup": "How do I enforce SSO-only administrator sign-in and coordinated provider logout in adminauth.Config?",
+    "en": "How do I require SSO-only sign-in and disable password login for independent Flint administrators?",
+    "ru": "Как включить вход администраторов только через SSO и отключить вход по паролю?",
+    "from": [
+      "docs/admin-auth.md"
+    ],
+    "evidence": [
+      "SignInSSOOnly",
+      "LogoutChoice"
+    ]
+  },
+  {
+    "id": "embedded-bg",
+    "title": "Embedded single-binary workers",
+    "lookup": "How do I run Laravel queue workers and invitation recovery inside the HTTP server process with WithEmbeddedBackground?",
+    "en": "How can I run queue workers and recovery ticks inside the same single binary as the HTTP server?",
+    "ru": "Как запускать воркер очередей и восстановление приглашений внутри одного бинарного файла с HTTP-сервером?",
+    "from": [
+      "docs/background-operations.md"
+    ],
+    "evidence": [
+      "WithEmbeddedBackground",
+      "DrainTimeout"
+    ]
+  },
+  {
+    "id": "typed-settings",
+    "title": "Typed project settings",
+    "lookup": "How do I register a typed project settings page with password keep-on-blank and optimistic revisions?",
+    "en": "How do I build a typed application settings page in Flint Settings with revision checks?",
+    "ru": "Как создать типизированную страницу настроек приложения в разделе настроек Flint с проверкой ревизии?",
+    "from": [
+      "docs/configuration.md"
+    ],
+    "evidence": [
+      "TypedSettingsPage",
+      "TypedSettingsConfig"
+    ]
   }
 ]

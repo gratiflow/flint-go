@@ -3,7 +3,7 @@ module github.com/gratiflow/flint-go/integrations/oidc
 go 1.27.5
 
 require (
-	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
+	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261226204745-f12973db1a6b
 	github.com/coreos/go-oidc/v3 v3.21.0
 	go.laravel.com v0.5.0
 	golang.org/x/oauth2 v0.37.0

@@ -129,6 +129,35 @@ With the built-in source, the loader reads the catalogue and its generation in o
 
 A role groups registered permissions. An assignment gives the role to one principal over the whole panel or in a `ScopeRef{Kind, ID}`. Multiple roles add permissions. Built-in resource keys come from `flint.ResourcePermission` with `resource.List`, `resource.Create`, `resource.Update` and `resource.Delete`. A zero-value scope denotes the whole panel. Project appearance edits require global `appearance.update`. Existing host policies continue to apply.
 
+### Granular access permissions and starter roles
+
+`access.Manage` (`access.manage`) remains the full umbrella permission for the
+Access catalogue. To delegate narrower duties without granting full access
+management, assign individual granular permissions from package `access`:
+
+| Constant | Permission key | Allows |
+| --- | --- | --- |
+| `access.AdministratorsView` | `access.administrators.view` | View the administrator directory. |
+| `access.AdministratorsCreate` | `access.administrators.create` | Issue and resend administrator invitations. |
+| `access.AdministratorsUpdate` | `access.administrators.update` | Edit display names of non-owner administrators. |
+| `access.AdministratorsDelete` | `access.administrators.delete` | Move non-owner administrators to trash and restore them. |
+| `access.AssignmentsManage` | `access.assignments.manage` | Assign and revoke roles (including inline on each role card). |
+| `access.RolesView` | `access.roles.view` | View roles and their permissions. |
+| `access.RolesManage` | `access.roles.manage` | Create, edit and delete roles within the actor's own active permissions. |
+
+All catalogue write locks enforce anti-escalation checks: a delegated manager
+cannot create, edit, assign or revoke a role containing permissions outside
+their own active permissions, and cannot modify or trash an owner, themselves,
+the last global manager, or an administrator holding broader rights.
+
+Set `access.Config{SeedStarterRoles: true}` (enabled by default in
+`flint.BaseModules` and `flint.FullModules`; opt out with
+`flint.WithoutStarterRoles()`) to seed non-destructive `administrator`,
+`editor` and `viewer` starter roles once when the `rbac_roles` table is empty
+during initial bootstrap. On **Access → Roles**, operators can also apply quick
+permission templates and view or adjust role members directly inside each role
+card.
+
 A [record action](actions-and-data.md) can add a role permission with
 `.Permission("orders.cancel")`. Flint registers the key automatically when
 the resource is installed. This requires `AccessConfig`. The actor still

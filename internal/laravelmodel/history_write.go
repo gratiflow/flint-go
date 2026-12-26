@@ -25,6 +25,7 @@ type writePlan[T any] struct {
 	recordAction   string
 	scenario       string
 	requireHistory bool
+	skipBeforeSave bool
 	metadata       map[string]any
 	restore        *restoreVersion
 	history        *historyBatch

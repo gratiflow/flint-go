@@ -8,13 +8,19 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
 	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/inspector"
 	"github.com/gratiflow/flint-go/monitor"
+	"github.com/gratiflow/flint-go/operations"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/telemetry"
 )
@@ -42,23 +48,57 @@ func TestBaseAndFullModulesPresets(t *testing.T) {
 		}
 	}
 
-	optOut := flint.BaseModules(flint.WithoutInbox(), flint.WithoutWorkspace(), flint.WithoutVersion(), flint.WithoutStarterRoles())
+	optOut := flint.BaseModules(
+		nil,
+		flint.WithoutCRUD(),
+		flint.WithoutSettings(),
+		flint.WithoutPersonalTheme(),
+		flint.WithoutLocale(),
+		flint.WithoutWorkspace(),
+		flint.WithoutAppearance(),
+		flint.WithoutVersion(),
+		flint.WithoutInbox(),
+		flint.WithoutRolePreview(),
+		flint.WithoutStarterRoles(),
+	)
 	optIDs := moduleIDs(optOut)
-	for _, excluded := range []string{"flint.inbox", "flint.workspace", "flint.version"} {
+	for _, excluded := range []string{
+		"flint.crud", "flint.settings", "flint.theme", "flint.locale",
+		"flint.workspace", "flint.appearance", "flint.version", "flint.inbox", "flint.role-preview",
+	} {
 		if slices.Contains(optIDs, excluded) {
 			t.Errorf("BaseModules(Without*) unexpectedly contains %q", excluded)
 		}
 	}
 
-	indep := flint.BaseModules(flint.WithIndependentAuth())
+	indep := flint.BaseModules(
+		flint.WithIndependentAuth(adminauth.Config{}),
+		flint.WithAccess(access.Config{SeedStarterRoles: true}),
+		flint.WithAppearancePolicy(func(context.Context, flint.Principal) error { return nil }),
+		flint.WithLocale(flint.LocaleOptions{Default: "en"}),
+		flint.WithWorkspace(flint.WorkspaceOptions{DashboardWidths: true}),
+		flint.WithInbox(inbox.Options{}),
+		flint.WithModules(flint.Module{ID: "app.extra"}),
+		flint.WithoutStarterRoles(),
+	)
 	indepIDs := moduleIDs(indep)
-	for _, want := range []string{"flint.independent-auth", "flint.access", "flint.role-preview"} {
+	for _, want := range []string{"flint.independent-auth", "flint.access", "flint.role-preview", "app.extra"} {
 		if !slices.Contains(indepIDs, want) {
-			t.Errorf("BaseModules(WithIndependentAuth()) missing %q (got %v)", want, indepIDs)
+			t.Errorf("BaseModules(With*) missing %q (got %v)", want, indepIDs)
 		}
 	}
 
-	ind := flint.BaseModules(flint.WithIndependentAuth(), flint.WithSQLInspector())
+	ind := flint.BaseModules(
+		flint.WithIndependentAuth(),
+		flint.WithSQLInspector(
+			nil,
+			flint.SQLInspectorSlowThreshold(50*time.Millisecond),
+			flint.SQLInspectorDevelopment(true),
+			flint.SQLInspectorAuthorize(func(*web.Request, inspector.Scope) inspector.Access {
+				return inspector.Access{Max: inspector.Detailed}
+			}),
+		),
+	)
 	indIDs := moduleIDs(ind)
 	for _, want := range []string{"flint.independent-auth", "flint.access", "flint.role-preview", "flint.sql-inspector"} {
 		if !slices.Contains(indIDs, want) {
@@ -66,19 +106,68 @@ func TestBaseAndFullModulesPresets(t *testing.T) {
 		}
 	}
 
-	full := flint.FullModules(flint.WithIndependentAuth())
+	full := flint.FullModules(
+		flint.WithIndependentAuth(adminauth.Config{}),
+		flint.WithOperationsConfig(operations.Config{Connection: "database", Disk: "local", Retention: time.Hour}),
+		flint.WithQueueMonitor(monitor.QueueOptions{Targets: []monitor.QueueTarget{{Title: "Jobs"}}}),
+		flint.WithWorkflowMonitor(monitor.WorkflowConfig{Scenarios: map[string]monitor.WorkflowScenario{}}),
+		flint.WithoutInvitations(),
+	)
 	fullIDs := moduleIDs(full)
 	for _, want := range []string{"flint.operations", "flint.queues", "flint.workflows", "flint.monitoring"} {
 		if !slices.Contains(fullIDs, want) {
 			t.Errorf("FullModules() missing %q (got %v)", want, fullIDs)
 		}
 	}
+
+	fullTrimmed := flint.FullModules(
+		nil,
+		flint.WithoutOperations(),
+		flint.WithoutQueueMonitor(),
+		flint.WithoutWorkflowMonitor(),
+	)
+	trimmedIDs := moduleIDs(fullTrimmed)
+	for _, excluded := range []string{"flint.operations", "flint.queues", "flint.workflows", "flint.monitoring"} {
+		if slices.Contains(trimmedIDs, excluded) {
+			t.Errorf("FullModules(Without*) unexpectedly contains %q", excluded)
+		}
+	}
+}
+
+func TestRelocateNavigationOptions(t *testing.T) {
+	t.Parallel()
+
+	mod := flint.RelocateNavigation(
+		"flint.admin-invitations",
+		"app.ops",
+		nil,
+		flint.RelocateOrder(15),
+		flint.RelocateIcon(flint.IconMail),
+		flint.RelocateTitle("Invites"),
+		flint.RelocateTitles(map[string]string{"ru": "Приглашения"}),
+	)
+	if mod.ID != "flint.nav-relocate.flint.admin-invitations" || len(mod.NavigationPatches) != 1 {
+		t.Fatalf("unexpected RelocateNavigation module: %+v", mod)
+	}
+	p := mod.NavigationPatches[0]
+	if p.Parent != "app.ops" || p.Order == nil || *p.Order != 15 ||
+		p.Icon != flint.IconMail || p.Title != "Invites" || p.Titles["ru"] != "Приглашения" {
+		t.Fatalf("unexpected NavigationPatch: %+v", p)
+	}
 }
 
 func TestConfigureTrustedProxiesModes(t *testing.T) {
 	t.Parallel()
 
+	if err := flint.ConfigureTrustedProxies(nil, flint.ProxyConfig{Mode: flint.ProxyOff}); err == nil {
+		t.Fatal("expected error for nil middleware")
+	}
+
 	var m laravel.Middleware
+	if err := flint.ConfigureTrustedProxies(&m, flint.ProxyConfig{Mode: flint.ProxyMode(99)}); err == nil {
+		t.Fatal("expected error for unsupported proxy mode")
+	}
+
 	if err := flint.ConfigureTrustedProxies(&m, flint.ProxyConfigFromEnv("", false)); err != nil {
 		t.Fatalf("ProxyOff error: %v", err)
 	}
@@ -102,6 +191,31 @@ func TestConfigureTrustedProxiesModes(t *testing.T) {
 	}
 	if !slices.Equal(m.Proxies, []string{"172.18.0.5"}) {
 		t.Fatalf("unexpected Dokploy proxy %v", m.Proxies)
+	}
+
+	// Non-fatal Dokploy DNS failure logs a warning and returns nil.
+	cfgWarn := flint.ProxyConfig{
+		Mode:              flint.ProxyDokploy,
+		FailOnLookupError: false,
+		Lookup: func(context.Context, string, string) ([]netip.Addr, error) {
+			return nil, errors.New("dns down")
+		},
+	}
+	if err := flint.ConfigureTrustedProxies(&m, cfgWarn); err != nil {
+		t.Fatalf("expected nil on non-fatal Dokploy lookup error, got %v", err)
+	}
+
+	// Empty lookup result and non-private IP must fail when FailOnLookupError is true.
+	for name, addrs := range map[string][]netip.Addr{
+		"empty":  nil,
+		"public": {netip.MustParseAddr("8.8.8.8")},
+		"multi":  {netip.MustParseAddr("172.18.0.5"), netip.MustParseAddr("172.18.0.6")},
+	} {
+		cfgErr := flint.ProxyConfigFromEnv("dokploy-traefik", true)
+		cfgErr.Lookup = func(context.Context, string, string) ([]netip.Addr, error) { return addrs, nil }
+		if err := flint.ConfigureTrustedProxies(&m, cfgErr); err == nil {
+			t.Errorf("expected error for Dokploy %s lookup result", name)
+		}
 	}
 
 	cfgFail := flint.ProxyConfigFromEnv("dokploy-traefik", true)

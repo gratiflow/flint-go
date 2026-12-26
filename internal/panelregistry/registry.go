@@ -199,7 +199,13 @@ func (reg *Registry) add(module panelweb.Module) error {
 		return err
 	}
 	for _, migration := range module.Migrations {
-		if migration.Name == "" || migration.Run == nil || reg.migrationIDs[migration.Name] {
+		if migration.Name == "" || migration.Run == nil {
+			return fmt.Errorf("invalid or duplicate migration %q", migration.Name)
+		}
+		if reg.migrationIDs[migration.Name] {
+			if migration.Name == sharedTypedSettingsMigration {
+				continue
+			}
 			return fmt.Errorf("invalid or duplicate migration %q", migration.Name)
 		}
 		reg.migrationIDs[migration.Name] = true
@@ -209,8 +215,10 @@ func (reg *Registry) add(module panelweb.Module) error {
 	return nil
 }
 
+const sharedTypedSettingsMigration = "2026_12_26_000001_create_flint_typed_settings_table"
+
 func sharedPage(page string) bool {
-	return page == InfoPage || page == FormPage || page == GridPage
+	return page == InfoPage || page == FormPage || page == GridPage || page == "Flint/Settings/Typed"
 }
 
 func (reg *Registry) addPages(module panelweb.Module) error {

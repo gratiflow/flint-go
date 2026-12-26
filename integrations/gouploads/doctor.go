@@ -115,7 +115,7 @@ func checkFilesSlugIndexUnique(ctx context.Context, conn *db.DB) (unique, found 
 			FROM pg_index i
 			JOIN pg_class idx ON idx.oid = i.indexrelid
 			JOIN pg_class tbl ON tbl.oid = i.indrelid
-			WHERE tbl.relname = 'files' AND idx.relname = 'files_slug_idx'
+			WHERE tbl.relname = 'files' AND idx.relname = 'files_slug_idx' AND pg_table_is_visible(tbl.oid)
 			LIMIT 1
 		`).Scan(&isUnique)
 		if errors.Is(err, sql.ErrNoRows) {

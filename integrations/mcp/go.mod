@@ -3,7 +3,7 @@ module github.com/gratiflow/flint-go/integrations/mcp
 go 1.27.5
 
 require (
-	github.com/gratiflow/flint-go v0.0.0-20261224160546-ae3ec5d3f232
+	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261226204745-f12973db1a6b
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	go.laravel.com v0.5.0
 )

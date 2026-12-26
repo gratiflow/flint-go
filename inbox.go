@@ -126,9 +126,12 @@ func (p *Panel) resolveRoleRecipients(ctx context.Context, roleID string, scopes
 	if err != nil {
 		return nil, err
 	}
-	activeMembers := make(map[Principal]bool, len(snapshot.Members))
+	activeMembers := make(map[Principal]bool, len(snapshot.Members)+len(snapshot.Superusers))
 	for _, m := range snapshot.Members {
 		activeMembers[m] = true
+	}
+	for _, s := range snapshot.Superusers {
+		activeMembers[s] = true
 	}
 	seen := make(map[Principal]struct{})
 	var recipients []Principal
