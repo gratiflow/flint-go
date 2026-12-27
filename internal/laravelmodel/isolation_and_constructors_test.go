@@ -20,6 +20,7 @@ import (
 
 	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/rbac"
 	"github.com/gratiflow/flint-go/resource"
@@ -541,6 +542,155 @@ func assertDualValidationCode(t *testing.T, err error, field, wantCode string) {
 	}
 	if got := coded.FieldErrorCodes()[field]; got != wantCode {
 		t.Fatalf("FieldErrorCodes()[%q] = %q (all=%v), want %q", field, got, coded.FieldErrorCodes(), wantCode)
+	}
+}
+
+func TestSameTypeDualRegistrationConnectionsAndConcurrentMutations(t *testing.T) {
+	t.Parallel()
+	openPool := func(name string) *db.DB {
+		conn, err := db.Open(db.Config{
+			URL:            "sqlite:" + filepath.Join(t.TempDir(), name+".sqlite"),
+			MaxConnections: 1,
+		}, sqlite.Driver)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		ctx := conn.Context(t.Context())
+		if _, err := db.Exec(ctx, `CREATE TABLE dual_categories (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			revision INTEGER NOT NULL DEFAULT 1,
+			name TEXT NOT NULL,
+			code TEXT NOT NULL,
+			priority INTEGER NOT NULL DEFAULT 0,
+			internal_note TEXT NOT NULL DEFAULT '',
+			archived BOOLEAN NOT NULL DEFAULT 0
+		)`); err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+
+	poolA := openPool("pool_a")
+	poolB := openPool("pool_b")
+	allow := func(context.Context, resource.Operation, *dualCategory) error { return nil }
+	scope := func(_ context.Context, q *model.Builder[dualCategory]) *model.Builder[dualCategory] { return q }
+
+	compileFor := func(key string, conn *db.DB, hideField string) laravelmodel.Compiled {
+		compiled, err := laravelmodel.Compile(dualCategoryBaseDef(key, key), laravelmodel.Options[dualCategory]{
+			Connection: conn,
+			Scope:      scope,
+			Authorize:  allow,
+			AuthorizeFields: func(context.Context) (resource.FieldPolicy, error) {
+				return resource.AllFields().Hide(hideField), nil
+			},
+			Import: laravelmodel.Import[dualCategory]().
+				Fields("code", "name", "priority").
+				MatchBy("code").
+				AllowCreate().
+				Formats(excel.CSV).
+				Limits(25, 8192).
+				Authorize(func(context.Context) error { return nil }),
+		})
+		if err != nil {
+			t.Fatalf("compile %s: %v", key, err)
+		}
+		return compiled
+	}
+
+	resA := compileFor("pool-a-cats", poolA, "internal_note")
+	resB := compileFor("pool-b-cats", poolB, "priority")
+	// Bind an unrelated app DB with NO dual_categories table on ctx — each resource
+	// MUST strictly route reads/writes/imports to its own Options.Connection.
+	appPool, err := db.Open(db.Config{
+		URL:            "sqlite:" + filepath.Join(t.TempDir(), "app_only.sqlite"),
+		MaxConnections: 1,
+	}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = appPool.Close() })
+	ctx := accesscheck.Bind(appPool.Context(t.Context()), dualAllowAllDecision{})
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, 16)
+	for i := range 4 {
+		wg.Add(2)
+		go func(n int) {
+			defer wg.Done()
+			code := fmt.Sprintf("a-%d", n)
+			if _, err := resA.Create(ctx, resource.Mutation{
+				Values: map[string]json.RawMessage{
+					"name":     json.RawMessage(fmt.Sprintf("%q", "A-"+code)),
+					"code":     json.RawMessage(fmt.Sprintf("%q", code)),
+					"priority": json.RawMessage(strconv.Itoa(n + 1)),
+				},
+			}); err != nil {
+				errCh <- fmt.Errorf("create A-%d: %w", n, err)
+			}
+		}(i)
+		go func(n int) {
+			defer wg.Done()
+			code := fmt.Sprintf("b-%d", n)
+			if _, err := resB.Create(ctx, resource.Mutation{
+				Values: map[string]json.RawMessage{
+					"name":          json.RawMessage(fmt.Sprintf("%q", "B-"+code)),
+					"code":          json.RawMessage(fmt.Sprintf("%q", code)),
+					"internal_note": json.RawMessage(fmt.Sprintf("%q", "note-"+code)),
+				},
+			}); err != nil {
+				errCh <- fmt.Errorf("create B-%d: %w", n, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+
+	assertPoolListIsolated(t, ctx, resA, "a-", "internal_note")
+	assertPoolListIsolated(t, ctx, resB, "b-", "priority")
+
+	// Verify runtime Import preview isolates connections and field visibility.
+	impA := asCap[laravelmodel.Importable](t, resA)
+	impB := asCap[laravelmodel.Importable](t, resB)
+	if impA.ImportConnection() != poolA || impB.ImportConnection() != poolB {
+		t.Fatal("import connections leaked between same-type registrations")
+	}
+	previewA, err := impA.PrepareImport(ctx)
+	if err != nil {
+		t.Fatalf("prepare import A: %v", err)
+	}
+	csvA := []byte("code,name,priority\na-new,New A,9\n")
+	resPreview, err := previewA(importing.Request{
+		Reader: bytes.NewReader(csvA),
+		Size:   int64(len(csvA)),
+		Format: excel.CSV,
+	})
+	if err != nil {
+		t.Fatalf("preview import A: %v", err)
+	}
+	if resPreview.Create != 1 || resPreview.Invalid != 0 {
+		t.Fatalf("unexpected import A preview: create=%d invalid=%d", resPreview.Create, resPreview.Invalid)
+	}
+}
+
+func assertPoolListIsolated(
+	t *testing.T, ctx context.Context, res laravelmodel.Compiled, wantPrefix, hiddenKey string,
+) {
+	t.Helper()
+	page, err := res.List(ctx, resource.Query{})
+	if err != nil || len(page.Records) != 4 {
+		t.Fatalf("list (%s): len=%d err=%v", wantPrefix, len(page.Records), err)
+	}
+	for _, rec := range page.Records {
+		if !strings.HasPrefix(fmt.Sprint(rec.Values["code"]), wantPrefix) {
+			t.Fatalf("pool %s leaked foreign row: %+v", wantPrefix, rec.Values)
+		}
+		if _, leaked := rec.Values[hiddenKey]; leaked {
+			t.Fatalf("pool %s leaked hidden %s: %+v", wantPrefix, hiddenKey, rec.Values)
+		}
 	}
 }
 

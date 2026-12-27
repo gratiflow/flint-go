@@ -27,6 +27,30 @@ func TestNewPasswordGuidance(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("expected one new password hint, got %d", count)
 	}
+
+	// Custom Argon2id max-byte limit must reflect dynamically in both EN and RU hints.
+	wantEN256 := "Use at least 12 characters and at most 256 bytes."
+	wantRU256 := "Используйте не менее 12 символов и не более 256 байт."
+	customGuestEN := guestScreenBuilder{lang: "en", maxPasswordBytes: 256}
+	if got := customGuestEN.password(accountPasswordField, "Password").Hint; got != wantEN256 {
+		t.Fatalf("unexpected EN 256-byte guest hint: %q", got)
+	}
+	customGuestRU := guestScreenBuilder{lang: "ru", maxPasswordBytes: 256}
+	if got := customGuestRU.password(accountPasswordField, "Password").Hint; got != wantRU256 {
+		t.Fatalf("unexpected RU 256-byte guest hint: %q", got)
+	}
+	customView := securityAccountView(accountSecurityState{Section: securitySectionName, MaxPasswordBytes: 256}, "ru")
+	found256 := false
+	for _, section := range customView.Sections {
+		for _, input := range section.Inputs {
+			if input.Name == accountPasswordField && input.Hint == wantRU256 {
+				found256 = true
+			}
+		}
+	}
+	if !found256 {
+		t.Fatal("expected 256-byte RU hint in account security view")
+	}
 }
 
 func TestNewPasswordIssue(t *testing.T) {

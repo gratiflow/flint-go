@@ -1,20 +1,29 @@
 package adminauth
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/gratiflow/flint-go/internal/adminauth"
 )
 
 const (
-	accountPasswordField    = "password"
-	securityOTPAutocomplete = "one-time-code"
-	securityNewPassword     = "new-password"
-	securityConfirmField    = "confirm"
-	securityCodeField       = "code"
-	accountEmailField       = "email"
-	lengthRequirementHint   = "Use at least 12 characters and at most 72 bytes."
+	accountPasswordField     = "password"
+	securityOTPAutocomplete  = "one-time-code"
+	securityNewPassword      = "new-password"
+	securityConfirmField     = "confirm"
+	securityCodeField        = "code"
+	accountEmailField        = "email"
+	lengthRequirementHint    = "Use at least 12 characters and at most 72 bytes."
+	lengthRequirementHintFmt = "Use at least 12 characters and at most %d bytes."
 )
+
+func passwordLengthHint(locale string, maxBytes int) string {
+	if maxBytes <= 0 || maxBytes == 72 {
+		return Text(locale, lengthRequirementHint)
+	}
+	return fmt.Sprintf(Text(locale, lengthRequirementHintFmt), maxBytes)
+}
 
 type securityInput struct {
 	Name         string `json:"name"`
@@ -58,6 +67,7 @@ type accountSecurityState struct {
 	Linked                                                  []string
 	SSOOnly, SSOFresh                                       bool
 	SSOReauthURL                                            string
+	MaxPasswordBytes                                        int
 }
 
 func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
@@ -103,7 +113,7 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 		hints := []string{t("Sign in again after changing your password.")}
 		add("security-password-heading", "Change password", hints, extendSecurityInputs(reauth,
 			securityInput{
-				Name: accountPasswordField, Label: t("New password"), Hint: t(lengthRequirementHint),
+				Name: accountPasswordField, Label: t("New password"), Hint: passwordLengthHint(locale, state.MaxPasswordBytes),
 				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			},
 			securityInput{

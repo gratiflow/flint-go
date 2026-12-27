@@ -1132,7 +1132,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### controllers.TreePickerController
 
-`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L463)
+`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L474)
 
 ### controllers.TreePickerState
 

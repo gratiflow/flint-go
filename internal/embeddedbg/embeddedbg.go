@@ -235,7 +235,10 @@ func resolveQueueWorkers(ctx context.Context, specs []QueueWorker) ([]resolvedQu
 		if conn == "" {
 			conn = native.DefaultConnection()
 		}
-		queues := slices.Clone(spec.Queues)
+		queues := make([]string, len(spec.Queues))
+		for i, name := range spec.Queues {
+			queues[i] = strings.TrimSpace(name)
+		}
 		if len(queues) == 0 {
 			if def, ok := native.QueueOf(conn); ok && def != "" {
 				queues = []string{def}

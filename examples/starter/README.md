@@ -610,7 +610,7 @@ FLINT_LOW_MEMORY_BUILD=true
 # GOMEMLIMIT=1400MiB
 ```
 
-`compose.dokploy.yaml` forwards `FLINT_LOW_MEMORY_BUILD` and `GOMEMLIMIT` exclusively as Docker build arguments (`admin.build.args`). They are never added to the runtime container environment, and `worker` continues to reuse the single built image.
+`compose.dokploy.yaml` forwards `FLINT_LOW_MEMORY_BUILD` (strictly lowercase `true` or `false`) and `GOMEMLIMIT` exclusively as Docker build arguments (`admin.build.args`). They are never added to the runtime container environment, and `worker` continues to reuse the single built image.
 
 When `FLINT_LOW_MEMORY_BUILD=true`, [Dockerfile](Dockerfile) changes the build in four ways while keeping default builds (`FLINT_LOW_MEMORY_BUILD=false`) unchanged:
 
@@ -619,7 +619,7 @@ When `FLINT_LOW_MEMORY_BUILD=true`, [Dockerfile](Dockerfile) changes the build i
 - **Single-package Go compilation:** Sets `GOMAXPROCS=2`, passes `-p=1`, and sets `GOMEMLIMIT` (default `1500MiB`) to limit peak compiler RSS without excessive GC thrashing.
 - **Smaller binary and linker peak:** Adds `-s -w` to `-ldflags` alongside the existing source revision and branch flags. Go runtime stack traces (function names, files and line numbers) remain intact; only DWARF debug tables for external debuggers are omitted.
 
-In a cold multi-stage Linux BuildKit container with **zero swap**, the Starter image builds cleanly under both a hard 4 GiB limit (default mode: ~3.29 GiB cgroup peak including page cache in ~244s; low-memory mode: ~3.01 GiB cgroup peak in ~392s, 80.3 MiB binary vs 117.8 MiB) and a hard 2 GiB limit with `FLINT_LOW_MEMORY_BUILD=true` and `GOMEMLIMIT=1400MiB` (~2.05 GiB peak, zero OOM kills).
+In a cold multi-stage Linux BuildKit container with **zero swap**, the Starter image builds cleanly under both a hard 4096 MiB limit (default mode: 3292 MiB cgroup peak including page cache in ~244s; low-memory mode with `GOMEMLIMIT=1800MiB`: 3006 MiB cgroup peak in ~392s, 80.3 MiB binary vs 117.8 MiB) and a hard 2048 MiB limit with `FLINT_LOW_MEMORY_BUILD=true` and `GOMEMLIMIT=1400MiB` (bounded at the 2048 MiB cgroup cap in ~286s, zero OOM kills).
 
 > [!NOTE]
 > `examples/starter/Dockerfile` applies only to the Starter image. Host applications that maintain their own `Dockerfile` should apply the same stage serialization and Go build flags, and organize large resource sets into domain packages as described in [Scaling large resource panels](../../docs/resources.md#scaling-large-resource-panels).

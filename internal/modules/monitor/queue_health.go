@@ -14,6 +14,7 @@ import (
 const (
 	defaultQueueHealthWarnLag = 2 * time.Minute
 	defaultQueueHealthFailLag = 10 * time.Minute
+	defaultQueueName          = "default"
 )
 
 // QueueHealthConfig configures a read-only [HealthSource] that checks native
@@ -68,8 +69,12 @@ func QueueHealthSource(cfg QueueHealthConfig) HealthSource {
 			now := safeNow(ctx)
 			results := make([]HealthCheckResult, 0, len(targets)+len(snapshots))
 			if len(targets) > 0 {
-				native := queue.From(ctx)
+				native, ok := safeQueueManager(ctx)
 				for _, target := range targets {
+					if !ok || native == nil {
+						results = append(results, unavailableNativeQueueHealth(target, now))
+						continue
+					}
 					results = append(results, checkNativeQueueHealth(ctx, native, target, now, warnLag, failLag))
 				}
 			}
@@ -98,7 +103,7 @@ func checkNativeQueueHealth(
 		if def, ok := native.QueueOf(conn); ok && def != "" {
 			queueName = def
 		} else {
-			queueName = "default"
+			queueName = defaultQueueName
 		}
 	}
 	name := conn + ":" + queueName
@@ -111,7 +116,7 @@ func checkNativeQueueHealth(
 		res.Summary = "Queue connection unavailable"
 		return res
 	}
-	counts, supported, err := native.Sizes(ctx, conn, target.Queue)
+	counts, supported, err := native.Sizes(ctx, conn, queueName)
 	if err != nil {
 		res.Status = HealthFailed
 		res.Summary = "Queue status unavailable"
@@ -137,6 +142,11 @@ func checkSnapshotQueueHealth(
 		label = name
 	}
 	res := HealthCheckResult{Name: name, Label: label, CheckedAt: now}
+	if src.Read == nil {
+		res.Status = HealthFailed
+		res.Summary = "Queue snapshot reader is not configured"
+		return res
+	}
 	snap, err := src.Read(ctx)
 	if err != nil {
 		res.Status = HealthFailed
@@ -176,6 +186,42 @@ func classifyQueueLag(
 	res.Status = HealthOK
 	res.Summary = fmt.Sprintf("%d pending, %d active", ready, active)
 	return res
+}
+
+func unavailableNativeQueueHealth(target QueueMonitorTarget, now time.Time) HealthCheckResult {
+	conn := strings.TrimSpace(target.Connection)
+	if conn == "" {
+		conn = defaultQueueName
+	}
+	queueName := strings.TrimSpace(target.Queue)
+	if queueName == "" {
+		queueName = defaultQueueName
+	}
+	name := conn + ":" + queueName
+	label := strings.TrimSpace(target.Title)
+	if label == "" {
+		label = name
+	}
+	return HealthCheckResult{
+		Name:      name,
+		Label:     label,
+		Status:    HealthFailed,
+		Summary:   "Queue manager unavailable",
+		CheckedAt: now,
+	}
+}
+
+func safeQueueManager(ctx context.Context) (q *queue.Queue, ok bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	defer func() {
+		if recover() != nil {
+			q = nil
+			ok = false
+		}
+	}()
+	return queue.From(ctx), true
 }
 
 func safeNow(ctx context.Context) (now time.Time) {

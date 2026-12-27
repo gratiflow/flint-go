@@ -114,6 +114,7 @@
   "Two-step verification": "Двухфакторная защита",
   "Unlink {provider}": "Отвязать {provider}",
   "Use at least 12 characters and at most 72 bytes.": "Используйте не менее 12 символов и не более 72 байт.",
+  "Use at least 12 characters and at most %d bytes.": "Используйте не менее 12 символов и не более %d байт.",
   "Verification code": "Код подтверждения",
   "Verification expired": "Время подтверждения истекло",
   "Verification method": "Способ подтверждения",

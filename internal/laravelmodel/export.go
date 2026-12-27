@@ -231,7 +231,7 @@ func (c *exportConfig) compile(fields []binding, hasAccessScopes bool) error {
 			return fmt.Errorf("unknown or duplicate export field %q", key)
 		}
 		b := fields[n]
-		if !b.readablePrimitive() || b.field.HideOnIndex || b.field.Kind == resource.MultiSelect {
+		if b.aggregate || !b.readablePrimitive() || b.field.HideOnIndex || b.field.Kind == resource.MultiSelect {
 			return fmt.Errorf("unsupported export field %q", key)
 		}
 		c.columns[i] = b
@@ -333,6 +333,13 @@ func exportCellsFor(
 		}
 		field = reflect.Indirect(field)
 		if !field.IsValid() {
+			continue
+		}
+		switch b.field.Kind {
+		case resource.Date, resource.DateTime, resource.Decimal:
+			if v, ok := b.publicExtraValue(field); ok {
+				cells[i] = v
+			}
 			continue
 		}
 		switch field.Kind() {
@@ -471,7 +478,6 @@ func (e *modelExporter[T]) prepareExport(
 	if selection.RecordIDs != nil {
 		builder = builder.WhereIn(e.s.key.field.Column, selection.RecordIDs)
 	}
-	builder = e.s.withAggregatesFor(builder, projection.schemaFP)
 	return builder, projection, nil
 }
 

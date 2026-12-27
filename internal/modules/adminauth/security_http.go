@@ -281,6 +281,7 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 		Section: section, Action: action, Email: a.Email, PendingEmail: target, Message: message,
 		LoginURL: h.config.LoginURL, Factor: factor, Mail: s.Mail != nil, Providers: h.config.Providers, Linked: linked,
 		SSOOnly: ssoOnly, SSOFresh: ssoFresh, SSOReauthURL: ssoReauthURL,
+		MaxPasswordBytes: adminauth.PasswordHasherFrom(r.Context()).MaxPasswordBytes(),
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)

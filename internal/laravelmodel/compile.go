@@ -360,6 +360,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err := validateCompiledModel(def, &options, fields); err != nil {
 		return nil, err
 	}
+	if err := validateAggregates[T](aggregates); err != nil {
+		return nil, err
+	}
 	filters, err := compileFilters(fields, options.Filters, options.DefaultFilters)
 	if err != nil {
 		return nil, err

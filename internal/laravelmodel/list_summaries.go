@@ -25,7 +25,7 @@ func validateFieldSummaries(fields []binding) error {
 		if len(b.field.Summaries) == 0 {
 			continue
 		}
-		if !b.field.Read || b.field.HideOnIndex || b.relation || b.projection != nil {
+		if !b.field.Read || b.field.HideOnIndex || b.relation || b.aggregate || b.projection != nil {
 			return fmt.Errorf("field %q: summaries require a readable, visible scalar column", b.field.Key)
 		}
 		seen := make(map[resource.SummaryKind]bool, len(b.field.Summaries))

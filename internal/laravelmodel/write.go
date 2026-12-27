@@ -590,7 +590,7 @@ func (s *store[T]) syncBeforeSave(before, after T, target db.Values) {
 		if err1 != nil || err2 != nil {
 			continue
 		}
-		if !reflect.DeepEqual(oldField.Interface(), newField.Interface()) {
+		if !fieldValuesEqual(oldField.Interface(), newField.Interface()) {
 			target[col] = newField.Interface()
 		}
 	}

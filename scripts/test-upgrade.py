@@ -407,10 +407,14 @@ for client in clients:
 # Host apps upgrading across Laravel Go v0.5.0 -> v0.6.0+ apply the documented
 # Middleware.Proxies -> Middleware.TrustedProxies rename before upgrading.
 proxy_file = host / "bootstrap/proxy.go"
-if proxy_file.is_file() and re.search(r"(?m)^\s*go\.laravel\.com\s+v0\.(?:[6-9]|[1-9]\d+)\.", (current / "go.mod").read_text()):
+if proxy_file.is_file() and re.search(
+    r"(?m)^\s*go\.laravel\.com\s+v(?:[1-9]\d*\.\d+|0\.(?:[6-9]|[1-9]\d+))\.",
+    (current / "go.mod").read_text(),
+):
     proxy_text = proxy_file.read_text()
-    if "m.Proxies" in proxy_text:
-        proxy_file.write_text(proxy_text.replace("m.Proxies", "m.TrustedProxies"))
+    updated_proxy = re.sub(r"\bm\.Proxies\b", "m.TrustedProxies", proxy_text)
+    if updated_proxy != proxy_text:
+        proxy_file.write_text(updated_proxy)
 original = sources(host)
 rebuilt = build(current, "v0.0.0-upgrade.2", True)
 check_unchanged(original, sources(host), "host upgrade")

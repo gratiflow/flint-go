@@ -72,10 +72,17 @@ func guestAuthPage(
 		guest.SetSession(nil)
 		defer guest.SetSession(session)
 	}
-	doc.View = makeGuestScreen(
-		screen, title, notice, panelweb.BasePath(r.Context()),
-		language, appearance.Mode, appearance.Locales, data,
-	)
+	doc.View = makeGuestScreen(guestScreenParams{
+		screen:           screen,
+		title:            title,
+		notice:           notice,
+		base:             panelweb.BasePath(r.Context()),
+		lang:             language,
+		mode:             appearance.Mode,
+		locales:          appearance.Locales,
+		maxPasswordBytes: adminauth.PasswordHasherFrom(r.Context()).MaxPasswordBytes(),
+		data:             data,
+	})
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return web.Fail(err)
