@@ -143,9 +143,10 @@ func newDeclarations() settings.Config {
 	return cfg
 }
 
-func settingsPanel(t *testing.T, dsn string, m *settings.Manager) *laraveltest.Client {
+func settingsPanel(t *testing.T, dsn string, m *settings.Manager, extra ...flint.Module) *laraveltest.Client {
 	t.Helper()
-	manifest := `{"client":"react","contract":9,"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form"]}`
+	manifest := `{"client":"react","contract":9,"pages":["Flint/Root","Flint/Error","Flint/Resources/Index",
+		"Flint/Resources/Form","Flint/Settings/Index","Flint/Settings/ServiceKeys"]}`
 	panel := flint.New(flint.Config{
 		TablePrefix: "office_",
 		ClientFS: fstest.MapFS{
@@ -157,7 +158,7 @@ func settingsPanel(t *testing.T, dsn string, m *settings.Manager) *laraveltest.C
 			return flint.Principal{Namespace: "staff", Subject: r.Header.Get("X-Test-Staff")}, true, nil
 		},
 		Authorize: func(context.Context, flint.Principal) error { return nil },
-	}, flint.CRUD(m.Resource()))
+	}, append([]flint.Module{flint.CRUD(m.Resource())}, extra...)...)
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": dsn, "SESSION_DRIVER": "memory"}))
 	app.Command("migrate --force").AssertSuccessful()

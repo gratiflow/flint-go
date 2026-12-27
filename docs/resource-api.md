@@ -78,6 +78,101 @@ Choose **Settings → Personal settings → API tokens** to create or revoke you
 
 A guest operation requires an explicit entry in `Guest`. For a public submission form enable only `Create`, supply its allowed fields and omit list and detail. An `Authorization` header always selects authentication. If the host accepts other credentials, set `HasCredentials` to detect their presence, including empty and malformed values. For example, return `len(r.Header.Values("X-API-Key")) > 0`. Check the actual value in `Authenticate` and reject ambiguous sources. Failed authentication cannot fall back to guest access. When Laravel has already identified a user, the verified principal must match that user in both namespace and ID. If configured, `Authorize` also runs for guests. Enforce request limits in the host.
 
+## Service keys for integrations
+
+Use a service client when an integration needs its own credentials independently of a staff or site account. A client can have several named keys. Each key keeps its ID when its secret changes.
+
+Flint uses [github.com/assurrussa/api v0.2.0](https://github.com/assurrussa/api/blob/v0.2.0/README.md) for client management, issuance, verification and operation receipts. The upstream PostgreSQL adapter has its own pool and migrations. Flint's `api/keystore` uses the primary Laravel Go connection in the supplied context and its own tables for SQLite, PostgreSQL or MySQL. Existing upstream tables require a separate migration plan. You can use this store directly with the upstream manager. The optional `api/servicekeys` package adds Resource API authentication, rotation policies and a settings module.
+
+Import `github.com/assurrussa/api` as `keys`, plus `github.com/gratiflow/flint-go/api/keystore` and `github.com/gratiflow/flint-go/api/servicekeys`. Add this before `api.New` in the first example. Extend the model's row policy for the `inventory` audience and the permitted client IDs.
+
+```go
+store, err := keystore.New(keystore.Config{})
+if err != nil {
+    return err
+}
+options.Migrations = append(options.Migrations, store.Migration())
+svc, err := servicekeys.New(store, servicekeys.Config{
+    Keys: keys.Config{
+        Scopes: []string{"catalog:read"},
+        DefaultTTL: 24 * time.Hour, MaxTTL: 90 * 24 * time.Hour,
+    },
+})
+if err != nil {
+    return err
+}
+publications = append(publications, api.Publication{
+    Name: "inventory", Resource: "products", Path: "/inventory/products",
+    List: []string{"id", "name"}, Authenticate: svc.Authenticate,
+    Authorize: func(ctx context.Context, op api.Operation) error {
+        caller, ok := api.Current(ctx)
+        if ok && op == api.List && slices.Contains(caller.Scopes, "catalog:read") {
+            return nil
+        }
+        return resource.ErrForbidden
+    },
+})
+```
+
+Run the host migrations before accepting requests. Share the same installation prefix (default `flint_`), database and scope catalog across processes. After draining requests and jobs, call `svc.Close()`. The service starts no scheduler. A replacement `servicekeys.Store` must commit the receipt, key change and rotation policy together.
+
+Send one `Authorization: Bearer` header. Each request checks the primary database. The effective scopes are the intersection of the key, the client and the current Go catalog. The principal namespace is `flint-service` and the subject is the client ID. For a managed publication, explicitly call `manager.Enroll(ctx, "inventory", servicekeys.Identity(cred))` as an authorized operator with a trusted credential from `svc.Manager().Credential`. Rotation preserves this grant. Issuing a key alone grants no access to a managed publication.
+
+### Manage keys with or without the panel
+
+In a trusted host command, use `svc.Manager().CreateClient`, then `svc.Manager().IssueOnce(ctx, operationID, request)` with a `keys.IssueRequest` containing the client ID, name and scopes. Save the returned `Issued.Token` directly in the integration's secret store when `Issued != nil`. Keep it out of logs, queue payloads and notifications.
+
+For a panel with settings, append the module to the existing modules. The same module works with independent login and host staff authentication.
+
+```go
+modules = append(modules, svc.Module(authorizeServiceKeys))
+panel := flint.New(panelConfig, modules...)
+options.Packages = append(options.Packages, panel)
+```
+
+Supply `authorizeServiceKeys(context.Context, servicekeys.Permission) error` to check the current operator. Require `servicekeys.View` to read and both `View` and `Manage` to make changes. Deny unauthorized operators with `resource.ErrForbidden`. Deploy React or Vue assets containing `Flint/Settings/ServiceKeys`. The screen requires `MaxTTL` of at least one day.
+
+1. Open **Settings → Project settings → Service keys** and select **Create client**.
+2. Choose the client's scopes, then select **Issue key**. Set a name, scopes and lifetime in whole days. Copy the secret before closing the dialog.
+3. Use **Rotate key** to replace a secret. Switch the integration before confirming a pending rotation. Disabling a client suspends access and discards pending versions. Enabling it restores only valid, unrevoked keys. Revoking a key permanently disables all its versions.
+
+![The Warehouse key awaits confirmation in the React test application](service-keys-react.png)
+
+Omit `svc.Module` to remove the panel routes while keeping the API, host commands and stored credentials.
+
+## Rotate service keys and recover interrupted operations
+
+Call `svc.Rotate(ctx, job)` with a `servicekeys.Job` containing a stable `OperationID`, `CredentialID` and current `Generation`. The default plan waits up to 24 hours for the operator or trusted host to confirm, then retires the old version immediately on confirmation. A missing confirmation rolls back the pending version. Set `Plan: rotationPlan` in `servicekeys.Config` to override this per integration, using `cred.ClientID` to select the policy.
+
+```go
+func rotationPlan(_ context.Context, cred keys.Credential) (servicekeys.Plan, error) {
+    return servicekeys.Plan{
+        Policy: keystore.Policy{
+            Strategy: keystore.OnConfirmation, Confirmation: keystore.FirstSuccess,
+            Timeout: time.Hour, Fallback: keystore.Grace, Extension: 15 * time.Minute,
+        },
+        Overlap: 10 * time.Minute,
+    }, nil
+}
+```
+
+| Choice | Effect |
+| --- | --- |
+| `OnConfirmation` or `OnIssue` | The previous version's overlap starts at confirmation or issuance. With `OnIssue`, `Overlap` must cover `Timeout + Extension`. No overlap extends a version past its original expiry. |
+| `Operator`, `Host` or `Explicit` | Accept an operator in the panel, an authenticated host calling `svc.Confirm(ctx, operationID, versionID)`, or either source. The host authenticates its own callback. |
+| `FirstSuccess` | Confirm after an authorized Resource API operation returns a successful 2xx response using the new version. A verification alone leaves the rotation pending. |
+| `Rollback`, `Grace` or `Custom` | Roll back at timeout, extend the confirmation window, or reserve the extension for a host `Decide` callback. Both extensions require a positive duration. The unconfirmed key stops working at the hard deadline or an earlier expiry, even without a worker. |
+
+The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` carries event metadata. Check the stored operation and rotation state after interruptions.
+
+Call `Dispatch`, `Tick` and `Sweep` outside a surrounding transaction. They return `keys.ErrConflict` inside one. Manual rotation and confirmation defer notifications to the outer commit. Delivery and decision callbacks must respect context cancellation. Treat notifications as best effort and deduplicate by operation, event kind and state.
+
+For `FirstSuccess`, keep the API package's response observer outside any middleware that can replace the response. Append such middleware to the Laravel stack. If you prepend global middleware, call `api.ObserveResponses(m)` last in the host middleware configuration. Change the existing response in place. A replacement object, even another 2xx, leaves rotation pending. The signal means the application produced a successful response. It cannot prove network delivery or a fleet-wide rollout. Prefer explicit confirmation for clients with multiple instances.
+
+- **Lost response.** Read `svc.Manager().Operation(ctx, operationID)` or retry the same request with the same ID and generation. A missing receipt can mean the operation is still in flight. A replay returns only the receipt. If the secret is lost, revoke the unusable key or cancel a pending rotation before issuing a replacement.
+- **Delivery failure.** `servicekeys.ErrDelivery` leaves delivery uncertain. Check `store.Rotation(ctx, operationID)` and the integration. A trusted host can discard a pending version with `store.Resolve(ctx, operationID, versionID, keystore.Cancel)`. A retry cannot redeliver the secret.
+- **Expired rotation.** Run `svc.Sweep(ctx)` or use **Roll back expired rotation** after the hard deadline. Only one pending rotation is allowed per key. Reload its generation before starting another rotation. Rollback never decreases it.
+
 ## Manage publications from the panel
 
 For code-only configuration, omit `Settings`. To allow live editing, import `github.com/gratiflow/flint-go/api/settings` and pass the same declarations to both processes.
@@ -98,7 +193,7 @@ options.Migrations = append(options.Migrations, manager.Migration())
 
 Run migrations, then call `manager.Seed(ctx)` from a trusted command and check its error. Register `manager.Resource()` with the panel's CRUD resources. Pass `Settings: manager.Settings` to `api.New`. The example lets an authorized manager disable the storefront, narrow fields and lower the page size. Use `manager.ReadForUpdate` and `manager.Update` for revision-checked changes from Go. See [settings options and examples](../api/settings/README.md).
 
-For authenticated requests to a managed publication, set `Grant: manager.Grant` on `api.Config`. A trusted operator must call `manager.Enroll(ctx, name, identity)` at issuance or explicit enrollment. The verified identity includes a principal and `CredentialID`. Both built-in token adapters derive it with `api.BearerID(raw)`. Never store the raw value. Enrollment fixes the maximum permissions for this credential. Widening live settings does not expand them. Use `manager.RevokeGrant` to end that enrollment. Guest operations still use the current public policy.
+For authenticated requests to a managed publication, set `Grant: manager.Grant` on `api.Config`. A trusted operator must call `manager.Enroll(ctx, name, identity)` at issuance or explicit enrollment. The verified identity includes a principal and `CredentialID`. The personal token adapters `api.LaravelToken` and `api.Bearer` derive it with `api.BearerID(raw)`. Never store the raw value. Enrollment fixes the maximum permissions for this credential. Widening live settings does not expand them. Use `manager.RevokeGrant` to end that enrollment. Guest operations still use the current public policy.
 
 The API reads committed rules on every request. A missing managed row or unavailable store blocks the request. Stored restrictions and the caller's `Identity.Restrictions` can only narrow the Go declaration. A nil list inherits its ceiling. An empty list grants nothing. Remove the settings screen independently of the reader to retain existing restrictions. A host can replace the reader with its own `api.Config.Settings` function.
 

@@ -1353,6 +1353,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 - `Flint/Settings/Notifications`
 - `Flint/Settings/Profile`
 - `Flint/Settings/Security`
+- `Flint/Settings/ServiceKeys`
 - `Flint/Settings/Typed`
 - `Flint/StaffProfiles`
 - `Flint/UIGallery`

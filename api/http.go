@@ -10,7 +10,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
@@ -22,6 +24,45 @@ import (
 type result struct {
 	status int
 	body   any
+}
+
+type responseObserver struct{}
+
+// ObserveResponses puts the API response observer outside middleware that
+// may replace a response. Register installs it automatically. Hosts that
+// prepend global middleware or rebuild the stack should call this last.
+func ObserveResponses(m *laravel.Middleware) {
+	m.Global.Remove(responseObserver{})
+	m.Global.Prepend(responseObserver{})
+}
+
+// A handler's Then hooks run before outer middleware and can still be
+// followed by an error or a replacement response. Remember the response
+// that actually left the middleware stack. Multiple API packages share
+// one observation. Timed-out handlers must never claim success.
+func (key responseObserver) Handle(r *web.Request, next web.Next) *web.Response {
+	if r.Context().Value(key) != nil {
+		return next(r)
+	}
+	var final atomic.Pointer[web.Response]
+	res := next(r.WithContext(context.WithValue(r.Context(), key, &final)))
+	final.Store(res)
+	return res
+}
+
+func notifySuccess(ctx context.Context, response *web.Response) {
+	caller, ok := Current(ctx)
+	final, _ := ctx.Value(responseObserver{}).(*atomic.Pointer[web.Response])
+	if !ok || caller.AfterSuccess == nil || final == nil || response == nil {
+		return
+	}
+	laravel.OnFinish(ctx, func(done context.Context) error {
+		if final.Load() == response && response.Cause() == nil && done.Err() == nil &&
+			(response.Status == 0 || response.Status >= http.StatusOK && response.Status < http.StatusMultipleChoices) {
+			caller.AfterSuccess(done)
+		}
+		return nil
+	})
 }
 
 func (e endpoint) serve(r *web.Request) *web.Response {
@@ -42,6 +83,7 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 	default:
 		response = web.JSON(out.body).WithStatus(out.status)
 	}
+	notifySuccess(ctx, response)
 	return response.WithHeader("Cache-Control", "private, no-store")
 }
 

@@ -167,11 +167,22 @@ func queryAPI() api.Config {
 
 func newApp(t *testing.T, cfg api.Config) *laraveltest.Client {
 	t.Helper()
+	return newAppWithMiddleware(t, cfg, nil)
+}
+
+func newAppWithMiddleware(t *testing.T, cfg api.Config, outer web.Middleware) *laraveltest.Client {
+	t.Helper()
 	server, err := api.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := laraveltest.New(t, laravel.Options{
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			if outer != nil {
+				m.Global.Prepend(outer)
+				api.ObserveResponses(m)
+			}
+		},
 		Drivers:  []db.Driver{sqlite.Driver},
 		Packages: []laravel.Package{server},
 		Routes: laravel.Routes{Web: func(router *routing.Router, _ *config.Config) {

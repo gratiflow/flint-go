@@ -113,6 +113,12 @@ def prepare(app, env, commit, direct, archives, source, release):
         output(app, env, GO, 'mod', 'init', 'example.test/' + app.name)
         imports = ''.join(f'import _ "{path}"\n' for path in direct)
         (app / 'main.go').write_text(f'package main\n{imports}\nfunc main() {{}}\n')
+        if app.name == 'core':
+            isolated = app / 'standalone'
+            isolated.mkdir()
+            fixture = subprocess.check_output(['git', 'show', commit + ':testdata/integrations/keystore_test.go'],
+                                              cwd=ROOT, env=env)
+            (isolated / 'keystore_test.go').write_bytes(fixture)
     output(app, env, GO, 'mod', 'edit', *(f'-require={path}@{v}' for path, v in direct.items()))
     # Keep audited transitive checksums. Flint itself comes from the selected
     # archives with independent checksums verified after resolution.
@@ -216,6 +222,15 @@ def check(work, report, source=ROOT, release=None):
         prepare(app, case, report['commit'], direct, archives, source, release)
         selected, shared = install(app, case, expected, archives)
         checks = []
+        if name == 'core':
+            deps = output(app, case, GO, 'list', '-mod=readonly', '-deps', '-test', './standalone').splitlines()
+            imported = {path for path in deps if path == CORE or path.startswith(CORE + '/')}
+            if imported != {CORE + '/api/keystore'}:
+                raise SystemExit(f'Unexpected Flint packages in the standalone Laravel store: {imported}')
+            exercise(app, case, './standalone', ['TestStandaloneLaravelStore'])
+            base = output(app, case, GO, 'list', '-mod=readonly', '-deps', '.').splitlines()
+            if 'github.com/assurrussa/api' in base:
+                raise SystemExit('A base install unexpectedly imports service keys')
         if name == 'analytics':
             exercise(app, case, ANALYTICS, ['TestReportLifecycle', 'TestServiceAccounts', 'TestConsent', 'TestSiteAccess',
                                            'TestRefreshDisconnect', 'TestSearchIndependent'])

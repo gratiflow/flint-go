@@ -3,6 +3,7 @@ module github.com/gratiflow/flint-go
 go 1.27.5
 
 require (
+	github.com/assurrussa/api v0.2.0
 	github.com/assurrussa/gocache v0.2.2
 	github.com/assurrussa/laravel-go-audit v0.1.0
 	github.com/assurrussa/laravel-go-excel v0.1.0

@@ -29,6 +29,12 @@ func (reg *Registry) compileSettings(modules []panelweb.Module) error {
 			if reg.SlotOwners[item.ID] != "" {
 				return fmt.Errorf("module %q: setting %q collides with a shell slot ID", module.ID, item.ID)
 			}
+			if item.PanelPath != "" {
+				if item.URL != "" || !panelweb.ValidBasePath(item.PanelPath) {
+					return fmt.Errorf("module %q: invalid panel path for %q", module.ID, item.ID)
+				}
+				item.URL = panelweb.URL(reg.basePath, item.PanelPath)
+			}
 			if err := validateSetting(item, reg.basePath); err != nil {
 				return fmt.Errorf("module %q: setting %q: %w", module.ID, item.ID, err)
 			}
@@ -195,6 +201,9 @@ func settingLink(r *web.Request, setting panelweb.Setting) string {
 	case panelweb.SettingInterface:
 		return panelweb.URL(panelweb.BasePath(r.Context()), panelweb.InterfacePath)
 	case panelweb.SettingSecurity, panelweb.SettingProject:
+		if setting.PanelPath != "" {
+			return panelweb.URL(panelweb.BasePath(r.Context()), setting.PanelPath)
+		}
 		return setting.URL
 	}
 	return ""

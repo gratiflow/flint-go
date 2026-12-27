@@ -702,6 +702,32 @@ const data = {
       ],
     },
   },
+  'Settings/ServiceKeys': {
+    serviceKeys: {
+      url: landing + '/service-keys',
+      back: landing,
+      backLabel: t('Back to settings', 'Назад к настройкам'),
+      canManage: true,
+      scopes: ['catalog:read', 'catalog:write'],
+      maxDays: 90,
+      nextUrl: landing + '/service-keys?after=client-1',
+      clients: [{
+        id: 'client-1',
+        name: t('Shop integration', 'Интеграция магазина'),
+        scopes: ['catalog:read'],
+        banned: false,
+        nextKeysUrl: landing + '/service-keys?client=client-1&afterKey=key-1',
+        keys: [{
+          id: 'key-1',
+          name: t('Catalog export', 'Экспорт каталога'),
+          scopes: ['catalog:read'],
+          generation: 2,
+          revoked: false,
+          pending: { operationId: 'op-1', versionId: 'v-2', deadline: when, canConfirm: true },
+        }],
+      }],
+    },
+  },
   'Settings/APITokensAdmin': {
     apiTokensAdmin: {
       url: landing + '/user-api-tokens',

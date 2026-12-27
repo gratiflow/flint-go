@@ -754,5 +754,35 @@
     "from": [
       "docs/resource-api.md"
     ]
+  },
+  {
+    "id": "service-keys",
+    "title": "Service keys for integrations",
+    "section": "service-keys-for-integrations",
+    "en": "How do I set up service keys with api/keystore and servicekeys.New for a Laravel Go integration without a panel?",
+    "ru": "Как настроить сервисные ключи для интеграций Laravel Go через api/keystore и servicekeys.New без панели?",
+    "evidence": [
+      "keystore.New",
+      "servicekeys.New",
+      "svc.Authenticate"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "key-rotation",
+    "title": "Service key rotation and recovery",
+    "section": "rotate-service-keys-and-recover-interrupted-operations",
+    "en": "How do I rotate service keys with servicekeys.Job, confirm on FirstSuccess and recover after a delivery failure?",
+    "ru": "Как настроить ротацию сервисных ключей через servicekeys.Job, подтверждение FirstSuccess и восстановление после сбоя доставки?",
+    "evidence": [
+      "servicekeys.Job",
+      "keystore.FirstSuccess",
+      "svc.Sweep"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
   }
 ]

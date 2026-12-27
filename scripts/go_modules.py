@@ -17,6 +17,7 @@ CHECK_MODULES = ('.', 'examples/starter', *ADAPTER_DIRS, 'examples/health')
 # disposable SQL fixtures and therefore must not execute concurrently with each
 # other or with integrations/authhub (which also uses FLINT_TEST_ADMIN_*).
 SHARED_DB_PACKAGES = (
+    CORE + '/api/servicekeys/internal/sqltest',
     CORE + '/e2etest',
     CORE + '/internal/adminauth',
     CORE + '/internal/rbacsql',
