@@ -60,7 +60,8 @@ func (e endpoint) admit(r *web.Request) (context.Context, endpoint, error) {
 		}
 	}
 	p := e.publication
-	if len(r.Header.Values("Authorization")) == 0 && slices.Contains(p.Guest, e.operation) {
+	if slices.Contains(p.Guest, e.operation) && len(r.Header.Values("Authorization")) == 0 &&
+		(p.HasCredentials == nil || !p.HasCredentials(r.WithContext(ctx))) {
 		if auth.ID(ctx) != "" {
 			return ctx, e, ErrUnauthenticated
 		}

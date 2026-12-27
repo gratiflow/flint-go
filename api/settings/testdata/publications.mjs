@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 
-const [modulePath, origin, login, locale] = process.argv.slice(2)
-const { chromium } = await import(pathToFileURL(modulePath))
+const { FLINT_FORM_ORIGIN: origin, FLINT_FORM_LOGIN: login, FLINT_FORM_LOCALE: locale } = process.env
+const { chromium } = await import(pathToFileURL(process.env.FLINT_PLAYWRIGHT_PACKAGE))
 const password = process.env.FLINT_FORM_FIXTURE_PASSWORD
 const index = '/admin/api-publications'
 const record = index + '/catalog'

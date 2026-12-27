@@ -35,7 +35,7 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L120)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L124)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
@@ -47,7 +47,7 @@ PublicationName lets model scopes distinguish audiences without inspecting URLs.
 
 ### WithAccess
 
-`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L267)
+`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L268)
 
 WithAccess attaches a host's verified decision in Publication.BindAccess. A nil decision is rejected by the publication before running any operation.
 
@@ -55,14 +55,14 @@ WithAccess attaches a host's verified decision in Publication.BindAccess. A nil 
 
 ### AccessDecision
 
-`type AccessDecision interface` · [Source](../../api/access.go#L260)
+`type AccessDecision interface` · [Source](../../api/access.go#L261)
 
 AccessDecision supplies resolved grants for a standalone host. Grants and Check must refer to the same verified caller and permission snapshot.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Check`](../../api/access.go#L262) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
-| [`Grants`](../../api/access.go#L261) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
+| [`Check`](../../api/access.go#L263) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
+| [`Grants`](../../api/access.go#L262) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
 
 ### Config
 
@@ -81,16 +81,16 @@ Config selects the model catalog, routes and optional live policy source. Resour
 
 ### Identity
 
-`type Identity struct` · [Source](../../api/api.go#L81)
+`type Identity struct` · [Source](../../api/api.go#L85)
 
 Identity is returned by a trusted verifier. Principal identifies the owner in its own namespace. Scopes are interpreted by the application's Authorize.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`CredentialID`](../../api/api.go#L82) | `string` |
-| [`Principal`](../../api/api.go#L83) | `flint.Principal` |
-| [`Scopes`](../../api/api.go#L84) | `[]string` |
-| [`Restrictions`](../../api/api.go#L85) | `*Restrictions` |
+| [`CredentialID`](../../api/api.go#L86) | `string` |
+| [`Principal`](../../api/api.go#L87) | `flint.Principal` |
+| [`Scopes`](../../api/api.go#L88) | `[]string` |
+| [`Restrictions`](../../api/api.go#L89) | `*Restrictions` |
 
 ### Operation
 
@@ -118,38 +118,39 @@ Publication exposes only named operations. Path is relative to Laravel's APIPref
 | [`Sorts`](../../api/api.go#L63) | `[]string` |
 | [`PageSize`](../../api/api.go#L64) | `int` |
 | [`Guest`](../../api/api.go#L65) | `[]Operation` |
-| [`Authenticate`](../../api/api.go#L66) | `func(*web.Request) (Identity, error)` |
-| [`BindAccess`](../../api/api.go#L69) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
-| [`Decide`](../../api/api.go#L72) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
-| [`Authorize`](../../api/api.go#L74) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
-| [`Respond`](../../api/api.go#L76) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
+| [`HasCredentials`](../../api/api.go#L69) | `func(*web.Request) bool` HasCredentials recognizes additional credential sources on guest routes. Report presence even for malformed or empty values. Authorization always selects Authenticate, regardless of this callback's result. |
+| [`Authenticate`](../../api/api.go#L70) | `func(*web.Request) (Identity, error)` |
+| [`BindAccess`](../../api/api.go#L73) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
+| [`Decide`](../../api/api.go#L76) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
+| [`Authorize`](../../api/api.go#L78) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
+| [`Respond`](../../api/api.go#L80) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
 
 ### Restrictions
 
-`type Restrictions struct` · [Source](../../api/api.go#L90)
+`type Restrictions struct` · [Source](../../api/api.go#L94)
 
 Restrictions can only narrow a publication. A nil slice inherits the Go ceiling. A present empty slice denies all entries, including the last field.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RequireGrant`](../../api/api.go#L91) | `bool` |
-| [`Disabled`](../../api/api.go#L92) | `bool` |
-| [`Operations`](../../api/api.go#L93) | `[]Operation` |
-| [`Guest`](../../api/api.go#L94) | `[]Operation` |
-| [`Fields`](../../api/api.go#L95) | `map[Operation][]string` |
-| [`Filters`](../../api/api.go#L96) | `[]string` |
-| [`Sorts`](../../api/api.go#L97) | `[]string` |
-| [`PageSize`](../../api/api.go#L98) | `int` |
+| [`RequireGrant`](../../api/api.go#L95) | `bool` |
+| [`Disabled`](../../api/api.go#L96) | `bool` |
+| [`Operations`](../../api/api.go#L97) | `[]Operation` |
+| [`Guest`](../../api/api.go#L98) | `[]Operation` |
+| [`Fields`](../../api/api.go#L99) | `map[Operation][]string` |
+| [`Filters`](../../api/api.go#L100) | `[]string` |
+| [`Sorts`](../../api/api.go#L101) | `[]string` |
+| [`PageSize`](../../api/api.go#L102) | `int` |
 
 ### Server
 
-`type Server struct` · [Source](../../api/api.go#L102)
+`type Server struct` · [Source](../../api/api.go#L106)
 
 Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Register`](../../api/api.go#L233) | `Register(app *go.laravel.com.Registrar) error` Register adds only the declared routes to the host API stack. |
+| [`Register`](../../api/api.go#L237) | `Register(app *go.laravel.com.Registrar) error` Register adds only the declared routes to the host API stack. |
 
 ## Constants
 

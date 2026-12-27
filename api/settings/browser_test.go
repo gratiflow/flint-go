@@ -33,25 +33,24 @@ import (
 const fixturePassword = "publication-form-fixture"
 
 func TestPublicationSettingsBrowser(t *testing.T) {
-	playwright := os.Getenv("FLINT_PLAYWRIGHT_PACKAGE")
 	if testing.Short() {
 		t.Skip("full browser suite")
 	}
-	if playwright == "" {
+	if os.Getenv("FLINT_PLAYWRIGHT_PACKAGE") == "" {
 		t.Fatal("set FLINT_PLAYWRIGHT_PACKAGE to the installed Playwright index.mjs")
 	}
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		for _, login := range []string{"laravel", "independent"} {
 			for _, locale := range []string{"en", "ru"} {
 				t.Run(string(client)+"/"+login+"/"+locale, func(t *testing.T) {
-					checkPublicationForm(t, playwright, client, login, locale)
+					checkPublicationForm(t, client, login, locale)
 				})
 			}
 		}
 	}
 }
 
-func checkPublicationForm(t *testing.T, playwright string, client flint.Client, login, locale string) {
+func checkPublicationForm(t *testing.T, client flint.Client, login, locale string) {
 	t.Helper()
 	dsn := "sqlite://" + filepath.Join(t.TempDir(), "catalog.sqlite")
 	cfg := declarations()
@@ -78,8 +77,9 @@ func checkPublicationForm(t *testing.T, playwright string, client flint.Client, 
 			return err
 		}
 		host.Start()
-		cmd := exec.CommandContext(running, "node", "testdata/publications.mjs", playwright, host.URL, login, locale)
-		cmd.Env = append(os.Environ(), "FLINT_FORM_FIXTURE_PASSWORD="+fixturePassword)
+		cmd := exec.CommandContext(running, "node", "testdata/publications.mjs")
+		cmd.Env = append(os.Environ(), "FLINT_FORM_FIXTURE_PASSWORD="+fixturePassword,
+			"FLINT_FORM_ORIGIN="+host.URL, "FLINT_FORM_LOGIN="+login, "FLINT_FORM_LOCALE="+locale)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			t.Logf("publication form: %s", output)
 			return err

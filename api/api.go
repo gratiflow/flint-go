@@ -51,19 +51,23 @@ type Config struct {
 // Publication exposes only named operations. Path is relative to Laravel's
 // APIPrefix. Nil field lists omit their routes. A non-nil list must have fields.
 type Publication struct {
-	Name         string
-	Resource     string
-	Path         string
-	List         []string
-	Detail       []string
-	Create       []string
-	Update       []string
-	Delete       bool
-	Filters      []string
-	Sorts        []string
-	PageSize     int
-	Guest        []Operation
-	Authenticate func(*web.Request) (Identity, error)
+	Name     string
+	Resource string
+	Path     string
+	List     []string
+	Detail   []string
+	Create   []string
+	Update   []string
+	Delete   bool
+	Filters  []string
+	Sorts    []string
+	PageSize int
+	Guest    []Operation
+	// HasCredentials recognizes additional credential sources on guest routes.
+	// Report presence even for malformed or empty values. Authorization always
+	// selects Authenticate, regardless of this callback's result.
+	HasCredentials func(*web.Request) bool
+	Authenticate   func(*web.Request) (Identity, error)
 	// BindAccess optionally attaches authoritative resource permissions for
 	// a verified caller, for example panel.BindResourceAccess.
 	BindAccess func(context.Context) (context.Context, error)

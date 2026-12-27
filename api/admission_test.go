@@ -120,6 +120,35 @@ func TestStatefulAPISeparatesSessionGuestAndToken(t *testing.T) {
 	app.NewBrowser().GetJSON("/api/catalog").AssertOK()
 }
 
+func TestGuestOperationRecognizesHostCredentials(t *testing.T) {
+	t.Parallel()
+	cfg := articleAPI()
+	p := &cfg.Publications[0]
+	p.HasCredentials = func(r *web.Request) bool {
+		return len(r.Header.Values("X-API-Key")) > 0
+	}
+	p.Authenticate = func(r *web.Request) (api.Identity, error) {
+		if len(r.Header.Values("Authorization")) != 0 || r.Header.Get("X-API-Key") != "partner" {
+			return api.Identity{}, api.ErrUnauthenticated
+		}
+		return api.Identity{Principal: flint.Principal{Namespace: "partners", Subject: "shop"}}, nil
+	}
+	p.Authorize = func(ctx context.Context, op api.Operation) error {
+		if caller, ok := api.Current(ctx); ok && caller.Principal.Subject == "shop" && op == api.Detail {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	app := newApp(t, cfg)
+	const path = "/api/catalog/1"
+	app.GetJSON(path).AssertOK()
+	app.WithHeader("X-API-Key", "partner").GetJSON("/api/catalog").AssertOK()
+	app.WithHeader("X-API-Key", "partner").GetJSON(path).AssertForbidden()
+	app.WithHeader("X-API-Key", "bad").GetJSON(path).AssertUnauthorized()
+	app.WithHeader("X-API-Key", "").GetJSON(path).AssertUnauthorized()
+	app.WithToken("invalid").GetJSON(path).AssertUnauthorized()
+}
+
 func TestPublicationCanDenyGuests(t *testing.T) {
 	t.Parallel()
 	cfg := articleAPI()
