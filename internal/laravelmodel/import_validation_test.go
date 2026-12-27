@@ -59,7 +59,7 @@ func importValidationFixture(t *testing.T) (context.Context, laravelmodel.Compil
 			}
 			return invalid, nil
 		},
-		Import: new(laravelmodel.ImportOptions[importProduct]).Fields("name", "code", "price").
+		Import: laravelmodel.Import[importProduct]().Fields("name", "code", "price").
 			MatchBy("code").Unique("name", "price").AllowCreate().AllowUpdate().
 			Authorize(func(context.Context) error { return nil }),
 	})

@@ -73,10 +73,10 @@ func (seen importValues) track(id, field, code, message string, line *importLine
 	line.conflict(field, code, message)
 }
 
-func (s *store[T]) previewImportFor(
+func (m *modelImporter[T]) previewImportFor(
 	ctx context.Context, req importing.Request, fields []importing.Field, allowed []string, schemaFP resolvedFieldPolicy,
 ) (importing.Preview, error) {
-	o := s.options.Import
+	o := &m.cfg
 	seen := o.newSeen()
 	var lines []*importLine
 	start := 0
@@ -86,7 +86,7 @@ func (s *store[T]) previewImportFor(
 		if len(batch) == 0 {
 			return nil
 		}
-		elapsed, err := s.measureImportBatchFor(ctx, batch, seen, allowed, schemaFP)
+		elapsed, err := m.measureImportBatchFor(ctx, batch, seen, allowed, schemaFP)
 		validating += elapsed
 		if err != nil {
 			return err
@@ -116,7 +116,7 @@ func (s *store[T]) previewImportFor(
 	if err := flush(); err != nil {
 		return importing.Preview{}, err
 	}
-	if err := o.checkFileCollations(ctx, seen.unique); err != nil {
+	if err := m.checkFileCollations(ctx, seen.unique); err != nil {
 		return importing.Preview{}, err
 	}
 	for _, line := range lines {
@@ -125,13 +125,13 @@ func (s *store[T]) previewImportFor(
 	if err := ctx.Err(); err != nil {
 		return importing.Preview{}, err
 	}
-	if o.apply && result.Ready && result.ErrorCount == 0 && s.historyEnabled(ctx) {
-		ctx, err = s.importProofContext(ctx)
+	if o.apply && result.Ready && result.ErrorCount == 0 && m.s.historyEnabled(ctx) {
+		ctx, err = m.importProofContext(ctx)
 		if err != nil {
 			return importing.Preview{}, err
 		}
 		req.Mapping = result.Mapping
-		result.Confirmation, err = importing.Sign(ctx, s.descriptor.Key, req, importDigest(lines))
+		result.Confirmation, err = importing.Sign(ctx, m.s.descriptor.Key, req, importDigest(lines))
 		if err != nil {
 			return importing.Preview{}, err
 		}
@@ -139,7 +139,7 @@ func (s *store[T]) previewImportFor(
 	return result, nil
 }
 
-func (o *ImportOptions[T]) newSeen() importSeen {
+func (o *importConfig) newSeen() importSeen {
 	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
 	for _, key := range o.unique {
 		seen.unique[key] = make(importValues)
@@ -147,33 +147,33 @@ func (o *ImportOptions[T]) newSeen() importSeen {
 	return seen
 }
 
-func (s *store[T]) measureImportBatchFor(
+func (m *modelImporter[T]) measureImportBatchFor(
 	ctx context.Context, batch []*importLine, seen importSeen, allowed []string, schemaFP resolvedFieldPolicy,
 ) (time.Duration, error) {
-	validation := s.options.Import.observer.Validate()
-	err := s.checkImportBatchFor(ctx, batch, seen, allowed, schemaFP)
+	validation := m.cfg.observer.Validate()
+	err := m.checkImportBatchFor(ctx, batch, seen, allowed, schemaFP)
 	return validation.Finish(0), err
 }
 
-func (s *store[T]) checkImportBatchFor(
+func (m *modelImporter[T]) checkImportBatchFor(
 	ctx context.Context, batch []*importLine, seen importSeen, allowed []string, schemaFP resolvedFieldPolicy,
 ) error {
-	o := s.options.Import
+	o := &m.cfg
 	if err := o.decodeBatchFor(ctx, batch, allowed); err != nil {
 		return err
 	}
-	matches, err := s.importMatches(ctx, batch)
+	matches, err := m.importMatches(ctx, batch)
 	if err != nil {
 		return err
 	}
 	for i, line := range batch {
 		if line.Status == "" {
-			if err := s.checkImportCandidateFor(ctx, line, matches[i], schemaFP); err != nil {
+			if err := m.checkImportCandidateFor(ctx, line, matches[i], schemaFP); err != nil {
 				return err
 			}
 		}
 	}
-	if err := s.checkImportUnique(ctx, batch, matches); err != nil {
+	if err := m.checkImportUnique(ctx, batch, matches); err != nil {
 		return err
 	}
 	// A duplicate must not suppress the row's own validation errors. Run
@@ -184,7 +184,7 @@ func (s *store[T]) checkImportBatchFor(
 	return nil
 }
 
-func (o *ImportOptions[T]) decodeBatchFor(ctx context.Context, batch []*importLine, allowed []string) error {
+func (o *importConfig) decodeBatchFor(ctx context.Context, batch []*importLine, allowed []string) error {
 	relations := make(map[string]map[string]string, len(o.relations))
 	for _, spec := range o.relations {
 		if !slices.Contains(allowed, spec.key) {
@@ -212,7 +212,7 @@ func (o *ImportOptions[T]) decodeBatchFor(ctx context.Context, batch []*importLi
 	return nil
 }
 
-func (o *ImportOptions[T]) decodeLineFor(line *importLine, relations map[string]map[string]string, allowed []string) {
+func (o *importConfig) decodeLineFor(line *importLine, relations map[string]map[string]string, allowed []string) {
 	line.values = make(db.Values)
 	line.keys = make(map[string]string, len(allowed))
 	for _, key := range allowed {
@@ -227,7 +227,7 @@ func (o *ImportOptions[T]) decodeLineFor(line *importLine, relations map[string]
 	}
 }
 
-func (o *ImportOptions[T]) deriveSlugsFor(line *importLine, fp resolvedFieldPolicy) {
+func (o *importConfig) deriveSlugsFor(line *importLine, fp resolvedFieldPolicy) {
 	for _, plan := range o.derivedSlugs {
 		column := o.columns[plan.target.field.Key]
 		if !fp.canCreate(column.field) {
@@ -269,7 +269,7 @@ func (c *importColumn) decodeValue(line *importLine, raw string, relations map[s
 	}
 }
 
-func (o *ImportOptions[T]) trackDuplicates(line *importLine, seen importSeen) {
+func (o *importConfig) trackDuplicates(line *importLine, seen importSeen) {
 	if id := importKey(o.match, line.keys); id != "" {
 		seen.matches.track(id, o.match[len(o.match)-1], "duplicate_key", "The file repeats this match key.", line)
 	}
@@ -334,13 +334,13 @@ func importKey(fields []string, values map[string]string) string {
 	return out.String()
 }
 
-func (s *store[T]) checkImportCandidateFor(
+func (m *modelImporter[T]) checkImportCandidateFor(
 	ctx context.Context, l *importLine, matched []T, schemaFP resolvedFieldPolicy,
 ) error {
-	o := s.options.Import
+	o := &m.cfg
 	for i := range matched {
 		for _, permission := range []resource.Operation{resource.List, resource.Import} {
-			if err := s.checkAccess(ctx, permission, &matched[i]); err != nil {
+			if err := m.s.checkAccess(ctx, permission, &matched[i]); err != nil {
 				return o.importProblem(l, err)
 			}
 		}
@@ -355,56 +355,57 @@ func (s *store[T]) checkImportCandidateFor(
 	if len(matched) == 1 {
 		candidate, op = matched[0], resource.Update
 		if o.apply {
-			id, err := s.id(reflect.ValueOf(candidate))
+			rv := reflect.ValueOf(candidate)
+			id, err := m.s.id(rv)
 			if err != nil {
 				return err
 			}
 			l.id = id
-			l.revision, _ = s.version(candidate)
-			l.stored = o.storedDigest(&candidate)
+			l.revision, _ = m.s.version(candidate)
+			l.stored = o.storedDigestValue(rv)
 		}
-		if s.isTrashed(candidate) {
+		if m.s.isTrashed(candidate) {
 			l.conflict(field, "trashed_match", "A matching record is in the trash.")
 			return nil
 		}
 	}
 	if op == resource.Create {
-		o.initializeMatch(&candidate, l)
+		o.initializeMatchValue(reflect.ValueOf(&candidate).Elem(), l)
 		o.deriveSlugsFor(l, schemaFP)
 		if l.Status != "" {
 			return nil
 		}
 	}
-	if err := s.validateImportFor(ctx, op, candidate, l.values, schemaFP); err != nil {
+	if err := m.validateImportFor(ctx, op, candidate, l.values, schemaFP); err != nil {
 		return o.importProblem(l, err)
 	}
 	l.Status = string(op)
 	if o.apply {
-		l.digest = s.lineDigestFor(l, schemaFP)
+		l.digest = o.lineDigestFor(m.s.descriptor.Fields, l, schemaFP)
 	}
 	return nil
 }
 
-func (s *store[T]) checkImportFieldWrite(op resource.Operation, original *T, changes db.Values, fp resolvedFieldPolicy) error {
+func (m *modelImporter[T]) checkImportFieldWrite(op resource.Operation, original *T, changes db.Values, fp resolvedFieldPolicy) error {
 	if !fp.restricted {
 		return nil
 	}
 	effective := changes
 	if op == resource.Update && original != nil {
 		effective = maps.Clone(changes)
-		s.dropUnchanged(*original, effective)
+		m.s.dropUnchanged(*original, effective)
 	}
 	for col := range effective {
-		if !s.columnWritableFor(col, op, fp) {
+		if !columnWritableFor(m.s.fields, col, op, fp) {
 			return resource.ErrForbidden
 		}
 	}
 	return nil
 }
 
-func (s *store[T]) columnWritableFor(column string, op resource.Operation, fp resolvedFieldPolicy) bool {
+func columnWritableFor(fields []binding, column string, op resource.Operation, fp resolvedFieldPolicy) bool {
 	matched := false
-	for _, b := range s.fields {
+	for _, b := range fields {
 		if b.field.Column == column && b.writable(op) {
 			matched = true
 			if fp.canWrite(b.field, op) {
@@ -415,37 +416,37 @@ func (s *store[T]) columnWritableFor(column string, op resource.Operation, fp re
 	return !matched
 }
 
-func (s *store[T]) validateImportFor(
+func (m *modelImporter[T]) validateImportFor(
 	ctx context.Context, op resource.Operation, candidate T, changes db.Values, schemaFP resolvedFieldPolicy,
 ) error {
-	if op == resource.Create && !s.options.Import.create || op == resource.Update && !s.options.Import.update {
+	if op == resource.Create && !m.cfg.create || op == resource.Update && !m.cfg.update {
 		return resource.ErrForbidden
 	}
 	if op == resource.Create {
-		if err := s.Authorize(ctx, op); err != nil {
+		if err := m.s.Authorize(ctx, op); err != nil {
 			return err
 		}
-		if err := s.checkImportFieldWrite(op, nil, changes, schemaFP); err != nil {
+		if err := m.checkImportFieldWrite(op, nil, changes, schemaFP); err != nil {
 			return err
 		}
-		if s.descriptor.Versioned {
-			reflect.ValueOf(&candidate).Elem().FieldByIndex(s.revision.index).SetInt(1)
+		if m.s.descriptor.Versioned {
+			reflect.ValueOf(&candidate).Elem().FieldByIndex(m.s.revision.index).SetInt(1)
 		}
 	}
 	if op == resource.Update {
-		if err := s.authorize(ctx, op, &candidate); err != nil {
+		if err := m.s.authorize(ctx, op, &candidate); err != nil {
 			return err
 		}
-		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
+		rowFP, err := m.s.recordFieldPolicy(ctx, schemaFP, candidate)
 		if err != nil {
 			return err
 		}
-		if err := s.checkImportFieldWrite(op, &candidate, changes, rowFP); err != nil {
+		if err := m.checkImportFieldWrite(op, &candidate, changes, rowFP); err != nil {
 			return err
 		}
 		// Mirror recordupdate.Run without dropping inputs needed later by
 		// uniqueness checks. Unchanged fields are not edits to locked controls.
-		_, err = s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), candidate, changes, candidateOptions[T]{
+		_, err = m.s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), candidate, changes, candidateOptions[T]{
 			CloneChanges:     true,
 			DiscardUnchanged: true,
 			SkipUnchanged:    true,
@@ -454,26 +455,26 @@ func (s *store[T]) validateImportFor(
 		})
 		return err
 	}
-	candidate = s.applyCandidate(candidate, nil, op, changes)
-	if s.options.BeforeSave != nil {
+	candidate = m.s.applyCandidate(candidate, nil, op, changes)
+	if m.s.options.BeforeSave != nil {
 		beforeHook := candidate
-		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
+		if err := m.s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
 			return err
 		}
-		s.syncBeforeSave(beforeHook, candidate, changes)
+		m.s.syncBeforeSave(beforeHook, candidate, changes)
 	}
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
-		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
+		if err := m.s.checkAccess(ctx, permission, &candidate); err != nil {
 			return err
 		}
 	}
-	if err := s.checkFormRules(op, candidate, changes); err != nil {
+	if err := m.s.checkFormRules(op, candidate, changes); err != nil {
 		return err
 	}
-	return s.validateModel(withResolvedFieldPolicy(ctx, schemaFP), op, candidate)
+	return m.s.validateModel(withResolvedFieldPolicy(ctx, schemaFP), op, candidate)
 }
 
-func (o *ImportOptions[T]) importProblem(l *importLine, err error) error {
+func (o *importConfig) importProblem(l *importLine, err error) error {
 	if errors.Is(err, rbac.ErrUnavailable) {
 		return err
 	}

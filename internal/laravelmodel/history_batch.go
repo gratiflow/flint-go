@@ -19,8 +19,22 @@ type historyBatch struct {
 }
 
 func (s *store[T]) batchPlan(tx context.Context, key string) writePlan[T] {
-	plan := s.actionPlan(tx, key, true)
-	if s.historyEnabled(tx) && s.options.History.batchVersions {
+	if s.history == nil {
+		return writePlan[T]{scenario: key}
+	}
+	return s.history.batchPlan(tx, key)
+}
+
+func (s *store[T]) flushHistory(tx context.Context, batch *historyBatch) error {
+	if s.history == nil || batch == nil {
+		return nil
+	}
+	return s.history.flushHistory(tx, batch)
+}
+
+func (h *modelHistory[T]) batchPlan(tx context.Context, key string) writePlan[T] {
+	plan := h.actionPlan(tx, key, true)
+	if h.historyEnabled(tx) && h.cfg.batchVersions {
 		plan.history = &historyBatch{}
 	}
 	return plan
@@ -50,30 +64,30 @@ func historyValueSize(value any) int {
 	return n
 }
 
-func (s *store[T]) bufferHistory(tx context.Context, batch *historyBatch, entry audit.Entry) error {
+func (h *modelHistory[T]) bufferHistory(tx context.Context, batch *historyBatch, entry audit.Entry) error {
 	size := len(entry.RecordID) + len(entry.Scope) + historyValueSize(entry.Before) + historyValueSize(entry.After)
 	if size > historyBatchBytes-batch.size {
-		if err := s.flushHistory(tx, batch); err != nil {
+		if err := h.flushHistory(tx, batch); err != nil {
 			return err
 		}
 	}
 	if size > historyBatchBytes {
-		return s.appendHistory(tx, entry)
+		return h.appendHistory(tx, entry)
 	}
 	batch.entries = append(batch.entries, entry)
 	batch.size += size
 	if len(batch.entries) == historyBatchRows {
-		return s.flushHistory(tx, batch)
+		return h.flushHistory(tx, batch)
 	}
 	return nil
 }
 
-func (s *store[T]) flushHistory(tx context.Context, batch *historyBatch) error {
+func (h *modelHistory[T]) flushHistory(tx context.Context, batch *historyBatch) error {
 	if batch == nil || len(batch.entries) == 0 {
 		return nil
 	}
 	if err := Journal(tx).AppendMany(tx, batch.entries); err != nil {
-		return HistoryError(s, err)
+		return HistoryError(h.s, err)
 	}
 	clear(batch.entries)
 	batch.entries = batch.entries[:0]

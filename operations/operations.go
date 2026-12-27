@@ -115,10 +115,10 @@ type (
 func Module(cfg Config) panelweb.Module { return opsmod.Module(cfg) }
 
 // Import opts in to an authorized spreadsheet preview.
-func Import[T any]() *ImportOptions[T] { return &ImportOptions[T]{} }
+func Import[T any]() *ImportOptions[T] { return laravelmodel.Import[T]() }
 
 // Export opts in to downloading a model-backed collection.
-func Export[T any]() *ExportOptions[T] { return &ExportOptions[T]{} }
+func Export[T any]() *ExportOptions[T] { return laravelmodel.Export[T]() }
 
 // ImportMigrations returns receipt and execution migrations for a resource with an
 // explicit Connection and AllowApply. Run them once per business database,

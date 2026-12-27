@@ -153,7 +153,7 @@ func newPolicyHarness(
 		AuthorizeRecordFields: func(ctx context.Context, row policyOrder) (resource.FieldPolicy, error) {
 			return h.recordFunc(ctx, row)
 		},
-		Export: new(laravelmodel.ExportOptions[policyOrder]).
+		Export: laravelmodel.Export[policyOrder]().
 			Fields("number", "status", "cost", "margin").
 			Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
@@ -424,7 +424,7 @@ func TestFieldPolicyBatchEditAndBulkUpdate(t *testing.T) {
 func TestFieldPolicyExportAndImport(t *testing.T) {
 	t.Parallel()
 	baseCtx, h := newPolicyHarness(t, func(opts *laravelmodel.Options[policyOrder]) {
-		opts.Import = new(laravelmodel.ImportOptions[policyOrder]).
+		opts.Import = laravelmodel.Import[policyOrder]().
 			Fields("number", "note", "cost").
 			MatchBy("number").
 			AllowUpdate().

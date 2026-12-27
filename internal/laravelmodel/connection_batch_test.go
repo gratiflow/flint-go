@@ -465,7 +465,7 @@ func TestResourceConnectionRejectsCrossPoolManagersAnd2PCFeatures(t *testing.T) 
 		Connection: connA,
 		Scope:      func(_ context.Context, q *model.Builder[multiDBOrder]) *model.Builder[multiDBOrder] { return q },
 		Authorize:  func(context.Context, resource.Operation, *multiDBOrder) error { return nil },
-		Import: new(laravelmodel.ImportOptions[multiDBOrder]).Fields("title").MatchBy("title").
+		Import: laravelmodel.Import[multiDBOrder]().Fields("title").MatchBy("title").
 			AllowCreate().AllowQueue().AllowApply(),
 	})
 	if err == nil || !strings.Contains(err.Error(), "revisions and history") {

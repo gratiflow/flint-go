@@ -11,12 +11,11 @@ import (
 
 // Copy primitives now, while the row is locked. Model.Update may overwrite a
 // pointer in an embedded struct. Never marshal a model, a relation or a file.
-func (h *HistoryOptions[T]) values(row T) map[string]any {
+func (h *historyConfig) values(v reflect.Value) map[string]any {
 	if len(h.columns) == 0 {
 		return nil
 	}
 	values := make(map[string]any, len(h.columns))
-	v := reflect.ValueOf(row)
 	for _, b := range h.columns {
 		if slices.Contains(h.mask, b.field.Key) {
 			values[b.field.Key] = "***"
@@ -35,11 +34,10 @@ func (b binding) historyValue(v reflect.Value) any {
 	return b.initialFormValue(value.Interface())
 }
 
-func (s *store[T]) historySnapshot(ctx context.Context, row T) (map[string]any, error) {
-	h := s.options.History
-	values := h.values(row)
-	for _, g := range s.groups {
-		if !slices.Contains(h.groups, g.groupKey()) {
+func (h *modelHistory[T]) historySnapshot(ctx context.Context, row T) (map[string]any, error) {
+	values := h.cfg.values(reflect.ValueOf(row))
+	for _, g := range h.s.groups {
+		if !slices.Contains(h.cfg.groups, g.groupKey()) {
 			continue
 		}
 		items, err := g.historyRows(ctx, row)
@@ -51,7 +49,7 @@ func (s *store[T]) historySnapshot(ctx context.Context, row T) (map[string]any, 
 		}
 		values[g.groupKey()] = items
 	}
-	for _, m := range s.many {
+	for _, m := range h.s.many {
 		if len(m.pivotSpecs()) == 0 {
 			continue
 		}
@@ -59,7 +57,7 @@ func (s *store[T]) historySnapshot(ctx context.Context, row T) (map[string]any, 
 		if err != nil {
 			return nil, err
 		}
-		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		fp, err := h.s.effectiveFieldPolicy(ctx, &row)
 		if err != nil {
 			return nil, err
 		}

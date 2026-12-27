@@ -78,7 +78,7 @@ func CompileProposals(source Compiled, spec ReadSpec, resources map[string]Compi
 }
 
 func (s *store[T]) compileProposals(spec ReadSpec, resources map[string]Compiled, specs []ReadSpec) (ProposalPlan, error) {
-	if s.options.Connection != nil || (s.HasJournalHistory() && s.options.History.include != nil) {
+	if s.options.Connection != nil || (s.HasJournalHistory() && s.historyConfig().include != nil) {
 		return nil, errors.New("proposals require unconditional history on the application connection")
 	}
 	if spec.Key != s.descriptor.Key || !s.descriptor.Versioned || !s.HasJournalHistory() || s.HasReactiveForm() {
@@ -143,7 +143,7 @@ func (s *store[T]) proposalField(
 }
 
 func (s *store[T]) proposalScalar(b binding, spec ReadSpec) bool {
-	f, h := b.field, s.options.History
+	f, h := b.field, s.historyConfig()
 	switch f.Kind {
 	case resource.Integer, resource.Text, resource.Textarea, resource.Boolean:
 	default:

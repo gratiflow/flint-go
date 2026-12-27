@@ -32,13 +32,72 @@ type writePlan[T any] struct {
 }
 
 func (s *store[T]) historyEnabled(ctx context.Context) bool {
-	return s.HasJournalHistory() && Journal(ctx) != nil
+	return s.history != nil && s.history.historyEnabled(ctx)
 }
 
 func (s *store[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
+	if s.history == nil {
+		return writePlan[T]{scenario: key}
+	}
+	return s.history.actionPlan(ctx, key, bulk)
+}
+
+func (s *store[T]) historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error) {
+	if s.history == nil {
+		return audit.Entry{}, nil
+	}
+	return s.history.historyHeader(ctx, row, kind)
+}
+
+func (s *store[T]) historyBefore(ctx context.Context, row T, kind string) (audit.Entry, error) {
+	if s.history == nil {
+		return audit.Entry{}, nil
+	}
+	return s.history.historyBefore(ctx, row, kind)
+}
+
+func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error {
+	if s.history == nil {
+		return nil
+	}
+	return s.history.historyAfter(ctx, row, before, batch)
+}
+
+func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
+	if s.history == nil {
+		return audit.Entry{}, nil
+	}
+	return s.history.updateHistory(ctx, row, plan)
+}
+
+func (s *store[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
+	if plan.restore == nil {
+		return nil
+	}
+	if s.history == nil {
+		return resource.ErrForbidden
+	}
+	return s.history.verifyHistoryRestore(ctx, row, input, plan)
+}
+
+// LogView records a detail open without granting or requiring journal read
+// privileges. Resolve visibility and attribution on the writer, never from
+// the values the client displayed.
+func (s *store[T]) LogView(ctx context.Context, id string) error {
+	if s.history == nil {
+		return resource.ErrNotFound
+	}
+	return s.history.LogView(ctx, id)
+}
+
+func (h *modelHistory[T]) historyEnabled(ctx context.Context) bool {
+	return h.HasJournalHistory() && Journal(ctx) != nil
+}
+
+func (h *modelHistory[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
 	plan := writePlan[T]{scenario: key}
-	if s.historyEnabled(ctx) {
-		if s.options.History.actions {
+	if h.historyEnabled(ctx) {
+		if h.cfg.actions {
 			plan.action = key
 		}
 		if bulk {
@@ -48,47 +107,47 @@ func (s *store[T]) actionPlan(ctx context.Context, key string, bulk bool) writeP
 	return plan
 }
 
-func (s *store[T]) historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error) {
+func (h *modelHistory[T]) historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error) {
 	_, actor, source := historyJournal(ctx)
-	id, err := s.id(reflect.ValueOf(row))
+	id, err := h.s.id(reflect.ValueOf(row))
 	if err != nil {
 		return audit.Entry{}, err
 	}
-	scope, err := s.historyScope(ctx, row)
+	scope, err := h.historyScope(ctx, row)
 	if err != nil {
 		return audit.Entry{}, err
 	}
 	return audit.Entry{
-		Kind: kind, Resource: s.descriptor.Key, RecordID: id, Scope: scope, Revision: s.historyRevision(row),
-		Actor: actor, Source: source, Masked: s.options.History.mask,
+		Kind: kind, Resource: h.s.descriptor.Key, RecordID: id, Scope: scope, Revision: h.s.historyRevision(row),
+		Actor: actor, Source: source, Masked: h.cfg.mask,
 	}, nil
 }
 
-func (s *store[T]) historyBefore(ctx context.Context, row T, kind string) (audit.Entry, error) {
-	if !s.historyEnabled(ctx) {
+func (h *modelHistory[T]) historyBefore(ctx context.Context, row T, kind string) (audit.Entry, error) {
+	if !h.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
-	entry, err := s.historyHeader(ctx, row, kind)
+	entry, err := h.historyHeader(ctx, row, kind)
 	if err != nil {
 		return audit.Entry{}, err
 	}
-	entry.Before, err = s.historySnapshot(ctx, row)
+	entry.Before, err = h.historySnapshot(ctx, row)
 	return entry, err
 }
 
-func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error {
-	if !s.historyEnabled(ctx) {
+func (h *modelHistory[T]) historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error {
+	if !h.historyEnabled(ctx) {
 		return nil
 	}
 	if before.Kind == "" {
-		entry, err := s.historyHeader(ctx, row, audit.Created)
+		entry, err := h.historyHeader(ctx, row, audit.Created)
 		if err != nil {
 			return err
 		}
 		entry.Action, entry.GroupID, entry.Metadata = before.Action, before.GroupID, before.Metadata
 		before = entry
 	}
-	scope, err := s.historyScope(ctx, row)
+	scope, err := h.historyScope(ctx, row)
 	if err != nil {
 		return err
 	}
@@ -97,8 +156,8 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry, 
 		before.Scope = scope
 		before.Before = nil
 	}
-	before.Revision = s.historyRevision(row)
-	before.After, err = s.historySnapshot(ctx, row)
+	before.Revision = h.s.historyRevision(row)
+	before.After, err = h.historySnapshot(ctx, row)
 	if err != nil {
 		return err
 	}
@@ -108,19 +167,19 @@ func (s *store[T]) historyAfter(ctx context.Context, row T, before audit.Entry, 
 		before.Before, before.After = nil, nil
 	}
 	if batch != nil {
-		return s.bufferHistory(ctx, batch, before)
+		return h.bufferHistory(ctx, batch, before)
 	}
-	return s.appendHistory(ctx, before)
+	return h.appendHistory(ctx, before)
 }
 
-func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
-	if !s.historyEnabled(ctx) {
+func (h *modelHistory[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
+	if !h.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
-	if plan.restore == nil && !plan.requireHistory && !s.includeHistory(ctx, audit.Updated, plan.scenario) {
+	if plan.restore == nil && !plan.requireHistory && !h.includeHistory(ctx, audit.Updated, plan.scenario) {
 		return audit.Entry{}, nil
 	}
-	entry, err := s.historyBefore(ctx, row, audit.Updated)
+	entry, err := h.historyBefore(ctx, row, audit.Updated)
 	if err != nil {
 		return audit.Entry{}, err
 	}
@@ -168,42 +227,39 @@ func (m *manager[T, R]) logPivotUpdate(ctx context.Context, parent *T, id string
 	return m.parent.appendHistory(ctx, entry)
 }
 
-func (s *store[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
+func (h *modelHistory[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
 	if plan.restore == nil {
 		return nil
 	}
-	return s.checkHistoryRestore(ctx, row, input, *plan.restore)
+	return h.checkHistoryRestore(ctx, row, input, *plan.restore)
 }
 
-// LogView records a detail open without granting or requiring journal read
-// privileges. Resolve visibility and attribution on the writer, never from
-// the values the client displayed.
-func (s *store[T]) LogView(ctx context.Context, id string) error {
-	if !s.TracksViews() || !s.historyEnabled(ctx) {
+func (h *modelHistory[T]) LogView(ctx context.Context, id string) error {
+	if !h.TracksViews() || !h.historyEnabled(ctx) {
 		return resource.ErrNotFound
 	}
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
 	}
-	writer, err := s.writeContext(ctx)
+	writer, err := h.s.writeContext(ctx)
 	if err != nil {
 		return err
 	}
 	return db.Transaction(writer, func(tx context.Context) error {
-		if err := s.checkMutationConnection(tx, s.scoped(tx)); err != nil {
+		if err := h.s.checkMutationConnection(tx, h.s.scoped(tx)); err != nil {
 			return err
 		}
-		row, err := s.detailRow(tx, id)
+		row, err := h.s.detailRow(tx, id)
 		if err != nil {
 			return err
 		}
-		if !s.includeHistory(tx, audit.Viewed, "") {
+		if !h.includeHistory(tx, audit.Viewed, "") {
 			return nil
 		}
-		entry, err := s.historyHeader(tx, *row, audit.Viewed)
+		entry, err := h.historyHeader(tx, *row, audit.Viewed)
 		if err != nil {
 			return err
 		}
-		return s.appendHistory(tx, entry)
+		return h.appendHistory(tx, entry)
 	})
 }

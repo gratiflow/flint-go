@@ -40,7 +40,7 @@ type exportOrder struct {
 func (exportOrder) TableName() string { return "export_orders" }
 
 func orderExport() *laravelmodel.ExportOptions[exportOrder] {
-	return new(laravelmodel.ExportOptions[exportOrder]).
+	return laravelmodel.Export[exportOrder]().
 		Fields("id", "status", "total").Formats(excel.CSV, excel.XLSX)
 }
 
@@ -260,7 +260,7 @@ func teamExport(t *testing.T) laravelmodel.Exportable {
 	}, laravelmodel.Options[initialTeam]{
 		Scope:     func(_ context.Context, q *model.Builder[initialTeam]) *model.Builder[initialTeam] { return q },
 		Authorize: func(context.Context, resource.Operation, *initialTeam) error { return nil },
-		Export: new(laravelmodel.ExportOptions[initialTeam]).Fields("active").Formats(excel.CSV).
+		Export: laravelmodel.Export[initialTeam]().Fields("active").Formats(excel.CSV).
 			Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {

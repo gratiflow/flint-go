@@ -26,14 +26,11 @@ func BindImports(resources map[string]Compiled) error {
 	return nil
 }
 
-func (s *store[T]) bindImportTargets(resources map[string]Compiled) error {
-	o := s.options.Import
-	if o == nil {
-		return nil
-	}
+func (m *modelImporter[T]) bindImportTargets(resources map[string]Compiled) error {
+	o := &m.cfg
 	for _, spec := range o.relations {
 		c, target := o.columns[spec.key], resources[spec.target]
-		i := slices.IndexFunc(s.relations, func(r relationBinding[T]) bool { return r.field.field.Key == spec.key })
+		i := slices.IndexFunc(m.s.relations, func(r relationBinding[T]) bool { return r.field.field.Key == spec.key })
 		if c == nil || !c.relation || i < 0 || c.resolve != nil || target == nil {
 			return fmt.Errorf("invalid import relation %q", spec.key)
 		}
@@ -41,19 +38,19 @@ func (s *store[T]) bindImportTargets(resources map[string]Compiled) error {
 		if !ok {
 			return fmt.Errorf("invalid import relation %q", spec.key)
 		}
-		if conn := s.options.Connection; conn != nil {
+		if conn := m.s.options.Connection; conn != nil {
 			targetConn := targetBinder.ImportConnection()
 			if targetConn == nil || targetConn.Pool() != conn.Pool() {
 				return fmt.Errorf("import relation %q must use the same resource connection", spec.key)
 			}
 		}
-		resolve, column, err := targetBinder.importLookup(spec.column, s.relations[i].source)
+		resolve, column, err := targetBinder.importLookup(spec.column, m.s.relations[i].source)
 		if err != nil {
 			return fmt.Errorf("import relation %q: %w", spec.key, err)
 		}
 		if slices.Contains(o.match, spec.key) && !importVisible(c.field) {
-			name := s.options.Relations[i].name
-			if !slices.ContainsFunc(s.fields, func(b binding) bool {
+			name := m.s.options.Relations[i].name
+			if !slices.ContainsFunc(m.s.fields, func(b binding) bool {
 				p := b.projection
 				return p != nil && p.name == name && p.column == column && importVisible(b.field)
 			}) {

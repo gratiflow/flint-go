@@ -57,7 +57,7 @@ func queuedImport(
 		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
 		Authorize: policy,
 		History:   laravelmodel.History[queuedItem]().Fields("name", "label"),
-		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name", "label").MatchBy("name").
+		Import: laravelmodel.Import[queuedItem]().Fields("name", "label").MatchBy("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Observe(observer).Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {

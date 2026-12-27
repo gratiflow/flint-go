@@ -174,7 +174,7 @@ func TestMoneyMinorDynamicCurrencyImportCSVAndXLSX(t *testing.T) {
 	badOpts := laravelmodel.Options[moneyLedgerEntry]{
 		Scope:     func(_ context.Context, q *model.Builder[moneyLedgerEntry]) *model.Builder[moneyLedgerEntry] { return q },
 		Authorize: func(context.Context, resource.Operation, *moneyLedgerEntry) error { return nil },
-		Import: new(laravelmodel.ImportOptions[moneyLedgerEntry]).
+		Import: laravelmodel.Import[moneyLedgerEntry]().
 			Fields("code", "amount").
 			MatchBy("code").
 			DecimalMoney("amount").
@@ -204,7 +204,7 @@ func TestMoneyMinorDynamicCurrencyImportCSVAndXLSX(t *testing.T) {
 			afterCommitOps = append(afterCommitOps, op)
 			return nil
 		},
-		Import: new(laravelmodel.ImportOptions[moneyLedgerEntry]).
+		Import: laravelmodel.Import[moneyLedgerEntry]().
 			Fields("code", "amount", "currency").
 			MatchBy("code").
 			DecimalMoney("amount").

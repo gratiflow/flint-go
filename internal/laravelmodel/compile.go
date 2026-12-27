@@ -189,6 +189,9 @@ type store[T any] struct {
 	key                binding
 	revision           binding
 	options            Options[T]
+	exporter           exportEngine
+	importer           importEngine
+	history            historyEngine[T]
 	bulkUpdates        []resource.BulkUpdate
 	batchEdit          []binding
 	galleries          map[string]*boundGallery
