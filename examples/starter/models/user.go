@@ -1,6 +1,11 @@
 package models
 
-import "strconv"
+import (
+	"strconv"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/crypt"
+)
 
 // User is the example application's session identity.
 type User struct {
@@ -8,6 +13,7 @@ type User struct {
 	Email         string
 	Password      string
 	RememberToken *string
+	TwoFactor     *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
 	TeamID        int64
 	Admin         bool
 }
@@ -20,4 +26,12 @@ func (u User) AuthRememberToken() string {
 		return ""
 	}
 	return *u.RememberToken
+}
+
+func (u User) TwoFactorAccount() string { return u.Email }
+func (u User) TwoFactorCredentials() *auth.TwoFactorCredentials {
+	if u.TwoFactor == nil {
+		return nil
+	}
+	return &u.TwoFactor.Value
 }

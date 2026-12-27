@@ -12,7 +12,12 @@ export function SecurityPage({ accountSecurity, accountSection, ...props }: Shel
   }, [accountSecurity])
 
   return (
-    <SettingsFrame {...props} title={accountSection === 'account' ? 'Account' : 'Security'} accountSection={accountSection ?? 'security'}>
+    <SettingsFrame
+      {...props}
+      title={accountSecurity.title || (accountSection === 'account' ? 'Account' : 'Security')}
+      accountSection={accountSecurity.activeSettingsUrl ? undefined : (accountSection ?? 'security')}
+      activeSettingsUrl={accountSecurity.activeSettingsUrl}
+    >
       <section className="flint-security-content" aria-labelledby="flint-settings-section">
         <div className="security-account">
           {accountSecurity.message && <p className="security-message" role="status">{accountSecurity.message}</p>}
@@ -20,7 +25,10 @@ export function SecurityPage({ accountSecurity, accountSection, ...props }: Shel
           {accountSecurity.sections.map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
             <h2 id={section.id}>{section.title}</h2>
             {section.text?.map((paragraph, index) => <p key={paragraph} className={section.id === 'security-email-heading' && index === 0 ? 'security-current-email' : undefined}>{paragraph}</p>)}
-            {!!section.buttons?.length && <form className="security-form" method="post" action={accountSecurity.action}>
+            {!!section.links?.length && <div className="security-links">
+              {section.links.map(link => <a key={link.url + link.label} className={link.secondary ? 'flint-button flint-button-secondary security-action' : 'flint-button security-action'} href={link.url}>{link.label}</a>)}
+            </div>}
+            {!!section.buttons?.length && <form className="security-form" method="post" action={accountSecurity.action} aria-labelledby={section.id}>
               <input type="hidden" name="_token" value={csrfToken()} autoComplete="off" />
               {section.inputs?.map(input => <Fragment key={input.name}>
                 <label>{input.label}
@@ -31,7 +39,7 @@ export function SecurityPage({ accountSecurity, accountSection, ...props }: Shel
                 {input.hint && <small className="auth-field-hint" id={`${section.id}-${input.name}-hint`}>{input.hint}</small>}
               </Fragment>)}
               <div className="security-actions">
-                {section.buttons.map(button => <button key={button.action} className={button.secondary ? 'security-action security-action--secondary' : 'security-action'}
+                {section.buttons.map(button => <button key={button.action} type="submit" className={button.secondary ? 'security-action security-action--secondary' : 'security-action'}
                   name="action" value={button.action}>{button.label}</button>)}
               </div>
             </form>}

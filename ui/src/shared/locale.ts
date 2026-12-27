@@ -337,7 +337,8 @@ function reloadCatalog(isActive: () => boolean) {
     const only = ['locale', 'localeRevision', 'feedbackMessages']
     if (serverLocaleMessages) only.push('localeMessages')
     // Account form labels and validation messages are localized on the server.
-    if (globalThis.location?.pathname === panelURL('/auth/account')) only.push('accountSecurity')
+    if (globalThis.location?.pathname === panelURL('/auth/account') ||
+      globalThis.location?.pathname === panelURL('/settings/two-factor')) only.push('accountSecurity')
     localeRouter?.reload({
       only,
       preserveErrors: true,

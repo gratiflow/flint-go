@@ -130,6 +130,45 @@ When your host application grows past 20 model resources, split resource
 registrations into domain Go packages and bound Go build parallelism on
 small build hosts; see [Scaling large resource panels](resources.md#scaling-large-resource-panels).
 
+## Host-session two-factor authentication
+
+When your Laravel Go `models.User` implements `auth.TwoFactorAuthenticatable`
+with `auth.Session[models.User]{}`, install `flint.TwoFactor[models.User](...)`
+(or `flint.WithTwoFactor[models.User](...)` inside `BaseModules` / `FullModules`)
+to manage 2FA directly inside **Settings → Two-factor authentication**:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithTwoFactor[models.User](flint.TwoFactorConfig{
+        Required: false, // set true to require 2FA before accessing panel routes
+    }),
+)...)
+```
+
+Mount the host's `"two-factor.challenge"` route using Flint's branded challenge
+handlers (or keep your own host template):
+
+```go
+challenge := flint.TwoFactorChallenge[models.User](panel, flint.TwoFactorChallengeOptions{
+    RedirectTo: panel.URL("/"),
+    LoginURL:   "/login",
+})
+route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
+    guest.Get("/two-factor-challenge", challenge.Show).Name("two-factor.challenge")
+    guest.Post("/two-factor-challenge", challenge.Submit)
+})
+```
+
+- Sensitive actions confirm the user's current password inline via
+  `auth.ConfirmPassword`.
+- QR codes (PNG data URLs, no inline SVG), manual Base32 setup keys, and
+  recovery codes render strictly on private document-boundary screens
+  (`Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`) and
+  never enter Inertia page props or browser history.
+- `flint.TwoFactor[U]` is for host-session authentication only; combining it
+  with `adminauth.Module` fails closed at startup because independent
+  authentication supplies its own MFA (`TOTP`, email OTP, and owner recovery).
+
 ## Add roles only when needed
 
 Keep the host policy, or [install Access](access.md#move-an-existing-site-to-access)
