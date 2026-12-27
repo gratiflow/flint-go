@@ -305,7 +305,9 @@ def check_browser_one(work, app, env, mode, base, client, password, primary=Fals
         else:
             raise SystemExit('Panel startup timed out')
         subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
-                       env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', '')}, input=password, text=True, timeout=90)
+                       env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', ''),
+                            'FLINT_TEST_LARAVEL_VERSION': PINS['laravel'].lstrip('v')},
+                       input=password, text=True, timeout=90)
         with print_lock:
             print('PASS', mode, base, client, flush=True)
     finally:

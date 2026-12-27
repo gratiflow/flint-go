@@ -404,6 +404,13 @@ for client in clients:
     ui = host / "flint-ui" / client
     if version := vite_update(ui, current):
         npm(ui, "pkg", "set", "devDependencies.vite=" + version)
+# Host apps upgrading across Laravel Go v0.5.0 -> v0.6.0+ apply the documented
+# Middleware.Proxies -> Middleware.TrustedProxies rename before upgrading.
+proxy_file = host / "bootstrap/proxy.go"
+if proxy_file.is_file() and re.search(r"(?m)^\s*go\.laravel\.com\s+v0\.(?:[6-9]|[1-9]\d+)\.", (current / "go.mod").read_text()):
+    proxy_text = proxy_file.read_text()
+    if "m.Proxies" in proxy_text:
+        proxy_file.write_text(proxy_text.replace("m.Proxies", "m.TrustedProxies"))
 original = sources(host)
 rebuilt = build(current, "v0.0.0-upgrade.2", True)
 check_unchanged(original, sources(host), "host upgrade")
