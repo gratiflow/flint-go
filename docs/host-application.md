@@ -169,6 +169,47 @@ route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Route
   with `adminauth.Module` fails closed at startup because independent
   authentication supplies its own MFA (`TOTP`, email OTP, and owner recovery).
 
+## Personal access tokens (`apitokens`)
+
+When your Laravel Go application enables `m.Tokens = true` and runs
+`auth.CreateTokensTable` (`personal_access_tokens`), install the optional
+`github.com/gratiflow/flint-go/apitokens` module to let signed-in host users
+manage their own API tokens under **Settings → Personal settings → API tokens**
+and optionally let administrators inspect, revoke, and prune tokens across all
+users under **Settings → Project settings → User API tokens**:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithAPITokens[models.User](apitokens.Config{
+        Scopes: []apitokens.Scope{
+            {Key: "profile:read", Label: "Read profile"},
+            {Key: "catalog:read", Label: "Read catalog"},
+            {Key: "catalog:write", Label: "Write catalog"},
+        },
+        Management: &apitokens.ManagementConfig{
+            PruneAfterHours: 24,
+            ResolveOwners:   resolveOwners, // optional batch owner lookup
+        },
+    }),
+)...)
+```
+
+- **Fail-closed scope allowlist**: startup fails if `Scopes` is empty unless
+  `AllowWildcard: true` is set explicitly.
+- **One-time secret boundary**: plaintext tokens are returned only in the JSON
+  `POST` response (`Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`),
+  kept in ephemeral client memory until closed or navigated away, and never
+  stored in Inertia page props or browser history.
+- **No impersonation**: `apitokens.AdminModule` (or `Config.Management`) only
+  lists metadata, filters/searches, revokes one token, revokes all tokens for a
+  user, and prunes expired tokens (`apitokens.View`, `apitokens.Revoke`,
+  `apitokens.Prune`). It never reads secrets or issues tokens on another user's
+  behalf.
+- **Both authentication modes**: `apitokens.Module[U]` requires host-session
+  auth (`auth.Session[U]`) and conflicts with `adminauth.Module`. Use
+  `apitokens.AdminModule` (or `flint.WithAPITokenManagement`) in independent
+  `adminauth` panels to manage host users' `personal_access_tokens`.
+
 ## Add roles only when needed
 
 Keep the host policy, or [install Access](access.md#move-an-existing-site-to-access)

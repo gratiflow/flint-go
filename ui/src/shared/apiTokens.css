@@ -1,0 +1,191 @@
+@layer flint.components {
+.flint-api-tokens {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.flint-api-tokens__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.flint-api-tokens__toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.flint-api-token-secret {
+  display: block;
+  padding: .75rem .9rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted);
+  font-family: var(--flint-mono-font, ui-monospace, monospace);
+  font-size: .92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.flint-api-token-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .55rem;
+}
+
+.flint-api-token-fieldset > legend {
+  font-weight: 600;
+  margin-block-end: .25rem;
+  padding: 0;
+}
+
+.flint-api-token-scopes {
+  display: grid;
+  gap: .5rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.flint-api-token-scope {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface);
+  cursor: pointer;
+  min-inline-size: 0;
+}
+
+.flint-api-token-scope:has(input:checked) {
+  border-color: color-mix(in srgb, var(--flint-accent) 45%, var(--flint-border));
+  background: color-mix(in srgb, var(--flint-accent) 5%, var(--flint-surface));
+}
+
+.flint-api-token-scope input[type="checkbox"],
+.flint-api-token-scope input[type="radio"] {
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin-block-start: .15rem;
+}
+
+.flint-api-token-scope__body {
+  display: grid;
+  gap: .2rem;
+  min-inline-size: 0;
+}
+
+.flint-api-token-scope__key {
+  font-family: var(--flint-mono-font, ui-monospace, monospace);
+  font-size: .82rem;
+  color: var(--flint-muted);
+}
+
+.flint-api-token-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.flint-api-token-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .85rem 1.25rem;
+  padding: 1rem var(--flint-panel-padding);
+  border-block-end: 1px solid var(--flint-border);
+}
+
+.flint-api-token-item:last-child {
+  border-block-end: 0;
+}
+
+.flint-api-token-item__main {
+  display: grid;
+  gap: .35rem;
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.flint-api-token-item__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.flint-api-token-item__header h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.flint-api-token-item__owner {
+  margin: 0;
+  font-size: .9rem;
+  color: var(--flint-muted);
+  overflow-wrap: anywhere;
+}
+
+.flint-api-token-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .85rem;
+  font-size: .85rem;
+  color: var(--flint-muted);
+}
+
+.flint-api-token-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.flint-api-token-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: .15rem .5rem;
+  border: 1px solid var(--flint-border);
+  border-radius: 999px;
+  background: var(--flint-surface-muted);
+  font-family: var(--flint-mono-font, ui-monospace, monospace);
+  font-size: .78rem;
+}
+
+.flint-api-token-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.flint-api-tokens-search form {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+
+.flint-api-tokens-search__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  align-items: center;
+}
+
+@media (max-width: 480px), (pointer: coarse) {
+  .flint-api-token-scope {
+    min-block-size: 48px;
+  }
+}
+}

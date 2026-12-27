@@ -4,6 +4,7 @@ package migrations
 import (
 	"context"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 	"go.laravel.com/session"
@@ -46,6 +47,7 @@ var All = []db.Migration{
 		})
 	}},
 	{Name: "2026_12_27_100000_add_users_two_factor", Run: addUsersTwoFactor},
+	{Name: "2026_12_27_100001_create_personal_access_tokens_table", Run: createPersonalAccessTokens},
 }
 
 func addUsersTwoFactor(ctx context.Context) error {
@@ -56,6 +58,14 @@ func addUsersTwoFactor(ctx context.Context) error {
 	return schema.Alter(ctx, "users", func(table *schema.Blueprint) {
 		table.Text("two_factor").Nullable()
 	})
+}
+
+func createPersonalAccessTokens(ctx context.Context) error {
+	exists, err := schema.HasTable(ctx, "personal_access_tokens")
+	if err != nil || exists {
+		return err
+	}
+	return auth.CreateTokensTable(ctx)
 }
 
 func createUsers(ctx context.Context) error {

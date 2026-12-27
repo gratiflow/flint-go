@@ -38,6 +38,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/locale"
 	accessmod "github.com/gratiflow/flint-go/internal/modules/access"
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/modules/apitokens"
 	admincrud "github.com/gratiflow/flint-go/internal/modules/crud"
 	"github.com/gratiflow/flint-go/internal/modules/dashboard"
 	"github.com/gratiflow/flint-go/internal/modules/hosttwofactor"
@@ -970,6 +971,8 @@ func runBuiltinBeforeCompile(ctx *compileContext) error {
 		return compileModelFieldsBefore(ctx)
 	case hosttwofactor.ModuleID:
 		return compileHostTwoFactorBefore(ctx)
+	case apitokens.ModuleID, apitokens.AdminModuleID:
+		return compileAPITokensBefore(ctx)
 	default:
 		return nil
 	}
@@ -1032,6 +1035,10 @@ func runAfterCompileHooks(ctx *compileContext) error {
 			}
 		case hosttwofactor.ModuleID:
 			if err := compileHostTwoFactorAfter(ctx); err != nil {
+				return err
+			}
+		case apitokens.ModuleID, apitokens.AdminModuleID:
+			if err := compileAPITokensAfter(ctx); err != nil {
 				return err
 			}
 		}
