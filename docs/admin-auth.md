@@ -133,6 +133,11 @@ and `flint.TwoFactorChallenge[U]` instead of `adminauth.Module`:
 
 The two modes are mutually exclusive per panel; combining them fails closed at startup.
 
+Independent panels can still inspect, revoke and prune host users' Laravel Go
+`personal_access_tokens` without mixing session models by installing
+`apitokens.AdminModule(...)` (or `flint.WithAPITokenManagement(...)` in presets);
+see [Personal access tokens (`apitokens`)](host-application.md#personal-access-tokens-apitokens).
+
 The policies are `off` (default), `optional` and `required`. TOTP and saved
 one-use recovery codes work without mail. The host may explicitly allow a
 six-digit email code, including in required mode. When the same mailbox

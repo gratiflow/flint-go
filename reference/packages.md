@@ -11,7 +11,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/access`](go/access.md) | 59 | 33 | 75 |
 | [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
-| [`flint/apitokens`](go/apitokens.md) | 14 | 0 | 23 |
+| [`flint/apitokens`](go/apitokens.md) | 14 | 0 | 24 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authmail`](go/authmail.md) | 16 | 8 | 20 |
 | [`flint/crud`](go/crud.md) | 24 | 10 | 0 |

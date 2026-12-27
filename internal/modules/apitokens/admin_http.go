@@ -157,15 +157,35 @@ func (h *adminHandler) list(r *web.Request) *web.Response {
 		page = 1
 	}
 
+	var matchedOwners []string
+	if term != "" && h.cfg.SearchOwners != nil {
+		ids, searchErr := h.cfg.SearchOwners(r.Context(), term)
+		if searchErr != nil {
+			r.Report(searchErr)
+		} else {
+			matchedOwners = ids
+		}
+	}
+
 	now := date.Now(r)
-	result, err := ListTokens(r.Context(), h.cfg.Table, now, ListFilter{
-		Query:  term,
-		Status: status,
-		UserID: userID,
-		Page:   page,
-	})
+	filter := ListFilter{
+		Query:           term,
+		MatchedOwnerIDs: matchedOwners,
+		Status:          status,
+		UserID:          userID,
+		Page:            page,
+	}
+	result, err := ListTokens(r.Context(), h.cfg.Table, now, filter)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if result.Page > 1 && len(result.Rows) == 0 && result.Total > 0 {
+		lastPage := int((result.Total + defaultPageSize - 1) / defaultPageSize)
+		filter.Page = lastPage
+		result, err = ListTokens(r.Context(), h.cfg.Table, now, filter)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 
 	owners := h.resolveOwnersBatch(r, result.Rows)
@@ -272,6 +292,9 @@ func (h *adminHandler) revoke(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
+	if res := requireJSONPost(r, false); res != nil {
+		return res
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return panelweb.ResponseError(r, http.StatusNotFound, "Token not found.")
@@ -294,6 +317,9 @@ func (h *adminHandler) revokeAllForOwner(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
+	if res := requireJSONPost(r, false); res != nil {
+		return res
+	}
 	userID := strings.TrimSpace(r.PathValue("userId"))
 	if userID == "" {
 		return panelweb.ResponseError(r, http.StatusBadRequest, "Owner ID is required.")
@@ -302,9 +328,11 @@ func (h *adminHandler) revokeAllForOwner(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	recordTokenAudit(r, h.hooks.Journal, AdminModuleID, "api_token.admin_revoked_owner", userID, map[string]any{
-		metaKeyRevoked: revoked,
-	})
+	if revoked > 0 {
+		recordTokenAudit(r, h.hooks.Journal, AdminModuleID, "api_token.admin_revoked_owner", userID, map[string]any{
+			metaKeyRevoked: revoked,
+		})
+	}
 	return web.JSON(map[string]any{"ok": true, metaKeyRevoked: revoked}).WithHeader("Cache-Control", "private, no-store")
 }
 
@@ -312,14 +340,19 @@ func (h *adminHandler) prune(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
+	if res := requireJSONPost(r, false); res != nil {
+		return res
+	}
 	before := date.Now(r).Add(-time.Duration(h.cfg.PruneAfterHours) * time.Hour)
 	pruned, err := PruneExpired(r.Context(), h.cfg.Table, before)
 	if err != nil {
 		return web.Fail(err)
 	}
-	recordTokenAudit(r, h.hooks.Journal, AdminModuleID, "api_token.admin_pruned", "expired", map[string]any{
-		"pruned":      pruned,
-		"after_hours": h.cfg.PruneAfterHours,
-	})
+	if pruned > 0 {
+		recordTokenAudit(r, h.hooks.Journal, AdminModuleID, "api_token.admin_pruned", "expired", map[string]any{
+			"pruned":      pruned,
+			"after_hours": h.cfg.PruneAfterHours,
+		})
+	}
 	return web.JSON(map[string]any{"ok": true, "pruned": pruned}).WithHeader("Cache-Control", "private, no-store")
 }

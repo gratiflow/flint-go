@@ -907,8 +907,11 @@ endpoints alongside Flint's `apitokens` UI:
   to inspect, filter, revoke, and prune user tokens.
 - **Host auth mode (`FLINT_INDEPENDENT_AUTH=false`)**: also open
   **Settings → Personal settings → API tokens** to issue scoped personal tokens
-  and **Settings → Two-factor authentication** to manage host 2FA (`FLINT_HOST_2FA=false`
-  disables host 2FA; `FLINT_HOST_2FA_REQUIRED=true` requires enrollment).
+  and **Settings → Two-factor authentication** to manage host 2FA. Setting
+  `FLINT_HOST_2FA=false` disables Flint's panel management module and branded
+  `/two-factor-challenge` screen (host login and `POST /api/tokens` still enforce
+  Laravel Go 2FA for users who already have `users.two_factor` enrolled);
+  `FLINT_HOST_2FA_REQUIRED=true` requires enrollment before opening other panel pages.
 
 Demo API routes (set `FLINT_DEMO_API_TOKENS=false` to disable):
 

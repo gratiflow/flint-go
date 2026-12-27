@@ -48,6 +48,7 @@ const (
 	AdminDestination = "flint.settings.user-api-tokens"
 
 	defaultPruneAfterHours = 24
+	maxPruneAfterHours     = 24 * 365 * 100
 	maxScopeKeyLength      = 64
 	maxTokenNameLength     = 80
 )
@@ -98,6 +99,8 @@ type ManagementConfig struct {
 	PruneAfterHours int
 	// ResolveOwners optionally resolves owner labels/emails in a single batch per page.
 	ResolveOwners func(ctx context.Context, userIDs []string) (map[string]Owner, error)
+	// SearchOwners optionally returns owner user IDs matching a search query (for example by email or name).
+	SearchOwners func(ctx context.Context, query string) ([]string, error)
 	// Authorize supplies an explicit host policy when Access RBAC is not installed,
 	// or narrows Access RBAC when both are configured.
 	Authorize func(ctx context.Context, action Action) error
@@ -112,7 +115,8 @@ type Config struct {
 	AllowWildcard bool
 	// Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days).
 	Lifetimes []Lifetime
-	// DefaultLifetimeDays selects the default preset (defaults to 30 or first preset).
+	// DefaultLifetimeDays selects the default preset (defaults to 30 when available,
+	// otherwise the first positive preset, or 0 when only non-expiring tokens are configured).
 	DefaultLifetimeDays int
 	// MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset).
 	MaxLifetimeDays int
@@ -211,13 +215,8 @@ func normalizeScopes(out *Config) error {
 func normalizeLifetimes(out *Config) error {
 	if len(out.Lifetimes) == 0 {
 		out.Lifetimes = defaultLifetimes()
-		if out.AllowNoExpiry {
-			out.Lifetimes = append(out.Lifetimes, Lifetime{
-				Days: 0, Label: "Never expires", Labels: map[string]string{"ru": "Без срока"},
-			})
-		}
 	}
-	seenDays := make(map[int]bool, len(out.Lifetimes))
+	seenDays := make(map[int]bool, len(out.Lifetimes)+1)
 	maxPreset := 0
 	for i := range out.Lifetimes {
 		days := out.Lifetimes[i].Days
@@ -237,6 +236,12 @@ func normalizeLifetimes(out *Config) error {
 		if strings.TrimSpace(out.Lifetimes[i].Label) == "" {
 			out.Lifetimes[i].Label = defaultLifetimeLabel(days)
 		}
+	}
+	if out.AllowNoExpiry && !seenDays[0] {
+		out.Lifetimes = append(out.Lifetimes, Lifetime{
+			Days: 0, Label: "Never expires", Labels: map[string]string{"ru": "Без срока"},
+		})
+		seenDays[0] = true
 	}
 	return validateLifetimeBounds(out, seenDays, maxPreset)
 }
@@ -265,12 +270,8 @@ func validateLifetimeBounds(out *Config, seenDays map[int]bool, maxPreset int) e
 	if out.DefaultLifetimeDays < 0 {
 		return fmt.Errorf("flint/apitokens: invalid DefaultLifetimeDays %d", out.DefaultLifetimeDays)
 	}
-	if out.DefaultLifetimeDays == 0 && !out.AllowNoExpiry {
-		if seenDays[30] {
-			out.DefaultLifetimeDays = 30
-		} else {
-			out.DefaultLifetimeDays = out.Lifetimes[0].Days
-		}
+	if out.DefaultLifetimeDays == 0 {
+		out.DefaultLifetimeDays = pickDefaultLifetime(out.Lifetimes, seenDays)
 		return nil
 	}
 	if !seenDays[out.DefaultLifetimeDays] {
@@ -279,11 +280,23 @@ func validateLifetimeBounds(out *Config, seenDays map[int]bool, maxPreset int) e
 	return nil
 }
 
+func pickDefaultLifetime(lifetimes []Lifetime, seenDays map[int]bool) int {
+	if seenDays[30] {
+		return 30
+	}
+	for _, lt := range lifetimes {
+		if lt.Days > 0 {
+			return lt.Days
+		}
+	}
+	return 0
+}
+
 func normalizeManagement(cfg ManagementConfig) (ManagementConfig, error) {
 	if err := ValidateTable(cfg.Table); err != nil {
 		return ManagementConfig{}, err
 	}
-	if cfg.PruneAfterHours < 0 {
+	if cfg.PruneAfterHours < 0 || cfg.PruneAfterHours > maxPruneAfterHours {
 		return ManagementConfig{}, fmt.Errorf("flint/apitokens: invalid PruneAfterHours %d", cfg.PruneAfterHours)
 	}
 	if cfg.PruneAfterHours == 0 {
@@ -299,8 +312,9 @@ func New[U auth.Authenticatable](cfg Config) panelweb.Module {
 		pages = append(pages, AdminPage)
 	}
 	mod := panelweb.Module{
-		ID:    ModuleID,
-		Pages: slices.Clone(pages),
+		ID:       ModuleID,
+		Requires: []string{panelweb.SettingsID},
+		Pages:    slices.Clone(pages),
 	}
 	panelweb.MarkPanelJournalWriter(&mod)
 	panelweb.SetModuleFeature(&mod, Feature{
@@ -329,8 +343,9 @@ func New[U auth.Authenticatable](cfg Config) panelweb.Module {
 func NewAdmin(cfg ManagementConfig) panelweb.Module {
 	pages := []string{AdminPage}
 	mod := panelweb.Module{
-		ID:    AdminModuleID,
-		Pages: slices.Clone(pages),
+		ID:       AdminModuleID,
+		Requires: []string{panelweb.SettingsID},
+		Pages:    slices.Clone(pages),
 	}
 	panelweb.MarkPanelJournalWriter(&mod)
 	panelweb.SetModuleFeature(&mod, Feature{
@@ -376,30 +391,27 @@ func bindPersonalRoutes[U auth.Authenticatable](
 			Title:  title,
 			Titles: titles,
 		}),
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        PersonalPath,
-			Destination: PersonalDestination,
-			Authorize:   authorizePersonal,
-			Middleware:  []web.Middleware{throttle},
-			Handler:     h.create,
-		},
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        PersonalPath + "/{id}/revoke",
-			Destination: PersonalDestination,
-			Authorize:   authorizePersonal,
-			Middleware:  []web.Middleware{throttle},
-			Handler:     h.revoke,
-		},
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        PersonalPath + "/revoke-all",
-			Destination: PersonalDestination,
-			Authorize:   authorizePersonal,
-			Middleware:  []web.Middleware{throttle},
-			Handler:     h.revokeAll,
-		},
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       PersonalPath,
+			Authorize:  authorizePersonal,
+			Middleware: []web.Middleware{throttle},
+			Handler:    h.create,
+		}),
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       PersonalPath + "/{id}/revoke",
+			Authorize:  authorizePersonal,
+			Middleware: []web.Middleware{throttle},
+			Handler:    h.revoke,
+		}),
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       PersonalPath + "/revoke-all",
+			Authorize:  authorizePersonal,
+			Middleware: []web.Middleware{throttle},
+			Handler:    h.revokeAll,
+		}),
 	)
 	return base
 }
@@ -451,7 +463,6 @@ func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks
 		URL:          panelweb.URL(hooks.BasePath, AdminPath),
 		SettingsPage: true,
 		Authorize:    h.authorizeView,
-		ShowReadOnly: true,
 	})
 	base.Routes = append(base.Routes,
 		(panelweb.Route{
@@ -471,30 +482,27 @@ func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks
 			Title:  title,
 			Titles: titles,
 		}),
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        AdminPath + "/{id}/revoke",
-			Destination: AdminDestination,
-			Permission:  revokePerm,
-			Authorize:   h.authorizeRevoke,
-			Handler:     h.revoke,
-		},
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        AdminPath + "/owners/{userId}/revoke-all",
-			Destination: AdminDestination,
-			Permission:  revokePerm,
-			Authorize:   h.authorizeRevoke,
-			Handler:     h.revokeAllForOwner,
-		},
-		panelweb.Route{
-			Method:      http.MethodPost,
-			Path:        AdminPath + "/prune",
-			Destination: AdminDestination,
-			Permission:  prunePerm,
-			Authorize:   h.authorizePrune,
-			Handler:     h.prune,
-		},
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       AdminPath + "/{id}/revoke",
+			Permission: revokePerm,
+			Authorize:  h.authorizeRevoke,
+			Handler:    h.revoke,
+		}),
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       AdminPath + "/owners/{userId}/revoke-all",
+			Permission: revokePerm,
+			Authorize:  h.authorizeRevoke,
+			Handler:    h.revokeAllForOwner,
+		}),
+		panelweb.APIRoute(panelweb.Route{
+			Method:     http.MethodPost,
+			Path:       AdminPath + "/prune",
+			Permission: prunePerm,
+			Authorize:  h.authorizePrune,
+			Handler:    h.prune,
+		}),
 	)
 	return base, nil
 }

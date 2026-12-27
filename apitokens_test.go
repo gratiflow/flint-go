@@ -139,6 +139,7 @@ func TestAPITokensValidationAndPresets(t *testing.T) {
 	p2 := flint.New(flint.Config{
 		ClientFS: apiTokensClientFS(t),
 	}, flint.Shell(
+		flint.Settings(),
 		adminauth.Module(),
 		apitokens.Module[apiTokenUser](apitokens.Config{
 			Scopes: []apitokens.Scope{{Key: "profile:read"}},
@@ -181,6 +182,46 @@ func TestAPITokensValidationAndPresets(t *testing.T) {
 	}))...)
 	if err := bootErr(p5); err == nil || !strings.Contains(err.Error(), "Flint/Settings/APITokensAdmin") {
 		t.Fatalf("expected missing client page error, got %v", err)
+	}
+
+	// Missing flint.Settings() fails cleanly via Requires declaration.
+	p6 := flint.New(flint.Config{
+		ClientFS:  apiTokensClientFS(t),
+		LoginURL:  "/login",
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(apitokens.AdminModule(apitokens.ManagementConfig{
+		Authorize: func(context.Context, apitokens.Action) error { return nil },
+	}))...)
+	if err := bootErr(p6); err == nil || !strings.Contains(err.Error(), "flint.settings") {
+		t.Fatalf("expected missing settings requirement error, got %v", err)
+	}
+
+	// Excessive PruneAfterHours fails closed to prevent duration overflow.
+	p7 := flint.New(flint.Config{
+		ClientFS:  apiTokensClientFS(t),
+		LoginURL:  "/login",
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(flint.Settings(), apitokens.AdminModule(apitokens.ManagementConfig{
+		PruneAfterHours: 1 << 40,
+		Authorize:       func(context.Context, apitokens.Action) error { return nil },
+	}))...)
+	if err := bootErr(p7); err == nil || !strings.Contains(err.Error(), "PruneAfterHours") {
+		t.Fatalf("expected PruneAfterHours bounds error, got %v", err)
+	}
+
+	// AllowNoExpiry:true with custom Lifetimes (without Days:0) and omitted DefaultLifetimeDays
+	// compiles cleanly and keeps a positive default lifetime instead of never-expires.
+	p8 := flint.New(flint.Config{
+		ClientFS:  apiTokensClientFS(t),
+		LoginURL:  "/login",
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(flint.Settings(), apitokens.Module[apiTokenUser](apitokens.Config{
+		Scopes:        []apitokens.Scope{{Key: "profile:read"}},
+		AllowNoExpiry: true,
+		Lifetimes:     []apitokens.Lifetime{{Days: 7}, {Days: 30}},
+	}))...)
+	if err := bootErr(p8); err != nil {
+		t.Fatalf("expected AllowNoExpiry with custom lifetimes to compile cleanly, got %v", err)
 	}
 }
 
@@ -337,6 +378,23 @@ func TestAPITokensSelfServiceAndBearerFlow(t *testing.T) {
 		t.Fatalf("audit entry leaked plaintext token or failed marshal: %v", err)
 	}
 
+	// Non-JSON / X-Inertia POST to token creation fails closed with 400.
+	client.WithHeader("X-CSRF-TOKEN", csrf).WithHeader("X-Inertia", "true").
+		PostJSON("/admin/settings/api-tokens", map[string]any{
+			"name": "Inertia attempt", "scopes": []string{"profile:read"}, "days": 7, "current": "secret-pass-123",
+		}).AssertStatus(http.StatusBadRequest)
+
+	// Cross-user ownership isolation: user A cannot revoke user B's personal token.
+	otherUser := seedAPITokenUser(t, app.Context(), "other@example.test", "secret-pass-123", true)
+	otherTok, err := auth.CreateToken(app.Context(), &otherUser, "Other user token", auth.WithScopes("profile:read"))
+	if err != nil {
+		t.Fatalf("create other user token: %v", err)
+	}
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(
+		"/admin/settings/api-tokens/"+strconv.FormatInt(otherTok.Token.ID, 10)+"/revoke", map[string]any{},
+	).AssertNotFound()
+	app.WithToken(otherTok.PlainText()).Get("/api/me").AssertOK().AssertJSONPath("email", "other@example.test")
+
 	// Revoke single token -> Bearer request immediately receives 401.
 	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(createPayload.Record.RevokeURL, map[string]any{}).AssertOK()
 	app.WithToken(createPayload.Token).Get("/api/me").AssertStatus(http.StatusUnauthorized)
@@ -350,6 +408,27 @@ func TestAPITokensSelfServiceAndBearerFlow(t *testing.T) {
 	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/api-tokens/revoke-all", map[string]any{
 		"current": "secret-pass-123",
 	}).AssertOK().AssertJSONPath("revoked", float64(2))
+
+	// Verify audit journal recorded created, revoked, and revoked_all events (and no-op revoke-all adds nothing).
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/api-tokens/revoke-all", map[string]any{
+		"current": "secret-pass-123",
+	}).AssertOK().AssertJSONPath("revoked", float64(0))
+	allAudit, err := journal.List(app.Context(), audit.Filter{})
+	if err != nil {
+		t.Fatalf("list personal audit: %v", err)
+	}
+	kinds := make([]string, 0, len(allAudit.Entries))
+	for _, entry := range allAudit.Entries {
+		kinds = append(kinds, entry.Kind)
+	}
+	for _, want := range []string{"api_token.created", "api_token.revoked", "api_token.revoked_all"} {
+		if !slices.Contains(kinds, want) {
+			t.Fatalf("expected audit event %q, got %v", want, kinds)
+		}
+	}
+	if len(allAudit.Entries) != 5 { // 3 created + 1 revoked + 1 revoked_all (no-op omitted)
+		t.Fatalf("expected 5 personal audit entries, got %d (%v)", len(allAudit.Entries), kinds)
+	}
 
 	// When m.Tokens is disabled in Laravel, GET /settings/api-tokens renders cleanly with unavailable=true.
 	disabledPanel := flint.New(flint.Config{
@@ -381,6 +460,9 @@ func TestAPITokensSelfServiceAndBearerFlow(t *testing.T) {
 func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 	t.Parallel()
 
+	journal := audit.New(audit.Config{
+		Authorize: func(context.Context, audit.Entry) error { return nil },
+	})
 	var resolveCalls atomic.Int64
 	resolveOwners := func(_ context.Context, userIDs []string) (map[string]apitokens.Owner, error) {
 		resolveCalls.Add(1)
@@ -389,6 +471,12 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 			out[id] = apitokens.Owner{ID: id, Label: "user-" + id + "@example.test", Email: "user-" + id + "@example.test"}
 		}
 		return out, nil
+	}
+	searchOwners := func(_ context.Context, q string) ([]string, error) {
+		if strings.Contains(strings.ToLower(q), "u2@example.test") {
+			return []string{"2"}, nil
+		}
+		return nil, nil
 	}
 
 	ownerPrincipal := flint.Principal{Namespace: "laravel", Subject: "1"}
@@ -408,6 +496,7 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 	panel := flint.New(flint.Config{
 		ClientFS: apiTokensClientFS(t),
 		LoginURL: "/login",
+		Journal:  journal,
 	}, flint.Shell(
 		flint.Settings(),
 		access.Module(accessCfg),
@@ -416,6 +505,7 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 			ShowInNavigation: true,
 			PruneAfterHours:  24,
 			ResolveOwners:    resolveOwners,
+			SearchOwners:     searchOwners,
 		}),
 	)...)
 
@@ -432,7 +522,7 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 			m.Tokens = true
 			m.TokenPrefix = "flint_"
 		},
-		Migrations: []db.Migration{
+		Migrations: append([]db.Migration{
 			{Name: "2026_12_27_000001_create_users", Run: func(ctx context.Context) error {
 				return schema.Create(ctx, "users", func(table *schema.Blueprint) {
 					table.ID()
@@ -444,7 +534,7 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 			}},
 			{Name: "2026_12_27_000002_create_sessions", Run: session.CreateTable},
 			{Name: "2026_12_27_000003_create_tokens", Run: auth.CreateTokensTable},
-		},
+		}, journal.Migrations()...),
 	})
 	app.Command("migrate --force").AssertSuccessful()
 	if err := panel.Access().Start(app.Context()); err != nil {
@@ -494,13 +584,24 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 		t.Fatalf("secret token appeared in admin list")
 	}
 
-	// Filtering by status and query works accurately.
+	// ShowInNavigation:true exposes User API tokens in sidebar navigation.
+	if !strings.Contains(listPage.Body, `"User API tokens"`) || !strings.Contains(listPage.Body, `"icon":"key"`) {
+		t.Fatalf("expected ShowInNavigation entry with key icon in navigation props")
+	}
+
+	// Filtering by status, token name, owner email (SearchOwners), and non-numeric user_id works safely.
 	client.Get("/admin/settings/user-api-tokens?status=expired").AssertOK().
 		AssertProp("apiTokensAdmin.total", float64(2))
 	client.Get("/admin/settings/user-api-tokens?q=Mobile").AssertOK().
 		AssertProp("apiTokensAdmin.total", float64(2))
+	client.Get("/admin/settings/user-api-tokens?q=u2@example.test").AssertOK().
+		AssertProp("apiTokensAdmin.total", float64(2))
+	client.Get("/admin/settings/user-api-tokens?user_id=%231").AssertOK().
+		AssertProp("apiTokensAdmin.total", float64(0))
+	client.Get("/admin/settings/user-api-tokens?user_id=not-an-int").AssertOK().
+		AssertProp("apiTokensAdmin.total", float64(0))
 
-	// Role Preview (auditor with apitokens.View only) allows read-only view and disables mutations.
+	// Role Preview (auditor with apitokens.View only) allows read-only view and rejects mutations.
 	previewRedirect := client.Get("/admin/access/preview?role=auditor").AssertStatus(http.StatusFound)
 	previewBase := previewRedirect.Header.Get("Location")
 	client.Get(previewBase+"/settings/user-api-tokens").AssertOK().
@@ -508,10 +609,20 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 		AssertProp("apiTokensAdmin.canPrune", false)
 
 	csrf := listPage.Request.Session().Token()
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(previewBase+"/settings/user-api-tokens/prune", map[string]any{}).
+		AssertStatus(http.StatusForbidden)
+
+	// Non-numeric owner ID on revoke-all must never coerce to user 1 or crash.
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(
+		"/admin/settings/user-api-tokens/owners/1abc/revoke-all", map[string]any{},
+	).AssertOK().AssertJSONPath("revoked", float64(0))
 
 	// Prune deletes ONLY the token expired > 24h ago (leaving recently expired & active intact).
 	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/user-api-tokens/prune", map[string]any{}).
 		AssertOK().AssertJSONPath("pruned", float64(1))
+	// Second no-op prune returns 0 and must not add an audit entry.
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/user-api-tokens/prune", map[string]any{}).
+		AssertOK().AssertJSONPath("pruned", float64(0))
 
 	// Revoke all tokens for u2 removes both of u2's tokens.
 	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(
@@ -526,4 +637,13 @@ func TestAPITokensAdminManagementRBACAndRolePreview(t *testing.T) {
 	// Only recentExpired remains (1 total).
 	client.Get("/admin/settings/user-api-tokens").AssertOK().
 		AssertProp("apiTokensAdmin.total", float64(1))
+
+	// Verify admin audit log captured prune, revoke-owner, and single revoke (3 entries; no-op prune/revoke omitted).
+	adminAudit, err := journal.List(app.Context(), audit.Filter{})
+	if err != nil {
+		t.Fatalf("list admin audit: %v", err)
+	}
+	if len(adminAudit.Entries) != 3 {
+		t.Fatalf("expected 3 admin audit entries, got %d (%+v)", len(adminAudit.Entries), adminAudit.Entries)
+	}
 }

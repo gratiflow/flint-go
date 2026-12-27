@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	laravelmw "go.laravel.com/middleware"
 	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/validation"
@@ -30,10 +31,12 @@ const (
 	scopeCatalogRead  = "catalog:read"
 	scopeCatalogWrite = "catalog:write"
 
-	maxAPITokenDays = 90
-	apiListLimit    = 50
-	apiMessageKey   = "message"
-	apiDataKey      = "data"
+	defaultAPITokenDays = 30
+	maxAPITokenDays     = 90
+	maxProductSKULength = 64
+	apiListLimit        = 50
+	apiMessageKey       = "message"
+	apiDataKey          = "data"
 )
 
 func apiError(status int, message string) *web.Response {
@@ -105,10 +108,36 @@ func resolveStarterTokenOwners(ctx context.Context, userIDs []string) (map[strin
 	return owners, nil
 }
 
+func searchStarterTokenOwners(ctx context.Context, query string) ([]string, error) {
+	term := strings.TrimSpace(query)
+	if term == "" {
+		return nil, nil
+	}
+	escaped := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(strings.ToLower(term))
+	pattern := "%" + escaped + "%"
+	type userIDRow struct {
+		ID int64 `db:"id"`
+	}
+	rows, err := db.Table("users").
+		Select("id").
+		WhereRaw("LOWER(email) LIKE ? ESCAPE '!'", pattern).
+		Limit(apiListLimit).
+		Get[userIDRow](db.Writer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, strconv.FormatInt(row.ID, 10))
+	}
+	return ids, nil
+}
+
 func starterTokenManagement(hasAccess, independent bool) apitokens.ManagementConfig {
 	cfg := apitokens.ManagementConfig{
 		PruneAfterHours: 24,
 		ResolveOwners:   resolveStarterTokenOwners,
+		SearchOwners:    searchStarterTokenOwners,
 	}
 	if hasAccess {
 		return cfg
@@ -152,7 +181,7 @@ type apiTokenIssueRequest struct {
 	Password string   `json:"password"`
 	Name     string   `json:"name"`
 	Scopes   []string `json:"scopes"`
-	Days     int      `json:"days"`
+	Days     *int     `json:"days"`
 	Code     string   `json:"code"`
 }
 
@@ -183,7 +212,8 @@ func (f *apiProductCreateRequest) Rules() validation.Rules {
 
 func starterAPIRoutes(route *routing.Router, _ *config.Config) {
 	// Issue a scoped personal access token with host credentials (supports 2FA).
-	route.Post("/tokens", apiIssueToken)
+	route.Post("/tokens", apiIssueToken).
+		Middleware(laravelmw.ThrottlePerMinute(20).WithBucket("starter.api.tokens"))
 
 	route.Middleware(auth.Authenticate{}).Group(func(authed *routing.Router) {
 		authed.Delete("/tokens/current", apiRevokeCurrentToken)
@@ -207,7 +237,11 @@ func apiIssueToken(r *web.Request) *web.Response {
 	if !ok {
 		return apiError(http.StatusUnprocessableEntity, "One or more requested scopes are not allowed.")
 	}
-	if form.Days < 0 || form.Days > maxAPITokenDays {
+	days := defaultAPITokenDays
+	if form.Days != nil {
+		days = *form.Days
+	}
+	if days < 0 || days > maxAPITokenDays {
 		return apiError(http.StatusUnprocessableEntity, "Token lifetime must be between 0 and 90 days.")
 	}
 
@@ -218,9 +252,14 @@ func apiIssueToken(r *web.Request) *web.Response {
 	if user == nil {
 		return apiError(http.StatusUnauthorized, "These credentials do not match our records.")
 	}
+	if !user.Admin && requiresAdminCatalogScope(scopes) {
+		return apiError(http.StatusForbidden, "Catalog and full-access scopes require an administrator account.")
+	}
 	if auth.HasTwoFactor(user) {
 		if strings.TrimSpace(form.Code) == "" {
-			return web.JSON(map[string]bool{"two_factor": true})
+			return web.JSON(map[string]bool{"two_factor": true}).
+				WithHeader("Cache-Control", "private, no-store").
+				WithHeader("Referrer-Policy", "no-referrer")
 		}
 		user, err = auth.VerifyTwoFactor(r, user, strings.TrimSpace(form.Code))
 		if err != nil {
@@ -229,8 +268,8 @@ func apiIssueToken(r *web.Request) *web.Response {
 	}
 
 	opts := []auth.TokenOption{auth.WithScopes(scopes...)}
-	if form.Days > 0 {
-		opts = append(opts, auth.ExpiresIn(time.Duration(form.Days)*24*time.Hour))
+	if days > 0 {
+		opts = append(opts, auth.ExpiresIn(time.Duration(days)*24*time.Hour))
 	}
 	created, err := auth.CreateToken(r, user, name, opts...)
 	if err != nil {
@@ -242,6 +281,15 @@ func apiIssueToken(r *web.Request) *web.Response {
 	}).WithStatus(http.StatusCreated).
 		WithHeader("Cache-Control", "private, no-store").
 		WithHeader("Referrer-Policy", "no-referrer")
+}
+
+func requiresAdminCatalogScope(scopes []string) bool {
+	for _, scope := range scopes {
+		if scope == "*" || scope == scopeCatalogRead || scope == scopeCatalogWrite {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeStarterAPIScopes(requested []string) ([]string, bool) {
@@ -331,6 +379,13 @@ func apiListCategories(r *web.Request) *web.Response {
 }
 
 func apiListProducts(r *web.Request) *web.Response {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+	if !user.Admin {
+		return apiError(http.StatusForbidden, "Catalog access requires an administrator account.")
+	}
 	rows, err := model.Query[models.DemoProduct]().
 		WhereNull("deleted_at").
 		OrderByDesc("id").
@@ -362,6 +417,13 @@ func apiListProducts(r *web.Request) *web.Response {
 }
 
 func apiCreateProduct(r *web.Request) *web.Response {
+	user := auth.User[models.User](r)
+	if user == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+	if !user.Admin {
+		return apiError(http.StatusForbidden, "Catalog write access requires an administrator account.")
+	}
 	form, err := r.Validate[apiProductCreateRequest]()
 	if err != nil {
 		return web.Fail(err)
@@ -369,6 +431,20 @@ func apiCreateProduct(r *web.Request) *web.Response {
 	name := strings.TrimSpace(form.Name)
 	if name == "" || utf8.RuneCountInString(name) > 255 {
 		return apiError(http.StatusUnprocessableEntity, "Product name must be 1 to 255 characters.")
+	}
+	nameEnglish := strings.TrimSpace(form.NameEnglish)
+	if utf8.RuneCountInString(nameEnglish) > 255 {
+		return apiError(http.StatusUnprocessableEntity, "English product name must be at most 255 characters.")
+	}
+	var sku *string
+	if form.SKU != nil {
+		trimmed := strings.TrimSpace(*form.SKU)
+		if utf8.RuneCountInString(trimmed) > maxProductSKULength {
+			return apiError(http.StatusUnprocessableEntity, "SKU must be at most 64 characters.")
+		}
+		if trimmed != "" {
+			sku = &trimmed
+		}
 	}
 	if form.Price < 0 || form.Price > models.MaxDemoPrice {
 		return apiError(http.StatusUnprocessableEntity, "Price is out of allowed bounds.")
@@ -382,13 +458,16 @@ func apiCreateProduct(r *web.Request) *web.Response {
 	}
 	product := models.DemoProduct{
 		Name:        name,
-		NameEnglish: strings.TrimSpace(form.NameEnglish),
-		SKU:         form.SKU,
+		NameEnglish: nameEnglish,
+		SKU:         sku,
 		Price:       form.Price,
 		SellerID:    form.SellerID,
 		Revision:    1,
 	}
 	if err := model.Create(r.Context(), &product); err != nil {
+		if db.IsUniqueViolation(err) {
+			return apiError(http.StatusUnprocessableEntity, "A product with this name or SKU already exists.")
+		}
 		return web.Fail(err)
 	}
 	return web.JSON(map[string]any{

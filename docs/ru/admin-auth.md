@@ -85,9 +85,22 @@ go run . flint:admin:create owner@example.test
 коды восстановления. Если сайт использует собственный вход через
 `auth.Session[U]`, вместо `adminauth.Module` подключите
 [`flint.TwoFactor[U]`](host-application.md#двухфакторная-аутентификация-хоста-flinttwofactoru)
-и `flint.TwoFactorChallenge[U]` — эти два режима равноправны и взаимно
-исключают друг друга в рамках одной панели (при конфликте запуск отклоняется
-fail-closed). Если администратор независимой панели потерял доступ к устройству, оператор с
+и `flint.TwoFactorChallenge[U]`:
+
+| Режим | Модуль | Хранилище | Возможности |
+| --- | --- | --- | --- |
+| Независимая админка | `adminauth.Module(...)` | `flint_admin_factors` + хэши в `flint_admin_codes` | TOTP + email OTP, `MFAOptional` / `MFARequired`, восстановление владельца, SSO |
+| Хост-сессия приложения | `flint.TwoFactor[U](...)` | Зашифрованное поле `users.two_factor` (`go.laravel.com/auth`) | TOTP + 8 кодов восстановления, опциональный gate `Required: true`, `flint.TwoFactorChallenge[U]` |
+
+Оба режима равноправны и взаимно исключают друг друга в рамках одной панели
+(при конфликте запуск отклоняется fail-closed).
+
+Для просмотра, фильтрации, отзыва и очистки `personal_access_tokens`
+пользователей приложения прямо из независимой админки подключите
+`apitokens.AdminModule(...)` (или опцию пресета `flint.WithAPITokenManagement(...)`);
+подробнее — в [Персональные API-токены (`apitokens`)](host-application.md#персональные-api-токены-apitokens).
+
+Если администратор независимой панели потерял доступ к устройству, оператор с
 доступом к серверу может посмотреть список аккаунтов и сбросить MFA с
 немедленным отзывом всех активных сессий:
 

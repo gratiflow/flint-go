@@ -184,10 +184,8 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		}()
 	}
 	if panelAuthorized {
-		if gate := h.operations.hostTwoFactorGate; gate != nil {
-			if blocked := gate(r, route.Path, panelweb.IsAPIRoute(route.Route) || panelweb.IsFileRoute(route.Route)); blocked != nil {
-				return blocked
-			}
+		if blocked := h.enforceHostTwoFactor(r, route); blocked != nil {
+			return blocked
 		}
 		err = checkRouteFeatureAndAccess(r, route)
 	}
@@ -213,6 +211,22 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 	default:
 		return web.Fail(err)
 	}
+}
+
+func (h *panelHandler) enforceHostTwoFactor(r *web.Request, route registeredRoute) *web.Response {
+	gate := h.operations.hostTwoFactorGate
+	if gate == nil {
+		return nil
+	}
+	isAPIOrFile := panelweb.IsAPIRoute(route.Route) || panelweb.IsFileRoute(route.Route)
+	blocked := gate(r, route.Path, isAPIOrFile)
+	if blocked == nil {
+		return nil
+	}
+	if blocked.Status == http.StatusForbidden && !r.ExpectsJSON() && !panelweb.IsAPIRoute(route.Route) {
+		return h.render(r, func(*web.Request) *web.Response { return blocked }, true)
+	}
+	return blocked
 }
 
 func (h *panelHandler) withFeatureScope(r *web.Request) *web.Request {

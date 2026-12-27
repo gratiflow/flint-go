@@ -36,6 +36,6 @@
 .flint-security-content h2 { margin-block: 0 1rem; }
 .flint-settings .flint-security-content .security-account { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 480px) {
-  .flint-security-content .security-form :is(input, .security-action) { min-block-size: 44px; inline-size: 100%; }
+  .flint-security-content :is(.security-form, .security-links) :is(input, .security-action) { min-block-size: 44px; inline-size: 100%; }
 }
 }

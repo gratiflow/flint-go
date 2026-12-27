@@ -94,3 +94,22 @@ for build_flags, expected_low_mem, expected_limit in (
         for key in ("FLINT_LOW_MEMORY_BUILD", "GOMEMLIMIT"):
             if key in env_values:
                 raise SystemExit(f"{name} runtime environment must not receive build arg {key}")
+
+
+starter_feature_defaults = {
+    "FLINT_DEMO_API_TOKENS": "true",
+    "FLINT_HOST_2FA": "true",
+    "FLINT_HOST_2FA_REQUIRED": "false",
+}
+for overrides in (
+    {},
+    {"FLINT_DEMO_API_TOKENS": "false", "FLINT_HOST_2FA": "false", "FLINT_HOST_2FA_REQUIRED": "true"},
+):
+    services = render(overrides)
+    for key, default in starter_feature_defaults.items():
+        expected = overrides.get(key, default)
+        for name in ("admin", "worker"):
+            if services[name]["environment"].get(key) != expected:
+                raise SystemExit(f"{name} does not forward {key}={expected!r} for {overrides}")
+        if key in services["postgres"]["environment"]:
+            raise SystemExit(f"postgres must not receive {key}")

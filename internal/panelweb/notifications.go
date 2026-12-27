@@ -261,6 +261,7 @@ func translatedNotice(message string) string {
 	return message
 }
 
+// #nosec G101 -- Localized UI notification catalog, not credentials.
 var russianNotices = map[string]string{
 	"Success": "Успешно", "Information": "Информация", "Warning": "Внимание", "Error": "Ошибка",
 	"Data refreshed.":   "Данные обновлены.",
@@ -325,16 +326,37 @@ var russianNotices = map[string]string{
 	unknownLanguage:   "Сохранение языка не подтверждено. Обновите страницу перед повторной попыткой.",
 	unknownMode:       "Сохранение цветового режима не подтверждено. Обновите страницу перед повторной попыткой.",
 
-	"Moved to trash: {count}.":                               "Перемещено в корзину: {count}.",
-	"The selection changed. No records were moved to trash.": "Выбор устарел. Ни одна запись не перемещена в корзину.",
-	bulkTrashedStaleList:                                     "Выбранные записи в корзине. Не удалось обновить список.",
-	"Updated records: {count}.":                              "Обновлено записей: {count}.",
-	"One or more records changed since they were opened.":    "Одна или несколько записей изменились с момента открытия.",
-	"Review the changes again before saving.":                "Проверьте изменения заново перед сохранением.",
-	"Check the submitted batch edit records and fields.":     "Проверьте переданные записи и поля пакетного редактирования.",
-	"Staff profile updated.":                                 "Профиль сотрудника обновлён.",
-	"This staff profile changed since you opened it.":        "Профиль сотрудника изменился с момента открытия.",
-	"Gallery saved.":                                         "Галерея сохранена.",
-	"This gallery changed since you opened it.":              "Галерея изменилась с момента открытия.",
-	"This profile changed since you opened it.":              "Профиль изменился с момента открытия.",
+	"Moved to trash: {count}.": "Перемещено в корзину: {count}.",
+	"The selection changed. No records were moved to trash.": "Выбор устарел. " +
+		"Ни одна запись не перемещена в корзину.",
+	bulkTrashedStaleList:        "Выбранные записи в корзине. Не удалось обновить список.",
+	"Updated records: {count}.": "Обновлено записей: {count}.",
+	"One or more records changed since they were opened.": "Одна или несколько записей " +
+		"изменились с момента открытия.",
+	"Review the changes again before saving.":            "Проверьте изменения заново перед сохранением.",
+	"Check the submitted batch edit records and fields.": "Проверьте переданные записи и поля пакетного редактирования.",
+	"Staff profile updated.":                             "Профиль сотрудника обновлён.",
+	"This staff profile changed since you opened it.":    "Профиль сотрудника изменился с момента открытия.",
+	"Gallery saved.":                                     "Галерея сохранена.",
+	"This gallery changed since you opened it.":          "Галерея изменилась с момента открытия.",
+	"This profile changed since you opened it.":          "Профиль изменился с момента открытия.",
+	"Two-factor authentication is required.":             "Требуется двухфакторная аутентификация.",
+	"The provided password is incorrect.":                "Указан неверный пароль.",
+	"Check the token fields and try again.":              "Проверьте поля токена и повторите попытку.",
+	"Enter a token name between 1 and 80 characters.":    "Введите название токена длиной от 1 до 80 символов.",
+	"Full-access tokens are disabled for this panel.":    "Токены с полным доступом отключены для этой панели.",
+	"Select at least one token scope.":                   "Выберите хотя бы одно разрешение для токена.",
+	"One or more selected scopes are not allowed.":       "Одно или несколько выбранных разрешений недоступны.",
+	"Choose a valid token lifetime.":                     "Выберите корректный срок действия токена.",
+	"Non-expiring tokens are disabled for this panel.":   "Бессрочные токены отключены для этой панели.",
+	"Selected token lifetime exceeds the allowed maximum.": "Выбранный срок действия токена " +
+		"превышает допустимый максимум.",
+	"Choose one of the allowed token lifetimes.": "Выберите один из доступных сроков действия токена.",
+	"Token not found.":                           "Токен не найден.",
+	"Check your current password and try again.": "Проверьте текущий пароль и повторите попытку.",
+	"Owner ID is required.":                      "Требуется ID владельца.",
+	"Set a local account password before managing API tokens here.": "Задайте локальный пароль учётной записи, " +
+		"чтобы управлять API-токенами здесь.",
+	"Personal access tokens are not enabled in this Laravel application.": "Персональные токены доступа не включены " +
+		"в этом приложении Laravel.",
 }

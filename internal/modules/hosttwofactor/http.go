@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -13,7 +14,9 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/appearance"
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panel"
 	"github.com/gratiflow/flint-go/internal/panelstore"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/resource"
@@ -21,6 +24,13 @@ import (
 
 const (
 	actionCancel           = "cancel"
+	actionContinue         = "continue"
+	actionConfirm          = "confirm"
+	localeSwitchPath       = "/locale"
+	appearanceModePath     = panelweb.AppearancePath + "/mode"
+	invalidCodeMsg         = "The provided two-factor authentication code was invalid."
+	tooManyAttemptsMsg     = "Too many attempts. Please try again shortly."
+	tooManyAttemptsSecFmt  = "Too many attempts. Please try again in %d seconds."
 	localSignInRequiredMsg = "Set a local account password before managing two-factor authentication here."
 	requiredDisableMsg     = "Two-factor authentication is required for this panel and cannot be disabled."
 )
@@ -57,17 +67,10 @@ type securityButton struct {
 	Secondary bool   `json:"secondary,omitempty"`
 }
 
-type securityLink struct {
-	URL       string `json:"url"`
-	Label     string `json:"label"`
-	Secondary bool   `json:"secondary,omitempty"`
-}
-
 type securitySection struct {
 	ID      string           `json:"id"`
 	Title   string           `json:"title"`
 	Text    []string         `json:"text,omitempty"`
-	Links   []securityLink   `json:"links,omitempty"`
 	Inputs  []securityInput  `json:"inputs,omitempty"`
 	Buttons []securityButton `json:"buttons,omitempty"`
 }
@@ -117,7 +120,22 @@ func (h *handler[U]) currentUser(r *web.Request) (*U, error) {
 }
 
 func (h *handler[U]) basePath(r *web.Request) string {
-	return panelweb.BasePath(r.Context())
+	return panelweb.CanonicalBasePath(r.Context())
+}
+
+func (h *handler[U]) userAppearanceMode(r *web.Request) string {
+	if !h.rt.HasPersonalTheme {
+		return ""
+	}
+	principal, ok := panel.PrincipalFrom(r)
+	if !ok {
+		return ""
+	}
+	pref, err := appearance.ReadMode(r, panel.PreferenceKey(principal))
+	if err != nil {
+		return ""
+	}
+	return pref.Mode
 }
 
 func (h *handler[U]) settingsURL(r *web.Request) string {
@@ -172,7 +190,6 @@ func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, sta
 		return web.JSON(map[string]any{"enabled": (*user).TwoFactorCredentials() != nil}).WithStatus(status)
 	}
 	settingsURL := h.settingsURL(r)
-	setupURL := h.setupURL(r)
 	creds := (*user).TwoFactorCredentials()
 	var pending *auth.TwoFactorSetup
 	if creds == nil {
@@ -248,8 +265,8 @@ func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, sta
 			ID:    "host-two-factor-pending-heading",
 			Title: t("Set up two-factor authentication"),
 			Text:  paragraphs,
-			Links: []securityLink{{URL: setupURL, Label: t("Continue setup")}},
 			Buttons: []securityButton{
+				{Action: actionContinue, Label: t("Continue setup")},
 				{Action: actionCancel, Label: t("Cancel setup"), Secondary: true},
 			},
 		})
@@ -300,6 +317,8 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	creds := (*user).TwoFactorCredentials()
 
 	switch form.Action {
+	case actionContinue:
+		return h.handleContinue(r, creds)
 	case actionCancel:
 		return h.handleCancel(r, user, creds)
 	case "enable":
@@ -315,13 +334,26 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	}
 }
 
+func (h *handler[U]) handleContinue(r *web.Request, creds *auth.TwoFactorCredentials) *web.Response {
+	if creds != nil {
+		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
+	}
+	pending, err := pendingSetup(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if pending == nil {
+		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
+	}
+	return web.Redirect(h.setupURL(r)).WithStatus(http.StatusSeeOther)
+}
+
 func (h *handler[U]) handleCancel(r *web.Request, user *U, creds *auth.TwoFactorCredentials) *web.Response {
 	if creds != nil {
 		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 	}
 	if err := auth.DisableTwoFactor(r); err != nil {
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSettings(r, user, msg, status), hdrs)
+		return h.renderSettingsError(r, user, err)
 	}
 	return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 }
@@ -336,8 +368,7 @@ func (h *handler[U]) handleEnable(
 		return res
 	}
 	if err := auth.EnableTwoFactor(r); err != nil {
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSettings(r, user, msg, status), hdrs)
+		return h.renderSettingsError(r, user, err)
 	}
 	return web.Redirect(h.setupURL(r)).WithStatus(http.StatusSeeOther)
 }
@@ -345,8 +376,8 @@ func (h *handler[U]) handleEnable(
 func (h *handler[U]) handleViewCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
-		return web.Abort(http.StatusBadRequest)
+	if res := rejectNonDocumentPost(r); res != nil {
+		return res
 	}
 	if creds == nil {
 		return h.renderSettings(r, user, "Two-factor authentication is not enabled.", http.StatusUnprocessableEntity)
@@ -360,8 +391,8 @@ func (h *handler[U]) handleViewCodes(
 func (h *handler[U]) handleRegenerateCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
-		return web.Abort(http.StatusBadRequest)
+	if res := rejectNonDocumentPost(r); res != nil {
+		return res
 	}
 	if creds == nil {
 		return h.renderSettings(r, user, "Two-factor authentication is not enabled.", http.StatusUnprocessableEntity)
@@ -370,8 +401,7 @@ func (h *handler[U]) handleRegenerateCodes(
 		return res
 	}
 	if err := auth.RegenerateRecoveryCodes(r); err != nil {
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSettings(r, user, msg, status), hdrs)
+		return h.renderSettingsError(r, user, err)
 	}
 	fresh, _ := guardUser[U](r.Context())
 	var codes []string
@@ -394,8 +424,7 @@ func (h *handler[U]) handleDisable(
 		return res
 	}
 	if err := auth.DisableTwoFactor(r); err != nil {
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSettings(r, user, msg, status), hdrs)
+		return h.renderSettingsError(r, user, err)
 	}
 	return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 }
@@ -405,11 +434,29 @@ func (h *handler[U]) confirmPassword(r *web.Request, user *U, password string) *
 		return h.renderSettings(r, user, localSignInRequiredMsg, http.StatusUnprocessableEntity)
 	}
 	if err := auth.ConfirmPassword(r, password); err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			return web.Abort(http.StatusUnauthorized)
-		}
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSettings(r, user, msg, status), hdrs)
+		return h.renderSettingsError(r, user, err)
+	}
+	return nil
+}
+
+func (h *handler[U]) renderSettingsError(r *web.Request, user *U, err error) *web.Response {
+	tfErr := parseTwoFactorError(r, err)
+	if tfErr.status == http.StatusUnauthorized {
+		return web.Abort(http.StatusUnauthorized)
+	}
+	msg := tfErr.message
+	if msg == "" && tfErr.retryAfter > 0 {
+		msg = fmt.Sprintf(modadminauth.Text(panelweb.NoticeLocale(r), tooManyAttemptsSecFmt), tfErr.retryAfter)
+	}
+	return copyHeaders(h.renderSettings(r, user, msg, tfErr.status), tfErr.headers)
+}
+
+func rejectNonDocumentPost(r *web.Request) *web.Response {
+	if r.Header.Get("X-Inertia") != "" {
+		return web.Abort(http.StatusBadRequest).WithHeader("Cache-Control", "private, no-store")
+	}
+	if r.ExpectsJSON() {
+		return web.Abort(http.StatusNotAcceptable).WithHeader("Cache-Control", "private, no-store")
 	}
 	return nil
 }
@@ -422,6 +469,9 @@ func (h *handler[U]) showSetup(r *web.Request) *web.Response {
 		return inertia.Location(r.URL.RequestURI()).
 			WithHeader("Vary", "X-Inertia").
 			WithHeader("Cache-Control", "private, no-store")
+	}
+	if r.ExpectsJSON() {
+		return web.Abort(http.StatusNotAcceptable).WithHeader("Cache-Control", "private, no-store")
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
@@ -440,15 +490,15 @@ func (h *handler[U]) showSetup(r *web.Request) *web.Response {
 	if pending == nil {
 		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 	}
-	return h.renderSetupDocument(r, pending, "", http.StatusOK)
+	return h.renderSetupDocument(r, pending, "", 0, http.StatusOK)
 }
 
 func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
 	}
-	if r.Header.Get("X-Inertia") != "" {
-		return web.Abort(http.StatusBadRequest)
+	if res := rejectNonDocumentPost(r); res != nil {
+		return res
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
@@ -466,13 +516,10 @@ func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 		if pending == nil {
 			return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 		}
-		return h.renderSetupDocument(r, pending, "Check the verification code and try again.", http.StatusUnprocessableEntity)
+		return h.renderSetupDocument(r, pending, "Check the verification code and try again.", 0, http.StatusUnprocessableEntity)
 	}
 	if form.Action == actionCancel {
-		if err := auth.DisableTwoFactor(r); err != nil {
-			return web.Fail(err)
-		}
-		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
+		return h.handleSetupCancel(r)
 	}
 
 	pending, err := pendingSetup(r)
@@ -482,12 +529,19 @@ func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 	if pending == nil {
 		return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
 	}
-	if err := auth.ConfirmTwoFactor(r, strings.TrimSpace(form.Code)); err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
+	if form.Action != "" && form.Action != actionConfirm {
+		return h.renderSetupDocument(r, pending, "Check the verification code and try again.", 0, http.StatusUnprocessableEntity)
+	}
+	code := strings.TrimSpace(form.Code)
+	if code == "" {
+		return h.renderSetupDocument(r, pending, invalidCodeMsg, 0, http.StatusUnprocessableEntity)
+	}
+	if err := auth.ConfirmTwoFactor(r, code); err != nil {
+		tfErr := parseTwoFactorError(r, err)
+		if tfErr.status == http.StatusUnauthorized {
 			return web.Abort(http.StatusUnauthorized)
 		}
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.renderSetupDocument(r, pending, msg, status), hdrs)
+		return copyHeaders(h.renderSetupDocument(r, pending, tfErr.message, tfErr.retryAfter, tfErr.status), tfErr.headers)
 	}
 
 	fresh, _ := guardUser[U](r.Context())
@@ -502,28 +556,45 @@ func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 	return h.renderRecoveryCodes(r, codes, continueURL, "Continue")
 }
 
+func (h *handler[U]) handleSetupCancel(r *web.Request) *web.Response {
+	if err := auth.DisableTwoFactor(r); err != nil {
+		tfErr := parseTwoFactorError(r, err)
+		if tfErr.status == http.StatusUnauthorized {
+			return web.Abort(http.StatusUnauthorized)
+		}
+		pending, _ := pendingSetup(r)
+		if pending == nil {
+			return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
+		}
+		return copyHeaders(h.renderSetupDocument(r, pending, tfErr.message, tfErr.retryAfter, tfErr.status), tfErr.headers)
+	}
+	return web.Redirect(h.settingsURL(r)).WithStatus(http.StatusSeeOther)
+}
+
 func (h *handler[U]) renderSetupDocument(
-	r *web.Request, pending *auth.TwoFactorSetup, message string, status int,
+	r *web.Request, pending *auth.TwoFactorSetup, message string, retryAfter, status int,
 ) *web.Response {
 	setupURL := h.setupURL(r)
 	return modadminauth.RenderGuestSecurityDocument(r, modadminauth.GuestDocumentOptions{
-		Title:           "Set up two-factor authentication",
-		Message:         message,
-		QR:              modadminauth.RenderTOTPQR(pending.OTPAuthURL()),
-		Key:             pending.Secret(),
-		PrivateReferrer: true,
-		Status:          status,
-		BasePath:        h.basePath(r),
-		TablePrefix:     h.tablePrefix(),
-		HasAppearance:   h.rt.HasAppearance,
-		Locales:         h.rt.Locales,
-		Language:        panelweb.NoticeLocale(r),
-		ViteTags:        h.viteTags(r.Context()),
+		Title:             "Set up two-factor authentication",
+		Message:           message,
+		RetryAfterSeconds: retryAfter,
+		QR:                modadminauth.RenderTOTPQR(pending.OTPAuthURL()),
+		Key:               pending.Secret(),
+		PrivateReferrer:   true,
+		Status:            status,
+		BasePath:          h.basePath(r),
+		TablePrefix:       h.tablePrefix(),
+		HasAppearance:     h.rt.HasAppearance,
+		Locales:           h.rt.Locales,
+		Language:          panelweb.NoticeLocale(r),
+		Mode:              h.userAppearanceMode(r),
+		ViteTags:          h.viteTags(r.Context()),
 		Forms: []modadminauth.GuestDocumentForm{
 			{
 				Action:    setupURL,
 				Submit:    "Confirm",
-				Operation: "confirm",
+				Operation: actionConfirm,
 				Fields: []modadminauth.GuestDocumentField{{
 					Name:  "code",
 					Label: "Verification code",
@@ -558,6 +629,7 @@ func (h *handler[U]) renderRecoveryCodes(
 		HasAppearance:   h.rt.HasAppearance,
 		Locales:         h.rt.Locales,
 		Language:        panelweb.NoticeLocale(r),
+		Mode:            h.userAppearanceMode(r),
 		ViteTags:        h.viteTags(r.Context()),
 		Links: []modadminauth.GuestDocumentLink{{
 			URL:    continueURL,
@@ -575,7 +647,8 @@ func (h *handler[U]) enforceRequired(r *web.Request, routePath string, isAPIOrFi
 	if !h.cfg.Required {
 		return nil
 	}
-	if routePath == SettingsPath || routePath == SetupPath {
+	if routePath == SettingsPath || routePath == SetupPath ||
+		routePath == localeSwitchPath || routePath == appearanceModePath {
 		return nil
 	}
 	user, ok := guardUser[U](r.Context())
@@ -598,24 +671,61 @@ func (h *handler[U]) enforceRequired(r *web.Request, routePath string, isAPIOrFi
 	return panelweb.PanelRejection(r, http.StatusForbidden, "Two-factor authentication is required.")
 }
 
-func twoFactorErrorMessage(r *web.Request, err error) (int, string, http.Header) {
+type twoFactorErrorInfo struct {
+	status     int
+	message    string
+	retryAfter int
+	headers    http.Header
+}
+
+func parseTwoFactorError(r *web.Request, err error) twoFactorErrorInfo {
+	if errors.Is(err, auth.ErrUnauthenticated) {
+		return twoFactorErrorInfo{status: http.StatusUnauthorized}
+	}
 	if webErr, ok := errors.AsType[*web.Error](err); ok {
+		if webErr.Status == http.StatusTooManyRequests {
+			return parseThrottleError(webErr.Header)
+		}
 		msg := strings.TrimSpace(webErr.Message)
 		if msg == "" {
 			msg = "Check your details and try again."
 		}
-		return webErr.Status, msg, webErr.Header
+		return twoFactorErrorInfo{status: webErr.Status, message: msg, headers: webErr.Header}
 	}
 	if inputErr, ok := errors.AsType[*web.InputError](err); ok {
 		for _, field := range inputErr.Fields {
 			if len(field.Messages) > 0 && strings.TrimSpace(field.Messages[0]) != "" {
-				return http.StatusUnprocessableEntity, field.Messages[0], nil
+				return twoFactorErrorInfo{status: http.StatusUnprocessableEntity, message: field.Messages[0]}
 			}
 		}
-		return http.StatusUnprocessableEntity, "Check your details and try again.", nil
+		return twoFactorErrorInfo{status: http.StatusUnprocessableEntity, message: "Check your details and try again."}
 	}
 	r.Report(err)
-	return http.StatusServiceUnavailable, "The security service is temporarily unavailable.", nil
+	return twoFactorErrorInfo{
+		status:  http.StatusServiceUnavailable,
+		message: "The security service is temporarily unavailable.",
+	}
+}
+
+func parseThrottleError(headers http.Header) twoFactorErrorInfo {
+	var sec int
+	if headers != nil {
+		if parsed, err := strconv.Atoi(strings.TrimSpace(headers.Get("Retry-After"))); err == nil && parsed > 0 {
+			sec = parsed
+		}
+	}
+	if sec > 0 {
+		return twoFactorErrorInfo{
+			status:     http.StatusTooManyRequests,
+			retryAfter: sec,
+			headers:    headers,
+		}
+	}
+	return twoFactorErrorInfo{
+		status:  http.StatusTooManyRequests,
+		message: tooManyAttemptsMsg,
+		headers: headers,
+	}
 }
 
 func copyHeaders(res *web.Response, headers http.Header) *web.Response {

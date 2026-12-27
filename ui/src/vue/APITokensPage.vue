@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import '../shared/apiTokens.css'
 import {
@@ -24,6 +24,11 @@ watch(controller, (active, _, cleanup) => {
   cleanup(active.subscribe(() => { state.value = active.getState() }))
   cleanup(active.start())
 }, { immediate: true })
+
+const selectedDays = ref(String(props.apiTokens.defaultLifetimeDays))
+watch([() => props.apiTokens.defaultLifetimeDays, () => state.value.creating], ([days, creating]) => {
+  if (creating) selectedDays.value = String(days)
+})
 
 const rows = computed(() => state.value.tokens.map(item => ({
   item,
@@ -79,7 +84,7 @@ const idle = computed(() => !state.value.creating && !state.value.revokingAll &&
 
         <div v-if="apiTokens.lifetimes.length" class="flint-field">
           <label for="api-token-days">{{ t('Expiration') }}</label>
-          <select id="api-token-days" name="days" :value="String(apiTokens.defaultLifetimeDays)">
+          <select id="api-token-days" v-model="selectedDays" name="days">
             <option v-for="lt in apiTokens.lifetimes" :key="lt.days" :value="String(lt.days)">
               {{ lifetimeLabel(lt, locale.language) }}
             </option>

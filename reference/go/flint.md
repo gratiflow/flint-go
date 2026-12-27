@@ -2233,8 +2233,8 @@ TwoFactorChallengeHandlers provides GET and POST handlers for the host applicati
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Show`](../../internal/modules/hosttwofactor/challenge.go#L33) | `func(*web.Request) *web.Response` |
-| [`Submit`](../../internal/modules/hosttwofactor/challenge.go#L34) | `func(*web.Request) *web.Response` |
+| [`Show`](../../internal/modules/hosttwofactor/challenge.go#L35) | `func(*web.Request) *web.Response` |
+| [`Submit`](../../internal/modules/hosttwofactor/challenge.go#L36) | `func(*web.Request) *web.Response` |
 
 ### TwoFactorChallengeOptions
 
