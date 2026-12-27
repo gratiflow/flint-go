@@ -86,19 +86,30 @@ func (s *store[T]) previewInputsFor(draft Draft[T], locked []string, fp resolved
 func (s *store[T]) previewInputFor(
 	values map[string]json.RawMessage, op resource.Operation, allowed []string, fp resolvedFieldPolicy,
 ) (db.Values, error) {
+	var isMany func(string) bool
+	if len(s.many) > 0 {
+		isMany = func(key string) bool { return s.manyByKey(key) != nil }
+	}
+	return decodePreviewInput(s.fields, isMany, values, op, allowed, fp)
+}
+
+func decodePreviewInput(
+	fields []binding, isMany func(string) bool,
+	values map[string]json.RawMessage, op resource.Operation, allowed []string, fp resolvedFieldPolicy,
+) (db.Values, error) {
 	changes := make(db.Values, len(values))
 	for key, raw := range values {
 		if allowed != nil && !slices.Contains(allowed, key) {
 			return nil, resource.ErrInvalidQuery
 		}
-		if s.manyByKey(key) != nil {
+		if isMany != nil && isMany(key) {
 			continue
 		}
-		i := slices.IndexFunc(s.fields, func(f binding) bool { return f.field.Key == key })
+		i := slices.IndexFunc(fields, func(f binding) bool { return f.field.Key == key })
 		if i < 0 {
 			return nil, resource.ErrInvalidQuery
 		}
-		f := s.fields[i]
+		f := fields[i]
 		if !fp.canWrite(f.field, op) || f.field.Upload != nil {
 			return nil, resource.ErrForbidden
 		}
@@ -254,9 +265,15 @@ func (s *store[T]) previewFor(
 
 // A draft cannot use an unavailable parent selector to probe dependent lists.
 func (s *store[T]) checkDriverChoices(ctx context.Context, row T, deps []string, saving bool) error {
-	for _, rel := range s.relations {
-		key := rel.field.field.Key
-		if rel.dependent || rel.check == nil || rel.list == nil || !slices.Contains(deps, key) {
+	return checkDriverChoicesFor(ctx, s.relations, s.key, s.descriptor.Key, row, deps, saving)
+}
+
+func checkDriverChoicesFor[T any](
+	ctx context.Context, relations []relationBinding[T], key binding, resourceKey string, row T, deps []string, saving bool,
+) error {
+	for _, rel := range relations {
+		fieldKey := rel.field.field.Key
+		if rel.dependent || rel.check == nil || rel.list == nil || !slices.Contains(deps, fieldKey) {
 			continue
 		}
 		value := reflect.ValueOf(row).FieldByIndex(rel.field.index)
@@ -264,7 +281,7 @@ func (s *store[T]) checkDriverChoices(ctx context.Context, row T, deps []string,
 			continue
 		}
 		if saving {
-			currentID, _ := s.id(reflect.ValueOf(row))
+			currentID, _ := recordID(key, resourceKey, reflect.ValueOf(row))
 			if err := rel.check(ctx, currentID, value.Interface()); err != nil {
 				return err
 			}
@@ -275,7 +292,7 @@ func (s *store[T]) checkDriverChoices(ctx context.Context, row T, deps []string,
 			return err
 		}
 		if !found {
-			return codedValidation(map[string]fieldProblem{key: invalidChoice()})
+			return codedValidation(map[string]fieldProblem{fieldKey: invalidChoice()})
 		}
 	}
 	return nil

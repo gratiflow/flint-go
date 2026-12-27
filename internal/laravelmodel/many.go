@@ -305,11 +305,17 @@ func (s *store[T]) bindManyDependency(plan *reactivePlan[T], step formStep[T], m
 	if err := step.bindMany(m, ready); err != nil {
 		return err
 	}
+	repeaterKeys := make([]string, 0, len(s.options.Repeaters))
+	for _, group := range s.options.Repeaters {
+		if group != nil {
+			repeaterKeys = append(repeaterKeys, group.groupKey())
+		}
+	}
 	for _, key := range step.deps {
 		if !reactiveScalar(plan.bindings[key]) {
 			return fmt.Errorf("relation %q requires a scalar form dependency, got %q", step.key, key)
 		}
-		if err := plan.addDependency(s, key); err != nil {
+		if err := plan.addDependency(repeaterKeys, key); err != nil {
 			return err
 		}
 	}

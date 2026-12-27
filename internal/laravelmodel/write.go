@@ -394,8 +394,18 @@ func (s *store[T]) validateUpdateCandidate(
 }
 
 func (s *store[T]) dropUnchanged(row T, values map[string]any) {
-	current := reflect.ValueOf(row)
-	for _, field := range s.fields {
+	var morphCols []binding
+	if len(s.morphs) > 0 {
+		morphCols = make([]binding, 0, len(s.morphs)*2)
+		for _, morph := range s.morphs {
+			morphCols = append(morphCols, morph.typeCol, morph.idCol)
+		}
+	}
+	dropUnchangedBindings(s.fields, morphCols, reflect.ValueOf(row), values)
+}
+
+func dropUnchangedBindings(fields, morphCols []binding, current reflect.Value, values map[string]any) {
+	for _, field := range fields {
 		value, supplied := values[field.field.Column]
 		if !supplied {
 			continue
@@ -405,16 +415,14 @@ func (s *store[T]) dropUnchanged(row T, values map[string]any) {
 			delete(values, field.field.Column)
 		}
 	}
-	for _, morph := range s.morphs {
-		for _, col := range []binding{morph.typeCol, morph.idCol} {
-			value, supplied := values[col.field.Column]
-			if !supplied {
-				continue
-			}
-			stored, err := current.FieldByIndexErr(col.index)
-			if err == nil && reflect.DeepEqual(stored.Interface(), value) {
-				delete(values, col.field.Column)
-			}
+	for _, col := range morphCols {
+		value, supplied := values[col.field.Column]
+		if !supplied {
+			continue
+		}
+		stored, err := current.FieldByIndexErr(col.index)
+		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+			delete(values, col.field.Column)
 		}
 	}
 }

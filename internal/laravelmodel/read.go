@@ -333,24 +333,33 @@ func (s *store[T]) formatDisplayValuesFor(
 	row T, values map[string]any, fp resolvedFieldPolicy,
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
-	for i := range s.relations {
-		related := &s.relations[i]
+	formatDisplayValues(s.fields, s.relations, s.morphs, s.listText, row, values, fp, morphLabels, include)
+}
+
+func formatDisplayValues[T any](
+	fields []binding, relations []relationBinding[T], morphs []morphBinding[T], listText []listFormatter[T],
+	row T, values map[string]any, fp resolvedFieldPolicy,
+	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
+) {
+	for i := range relations {
+		related := &relations[i]
 		if fp.canRead(related.field.field) && include(&related.field.field) {
 			values[related.field.field.Key] = related.label(row)
 		} else {
 			delete(values, related.field.field.Key)
 		}
 	}
-	s.formatMorphDisplayValues(row, values, fp, morphLabels, include)
-	for i := range s.fields {
-		field := &s.fields[i]
+	formatMorphDisplayValuesFor(morphs, row, values, fp, morphLabels, include)
+	rv := reflect.ValueOf(row)
+	for i := range fields {
+		field := &fields[i]
 		key := field.field.Key
 		if !fp.canRead(field.field) || !include(&field.field) {
 			delete(values, key)
 			continue
 		}
 		if field.projection != nil {
-			values[key] = field.projection.text(reflect.ValueOf(row))
+			values[key] = field.projection.text(rv)
 		}
 		if field.field.Kind == resource.RichText {
 			if raw, ok := values[key].(string); ok {
@@ -361,23 +370,23 @@ func (s *store[T]) formatDisplayValuesFor(
 			values[key] = field.choiceDisplay(values[key])
 		}
 	}
-	for _, formatter := range s.listText {
+	for _, formatter := range listText {
 		if _, visible := values[formatter.key]; visible {
 			values[formatter.key] = formatter.format(row)
 		}
 	}
 }
 
-func (s *store[T]) formatMorphDisplayValues(
-	row T, values map[string]any, fp resolvedFieldPolicy,
+func formatMorphDisplayValuesFor[T any](
+	morphs []morphBinding[T], row T, values map[string]any, fp resolvedFieldPolicy,
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
-	if len(s.morphs) == 0 {
+	if len(morphs) == 0 {
 		return
 	}
 	rv := reflect.ValueOf(row)
-	for i := range s.morphs {
-		morph := &s.morphs[i]
+	for i := range morphs {
+		morph := &morphs[i]
 		if !fp.canRead(morph.field) || !include(&morph.field) {
 			delete(values, morph.field.Key)
 			continue
@@ -738,12 +747,16 @@ func (b binding) publicValue(value reflect.Value) any {
 }
 
 func (s *store[T]) id(row reflect.Value) (string, error) {
-	value := row.FieldByIndex(s.key.index)
-	if s.key.typ.Kind() != reflect.String {
+	return recordID(s.key, s.descriptor.Key, row)
+}
+
+func recordID(key binding, resourceKey string, row reflect.Value) (string, error) {
+	value := row.FieldByIndex(key.index)
+	if key.typ.Kind() != reflect.String {
 		return strconv.FormatInt(value.Int(), 10), nil
 	}
 	if !textID.MatchString(value.String()) {
-		return "", fmt.Errorf("resource %s has a record ID that cannot be used in a route", s.descriptor.Key)
+		return "", fmt.Errorf("resource %s has a record ID that cannot be used in a route", resourceKey)
 	}
 
 	return value.String(), nil

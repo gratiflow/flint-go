@@ -548,8 +548,19 @@ func (s *store[T]) applyRelationFormChoice(
 	ctx context.Context, conn *db.DB, relation relationBinding[T], op resource.Operation,
 	row reflect.Value, filters map[string]string, record *resource.Record,
 ) error {
+	var duplicate []string
+	if s.descriptor.Presentation != nil {
+		duplicate = s.descriptor.Presentation.Duplicate
+	}
+	return applyRelationChoice(duplicate, ctx, conn, relation, op, row, filters, record)
+}
+
+func applyRelationChoice[T any](
+	duplicate []string, ctx context.Context, conn *db.DB, relation relationBinding[T], op resource.Operation,
+	row reflect.Value, filters map[string]string, record *resource.Record,
+) error {
 	var current reflect.Value
-	if row.IsValid() && (op == resource.Update || slices.Contains(s.descriptor.Presentation.Duplicate, relation.field.field.Key)) {
+	if row.IsValid() && (op == resource.Update || slices.Contains(duplicate, relation.field.field.Key)) {
 		current = row.FieldByIndex(relation.field.index)
 	} else if raw := filters[relation.initialFilter]; relation.initialFilter != "" && raw != "" {
 		if candidate, err := relation.field.parseFilter(raw); err == nil {
@@ -598,7 +609,13 @@ func (s *store[T]) validateRelations(ctx context.Context, changes map[string]any
 }
 
 func (s *store[T]) validateRelationsFor(ctx context.Context, currentID string, changes map[string]any) error {
-	for _, relation := range s.relations {
+	return validateRelationValues(ctx, s.relations, s.morphs, currentID, changes)
+}
+
+func validateRelationValues[T any](
+	ctx context.Context, relations []relationBinding[T], morphs []morphBinding[T], currentID string, changes map[string]any,
+) error {
+	for _, relation := range relations {
 		if relation.check == nil || relation.field.field.Column == "" {
 			continue
 		}
@@ -608,7 +625,7 @@ func (s *store[T]) validateRelationsFor(ctx context.Context, currentID string, c
 			}
 		}
 	}
-	for _, morph := range s.morphs {
+	for _, morph := range morphs {
 		rawType, hasType := changes[morph.typeCol.field.Column]
 		rawID, hasID := changes[morph.idCol.field.Column]
 		if !hasType && !hasID {

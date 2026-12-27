@@ -305,7 +305,7 @@ func TestActionSpecDependentFields(t *testing.T) {
 	deny("status")
 	s.reactive = nil
 	s.groups = []boundGroup[specRecord]{&groupBinding[specRecord, specAccount]{
-		child: &store[specAccount]{reactive: &reactivePlan[specAccount]{parentDeps: []string{"status"}}},
+		child: &repeaterChild[specAccount]{reactive: &reactivePlan[specAccount]{parentDeps: []string{"status"}}},
 	}}
 	deny("status")
 	s.groups = nil
