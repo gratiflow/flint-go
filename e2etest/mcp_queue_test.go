@@ -2,11 +2,13 @@ package e2etest_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -212,5 +214,102 @@ func checkQueueRestart(t *testing.T, mode, root, workerKeyEnv string) {
 		verify("failed", 100)
 		f.status(t, p, "stopped")
 		f.card(t, f.cookie, p, "stopped")
+	}
+}
+
+type transientRestoreScope struct {
+	failsLeft map[int]*atomic.Int32
+	calls     atomic.Int32
+}
+
+func (s *transientRestoreScope) Current(context.Context, flint.Principal) (string, error) {
+	return "north", nil
+}
+
+func (s *transientRestoreScope) Restore(ctx context.Context, _ flint.Principal, partition string) (context.Context, error) {
+	if partition != "north" {
+		return nil, errors.New("unexpected partition")
+	}
+	step := int(s.calls.Add(1))
+	if rem, ok := s.failsLeft[step]; ok && rem.Add(-1) >= 0 {
+		return nil, errors.New("transient scope store timeout")
+	}
+	return ctx, nil
+}
+
+func TestMCPMultiBatchTransientRetry(t *testing.T) {
+	t.Parallel()
+	const totalRecords = 500
+
+	// 4 transient failures across 5 batches exceed the per-batch cap (3) globally,
+	// proving opAttempt normalizes after each committed 100-row batch.
+	fails := make(map[int]*atomic.Int32)
+	for _, step := range []int{2, 4, 6, 8} {
+		var c atomic.Int32
+		c.Store(1)
+		fails[step] = &c
+	}
+	scope := &transientRestoreScope{failsLeft: fails}
+	f := queueTestApp(t, t.TempDir(), crypt.GenerateKey(crypt.AES256CBC), "", nil, scope).bootstrapProposal(t, nil)
+	ctx := f.app.Context()
+	reader := f.commandReader(t, true)
+
+	if err := db.Transaction(ctx, func(tx context.Context) error {
+		for i := 1; i <= totalRecords; i++ {
+			if err := db.Table("history_products").Insert(tx, db.Values{
+				"id": i, "name": fmt.Sprintf("old%04d", i),
+				"price": 1, "revision": 1, "team": "north", "secret": "",
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	changes := make([]mcp.Change, 0, totalRecords)
+	for i := 1; i <= totalRecords; i++ {
+		changes = append(changes, f.commandChange(t, reader, strconv.Itoa(i), fmt.Sprintf("new%04d", i)))
+	}
+	p, err := reader.Update(ctx, exportKey, "inventory", changes, true)
+	if err != nil || p.Status != "queued" || p.OperationID == "" {
+		t.Fatalf("expected queued 1000-row MCP operation, got p=%+v err=%v", p, err)
+	}
+
+	opTable := bootstrapGuardPrefix + "operations"
+	for step := range 25 {
+		op, err := f.p.Operations().Read(flint.WithPrincipal(ctx, f.member), p.OperationID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if op.Status == "ready" {
+			break
+		}
+		if op.Status == "failed" {
+			t.Fatalf("operation failed prematurely at step %d: %+v", step, op)
+		}
+		// Simulate maintenance offering a retry-scheduled operation immediately.
+		if _, err := db.Table(opTable).WhereEq("id", p.OperationID).WhereEq("status", "retry").
+			Update(ctx, db.Values{"status": "queued", "next_at": 0}); err != nil {
+			t.Fatal(err)
+		}
+		if err := (operations.BackgroundJob{ID: p.OperationID}).Handle(ctx); err != nil {
+			t.Fatalf("Handle step %d: %v", step, err)
+		}
+	}
+
+	op, err := f.p.Operations().Read(flint.WithPrincipal(ctx, f.member), p.OperationID)
+	if err != nil || op.Status != "ready" || op.Total == nil || *op.Total != totalRecords ||
+		op.Processed != totalRecords || op.Rows != totalRecords {
+		t.Fatalf("expected completed 1000-row MCP operation after 5 transient retries, got op=%+v err=%v", op, err)
+	}
+	committed, err := db.Table("history_products").WhereEq("revision", 2).Count(ctx)
+	if err != nil || committed != totalRecords {
+		t.Fatalf("committed rows = %d, want %d (err=%v)", committed, totalRecords, err)
+	}
+	dups, err := db.Table("history_products").WhereGt("revision", 2).Count(ctx)
+	if err != nil || dups != 0 {
+		t.Fatalf("duplicate updates = %d, want 0 (err=%v)", dups, err)
 	}
 }

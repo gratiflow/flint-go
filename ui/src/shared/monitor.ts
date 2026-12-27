@@ -9,6 +9,12 @@ export type MonitorAction = {
   danger?: boolean
 }
 
+export type MonitorAttempt = {
+  attempt: number
+  failedAt?: string
+  error?: string
+}
+
 export type MonitorCell = {
   text?: string
   key?: string
@@ -19,6 +25,7 @@ export type MonitorCell = {
   remove?: { url: string; confirmation: string }
   action?: MonitorAction
   note?: MonitorCell
+  history?: MonitorAttempt[]
 }
 
 export type MonitorTable = {

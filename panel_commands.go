@@ -2,13 +2,16 @@ package flint
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 
 	"github.com/gratiflow/flint-go/internal/adminauth"
 	"github.com/gratiflow/flint-go/internal/commands"
+	"github.com/gratiflow/flint-go/internal/embeddedbg"
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbaccache"
@@ -43,11 +46,13 @@ func (p *Panel) registerCommands(
 	}
 	needsRuntime := p.config.access != nil || p.config.independentAuth ||
 		slices.ContainsFunc(p.modules, func(m Module) bool { return m.ServerRuntime != nil })
+	opsTarget, embeddedOpsMaintenance, embeddedOpsErr := inspectOperationsRuntime(appCfg, handler, p.modules)
 	doctor := commands.Snapshot(commands.DoctorConfig{
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(appCfg.App.Env), AppURL: appCfg.App.URL,
 		QueueDefault: appCfg.Queue.Default, WorkflowStore: appCfg.Workflow.Store,
+		OperationsTarget: opsTarget, EmbeddedOpsMaintenance: embeddedOpsMaintenance, EmbeddedOpsError: embeddedOpsErr,
 		Vite: p.config.Vite, BuiltInAccess: p.setupUsesBuiltInAccess(), HasAccess: p.config.access != nil,
 		IndependentAuth: p.config.independentAuth, HasAuthMail: p.config.adminSecurity.Mail != nil,
 		InvitationsEnabled: p.config.adminInvitations, OriginError: originErrText,
@@ -88,7 +93,9 @@ func (p *Panel) registerCommands(
 	if p.config.independentAuth && p.config.adminSignInMode == modadminauth.SignInSSOOnly {
 		pwdReason = "local passwords are disabled when SignInMode is SignInSSOOnly"
 	}
-	registrar.Commands(commands.Require(adminauth.PasswordCommand(prefix, security), pwdEnabled, pwdReason))
+	registrar.Commands(commands.Require(
+		adminauth.PasswordCommandWithHasher(prefix, security, p.config.adminPasswordHasher), pwdEnabled, pwdReason,
+	))
 
 	recovery := invitation.RecoveryCommand()
 	registrar.Commands(commands.Require(recovery, invitation != nil,
@@ -146,4 +153,56 @@ func isCLIScaffoldingArgs(args []string) bool {
 		return strings.HasPrefix(cmd, "flint:make:") || strings.HasPrefix(cmd, "flint:admin:")
 	}
 	return false
+}
+
+func inspectOperationsRuntime(
+	appCfg *config.Config, handler *panelHandler, modules []Module,
+) (target string, embeddedMaintenance bool, errText string) {
+	insp := embeddedbg.Inspect(modules)
+	bg := handler.operations.background
+	if bg == nil {
+		if insp.OperationsMaintenance {
+			return "", true, "flint: embedded background OperationsMaintenance requires operations.Module"
+		}
+		return "", false, ""
+	}
+	opsConn, opsQueue := bg.ResolvedQueue()
+	if opsConn == "" {
+		opsConn = appCfg.Queue.Default
+	}
+	if opsQueue == "" {
+		if connCfg, ok := appCfg.Queue.Connections[opsConn]; ok && connCfg.Queue != "" {
+			opsQueue = connCfg.Queue
+		} else {
+			opsQueue = "default"
+		}
+	}
+	target = opsConn + ":" + opsQueue
+	if !insp.OperationsMaintenance {
+		return target, false, ""
+	}
+	for _, w := range insp.Queues {
+		conn := strings.TrimSpace(w.Connection)
+		if conn == "" {
+			conn = appCfg.Queue.Default
+		}
+		if conn != opsConn {
+			continue
+		}
+		queues := w.Queues
+		if len(queues) == 0 {
+			if connCfg, ok := appCfg.Queue.Connections[conn]; ok && connCfg.Queue != "" {
+				queues = []string{connCfg.Queue}
+			} else {
+				queues = []string{"default"}
+			}
+		}
+		if slices.Contains(queues, opsQueue) {
+			return target, true, ""
+		}
+	}
+	return target, true, fmt.Sprintf(
+		"flint: embedded background OperationsMaintenance requires a queue worker polling connection %q queue %q",
+		opsConn, opsQueue,
+	)
 }

@@ -32,6 +32,15 @@ func WritePrometheus(w io.Writer, monitor *Monitor, worker bool) error {
 	for _, outcome := range slices.Sorted(maps.Keys(snapshot.Jobs)) {
 		timing("queue_attempts", "outcome", outcome, snapshot.Jobs[outcome])
 	}
+	for _, kind := range slices.Sorted(maps.Keys(snapshot.Runtime)) {
+		outcomes := snapshot.Runtime[kind]
+		for _, outcome := range slices.Sorted(maps.Keys(outcomes)) {
+			t := outcomes[outcome]
+			extra := fmt.Sprintf(",kind=%q,outcome=%q", kind, outcome)
+			metric("runtime_events_total", extra, t.Count)
+			metric("runtime_events_seconds_total", extra, t.Duration.Seconds())
+		}
+	}
 	if pool := snapshot.Pool; pool != nil {
 		metric("db_open_connections", "", pool.OpenConnections)
 		metric("db_in_use_connections", "", pool.InUse)

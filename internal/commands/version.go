@@ -9,10 +9,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/buildversion"
 )
 
-const (
-	defaultAssetsModuleTag = "v1.0.0"
-	defaultSDKRange        = "^1.0.0"
-)
+const defaultSDKRange = "^1.0.0"
 
 var currentFlintVersion = func() string {
 	info, _ := debug.ReadBuildInfo()
@@ -40,11 +37,11 @@ func sdkDependencySpec(v string) string {
 	return defaultSDKRange
 }
 
-func assetsModuleTag(v string) string {
+func assetsInstallCommand(v string) string {
 	if semver.IsValid(v) {
-		return v
+		return "go get github.com/gratiflow/flint-go-assets@" + v
 	}
-	return defaultAssetsModuleTag
+	return "go get github.com/gratiflow/flint-go-assets@<flint-tag> (use the release tag matching github.com/gratiflow/flint-go)"
 }
 
 func npmInstallSpec(v string) string {

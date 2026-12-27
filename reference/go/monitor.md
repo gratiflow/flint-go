@@ -17,25 +17,31 @@ AdminInvitationScenario returns the built-in workflow monitor metadata for Flint
 
 ### Health
 
-`func Health(cfg HealthConfig) flint.Module` · [Source](../../monitor/monitor.go#L92)
+`func Health(cfg HealthConfig) flint.Module` · [Source](../../monitor/monitor.go#L94)
 
 Health adds a read-only service health page and optional dashboard monitor widget backed by host-provided health sources.
 
 ### ModelFields
 
-`func ModelFields(authorize func(r *web.Request, resource string) bool) flint.Module` · [Source](../../monitor/monitor.go#L103)
+`func ModelFields(authorize func(r *web.Request, resource string) bool) flint.Module` · [Source](../../monitor/monitor.go#L111)
 
 ModelFields installs an optional read-only diagnostic page. Authorize must explicitly permit disclosure of a resource's storage metadata.
 
+### QueueHealthSource
+
+`func QueueHealthSource(cfg QueueHealthConfig) HealthSource` · [Source](../../monitor/monitor.go#L100)
+
+QueueHealthSource returns a read-only HealthSource that checks native Laravel queue targets and optional host queue snapshots for worker lag and stalls.
+
 ### Queues
 
-`func Queues(options QueueOptions) flint.Module` · [Source](../../monitor/monitor.go#L86)
+`func Queues(options QueueOptions) flint.Module` · [Source](../../monitor/monitor.go#L88)
 
 Queues exposes read-only depths from Laravel's configured queue drivers, optional host-owned queue snapshots, and external queue adapters.
 
 ### Workflows
 
-`func Workflows(cfg WorkflowConfig) flint.Module` · [Source](../../monitor/monitor.go#L97)
+`func Workflows(cfg WorkflowConfig) flint.Module` · [Source](../../monitor/monitor.go#L105)
 
 Workflows adds optional read-only views of the native Laravel journal.
 
@@ -49,14 +55,14 @@ ExternalQueueAdapter connects an inspectable external queue to the queue monitor
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/monitor/external_queues.go#L59) | `string` |
-| [`Backend`](../../internal/modules/monitor/external_queues.go#L60) | `string` |
-| [`Title`](../../internal/modules/monitor/external_queues.go#L61) | `string` |
-| [`Titles`](../../internal/modules/monitor/external_queues.go#L62) | `map[string]string` |
-| [`Summary`](../../internal/modules/monitor/external_queues.go#L63) | `func(context.Context) (QueueSnapshot, error)` |
-| [`Jobs`](../../internal/modules/monitor/external_queues.go#L64) | `func(ctx context.Context, limit int) ([]ExternalQueueJob, error)` |
-| [`Retry`](../../internal/modules/monitor/external_queues.go#L65) | `func(ctx context.Context, jobID string) error` |
-| [`Audit`](../../internal/modules/monitor/external_queues.go#L66) | `func(ctx context.Context, actor flint.Principal, jobID string) error` |
+| [`ID`](../../internal/modules/monitor/external_queues.go#L60) | `string` |
+| [`Backend`](../../internal/modules/monitor/external_queues.go#L61) | `string` |
+| [`Title`](../../internal/modules/monitor/external_queues.go#L62) | `string` |
+| [`Titles`](../../internal/modules/monitor/external_queues.go#L63) | `map[string]string` |
+| [`Summary`](../../internal/modules/monitor/external_queues.go#L64) | `func(context.Context) (QueueSnapshot, error)` |
+| [`Jobs`](../../internal/modules/monitor/external_queues.go#L65) | `func(ctx context.Context, limit int) ([]ExternalQueueJob, error)` |
+| [`Retry`](../../internal/modules/monitor/external_queues.go#L66) | `func(ctx context.Context, jobID string) error` |
+| [`Audit`](../../internal/modules/monitor/external_queues.go#L67) | `func(ctx context.Context, actor flint.Principal, jobID string) error` |
 
 ### ExternalQueueAttempt
 
@@ -66,9 +72,9 @@ ExternalQueueAttempt records one historical execution attempt of an external job
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Attempt`](../../internal/modules/monitor/external_queues.go#L37) | `int` |
-| [`FailedAt`](../../internal/modules/monitor/external_queues.go#L38) | `time.Time` |
-| [`Error`](../../internal/modules/monitor/external_queues.go#L39) | `string` |
+| [`Attempt`](../../internal/modules/monitor/external_queues.go#L38) | `int` |
+| [`FailedAt`](../../internal/modules/monitor/external_queues.go#L39) | `time.Time` |
+| [`Error`](../../internal/modules/monitor/external_queues.go#L40) | `string` |
 
 ### ExternalQueueJob
 
@@ -78,14 +84,14 @@ ExternalQueueJob is a safe projection of one job in a host-owned external queue.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/monitor/external_queues.go#L46) | `string` |
-| [`Task`](../../internal/modules/monitor/external_queues.go#L47) | `string` |
-| [`Status`](../../internal/modules/monitor/external_queues.go#L48) | `string` |
-| [`Attempts`](../../internal/modules/monitor/external_queues.go#L49) | `int` |
-| [`AvailableAt`](../../internal/modules/monitor/external_queues.go#L50) | `time.Time` |
-| [`LastError`](../../internal/modules/monitor/external_queues.go#L51) | `string` |
-| [`History`](../../internal/modules/monitor/external_queues.go#L52) | `[]ExternalQueueAttempt` |
-| [`Retryable`](../../internal/modules/monitor/external_queues.go#L53) | `bool` |
+| [`ID`](../../internal/modules/monitor/external_queues.go#L47) | `string` |
+| [`Task`](../../internal/modules/monitor/external_queues.go#L48) | `string` |
+| [`Status`](../../internal/modules/monitor/external_queues.go#L49) | `string` |
+| [`Attempts`](../../internal/modules/monitor/external_queues.go#L50) | `int` |
+| [`AvailableAt`](../../internal/modules/monitor/external_queues.go#L51) | `time.Time` |
+| [`LastError`](../../internal/modules/monitor/external_queues.go#L52) | `string` |
+| [`History`](../../internal/modules/monitor/external_queues.go#L53) | `[]ExternalQueueAttempt` |
+| [`Retryable`](../../internal/modules/monitor/external_queues.go#L54) | `bool` |
 
 ### HealthCheckResult
 
@@ -132,6 +138,21 @@ HealthSource reads health checks from a host dependency or background worker.
 `type HealthStatus string` · [Source](../../monitor/monitor.go#L71)
 
 HealthStatus classifies one service health reading.
+
+### QueueHealthConfig
+
+`type QueueHealthConfig struct` · [Source](../../monitor/monitor.go#L79)
+
+QueueHealthConfig configures a QueueHealthSource that monitors queue depth and lag.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/monitor/queue_health.go#L24) | `string` ID uniquely identifies this HealthSource (defaults to "queues"). |
+| [`Title`](../../internal/modules/monitor/queue_health.go#L26) | `string` Title labels the source on the Health page (defaults to "Queues"). |
+| [`WarnLag`](../../internal/modules/monitor/queue_health.go#L29) | `time.Duration` WarnLag marks a queue with pending work older than WarnLag as HealthWarning. Zero defaults to 2 minutes. |
+| [`FailLag`](../../internal/modules/monitor/queue_health.go#L32) | `time.Duration` FailLag marks a queue with pending work older than FailLag as HealthFailed. Zero defaults to 10 minutes (below the 15-minute import confirmation window). |
+| [`Targets`](../../internal/modules/monitor/queue_health.go#L34) | `[]QueueTarget` Targets lists native Laravel queues to inspect. |
+| [`Snapshots`](../../internal/modules/monitor/queue_health.go#L36) | `[]QueueSnapshotSource` Snapshots lists optional host-owned queue snapshot sources to inspect. |
 
 ### QueueOptions
 
@@ -185,7 +206,7 @@ QueueTarget names one queue the host exposes to operators.
 
 ### WorkflowConfig
 
-`type WorkflowConfig struct` · [Source](../../monitor/monitor.go#L79)
+`type WorkflowConfig struct` · [Source](../../monitor/monitor.go#L81)
 
 WorkflowConfig controls which native runs a panel may show.
 
@@ -197,7 +218,7 @@ WorkflowConfig controls which native runs a panel may show.
 
 ### WorkflowScenario
 
-`type WorkflowScenario struct` · [Source](../../monitor/monitor.go#L81)
+`type WorkflowScenario struct` · [Source](../../monitor/monitor.go#L83)
 
 WorkflowScenario describes an explicitly visible workflow type.
 

@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	moduleID                  = "flint.embedded-background"
-	defaultWorkerPollInterval = 250 * time.Millisecond
-	defaultRecoveryInterval   = time.Minute
-	defaultDrainTimeout       = 15 * time.Second
-	telemetryOutcomeOK        = "ok"
-	telemetryOutcomeError     = "error"
+	moduleID                      = "flint.embedded-background"
+	defaultWorkerPollInterval     = 250 * time.Millisecond
+	defaultRecoveryInterval       = time.Minute
+	defaultDrainTimeout           = 15 * time.Second
+	telemetryOutcomeOK            = "ok"
+	telemetryOutcomeError         = "error"
+	telemetryKindEmbeddedRecovery = "embedded_recovery"
 )
 
 // QueueWorker configures one in-process Laravel queue worker group.
@@ -36,17 +37,19 @@ type QueueWorker struct {
 
 // Config configures opt-in single-binary background workers and recovery ticks.
 type Config struct {
-	Queues           []QueueWorker
-	RecoveryInterval time.Duration
-	InviteRecovery   *bool
-	WorkflowRecovery *bool
-	DrainTimeout     time.Duration
+	Queues                []QueueWorker
+	RecoveryInterval      time.Duration
+	InviteRecovery        *bool
+	WorkflowRecovery      *bool
+	OperationsMaintenance bool
+	DrainTimeout          time.Duration
 }
 
 // Host resolves panel-owned runtime dependencies when the HTTP server starts.
 type Host struct {
-	Observer           func(context.Context) telemetry.Observer
-	InvitationRecovery func(context.Context) func(context.Context) error
+	Observer              func(context.Context) telemetry.Observer
+	InvitationRecovery    func(context.Context) func(context.Context) error
+	OperationsMaintenance func(context.Context) (connection, queueName string, maintain func(context.Context) error, enabled bool)
 }
 
 // Module builds the opt-in embedded background worker module.
@@ -65,7 +68,7 @@ func Module(cfg Config, host Host) panelweb.Module {
 		v := *cfg.WorkflowRecovery
 		cloned.WorkflowRecovery = &v
 	}
-	return panelweb.Module{
+	m := panelweb.Module{
 		ID: moduleID,
 		Validate: func() error {
 			return validate(cloned)
@@ -74,6 +77,37 @@ func Module(cfg Config, host Host) panelweb.Module {
 			return run(ctx, cloned, host, next)
 		},
 	}
+	panelweb.SetModuleFeature(&m, embeddedOpsFeature{
+		maintenance: cloned.OperationsMaintenance,
+		queues:      cloned.Queues,
+	})
+	return m
+}
+
+type embeddedOpsFeature struct {
+	maintenance bool
+	queues      []QueueWorker
+}
+
+// Inspection summarizes an embedded background module's configuration for flint:doctor.
+type Inspection struct {
+	Present               bool
+	OperationsMaintenance bool
+	Queues                []QueueWorker
+}
+
+// Inspect extracts the embedded background configuration from modules, if registered.
+func Inspect(modules []panelweb.Module) Inspection {
+	for _, m := range modules {
+		if f, ok := panelweb.ModuleFeature(m).(embeddedOpsFeature); ok {
+			return Inspection{
+				Present:               true,
+				OperationsMaintenance: f.maintenance,
+				Queues:                f.queues,
+			}
+		}
+	}
+	return Inspection{}
 }
 
 func validate(cfg Config) error {
@@ -124,9 +158,18 @@ func run(ctx context.Context, cfg Config, host Host, next func(context.Context) 
 
 	var wg sync.WaitGroup
 
-	if err := startQueueWorkers(ctx, reserveCtx, drainCtx, cfg.Queues, obs, &wg); err != nil {
+	resolvedWorkers, err := resolveQueueWorkers(ctx, cfg.Queues)
+	if err != nil {
 		return err
 	}
+	var maintainOps func(context.Context) error
+	if cfg.OperationsMaintenance {
+		maintainOps, err = resolveOperationsMaintenance(ctx, host, resolvedWorkers)
+		if err != nil {
+			return err
+		}
+	}
+	startResolvedQueueWorkers(reserveCtx, drainCtx, resolvedWorkers, obs, &wg)
 
 	runInvites := recoverInvites != nil
 	if cfg.InviteRecovery != nil {
@@ -137,11 +180,21 @@ func run(ctx context.Context, cfg Config, host Host, next func(context.Context) 
 	if cfg.WorkflowRecovery != nil {
 		runWorkflows = *cfg.WorkflowRecovery && wfEngine != nil
 	}
-	if runInvites || runWorkflows {
+	if runInvites || runWorkflows || maintainOps != nil {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			runRecoveryLoop(reserveCtx, drainCtx, recoveryInterval, runInvites, recoverInvites, runWorkflows, wfEngine, obs)
+			runRecoveryLoop(
+				reserveCtx, drainCtx, recoveryInterval,
+				recoveryTasks{
+					invites:    recoverInvites,
+					runInvites: runInvites,
+					workflows:  wfEngine,
+					runWF:      runWorkflows,
+					maintainOp: maintainOps,
+				},
+				obs,
+			)
 		}()
 	}
 
@@ -155,16 +208,28 @@ func run(ctx context.Context, cfg Config, host Host, next func(context.Context) 
 	return serveErr
 }
 
-func startQueueWorkers(
-	ctx, reserveCtx, drainCtx context.Context,
-	specs []QueueWorker,
-	obs telemetry.Observer,
-	wg *sync.WaitGroup,
-) error {
+type resolvedQueueWorker struct {
+	worker      *queue.Worker
+	connection  string
+	queues      []string
+	concurrency int
+	poll        time.Duration
+}
+
+type recoveryTasks struct {
+	invites    func(context.Context) error
+	runInvites bool
+	workflows  *workflow.Workflows
+	runWF      bool
+	maintainOp func(context.Context) error
+}
+
+func resolveQueueWorkers(ctx context.Context, specs []QueueWorker) ([]resolvedQueueWorker, error) {
 	if len(specs) == 0 {
-		return nil
+		return nil, nil
 	}
 	native := queue.From(ctx)
+	resolved := make([]resolvedQueueWorker, 0, len(specs))
 	for _, spec := range specs {
 		conn := strings.TrimSpace(spec.Connection)
 		if conn == "" {
@@ -180,22 +245,67 @@ func startQueueWorkers(
 		}
 		worker, err := native.Worker(conn)
 		if err != nil {
-			return fmt.Errorf("flint: embedded background worker %q: %w", conn, err)
+			return nil, fmt.Errorf("flint: embedded background worker %q: %w", conn, err)
 		}
 		concurrency := max(spec.Concurrency, 1)
 		poll := spec.PollInterval
 		if poll == 0 {
 			poll = defaultWorkerPollInterval
 		}
-		for range concurrency {
-			wg.Add(1)
-			go func(w *queue.Worker, connName string, qNames []string, interval time.Duration) {
-				defer wg.Done()
-				runWorkerLoop(reserveCtx, drainCtx, w, connName, qNames, interval, obs)
-			}(worker, conn, queues, poll)
+		resolved = append(resolved, resolvedQueueWorker{
+			worker:      worker,
+			connection:  conn,
+			queues:      queues,
+			concurrency: concurrency,
+			poll:        poll,
+		})
+	}
+	return resolved, nil
+}
+
+func resolveOperationsMaintenance(
+	ctx context.Context, host Host, workers []resolvedQueueWorker,
+) (func(context.Context) error, error) {
+	if host.OperationsMaintenance == nil {
+		return nil, errors.New("flint: embedded background OperationsMaintenance requires operations.Module")
+	}
+	opsConn, opsQueue, maintain, enabled := host.OperationsMaintenance(ctx)
+	if !enabled || maintain == nil {
+		return nil, errors.New("flint: embedded background OperationsMaintenance requires operations.Module")
+	}
+	if !workersCoverQueue(workers, opsConn, opsQueue) {
+		return nil, fmt.Errorf(
+			"flint: embedded background OperationsMaintenance requires a queue worker polling connection %q queue %q",
+			opsConn, opsQueue,
+		)
+	}
+	return maintain, nil
+}
+
+func workersCoverQueue(workers []resolvedQueueWorker, conn, queueName string) bool {
+	for _, w := range workers {
+		if w.connection == conn && slices.Contains(w.queues, queueName) {
+			return true
 		}
 	}
-	return nil
+	return false
+}
+
+func startResolvedQueueWorkers(
+	reserveCtx, drainCtx context.Context,
+	workers []resolvedQueueWorker,
+	obs telemetry.Observer,
+	wg *sync.WaitGroup,
+) {
+	for _, rw := range workers {
+		for range rw.concurrency {
+			wg.Add(1)
+			go func(item resolvedQueueWorker) {
+				defer wg.Done()
+				runWorkerLoop(reserveCtx, drainCtx, item.worker, item.connection, item.queues, item.poll, obs)
+			}(rw)
+		}
+	}
 }
 
 func runWorkerLoop(
@@ -213,7 +323,7 @@ func runWorkerLoop(
 				return
 			}
 			slog.WarnContext(reserveCtx, "Flint embedded queue worker reserve failed", "connection", connName, "error", err)
-			obs.Observe(reserveCtx, telemetry.Event{Kind: "embedded_worker", Name: connName, Outcome: telemetryOutcomeError})
+			obs.Observe(reserveCtx, telemetry.Event{Kind: "embedded_worker_reserve", Name: connName, Outcome: telemetryOutcomeError})
 			if !waitPoll(reserveCtx, poll) {
 				return
 			}
@@ -243,12 +353,30 @@ func runWorkerLoop(
 func runRecoveryLoop(
 	reserveCtx, drainCtx context.Context,
 	interval time.Duration,
-	runInvites bool,
-	recoverInvites func(context.Context) error,
-	runWorkflows bool,
-	wfEngine *workflow.Workflows,
+	tasks recoveryTasks,
 	obs telemetry.Observer,
 ) {
+	runOperationsMaintenance := func() {
+		if tasks.maintainOp == nil {
+			return
+		}
+		start := time.Now()
+		err := tasks.maintainOp(drainCtx)
+		outcome := telemetryOutcomeOK
+		if err != nil {
+			outcome = telemetryOutcomeError
+			slog.WarnContext(drainCtx, "Flint embedded operations maintenance failed", "error", err)
+		}
+		obs.Observe(drainCtx, telemetry.Event{
+			Kind:     telemetryKindEmbeddedRecovery,
+			Name:     "operations",
+			Outcome:  outcome,
+			Duration: time.Since(start),
+		})
+	}
+	if tasks.maintainOp != nil && reserveCtx.Err() == nil {
+		runOperationsMaintenance()
+	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -259,36 +387,37 @@ func runRecoveryLoop(
 			if reserveCtx.Err() != nil {
 				return
 			}
-			if runInvites && recoverInvites != nil {
+			if tasks.runInvites && tasks.invites != nil {
 				start := time.Now()
-				err := recoverInvites(drainCtx)
+				err := tasks.invites(drainCtx)
 				outcome := telemetryOutcomeOK
 				if err != nil {
 					outcome = telemetryOutcomeError
 					slog.WarnContext(drainCtx, "Flint embedded invitation recovery failed", "error", err)
 				}
 				obs.Observe(drainCtx, telemetry.Event{
-					Kind:     "embedded_recovery",
+					Kind:     telemetryKindEmbeddedRecovery,
 					Name:     "invitations",
 					Outcome:  outcome,
 					Duration: time.Since(start),
 				})
 			}
-			if runWorkflows && wfEngine != nil {
+			if tasks.runWF && tasks.workflows != nil {
 				start := time.Now()
-				_, err := wfEngine.Recover(drainCtx)
+				_, err := tasks.workflows.Recover(drainCtx)
 				outcome := telemetryOutcomeOK
 				if err != nil {
 					outcome = telemetryOutcomeError
 					slog.WarnContext(drainCtx, "Flint embedded workflow recovery failed", "error", err)
 				}
 				obs.Observe(drainCtx, telemetry.Event{
-					Kind:     "embedded_recovery",
+					Kind:     telemetryKindEmbeddedRecovery,
 					Name:     "workflows",
 					Outcome:  outcome,
 					Duration: time.Since(start),
 				})
 			}
+			runOperationsMaintenance()
 		}
 	}
 }

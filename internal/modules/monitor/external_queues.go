@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -158,9 +159,21 @@ func externalQueueJobsPage(r *web.Request, adapters []ExternalQueueAdapter) *web
 		var errCell cell
 		if msg := strings.TrimSpace(job.LastError); msg != "" {
 			errCell = cell{Text: msg}
-			if len(job.History) > 0 {
-				errCell.Note = &cell{Text: fmt.Sprintf("%d recorded attempts", len(job.History))}
+		}
+		if len(job.History) > 0 {
+			errCell.Note = &cell{Text: fmt.Sprintf("%d recorded attempts", len(job.History))}
+			history := make([]AttemptNote, 0, len(job.History))
+			for _, item := range job.History {
+				note := AttemptNote{
+					Attempt: item.Attempt,
+					Error:   strings.TrimSpace(item.Error),
+				}
+				if !item.FailedAt.IsZero() {
+					note.FailedAt = item.FailedAt.UTC().Format(time.RFC3339)
+				}
+				history = append(history, note)
 			}
+			errCell.History = history
 		}
 		var action cell
 		if allowRetry && job.Retryable && validExternalJobID(job.ID) {
@@ -218,8 +231,13 @@ func retryExternalQueueJob(r *web.Request, adapters []ExternalQueueAdapter) *web
 		}
 		return web.Abort(http.StatusServiceUnavailable)
 	}
+	auditOutcome := audit.Success
 	if actor, ok := panel.PrincipalFrom(r); ok && adapter.Audit != nil {
-		_ = adapter.Audit(ctx, actor, jobID)
+		if auditErr := adapter.Audit(ctx, actor, jobID); auditErr != nil {
+			slog.WarnContext(ctx, "Flint external queue retry host audit callback failed",
+				"adapter", adapter.ID, "job_id", jobID, "error", auditErr)
+			auditOutcome = audit.Failure
+		}
 	}
 	if journal, actor, source := laravelmodel.ExportJournal(ctx); journal != nil && actor.Namespace != "" && actor.Subject != "" {
 		ev := audit.Event("queue.external.retry").
@@ -227,8 +245,11 @@ func retryExternalQueueJob(r *web.Request, adapters []ExternalQueueAdapter) *web
 			Actor(actor).
 			Source(source).
 			Action("retry").
-			Outcome(audit.Success)
-		_ = journal.Log(ctx, ev)
+			Outcome(auditOutcome)
+		if err := journal.Log(ctx, ev); err != nil {
+			slog.WarnContext(ctx, "Flint external queue retry journal write failed",
+				"adapter", adapter.ID, "job_id", jobID, "error", err)
+		}
 	}
 	if r.Header.Get("Accept") == "application/json" {
 		return web.NoContent()

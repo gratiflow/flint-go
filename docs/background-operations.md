@@ -82,14 +82,21 @@ bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
     Queues: []flint.EmbeddedQueueWorker{
         {Connection: "database", Queues: []string{"default", "flint-operations"}, Concurrency: 2},
     },
-    RecoveryInterval: time.Minute,
-    DrainTimeout:     15 * time.Second,
+    OperationsMaintenance: true,
+    RecoveryInterval:      time.Minute,
+    DrainTimeout:          15 * time.Second,
 })
 ```
 
 - Workers and periodic invitation/workflow recovery ticks start **only** during
   HTTP server execution (`panel.Run` or `panel.RunServerRuntime`), never during
   CLI commands such as `migrate` or `flint:doctor`.
+- Set `OperationsMaintenance: true` explicitly to run periodic `flint.operations`
+  maintenance (stalled-operation recovery, expiry, file/receipt cleanup,
+  acknowledgement retries, and notice dispatch) inside the HTTP process. Flint
+  validates at startup and in `flint:doctor` that `Queues` includes a worker
+  polling the configured `operations` connection and queue. When omitted, keep
+  an external `go run . queue:work` process running on that queue.
 - On shutdown, Flint stops reserving new jobs immediately and waits up to
   `DrainTimeout` for in-flight jobs and recovery ticks to finish before
   `app.Close()` closes database pools.

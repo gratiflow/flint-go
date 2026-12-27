@@ -1250,6 +1250,7 @@ export const russianMessages: Record<string, string> = {
   'Collapse {name}': 'Свернуть: {name}',
   'No matching items.': 'Подходящих элементов не найдено.',
   'More items exist. Narrow your search to see others.': 'Показаны не все элементы. Уточните поиск.',
+  'Attempt history': 'История попыток',
   'Could not load tree options.': 'Не удалось загрузить узлы дерева.',
   'Could not load child items.': 'Не удалось загрузить дочерние элементы.',
   'Could not search tree options.': 'Не удалось выполнить поиск по дереву.',

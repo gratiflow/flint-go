@@ -19,10 +19,10 @@ func PrepareAdminCredentials(ctx context.Context, rawEmail, password string) (em
 	if !valid {
 		return "", "", errors.New("enter a valid administrator email address")
 	}
-	if err := CheckProvisioningPassword(password); err != nil {
+	if err := CheckProvisioningPasswordFor(ctx, password); err != nil {
 		return "", "", err
 	}
-	digest, err = hash.Make(ctx, password)
+	digest, err = PasswordHasherFrom(ctx).Make(ctx, password)
 	return email, digest, err
 }
 
@@ -32,7 +32,7 @@ func PromptAdminPassword(ctx context.Context, output *console.Console) (string, 
 	if err != nil {
 		return "", err
 	}
-	if err := CheckProvisioningPassword(password); err != nil {
+	if err := CheckProvisioningPasswordFor(ctx, password); err != nil {
 		return "", err
 	}
 	confirmation, err := output.Secret(ctx, confirmationPrompt, console.Required())
@@ -49,6 +49,16 @@ func PromptAdminPassword(ctx context.Context, output *console.Console) (string, 
 func CheckProvisioningPassword(password string) error {
 	if utf8.RuneCountInString(password) < minPasswordRunes || len(password) > hash.MaxBytes {
 		return fmt.Errorf("the password must contain at least %d characters and at most %d bytes", minPasswordRunes, hash.MaxBytes)
+	}
+	return nil
+}
+
+// CheckProvisioningPasswordFor validates a proposed independent-account password
+// using the configured PasswordHasher byte limit in ctx.
+func CheckProvisioningPasswordFor(ctx context.Context, password string) error {
+	maxBytes := PasswordHasherFrom(ctx).MaxPasswordBytes()
+	if utf8.RuneCountInString(password) < minPasswordRunes || len(password) > maxBytes {
+		return fmt.Errorf("the password must contain at least %d characters and at most %d bytes", minPasswordRunes, maxBytes)
 	}
 	return nil
 }

@@ -57,9 +57,12 @@ measuring this import. Set `Mode: telemetry.Off` to disable all observation.
 
 * **Basic** times the global HTTP middleware chain through response
   preparation by status class. It excludes network transfer and later
-  streaming. A worker counts each `queue.JobProcessed` outcome once, including
-  failed attempts and retries. The first request or processed job attaches
-  the configured writer pool (default if unnamed). A snapshot reads
+  streaming. Queue metrics (`Snapshot.Jobs`, `flint_queue_attempts_*`) count
+  each native `queue.JobProcessed` outcome once, including failed attempts and
+  retries, without double-counting embedded workers. Runtime lifecycle, mail
+  outbox, and recovery observations are recorded separately in
+  `Snapshot.Runtime` (`flint_runtime_events_*`). The first request or processed
+  job attaches the configured writer pool (default if unnamed). A snapshot reads
   `sql.DB.Stats`, including waits and wait time, without running a query.
   Unavailable pools are omitted.
 * **Extended** can also measure file reads, batch checks and writes. Reading

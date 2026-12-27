@@ -84,6 +84,90 @@ func TestSlugEditorCapability(t *testing.T) {
 	}
 }
 
+func TestRC2AdditiveCapabilities(t *testing.T) {
+	t.Parallel()
+
+	rc1Bundle := clientbundle.Bundle{Manifest: clientbundle.Manifest{Client: panelweb.Vue, Contract: 9}}
+	// An RC.1 descriptor without RC.2 features remains compatible on Contract 9.
+	if err := rc1Bundle.CheckComponents(resource.Descriptor{
+		Key:    "items",
+		Fields: []resource.Field{fields.Text("title", "Title", fields.Editable())},
+	}); err != nil {
+		t.Fatalf("expected rc.1 descriptor to stay compatible: %v", err)
+	}
+
+	cases := []struct {
+		name  string
+		def   resource.Descriptor
+		want  string
+		grant func(*clientbundle.Bundle)
+	}{
+		{
+			name: "MoneyMinor",
+			def: resource.Descriptor{
+				Key:    "ledger",
+				Fields: []resource.Field{fields.MoneyMinor("amount", "Amount", fields.CurrencyColumn("currency"))},
+			},
+			want:  "scaledNumericFields",
+			grant: func(b *clientbundle.Bundle) { b.ScaledNumericFields = true },
+		},
+		{
+			name:  "Password",
+			def:   resource.Descriptor{Key: "users", Fields: []resource.Field{fields.Password("password", "Password")}},
+			want:  "passwordField",
+			grant: func(b *clientbundle.Bundle) { b.PasswordField = true },
+		},
+		{
+			name:  "JSONObject",
+			def:   resource.Descriptor{Key: "configs", Fields: []resource.Field{{Key: "meta", JSONObject: &resource.JSONObjectConfig{}}}},
+			want:  "jsonObjectField",
+			grant: func(b *clientbundle.Bundle) { b.JSONObjectField = true },
+		},
+		{
+			name:  "RowClick",
+			def:   resource.Descriptor{Key: "orders", Presentation: &resource.Presentation{RowClick: resource.RowClickDrawer}},
+			want:  "rowClick",
+			grant: func(b *clientbundle.Bundle) { b.RowClick = true },
+		},
+		{
+			name:  "CollectionActions",
+			def:   resource.Descriptor{Key: "orders", HasCollectionActions: true},
+			want:  "collectionActions",
+			grant: func(b *clientbundle.Bundle) { b.CollectionActions = true },
+		},
+		{
+			name:  "MediaPreviewPDF",
+			def:   resource.Descriptor{Key: "docs", Fields: []resource.Field{{Key: "file", Upload: &resource.Upload{Preview: "pdf"}}}},
+			want:  "mediaPreview",
+			grant: func(b *clientbundle.Bundle) { b.MediaPreview = true },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b := rc1Bundle
+			if err := b.CheckComponents(tc.def); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected missing capability %q error, got %v", tc.want, err)
+			}
+			tc.grant(&b)
+			if err := b.CheckComponents(tc.def); err != nil {
+				t.Fatalf("expected capability %q to satisfy check, got %v", tc.want, err)
+			}
+		})
+	}
+
+	if err := rc1Bundle.Check(clientbundle.Requirements{DashboardTables: true}); err == nil ||
+		!strings.Contains(err.Error(), "dashboardTables") {
+		t.Fatalf("expected dashboardTables capability error, got %v", err)
+	}
+	rc2Bundle := rc1Bundle
+	rc2Bundle.DashboardTables = true
+	if err := rc2Bundle.Check(clientbundle.Requirements{DashboardTables: true}); err != nil {
+		t.Fatalf("expected dashboardTables to pass, got %v", err)
+	}
+}
+
 func TestSlugEditorNotRequired(t *testing.T) {
 	t.Parallel()
 	b := clientbundle.Bundle{Manifest: clientbundle.Manifest{Components: []string{"host.address"}}}

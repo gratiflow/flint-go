@@ -60,6 +60,25 @@ go run . flint:admin:create owner@example.test
   `panel.RunServerRuntime`): при прямом `laravel.Run` без серверного рантайма
   Flint запишет явную диагностическую ошибку и покажет её в `flint:doctor`.
 
+## Опциональное хеширование паролей (`bcrypt` и `Argon2id`)
+
+По умолчанию (`adminauth.Config.PasswordHasher == nil`) независимые учётные
+записи используют нативный драйвер `go.laravel.com/hash` (`$2y$` bcrypt с
+`BCRYPT_ROUNDS`).
+
+Начиная с `v1.0.0-rc.2`, можно явно подключить `adminauth.PasswordHasher`
+(например, через `adminauth.PasswordHasherFromEnv()` с переменной
+`FLINT_PASSWORD_HASH=bcrypt|argon2id` и опциональными `FLINT_ARGON2_MEMORY`,
+`FLINT_ARGON2_TIME`, `FLINT_ARGON2_THREADS`):
+
+- при входе автоматически распознаются и проверяются оба формата: bcrypt
+  (`$2a$`/`$2b$`/`$2y$`) и PHC Argon2id (`$argon2id$v=19$m=...,t=...,p=...`);
+- после успешного входа устаревший хеш прозрачно перехешируется в целевой
+  алгоритм без сброса активных сессий и без принудительного сброса паролей
+  при переносе существующей базы;
+- при удалении опции `PasswordHasher` панель возвращается к стандартному
+  драйверу `go.laravel.com/hash` без конфликтов по переменным окружения.
+
 ## Двухфакторная аутентификация (MFA) и аварийное восстановление
 
 Поддерживаются приложения-аутентификаторы (TOTP), коды по email и одноразовые

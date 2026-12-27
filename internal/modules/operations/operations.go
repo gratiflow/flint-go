@@ -143,10 +143,41 @@ type Host struct {
 }
 
 type Service struct {
-	unavailable bool
-	cfg         Config
-	host        Host
-	resources   map[string]laravelmodel.Compiled
+	unavailable        bool
+	cfg                Config
+	resolvedConnection string
+	resolvedQueue      string
+	host               Host
+	resources          map[string]laravelmodel.Compiled
+}
+
+// ResolvedQueue returns the effective Laravel queue connection and queue name
+// used for background operation jobs and maintenance ticks.
+func (p *Service) ResolvedQueue() (connection, queueName string) {
+	if p == nil {
+		return "", ""
+	}
+	conn := p.resolvedConnection
+	if conn == "" {
+		conn = p.cfg.Connection
+	}
+	q := p.resolvedQueue
+	if q == "" {
+		q = p.cfg.Queue
+	}
+	return conn, q
+}
+
+// Maintain executes one idempotent maintenance pass (recovery, expiration,
+// object cleanup, receipt pruning, acknowledgement retries, and notice dispatch).
+func (p *Service) Maintain(ctx context.Context) error {
+	if p == nil || !p.host.CheckApp(ctx) {
+		return panel.ErrPanelNotRegistered
+	}
+	if p.unavailable {
+		return panel.ErrOperationUnavailable
+	}
+	return p.maintainOperations(p.backgroundContext(ctx))
 }
 
 // Unavailable preserves the original validation order. An invalid import
@@ -205,6 +236,8 @@ func (pkg Package) Register(app *laravel.Registrar) error {
 	if pkg.service == nil {
 		return errors.New("flint: unbound operations package")
 	}
+	pkg.service.resolvedConnection = cfg.Connection
+	pkg.service.resolvedQueue = cfg.Queue
 	app.Services(pkg.service)
 	app.Jobs(BackgroundJob{}, OperationNoticeJob{})
 	app.Ticks(laravel.Tick{

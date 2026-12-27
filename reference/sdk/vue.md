@@ -1130,11 +1130,11 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### controllers.TreePickerController
 
-`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L439)
+`type TreePickerController = ReturnType<typeof createTreePicker>;` · [type source](../../ui/src/shared/treePicker.ts#L463)
 
 ### controllers.TreePickerState
 
-`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L48)
+`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; rootTruncated?: boolean; searchTruncated?: boolean; truncatedParents?: Record<string, boolean>; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L48)
 
 ### controllers.TreeSource
 
@@ -1178,7 +1178,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### controllers.buildVisibleTreeRows
 
-`buildVisibleTreeRows(state: TreePickerState, selected: string[], multiple: boolean): VisibleTreeRow[]` · [value source](../../ui/src/shared/treePicker.ts#L139)
+`buildVisibleTreeRows(state: TreePickerState, selected: string[], multiple: boolean): VisibleTreeRow[]` · [value source](../../ui/src/shared/treePicker.ts#L142)
 
 ### controllers.claimPendingWrite
 
@@ -1210,7 +1210,7 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### controllers.createTreePicker
 
-`createTreePicker(onChange?: () => void)` · [value source](../../ui/src/shared/treePicker.ts#L186)
+`createTreePicker(onChange?: () => void)` · [value source](../../ui/src/shared/treePicker.ts#L189)
 
 ### controllers.createWriteState
 
@@ -1256,7 +1256,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### controllers.selectedTreeIds
 
-`selectedTreeIds(value: ChoiceValue | undefined, multiple: boolean): string[]` · [value source](../../ui/src/shared/treePicker.ts#L114)
+`selectedTreeIds(value: ChoiceValue | undefined, multiple: boolean): string[]` · [value source](../../ui/src/shared/treePicker.ts#L117)
 
 ### controllers.subscribePendingWrites
 
@@ -1372,14 +1372,22 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 ## Capabilities
 
 - `actionEffects`
+- `collectionActions`
+- `dashboardTables`
 - `fullPageView`
 - `galleryEditor`
 - `htmlEditor`
 - `independentSections`
+- `jsonObjectField`
 - `lazyDetail`
+- `logoutChoice`
+- `mediaPreview`
 - `morphToSelect`
+- `passwordField`
 - `relationForms`
 - `richTextLinks`
+- `rowClick`
+- `scaledNumericFields`
 - `slugEditor`
 - `softDeleteModes`
 - `tableSummaries`

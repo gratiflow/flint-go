@@ -80,3 +80,66 @@ test('unavailable nodes keep the supplied explanation and reject malformed reaso
   assert.ok(bad.getState().error)
   bad.dispose()
 })
+
+test('tree picker tracks root, child-branch, and search truncation independently', async () => {
+  // Case 1: full root list + truncated child branch (100+ children).
+  const picker = createTreePicker()
+  picker.configure(async (query): Promise<TreePage> => {
+    if (query.parent === '1') {
+      return {
+        nodes: [{ id: '10', parentId: '1', label: 'Child 1', hasChildren: false, selectable: true }],
+        truncated: true,
+      }
+    }
+    if (query.q) {
+      return {
+        nodes: [{ id: '10', parentId: '1', label: 'Child 1', hasChildren: false, selectable: true }],
+        truncated: false,
+      }
+    }
+    return {
+      nodes: [{ id: '1', label: 'Root Branch', hasChildren: true, selectable: false }],
+      truncated: false,
+    }
+  })
+
+  await picker.open()
+  assert.equal(picker.getState().truncated, false)
+
+  await picker.toggleExpand('1')
+  assert.equal(picker.getState().truncated, true)
+  assert.equal(picker.getState().truncatedParents?.['1'], true)
+
+  // Collapsing the truncated branch clears the visible tree truncation warning.
+  await picker.toggleExpand('1')
+  assert.equal(picker.getState().truncated, false)
+
+  // Re-expanding the cached truncated branch restores the warning.
+  await picker.toggleExpand('1')
+  assert.equal(picker.getState().truncated, true)
+
+  // Non-truncated search temporarily clears truncated; clearing search restores branch truncation.
+  picker.setTerm('Child', 0)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(picker.getState().truncated, false)
+  picker.setTerm('', 0)
+  assert.equal(picker.getState().truncated, true)
+  picker.dispose()
+
+  // Case 2: truncated root list survives exact search + clear.
+  const rootPicker = createTreePicker()
+  rootPicker.configure(async (query): Promise<TreePage> => {
+    if (query.q) {
+      return { nodes: [{ id: '1', label: 'Exact', hasChildren: false, selectable: true }], truncated: false }
+    }
+    return { nodes: [{ id: '1', label: 'Exact', hasChildren: false, selectable: true }], truncated: true }
+  })
+  await rootPicker.open()
+  assert.equal(rootPicker.getState().truncated, true)
+  rootPicker.setTerm('Exact', 0)
+  await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(rootPicker.getState().truncated, false)
+  rootPicker.setTerm('', 0)
+  assert.equal(rootPicker.getState().truncated, true)
+  rootPicker.dispose()
+})

@@ -311,6 +311,7 @@ type panelConfig struct {
 	Config
 	independentAuth           bool
 	adminSecurity             adminauth.SecurityConfig
+	adminPasswordHasher       adminauth.PasswordHasher
 	adminSignInMode           adminauth.SignInMode
 	adminLogoutMode           adminauth.LogoutMode
 	adminAuthorizeSSO         func(context.Context, adminauth.SSOProof) error
@@ -530,10 +531,6 @@ func applyModuleFeature(resolved *panelConfig, cloned *Module) error {
 		if resolved.Inspector == nil {
 			resolved.Inspector = inspector.New(feature.config)
 		}
-	case hostAppearanceFeature:
-		if resolved.Authorize != nil {
-			*cloned = ProjectAppearance(resolved.Authorize)
-		}
 	}
 	return nil
 }
@@ -547,6 +544,7 @@ func applyIndependentAuthFeature(resolved *panelConfig, feature modadminauth.Fea
 	}
 	resolved.independentAuth = true
 	resolved.adminSecurity = feature.Config.Security
+	resolved.adminPasswordHasher = feature.Config.PasswordHasher
 	resolved.adminSignInMode = feature.Config.SignInMode
 	resolved.adminLogoutMode = feature.Config.LogoutMode
 	resolved.adminAuthorizeSSO = feature.Config.AuthorizeSSO
@@ -747,6 +745,9 @@ func (p *Panel) validateIndependentConfig() error {
 		return nil
 	}
 	if err := modadminauth.ValidateSignInConfig(adminConfig(p.config)); err != nil {
+		return err
+	}
+	if err := intadminauth.ValidatePasswordHasher(p.config.adminPasswordHasher); err != nil {
 		return err
 	}
 	return intadminauth.ValidateIndependentConfig(p.config.adminSecurity)

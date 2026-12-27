@@ -210,12 +210,8 @@ func (s *store[T]) bindImport() error {
 		c.maxChars = limit.chars
 	}
 	o.lengths = nil
-	for _, key := range o.decimalMoney {
-		c := o.columns[key]
-		if c == nil || c.field.Kind != resource.Integer {
-			return fmt.Errorf("invalid decimal money import field %q", key)
-		}
-		c.decimalMoney = true
+	if err := o.bindDecimalMoneyColumns(); err != nil {
+		return err
 	}
 	o.decimalMoney = nil
 	for _, b := range s.fields {
@@ -412,7 +408,46 @@ func (s *store[T]) importSchemaFor(ctx context.Context) (resolvedFieldPolicy, []
 	if len(allowed) == 0 || !hasWritable {
 		return resolvedFieldPolicy{}, nil, resource.ErrForbidden
 	}
+	allowed, err = o.includeDecimalCurrencyColumns(allowed, fp)
+	if err != nil {
+		return resolvedFieldPolicy{}, nil, err
+	}
 	return fp, allowed, nil
+}
+
+func (o *ImportOptions[T]) bindDecimalMoneyColumns() error {
+	for _, key := range o.decimalMoney {
+		c := o.columns[key]
+		if c == nil || c.field.Kind != resource.Integer {
+			return fmt.Errorf("invalid decimal money import field %q", key)
+		}
+		if curKey := c.field.CurrencyColumn; curKey != "" {
+			curCol := o.columns[curKey]
+			if curCol == nil || curCol.projection != nil || curCol.relation {
+				return fmt.Errorf("decimal money import field %q requires currency column %q in Import.Fields", key, curKey)
+			}
+		}
+		c.decimalMoney = true
+	}
+	return nil
+}
+
+func (o *ImportOptions[T]) includeDecimalCurrencyColumns(allowed []string, fp resolvedFieldPolicy) ([]string, error) {
+	for _, key := range slices.Clone(allowed) {
+		col := o.columns[key]
+		if !col.decimalMoney || col.field.CurrencyColumn == "" {
+			continue
+		}
+		curKey := col.field.CurrencyColumn
+		curCol := o.columns[curKey]
+		if curCol == nil || !fp.canRead(curCol.field) {
+			return nil, resource.ErrForbidden
+		}
+		if !slices.Contains(allowed, curKey) {
+			allowed = append(allowed, curKey)
+		}
+	}
+	return allowed, nil
 }
 
 func (s *store[T]) authorizeImport(ctx context.Context) error {
@@ -456,6 +491,20 @@ func (o *ImportOptions[T]) inputFieldsFor(allowed []string) []importing.Field {
 		fields = append(fields, importing.Field{Key: key, Label: f.Label, Labels: f.Labels})
 	}
 	return fields
+}
+
+func validCurrencyCode(code string) bool {
+	s := strings.TrimSpace(code)
+	if len(s) != 3 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if (c < 'A' || c > 'Z') && (c < 'a' || c > 'z') {
+			return false
+		}
+	}
+	return true
 }
 
 func currencyExponent(code string) int {

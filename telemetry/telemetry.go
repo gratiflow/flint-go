@@ -51,6 +51,7 @@ type Timing struct {
 type Snapshot struct {
 	HTTP    map[string]Timing
 	Jobs    map[string]Timing
+	Runtime map[string]map[string]Timing
 	Pool    *sql.DBStats
 	Imports *ImportStats
 	L2, ARC *CacheStats
@@ -70,7 +71,11 @@ func (t *timer) snapshot() Timing {
 	return Timing{Count: t.count.Load(), Duration: time.Duration(t.nanos.Load())}
 }
 
-var statusClasses = [...]string{"other", "1xx", "2xx", "3xx", "4xx", "5xx"}
+var (
+	statusClasses   = [...]string{"other", "1xx", "2xx", "3xx", "4xx", "5xx"}
+	runtimeKinds    = [...]string{"runtime", "mail_outbox", "embedded_recovery", "embedded_worker_reserve", "other"}
+	runtimeOutcomes = [...]string{"ok", "retry", "failed"}
+)
 
 // Event describes one bounded, non-sensitive runtime metric observation.
 type Event struct {
@@ -110,6 +115,7 @@ type Monitor struct {
 	cfg       Config
 	http      [len(statusClasses)]timer
 	jobs      [queue.Failed + 1]timer
+	runtime   [len(runtimeKinds)][len(runtimeOutcomes)]timer
 	pool      atomic.Pointer[sql.DB]
 	imports   importCounters
 	installed atomic.Bool
@@ -120,21 +126,52 @@ var _ Observer = (*Monitor)(nil)
 // New creates a monitor. Call Install once before Laravel boots.
 func New(cfg Config) *Monitor { return &Monitor{cfg: cfg} }
 
-// Observe records a runtime or background event when monitoring is enabled.
+// Observe records a bounded runtime or background maintenance event when monitoring is enabled.
+// Queue job execution metrics are recorded separately through Laravel's queue.JobProcessed listener
+// so runtime ticks and embedded workers never inflate or double-count Snapshot.Jobs.
 func (m *Monitor) Observe(ctx context.Context, event Event) {
 	if m == nil || (m.cfg.Mode != Basic && m.cfg.Mode != Extended) {
 		return
 	}
-	switch event.Outcome {
-	case "ok", "completed", "processed":
-		m.jobs[queue.Outcome(0)].record(event.Duration)
-	case "retry", "released", "retrying":
-		m.jobs[queue.Retrying].record(event.Duration)
-	case "failed", "error":
-		m.jobs[queue.Failed].record(event.Duration)
-	}
 	if ctx != nil {
 		m.observePool(ctx)
+	}
+	if event.Kind == "embedded_worker" {
+		return
+	}
+	kindIdx := runtimeKindIndex(event.Kind)
+	outcomeIdx, ok := runtimeOutcomeIndex(event.Outcome)
+	if !ok {
+		return
+	}
+	m.runtime[kindIdx][outcomeIdx].record(event.Duration)
+}
+
+func runtimeKindIndex(kind string) int {
+	switch kind {
+	case "runtime":
+		return 0
+	case "mail_outbox":
+		return 1
+	case "embedded_recovery":
+		return 2
+	case "embedded_worker_reserve":
+		return 3
+	default:
+		return 4
+	}
+}
+
+func runtimeOutcomeIndex(outcome string) (int, bool) {
+	switch outcome {
+	case "ok", "completed", "processed":
+		return 0, true
+	case "retry", "released", "retrying":
+		return 1, true
+	case "failed", "error":
+		return 2, true
+	default:
+		return 0, false
 	}
 }
 
@@ -174,9 +211,10 @@ func (m *Monitor) Install(options *laravel.Options) {
 }
 
 func (m *Monitor) observePool(ctx context.Context) {
-	if m.pool.Load() != nil {
+	if ctx == nil || m.pool.Load() != nil {
 		return
 	}
+	defer func() { _ = recover() }()
 	if name := m.cfg.Connection; name != "" {
 		ctx = db.Connection(ctx, name)
 	}
@@ -224,6 +262,21 @@ func (m *Monitor) Snapshot() Snapshot {
 	result.Jobs = make(map[string]Timing, len(m.jobs))
 	for i := range m.jobs {
 		result.Jobs[queue.Outcome(i).String()] = m.jobs[i].snapshot()
+	}
+	for ki, kind := range runtimeKinds {
+		for oi, outcome := range runtimeOutcomes {
+			t := m.runtime[ki][oi].snapshot()
+			if t.Count == 0 {
+				continue
+			}
+			if result.Runtime == nil {
+				result.Runtime = make(map[string]map[string]Timing)
+			}
+			if result.Runtime[kind] == nil {
+				result.Runtime[kind] = make(map[string]Timing)
+			}
+			result.Runtime[kind][outcome] = t
+		}
 	}
 	if pool := m.pool.Load(); pool != nil {
 		stats := pool.Stats()

@@ -22,16 +22,23 @@ type Action struct {
 	Danger         bool   `json:"danger,omitzero"`
 }
 
+type AttemptNote struct {
+	Attempt  int    `json:"attempt"`
+	FailedAt string `json:"failedAt,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
 type cell struct {
-	Text      string     `json:"text,omitempty"`
-	Key       string     `json:"key,omitempty"`
-	URL       string     `json:"url,omitempty"`
-	Time      string     `json:"time,omitempty"`
-	LocalTime bool       `json:"localTime,omitzero"`
-	Tone      string     `json:"tone,omitempty"`
-	Remove    *JobAction `json:"remove,omitempty"`
-	Action    *Action    `json:"action,omitempty"`
-	Note      *cell      `json:"note,omitempty"`
+	Text      string        `json:"text,omitempty"`
+	Key       string        `json:"key,omitempty"`
+	URL       string        `json:"url,omitempty"`
+	Time      string        `json:"time,omitempty"`
+	LocalTime bool          `json:"localTime,omitzero"`
+	Tone      string        `json:"tone,omitempty"`
+	Remove    *JobAction    `json:"remove,omitempty"`
+	Action    *Action       `json:"action,omitempty"`
+	Note      *cell         `json:"note,omitempty"`
+	History   []AttemptNote `json:"history,omitempty"`
 }
 
 type table struct {

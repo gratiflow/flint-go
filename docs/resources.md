@@ -96,9 +96,13 @@ models:
    `ValidateUpdateWith` so independent sections, batch edits and inline edits
    validate only touched paths while keeping untouched fields available for
    cross-field rules.
-3. **Delete guards:** Return `flint.DeleteDenied("message")` from
-   `ValidateDelete` or an Eloquent `Deleting(ctx)` hook to surface a clear
-   HTTP 422 notice on delete, trash, restore or force-delete.
+3. **Delete guards & lifecycle hooks:** Return `flint.DeleteDenied("message")`
+   from `ValidateDelete` to enforce a uniform HTTP 422 guard across hard delete,
+   soft-delete trash, restore, and force-delete. Soft-delete trash and restore
+   update `deleted_at` via `model.Update` (running model `Updating(ctx)` hooks
+   and resource `AfterCommit` with `resource.Delete` / `resource.Restore`),
+   while model `Deleting(ctx)` hooks run only on physical deletes (`Delete` and
+   `ForceDelete`).
 4. **Operation-scoped fields:** Mark fields with `fields.CreateOnly()` or
    `fields.UpdateOnly()` and embed value objects with `db:",embed"`.
 

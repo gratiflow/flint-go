@@ -13,10 +13,15 @@ import (
 type passwordCommand struct {
 	prefix   string
 	settings Settings
+	hasher   PasswordHasher
 }
 
 func PasswordCommand(prefix string, s Settings) laravel.Command {
-	return &passwordCommand{prefix: prefix, settings: s}
+	return PasswordCommandWithHasher(prefix, s, nil)
+}
+
+func PasswordCommandWithHasher(prefix string, s Settings, hasher PasswordHasher) laravel.Command {
+	return &passwordCommand{prefix: prefix, settings: s, hasher: hasher}
 }
 
 func (*passwordCommand) Name() string { return "flint:admin:password" }
@@ -30,7 +35,7 @@ func (*passwordCommand) Arguments() []laravel.Argument {
 }
 
 func (c *passwordCommand) Run(ctx context.Context, out *console.Console) error {
-	ctx = panelstore.WithPrefix(ctx, c.prefix)
+	ctx = WithPasswordHasher(panelstore.WithPrefix(ctx, c.prefix), c.hasher)
 	account, err := FindEmail(ctx, out.Args[0])
 	if err != nil {
 		return errors.New("no matching administrator or the database is unavailable")

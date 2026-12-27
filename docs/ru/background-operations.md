@@ -32,6 +32,12 @@ panel := flint.New(flint.Config{
   приглашений/сценариев только внутри HTTP-сервера (`panel.Run` или
   `panel.RunServerRuntime`, никогда в `migrate` или `flint:doctor`) и ждёт
   завершения активных задач в пределах `DrainTimeout` до `app.Close()`.
+  Чтобы полностью заменить внешний `queue:work` для `operations.Module`
+  (восстановление зависших операций, очистка файлов и receipts, повтор
+  подтверждений и уведомлений), явно задайте `OperationsMaintenance: true` и
+  укажите очередь `operations` в `Queues` (проверяется при старте и в
+  `flint:doctor`). Без этого флага обслуживание `operations` выполняет
+  внешний `queue:work`.
 - Кастомные подключения и очереди для приглашений и отложенных уведомлений
   задаются через `InvitationConnection` / `InvitationQueue` в `adminauth.Config`
   и `Connection` / `Queue` в `inbox.Options`.

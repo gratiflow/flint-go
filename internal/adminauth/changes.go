@@ -28,11 +28,15 @@ func ValidPassword(password string) bool {
 	return utf8.RuneCountInString(password) >= minPasswordRunes && len(password) <= hash.MaxBytes
 }
 
+func ValidPasswordFor(ctx context.Context, password string) bool {
+	return utf8.RuneCountInString(password) >= minPasswordRunes && len(password) <= PasswordHasherFrom(ctx).MaxPasswordBytes()
+}
+
 func ChangePassword(ctx context.Context, s Settings, a Account, current, next, code string, cli bool) error {
-	if !ValidPassword(next) {
+	if !ValidPasswordFor(ctx, next) {
 		return ErrInvalid
 	}
-	digest, err := hash.Make(ctx, next)
+	digest, err := PasswordHasherFrom(ctx).Make(ctx, next)
 	if err != nil {
 		return err
 	}
@@ -105,7 +109,7 @@ func BeginReset(ctx context.Context, s Settings, a Account) error {
 }
 
 func CompleteReset(ctx context.Context, s Settings, token, password string) error {
-	if s.Mail == nil || len(token) != 52 || !ValidPassword(password) {
+	if s.Mail == nil || len(token) != 52 || !ValidPasswordFor(ctx, password) {
 		return ErrInvalid
 	}
 	ctx = WithOperation(ctx)
@@ -118,7 +122,7 @@ func CompleteReset(ctx context.Context, s Settings, token, password string) erro
 	if err != nil {
 		return err
 	}
-	hash, err := hash.Make(ctx, password)
+	digest, err := PasswordHasherFrom(ctx).Make(ctx, password)
 	if err != nil {
 		return err
 	}
@@ -136,7 +140,7 @@ func CompleteReset(ctx context.Context, s Settings, token, password string) erro
 		if err := deleteProof(tx, current); err != nil {
 			return err
 		}
-		if err := bumpVersion(tx, account, db.Values{accountPasswordHashField: hash}); err != nil {
+		if err := bumpVersion(tx, account, db.Values{accountPasswordHashField: digest}); err != nil {
 			return err
 		}
 		return changed(tx, s, account, "password_reset_completed")

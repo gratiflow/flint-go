@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -32,6 +33,14 @@ type Manifest struct {
 	MorphToSelect       bool            `json:"morphToSelect,omitempty"`
 	FullPageView        bool            `json:"fullPageView,omitempty"`
 	RichTextLinks       bool            `json:"richTextLinks,omitempty"`
+	ScaledNumericFields bool            `json:"scaledNumericFields,omitempty"`
+	PasswordField       bool            `json:"passwordField,omitempty"`
+	JSONObjectField     bool            `json:"jsonObjectField,omitempty"`
+	RowClick            bool            `json:"rowClick,omitempty"`
+	CollectionActions   bool            `json:"collectionActions,omitempty"`
+	DashboardTables     bool            `json:"dashboardTables,omitempty"`
+	MediaPreview        bool            `json:"mediaPreview,omitempty"`
+	LogoutChoice        bool            `json:"logoutChoice,omitempty"`
 	Client              panelweb.Client `json:"client"`
 	Contract            int             `json:"contract"`
 	Components          []string        `json:"components"`
@@ -73,6 +82,14 @@ func Dev(client panelweb.Client) Bundle {
 			MorphToSelect:       true,
 			FullPageView:        true,
 			RichTextLinks:       true,
+			ScaledNumericFields: true,
+			PasswordField:       true,
+			JSONObjectField:     true,
+			RowClick:            true,
+			CollectionActions:   true,
+			DashboardTables:     true,
+			MediaPreview:        true,
+			LogoutChoice:        true,
 		},
 		Version: "flint:dev:" + string(client),
 		DevHMR:  true,
@@ -170,11 +187,18 @@ func validateManifestIDs(manifest Manifest) error {
 // Requirements associates each required component with its declaring module.
 type Requirements struct {
 	Pages, Slots, Settings, Widgets map[string]string
+	DashboardTables                 bool
 }
 
 func (b Bundle) Check(req Requirements) error {
 	if b.DevHMR {
 		return nil
+	}
+	if req.DashboardTables && !b.DashboardTables {
+		return errors.New(
+			"flint: dashboard.Table widgets require dashboardTables capability in the selected client. " +
+				"Rebuild the client with the bundled SDK",
+		)
 	}
 	for _, page := range slices.Sorted(maps.Keys(req.Pages)) {
 		if !slices.Contains(b.Pages, page) {
@@ -275,6 +299,14 @@ func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 		return fmt.Errorf("flint: resource %s requires full-page record view (fullPageView). Rebuild the client with the bundled SDK",
 			definition.Key)
 	}
+	if !b.RowClick && definition.Presentation != nil && definition.Presentation.RowClick != resource.RowClickOff {
+		return fmt.Errorf("flint: resource %s requires row click navigation/drawer (rowClick). Rebuild the client with the bundled SDK",
+			definition.Key)
+	}
+	if !b.CollectionActions && definition.HasCollectionActions {
+		return fmt.Errorf("flint: resource %s requires collection actions (collectionActions). Rebuild the client with the bundled SDK",
+			definition.Key)
+	}
 	if !b.LazyDetail && definition.Presentation != nil && definition.Presentation.LazyDetail {
 		return fmt.Errorf("flint: resource %s requires lazy detail. Rebuild the client with the bundled SDK", definition.Key)
 	}
@@ -288,28 +320,60 @@ func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 	// Sections refer to these same compiled fields by key, including fields
 	// that are only editable inside an independently saved section.
 	for _, field := range definition.Fields {
-		if field.Component != "" {
-			continue
-		}
-		editable := field.Create || field.Update
-		switch {
-		case editable && field.Slug != nil && !b.SlugEditor:
-			return fmt.Errorf("flint: resource %s field %s requires the Slug editor (slugEditor). "+
-				"Refresh the SDK with `go run github.com/gratiflow/flint-go/cmd/flint-ui -client %s`, "+
-				"update the lockfile and rebuild the client",
-				definition.Key, field.Key, b.Client)
-		case editable && field.Kind == resource.HTML && !b.HTMLEditor:
-			return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
-				definition.Key, field.Key)
-		case editable && field.Tree != nil && !b.TreePicker:
-			return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
-				definition.Key, field.Key)
-		case field.Gallery != nil && !b.GalleryEditor:
-			return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
-				definition.Key, field.Key)
+		if err := b.checkFieldCapability(definition.Key, field); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func (b Bundle) checkFieldCapability(resourceKey string, field resource.Field) error {
+	if field.Component != "" {
+		return nil
+	}
+	editable := field.Create || field.Update
+	switch {
+	case editable && field.Slug != nil && !b.SlugEditor:
+		return fmt.Errorf("flint: resource %s field %s requires the Slug editor (slugEditor). "+
+			"Refresh the SDK with `go run github.com/gratiflow/flint-go/cmd/flint-ui -client %s`, "+
+			"update the lockfile and rebuild the client",
+			resourceKey, field.Key, b.Client)
+	case editable && field.Kind == resource.HTML && !b.HTMLEditor:
+		return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case editable && field.Tree != nil && !b.TreePicker:
+		return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case field.Gallery != nil && !b.GalleryEditor:
+		return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case isScaledNumericField(field) && !b.ScaledNumericFields:
+		return fmt.Errorf(
+			"flint: resource %s field %s requires scaled/currency numeric formatting (scaledNumericFields). "+
+				"Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case field.Kind == resource.Password && !b.PasswordField:
+		return fmt.Errorf(
+			"flint: resource %s field %s requires password field support (passwordField). "+
+				"Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case field.JSONObject != nil && !b.JSONObjectField:
+		return fmt.Errorf(
+			"flint: resource %s field %s requires JSONObject field support (jsonObjectField). "+
+				"Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	case field.Upload != nil && (field.Upload.Preview == "pdf" || field.Upload.Preview == "audio") && !b.MediaPreview:
+		return fmt.Errorf(
+			"flint: resource %s field %s requires media preview support (mediaPreview). "+
+				"Rebuild the client with the bundled SDK",
+			resourceKey, field.Key)
+	}
+	return nil
+}
+
+func isScaledNumericField(field resource.Field) bool {
+	return field.MoneyInput || field.ScaleDecimals > 0 || field.CurrencyColumn != "" ||
+		field.Format == resource.Bytes || field.Format == resource.DurationMs
 }
 
 func MustSub(files fs.FS, path string) fs.FS {

@@ -4,12 +4,21 @@ These steps target Flint `v1.0.0-rc.1` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.5.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
-> **Manual migration boundary from `v1.0.0-rc.1` (Laravel Go `v0.4.0`):**
-> RC.1 shipped separate analytics, gouploads, mcp and mediaresizer modules.
-> In RC.3 authhub, locks, notifyhub and oidc are separate modules too.
-> Back up the database, upgrade Laravel Go to `v0.5.0`, adopt `flint-go-assets`,
-> update Go and SDK imports, and verify `flint:doctor --strict --json`
-> before opening traffic.
+> **Version alignment (`v1.0.0-rc.1` and `v1.0.0-rc.2`):**
+> Keep `go.laravel.com`, `flint-go`, `flint-go-assets`, optional `integrations/*`
+> adapters, and custom npm SDK builds on the same release line. New APIs
+> introduced on `main` (presets `BaseModules`/`FullModules`, `PasswordHasher`,
+> `WithEmbeddedBackground`, `monitor.Health`, `TypedSettingsPage`, `MoneyMinor`,
+> `ScaledInt`, `useTusUpload`, `MediaPreview`) require `v1.0.0-rc.2+`.
+> Back up the database and verify `flint:doctor --strict --json` before opening
+> traffic.
+
+## Version compatibility matrix
+
+| Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
+| --- | --- | --- | --- | --- | --- |
+| Published RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
+| Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.5.0` |
 
 ## Record the running version
 
@@ -30,7 +39,7 @@ prefix, enabled optional adapters and custom UI workspace directory.
 Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
 positional literals so newly added optional fields never break compilation.
 
-### Modular subpackage migration (RC.4)
+### Modular subpackage layout (`v1.0.0-rc.1+`)
 
 Domain modules moved out of the root `flint` package into focused subpackages
 with zero cycles. Update imports when upgrading existing callers:
@@ -73,7 +82,7 @@ input := resource.Mutation{Snapshot: snapshot, Values: values}
 
 ### Workflow monitor callers
 
-RC.3 removes `List`, `Detail` and `Summary` from `monitor.WorkflowConfig`.
+`v1.0.0-rc.1` removes `List`, `Detail` and `Summary` from `monitor.WorkflowConfig`.
 Even `rows, err := cfg.Summary(ctx, conn, from, through)` needs migration.
 The internal functions are private to Flint.
 
@@ -220,20 +229,21 @@ The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
 of the same major release only. It stays empty until the first stable release.
 The default local matrix currently starts at commit `129df100`.
 
-After RC.4 is published, fetch its tag and run the following from a later
-checkout of the same series. This separate rehearsal uses the local Git tag
-and builds the two SDK versions independently.
+After a candidate tag is published, fetch its tag and run the following from a
+later checkout of the same series. This separate rehearsal uses the local Git
+tag and builds the two SDK versions independently.
 
 ```sh
 make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.1
 ```
 
-The source must be RC.3 or later and an ancestor of the target. The target
-must be a newer `v1.0.0` candidate or stable `v1.0.0`. A tagged target selects
-its SDK. For an untagged checkout the default is the stable SDK pin. Set
-`FLINT_CANDIDATE_RC` and `FLINT_SDK_VERSION` to the **target** candidate
-when testing a later local RC. Clear both overrides for a stable target.
-This exercise does not add a stable support guarantee or verify publication.
+The source must be a `v1.0.0-rc.1` or later candidate and an ancestor of the
+target. The target must be a newer `v1.0.0` candidate or stable `v1.0.0`. A
+tagged target selects its SDK. For an untagged checkout the default is the
+stable SDK pin. Set `FLINT_CANDIDATE_RC` and `FLINT_SDK_VERSION` to the
+**target** candidate when testing a later local RC. Clear both overrides for a
+stable target. This exercise does not add a stable support guarantee or verify
+publication.
 
 ## Verify before switching traffic
 
