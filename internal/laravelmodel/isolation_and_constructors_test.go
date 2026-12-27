@@ -501,12 +501,12 @@ func assertDualMutationIsolation(t *testing.T, ctx context.Context, active, arch
 		Revision: "1",
 		Values:   map[string]json.RawMessage{"priority": json.RawMessage(`99`)},
 	})
-	assertValidationCode(t, err, "priority", "field_readonly")
+	assertDualValidationCode(t, err, "priority", "field_readonly")
 	_, err = archived.Update(ctx, "4", resource.Mutation{
 		Revision: "1",
 		Values:   map[string]json.RawMessage{"internal_note": json.RawMessage(`"tamper"`)},
 	})
-	assertValidationCode(t, err, "internal_note", "field_readonly")
+	assertDualValidationCode(t, err, "internal_note", "field_readonly")
 
 	// Unlocked rows succeed independently on their respective allowed fields.
 	if _, err := active.Update(ctx, "1", resource.Mutation{
@@ -530,6 +530,17 @@ func assertDualMutationIsolation(t *testing.T, ctx context.Context, active, arch
 	}
 	if eff, err := archivedCA.ExecuteCollectionAction(ctx, "ping_archived", nil, false); err != nil || eff.Notice != "archived-ok" {
 		t.Fatalf("archived collection action: %+v, %v", eff, err)
+	}
+}
+
+func assertDualValidationCode(t *testing.T, err error, field, wantCode string) {
+	t.Helper()
+	var coded interface{ FieldErrorCodes() map[string]string }
+	if !errors.As(err, &coded) {
+		t.Fatalf("got error %v, want coded ValidationError with %s=%s", err, field, wantCode)
+	}
+	if got := coded.FieldErrorCodes()[field]; got != wantCode {
+		t.Fatalf("FieldErrorCodes()[%q] = %q (all=%v), want %q", field, got, coded.FieldErrorCodes(), wantCode)
 	}
 }
 
