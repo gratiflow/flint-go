@@ -692,11 +692,21 @@ def metadata_differences(meta: dict[str, object], baseline_meta: dict[str, objec
     return diffs
 
 
+def validate_baseline(baseline: object) -> None:
+    # Reports written before partial results were introduced had no status.
+    if (not isinstance(baseline, dict) or baseline.get("status", "ok") != "ok"
+            or "error" in baseline or not isinstance(baseline.get("meta"), dict)
+            or not isinstance(baseline.get("results"), list) or not baseline["results"]):
+        raise ValueError("--compare requires a complete benchmark report")
+
+
 def format_markdown(
     report: dict[str, object],
     baseline: dict[str, object] | None = None,
     allow_mismatch: bool = False,
 ) -> str:
+    if baseline is not None:
+        validate_baseline(baseline)
     meta = report["meta"]
     lines = [
         "# Flint Compile Memory Benchmark",
@@ -860,7 +870,11 @@ def main() -> int:
 
     baseline = None
     if args.compare:
-        baseline = json.loads(Path(args.compare).read_text(encoding="utf-8"))
+        try:
+            baseline = json.loads(Path(args.compare).read_text(encoding="utf-8"))
+            validate_baseline(baseline)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(str(exc)) from exc
 
     results: list[dict[str, object]] = []
     error_message: str | None = None

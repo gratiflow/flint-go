@@ -20,6 +20,21 @@ from release_modules import CORE
 
 
 class RunnerTest(unittest.TestCase):
+    def test_compile_benchmark_requires_complete_baseline(self):
+        bench = runpy.run_path(str(Path(__file__).with_name('bench-compile-memory.py')))
+        report = dict(meta=dict(sha='head', go='go1', goos='linux', goarch='amd64', cpus=2),
+                      runs=1, results=[dict(scenario='one', median_compile_rss_mib=4,
+                                           median_compile_wall_s=1, archive_mib=1,
+                                           nm=dict(laravelmodel_text=2, store_types=1))])
+        for bad in (dict(report, status='partial'), dict(report, error='failed'),
+                    dict(report, results=[]), {}, None):
+            with self.assertRaisesRegex(ValueError, 'complete'):
+                bench['validate_baseline'](bad)
+        for good in (report, dict(report, status='ok')):
+            bench['validate_baseline'](good)
+        with self.assertRaisesRegex(ValueError, 'complete'):
+            bench['format_markdown'](report, dict(report, status='partial'), allow_mismatch=True)
+
     def test_orders_require_both_clients_once_in_both_matrices(self):
         for sql in (False, True):
             stages = [stage for batch in check_all.plan(sql, sql) for stage in batch]

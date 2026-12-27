@@ -107,6 +107,10 @@ func (m *modelImporter) checkImportUnique(ctx context.Context, batch []*importLi
 	for _, key := range o.unique {
 		var conflicts *db.Query
 		column := o.columns[key].field.Column
+		arm, err := m.drv.uniqueField(ctx, column)
+		if err != nil {
+			return err
+		}
 		for _, i := range candidates {
 			line := batch[i]
 			val, ok := line.values[column]
@@ -117,10 +121,7 @@ func (m *modelImporter) checkImportUnique(ctx context.Context, batch []*importLi
 			if existing := matches[i]; len(existing) == 1 {
 				excludeID = reflect.ValueOf(existing[0]).FieldByIndex(m.drv.key.index).Interface()
 			}
-			check, err := m.drv.uniqueArm(ctx, column, val, excludeID, i)
-			if err != nil {
-				return err
-			}
+			check := arm(val, excludeID, i)
 			if conflicts == nil {
 				conflicts = check
 			} else {

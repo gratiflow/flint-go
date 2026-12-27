@@ -336,121 +336,153 @@ test('Wave 3: delayed cancel() of Upload A never aborts or clears newly started 
   controller.dispose()
 })
 
-test('Wave 3: delayed cancel() of Upload A preserves Upload B resume storage when re-selecting the same file', async t => {
-  const origin = 'https://panel.example.test'
-  const endpoint = '/uploads/tus'
-  const sameFile = new File(['identical-bytes'], 'same.mp4', { type: 'video/mp4' })
+for (const scenario of ['active', 'paused', 'resuming', 'failed', 'remounted']) {
+  test(`Wave 3: delayed cancel() preserves a new upload of the same file (${scenario})`, async t => {
+    const origin = 'https://panel.example.test'
+    const endpoint = '/uploads/tus'
+    const sameFile = new File(['identical-bytes'], 'same.mp4', { type: 'video/mp4' })
 
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/lessons' } } })
-  t.after(() => {
-    Reflect.deleteProperty(globalThis, 'window')
-  })
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/lessons' } } })
+    t.after(() => {
+      Reflect.deleteProperty(globalThis, 'window')
+    })
 
-  const storage = new Map<string, { fingerprint: string; uploadUrl: string; urlStorageKey: string }>()
-  let seq = 0
-  let releaseStorageLookupA!: () => void
-  let storageLookupAStarted!: () => void
-  const storageLookupAPromise = new Promise<void>(resolve => { storageLookupAStarted = resolve })
-  let findCalls = 0
+    const storage = new Map<string, { fingerprint: string; uploadUrl: string; urlStorageKey: string }>()
+    let seq = 0
+    let releaseStorageLookupA!: () => void
+    let storageLookupAStarted!: () => void
+    const storageLookupAPromise = new Promise<void>(resolve => { storageLookupAStarted = resolve })
+    let findCalls = 0
 
-  t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async (fp: string) => {
-    findCalls++
-    // Call 1: Upload A initial lookup. Call 2: Upload B initial lookup. Call 3: cancel() delayed cleanup lookup.
-    if (findCalls === 3) {
-      storageLookupAStarted()
-      await new Promise<void>(resolve => { releaseStorageLookupA = resolve })
+    t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async (fp: string) => {
+      findCalls++
+      // Call 1: Upload A initial lookup. Call 2: Upload B initial lookup. Call 3: cancel() delayed cleanup lookup.
+      if (findCalls === 3) {
+        storageLookupAStarted()
+        await new Promise<void>(resolve => { releaseStorageLookupA = resolve })
+      }
+      return [...storage.values()].filter(entry => entry.fingerprint === fp)
+    })
+    t.mock.method(defaultOptions.urlStorage, 'addUpload', async (fp: string, upload: { uploadUrl: string }) => {
+      const key = `k-${++seq}`
+      storage.set(key, { fingerprint: fp, uploadUrl: upload.uploadUrl, urlStorageKey: key })
+      return key
+    })
+    const removedKeys: string[] = []
+    t.mock.method(defaultOptions.urlStorage, 'removeUpload', async (key: string) => {
+      removedKeys.push(key)
+      storage.delete(key)
+    })
+    t.mock.method(defaultOptions.fileReader, 'openFile', async (input: File) => ({
+      size: input.size,
+      slice: async (start: number, end: number) => ({ value: await input.slice(start, end).arrayBuffer(), done: start >= input.size }),
+      close() {},
+    }))
+
+    let postCount = 0
+    const resumedUrls: string[] = []
+    let releaseDeleteA!: () => void
+    let releasePatchB!: () => void
+    let patchAReady!: () => void
+    let deleteAStarted!: () => void
+    let patchBReady!: () => void
+    const patchAPromise = new Promise<void>(resolve => { patchAReady = resolve })
+    const deleteAPromise = new Promise<void>(resolve => { deleteAStarted = resolve })
+    const patchBPromise = new Promise<void>(resolve => { patchBReady = resolve })
+
+    t.mock.method(defaultOptions.httpStack, 'createRequest', (method: string, url: string): HttpRequest => {
+      const headers = new Headers()
+      let abortReject: ((err: Error) => void) | null = null
+      return {
+        getMethod: () => method, getURL: () => url,
+        setHeader: (name, value) => headers.set(name, value), getHeader: name => headers.get(name) ?? undefined,
+        setProgressHandler() {},
+        abort: async () => { abortReject?.(new Error('aborted')) },
+        getUnderlyingObject() {},
+        async send() {
+          const reply = new Headers()
+          if (method === 'POST') {
+            const id = ++postCount === 1 ? 'same-a' : 'same-b'
+            reply.set('Location', `${origin}${endpoint}/${id}`)
+            return { getStatus: () => 201, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
+          }
+          if (method === 'DELETE' && url.endsWith('/same-a')) {
+            deleteAStarted()
+            await new Promise<void>(resolve => { releaseDeleteA = resolve })
+            return { getStatus: () => 204, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
+          }
+          if (method === 'HEAD' && url.endsWith('/same-a')) {
+            // The server can still see A while DELETE is pending.
+            resumedUrls.push(url)
+            reply.set('Upload-Offset', '0')
+            reply.set('Upload-Length', String(sameFile.size))
+            return { getStatus: () => 200, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
+          }
+          if (method === 'PATCH' && url.endsWith('/same-a')) {
+            if (resumedUrls.length) {
+              return { getStatus: () => 404, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
+            }
+            patchAReady()
+            if (scenario === 'failed') {
+              return { getStatus: () => 403, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
+            }
+            await new Promise<void>((_resolve, reject) => { abortReject = reject })
+            return { getStatus: () => 204, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
+          }
+          if (method === 'PATCH' && url.endsWith('/same-b')) {
+            patchBReady()
+            await new Promise<void>((resolve, reject) => { releasePatchB = resolve; abortReject = reject })
+            reply.set('Upload-Offset', String(sameFile.size))
+            return { getStatus: () => 204, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
+          }
+          return { getStatus: () => 404, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
+        },
+      }
+    })
+
+    const controller = createTusUploadController({ endpoint })
+    const promiseA = controller.start(sameFile)
+    await patchAPromise
+
+    if (scenario === 'failed') {
+      assert.equal(await promiseA, null)
+      assert.equal(controller.getState().status?.step, 'failed')
     }
-    return [...storage.values()].filter(entry => entry.fingerprint === fp)
-  })
-  t.mock.method(defaultOptions.urlStorage, 'addUpload', async (fp: string, upload: { uploadUrl: string }) => {
-    const key = `k-${++seq}`
-    storage.set(key, { fingerprint: fp, uploadUrl: upload.uploadUrl, urlStorageKey: key })
-    return key
-  })
-  const removedKeys: string[] = []
-  t.mock.method(defaultOptions.urlStorage, 'removeUpload', async (key: string) => {
-    removedKeys.push(key)
-    storage.delete(key)
-  })
-  t.mock.method(defaultOptions.fileReader, 'openFile', async (input: File) => ({
-    size: input.size,
-    slice: async (start: number, end: number) => ({ value: await input.slice(start, end).arrayBuffer(), done: start >= input.size }),
-    close() {},
-  }))
-
-  let postCount = 0
-  let releaseDeleteA!: () => void
-  let releasePatchB!: () => void
-  let patchAReady!: () => void
-  let deleteAStarted!: () => void
-  let patchBReady!: () => void
-  const patchAPromise = new Promise<void>(resolve => { patchAReady = resolve })
-  const deleteAPromise = new Promise<void>(resolve => { deleteAStarted = resolve })
-  const patchBPromise = new Promise<void>(resolve => { patchBReady = resolve })
-
-  t.mock.method(defaultOptions.httpStack, 'createRequest', (method: string, url: string): HttpRequest => {
-    const headers = new Headers()
-    let abortReject: ((err: Error) => void) | null = null
-    return {
-      getMethod: () => method, getURL: () => url,
-      setHeader: (name, value) => headers.set(name, value), getHeader: name => headers.get(name) ?? undefined,
-      setProgressHandler() {},
-      abort: async () => { abortReject?.(new Error('aborted')) },
-      getUnderlyingObject() {},
-      async send() {
-        const reply = new Headers()
-        if (method === 'POST') {
-          const id = ++postCount === 1 ? 'same-a' : 'same-b'
-          reply.set('Location', `${origin}${endpoint}/${id}`)
-          return { getStatus: () => 201, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
-        }
-        if (method === 'DELETE' && url.endsWith('/same-a')) {
-          deleteAStarted()
-          await new Promise<void>(resolve => { releaseDeleteA = resolve })
-          return { getStatus: () => 204, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
-        }
-        if (method === 'PATCH' && url.endsWith('/same-a')) {
-          patchAReady()
-          await new Promise<void>((_resolve, reject) => { abortReject = reject })
-          return { getStatus: () => 204, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
-        }
-        if (method === 'PATCH' && url.endsWith('/same-b')) {
-          patchBReady()
-          await new Promise<void>((resolve, reject) => { releasePatchB = resolve; abortReject = reject })
-          reply.set('Upload-Offset', String(sameFile.size))
-          return { getStatus: () => 204, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
-        }
-        return { getStatus: () => 404, getHeader: () => undefined, getBody: () => '', getUnderlyingObject() {} }
-      },
+    if (scenario === 'paused' || scenario === 'resuming') {
+      controller.pause()
+      assert.equal(await promiseA, null)
+      assert.equal(controller.getState().paused, true)
     }
+    const resumed = scenario === 'resuming' ? controller.resume() : null
+    const cancelPromise = controller.cancel()
+    await Promise.race([deleteAPromise, cancelPromise])
+    assert.equal(typeof releaseDeleteA, 'function', 'cancel must terminate the previous upload')
+    if (resumed) assert.equal(await resumed, null)
+
+    // Re-select the exact same file while A is still cancelling.
+    const next = scenario === 'remounted' ? createTusUploadController({ endpoint }) : controller
+    if (next !== controller) controller.dispose()
+    const promiseB = next.start(sameFile)
+    await Promise.race([patchBPromise, promiseB])
+    assert.deepEqual(resumedUrls, [], 'must not resume a URL being deleted')
+    assert.equal(postCount, 2)
+
+    // Release A's DELETE so A enters delayed fingerprint cleanup while B's entry is live in urlStorage.
+    releaseDeleteA()
+    await storageLookupAPromise
+    releaseStorageLookupA()
+    await cancelPromise
+    assert.equal(await promiseA, null)
+
+    // B's storage entry MUST still exist while B is uploading, while A's stale entry was cleaned up.
+    const remainingUrls = [...storage.values()].map(item => item.uploadUrl)
+    assert.deepEqual(remainingUrls, [`${origin}${endpoint}/same-b`])
+    assert.equal(next.getState().uploading, true)
+
+    releasePatchB()
+    const receiptB = await promiseB
+    assert.equal(receiptB, `${origin}${endpoint}/same-b`)
+    assert.ok(removedKeys.length >= 1)
+    next.dispose()
   })
-
-  const controller = createTusUploadController({ endpoint })
-  const promiseA = controller.start(sameFile)
-  await patchAPromise
-
-  const cancelPromise = controller.cancel()
-  await deleteAPromise
-
-  // Re-select the exact same file while A is still cancelling.
-  const promiseB = controller.start(sameFile)
-  await patchBPromise
-
-  // Release A's DELETE so A enters delayed fingerprint cleanup while B's entry is live in urlStorage.
-  releaseDeleteA()
-  await storageLookupAPromise
-  releaseStorageLookupA()
-  await cancelPromise
-  assert.equal(await promiseA, null)
-
-  // B's storage entry MUST still exist while B is uploading, while A's stale entry was cleaned up.
-  const remainingUrls = [...storage.values()].map(item => item.uploadUrl)
-  assert.deepEqual(remainingUrls, [`${origin}${endpoint}/same-b`])
-  assert.equal(controller.getState().uploading, true)
-
-  releasePatchB()
-  const receiptB = await promiseB
-  assert.equal(receiptB, `${origin}${endpoint}/same-b`)
-  assert.ok(removedKeys.length >= 1)
-  controller.dispose()
-})
+}

@@ -45,6 +45,10 @@ export interface TusUploadController {
 
 const defaultRetryDelays = [0, 500, 1_000, 2_000, 3_000, 4_000]
 
+// URL storage is shared by every controller. A DELETE may still be pending
+// when another controller looks up the same file, even after unmount.
+const terminatingUploads = new Set<Upload>()
+
 export function createTusUploadController(options: UseTusUploadOptions): TusUploadController {
   let state: TusUploadState = {
     status: null,
@@ -61,8 +65,6 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   let lastFingerprint: string | null = null
   let activeUpload: Upload | null = null
   let pauseRequested = false
-  let runGeneration = 0
-  const terminatedUploads = new WeakSet<Upload>()
 
   function emit(patch: Partial<TusUploadState>) {
     state = { ...state, ...patch }
@@ -71,14 +73,6 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   function isCurrent(controller: AbortController) {
     return activeAbort === controller
-  }
-
-  function currentUploadUrl(): string | null {
-    return activeUpload?.url ?? null
-  }
-
-  function currentFingerprint(): string | null {
-    return lastFingerprint
   }
 
   function stopMediaWatch(reason: string) {
@@ -103,11 +97,20 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
     const urlStorage = defaultOptions.urlStorage
     let previousUpload: Awaited<ReturnType<typeof urlStorage.findUploadsByFingerprint>>[number] | undefined
     if (options.resumable !== false) {
+      // A lookup may return a snapshot taken before DELETE completed.
+      const pending = new Set(terminatingUploads)
       const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
       signal.throwIfAborted()
+      for (const other of terminatingUploads) pending.add(other)
       previousUpload = stored.find(item => {
         if (!item.uploadUrl) return false
-        try { tusPath(base, item.uploadUrl, endpointRaw); return true } catch { return false }
+        try {
+          const url = tusPath(base, item.uploadUrl, endpointRaw).href
+          for (const other of pending) {
+            if (other.url && new URL(other.url, base).href === url) return false
+          }
+          return true
+        } catch { return false }
       })
     }
 
@@ -124,7 +127,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
         }
       },
       onBeforeRequest(request) {
-        if (request.getMethod().toUpperCase() !== 'DELETE' || !terminatedUploads.has(upload)) {
+        if (request.getMethod().toUpperCase() !== 'DELETE' || !terminatingUploads.has(upload)) {
           signal.throwIfAborted()
         }
         const url = tusPath(base, request.getURL(), endpointRaw, true)
@@ -145,7 +148,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
     await new Promise<void>((resolve, reject) => {
       function onAbort() {
-        if (!terminatedUploads.has(upload)) {
+        if (!terminatingUploads.has(upload)) {
           void upload.abort().catch(() => {})
         }
         reject(signal.reason)
@@ -179,13 +182,16 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   async function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
     const previousAbort = activeAbort
-    const resumingSameFile = state.paused && currentFile === file
-    runGeneration++
+    const resumingSameFile = (state.paused || state.error !== null) && currentFile === file
     stopMediaWatch('Superseded')
     const controller = new AbortController()
     activeAbort = controller
-    activeUpload = null
-    if (!resumingSameFile) lastFingerprint = null
+    // Keep the previous cancellation target until resume finishes its async
+    // fingerprint lookup and installs the replacement Upload.
+    if (!resumingSameFile) {
+      activeUpload = null
+      lastFingerprint = null
+    }
     currentFile = file
     currentProcessing = Boolean(runOptions?.processing)
     pauseRequested = false
@@ -251,10 +257,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
       options.onError?.(error)
       return null
     } finally {
-      if (activeAbort === controller) {
-        activeAbort = null
-        activeUpload = null
-      }
+      if (activeAbort === controller) activeAbort = null
     }
   }
 
@@ -271,11 +274,10 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   }
 
   async function cancel() {
-    const cancelGen = ++runGeneration
     const uploadToAbort = activeUpload
     const abortToCancel = activeAbort
     const fingerprintToClear = lastFingerprint
-    const uploadUrlToClear = uploadToAbort?.url ?? null
+    if (uploadToAbort) terminatingUploads.add(uploadToAbort)
 
     // Detach active references and clear UI state synchronously before any await
     // so a newer upload started while abort(true) is in flight can never be
@@ -286,42 +288,24 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
     lastFingerprint = null
     currentFile = null
     stopMediaWatch('Cancelled')
-    emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
-
-    let terminatePromise: Promise<void> | null = null
-    if (uploadToAbort) {
-      terminatedUploads.add(uploadToAbort)
-      terminatePromise = uploadToAbort.abort(true).catch(() => {})
-    }
-    if (abortToCancel) {
-      abortToCancel.abort(new DOMException('Cancelled', 'AbortError'))
-    }
-    if (terminatePromise) {
-      await terminatePromise
-    }
-    if (fingerprintToClear) {
-      const targetUrl = uploadUrlToClear ?? uploadToAbort?.url ?? null
+    try {
+      const termination = uploadToAbort?.abort(true).catch(() => {})
+      abortToCancel?.abort(new DOMException('Cancelled', 'AbortError'))
+      emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+      await termination
+      // The fingerprint can have multiple entries. Only remove this upload.
+      const targetUrl = uploadToAbort?.url
+      if (!fingerprintToClear || !targetUrl) return
       const urlStorage = defaultOptions.urlStorage
       const stored = await urlStorage.findUploadsByFingerprint(fingerprintToClear).catch(() => [])
-      const superseded = runGeneration !== cancelGen
-      const liveUrl = currentUploadUrl()
-      const liveFingerprint = currentFingerprint()
-      const toRemove = stored.filter(item => {
-        if (liveUrl && item.uploadUrl === liveUrl) return false
-        if (superseded && liveFingerprint === fingerprintToClear) {
-          return targetUrl !== null && item.uploadUrl === targetUrl
-        }
-        if (superseded && targetUrl !== null) {
-          return item.uploadUrl === targetUrl
-        }
-        return true
-      })
-      await Promise.all(toRemove.map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
+      await Promise.all(stored.filter(item => item.uploadUrl === targetUrl)
+        .map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
+    } finally {
+      if (uploadToAbort) terminatingUploads.delete(uploadToAbort)
     }
   }
 
   function reset() {
-    runGeneration++
     pauseRequested = false
     activeUpload = null
     lastFingerprint = null
@@ -335,7 +319,6 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   }
 
   function dispose() {
-    runGeneration++
     pauseRequested = false
     activeUpload = null
     lastFingerprint = null

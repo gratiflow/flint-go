@@ -29,6 +29,16 @@ func (importProduct) TableName() string { return "import_products" }
 
 func importValidationFixture(t *testing.T) (context.Context, laravelmodel.Compiled) {
 	t.Helper()
+	scope := func(_ context.Context, q *model.Builder[importProduct]) *model.Builder[importProduct] {
+		return q
+	}
+	return importValidationFixtureWithScope(t, scope)
+}
+
+func importValidationFixtureWithScope(
+	t *testing.T, scope func(context.Context, *model.Builder[importProduct]) *model.Builder[importProduct],
+) (context.Context, laravelmodel.Compiled) {
+	t.Helper()
 	ctx := relationDB(t).Context(t.Context())
 	if _, err := db.Exec(ctx, `CREATE TABLE import_products (
   id INTEGER PRIMARY KEY, name TEXT COLLATE NOCASE UNIQUE, code TEXT, price INTEGER UNIQUE
@@ -50,7 +60,7 @@ func importValidationFixture(t *testing.T) (context.Context, laravelmodel.Compil
 			"price": {EditableWhen: resource.Equal("code", "BC")},
 		}},
 	}, laravelmodel.Options[importProduct]{
-		Scope:     func(_ context.Context, q *model.Builder[importProduct]) *model.Builder[importProduct] { return q },
+		Scope:     scope,
 		Authorize: func(context.Context, resource.Operation, *importProduct) error { return nil },
 		ValidateUpdate: func(_ context.Context, p importProduct) (validation.Errors, error) {
 			var invalid validation.Errors
@@ -104,6 +114,40 @@ func TestImportUpdateMatchesCRUD(t *testing.T) {
 		} else if err != nil || actual.Changed != tc.changed || p.Update != 1 || p.ErrorCount != 0 {
 			t.Fatalf("%q: preview %+v, update %+v, error %v", csv, p, actual, err)
 		}
+	}
+}
+
+func TestImportUniqueScopesOncePerFieldAndBatch(t *testing.T) {
+	t.Parallel()
+	var calls int
+	scope := func(_ context.Context, q *model.Builder[importProduct]) *model.Builder[importProduct] {
+		calls++
+		return q.WhereNe("id", 4)
+	}
+	ctx, compiled := importValidationFixtureWithScope(t, scope)
+	if _, err := db.Exec(ctx, `INSERT INTO import_products (id, name, code, price)
+ VALUES (3, 'Torch', 'CD', 9), (4, 'Hidden', 'DE', 10)`); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := asCap[laravelmodel.Importable](t, compiled).PrepareImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first update keeps its own price and uses a name outside the scope.
+	// Both fields of the second update conflict with the same visible record.
+	const csv = "name,code,price\nHidden,AB,7\ntorch,BC,9\n"
+	calls = 0
+	p, err := preview(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csv), Size: int64(len(csv))})
+	if err != nil || p.Update != 1 || p.Conflicts != 1 || len(p.Errors) != 2 {
+		t.Fatalf("unexpected scoped preview: %+v, %v", p, err)
+	}
+	for i, key := range []string{"name", "price"} {
+		if problem := p.Errors[i]; problem.Number != 3 || problem.Code != "unique_conflict" || problem.Field != key {
+			t.Fatalf("unexpected %s conflict: %+v", key, problem)
+		}
+	}
+	if calls != 3 { // One match query and one uniqueness query for each field.
+		t.Fatalf("scope called %d times, want 3", calls)
 	}
 }
 
