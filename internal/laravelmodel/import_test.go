@@ -30,7 +30,7 @@ func TestImportRequiresExplicitFieldsAndAuthority(t *testing.T) {
 	opts.Export = nil
 	opts.Authorize = func(context.Context, resource.Operation, *exportOrder) error { return nil }
 	spec := func() *laravelmodel.ImportOptions[exportOrder] {
-		return new(laravelmodel.ImportOptions[exportOrder]).Fields("status", "total").MatchBy("status").AllowCreate()
+		return laravelmodel.Import[exportOrder]().Fields("status", "total").MatchBy("status").AllowCreate()
 	}
 	for _, bad := range []*laravelmodel.ImportOptions[exportOrder]{
 		spec().Fields(), spec().Fields("status", "status"), spec().Fields("id"), spec().Fields("total").MatchBy("total"),
@@ -39,7 +39,7 @@ func TestImportRequiresExplicitFieldsAndAuthority(t *testing.T) {
 		spec().MatchField("status", "detail.sku"), spec().Formats("xls"), spec().Formats(excel.CSV, excel.CSV),
 		spec().Limits(0, 1), spec().Limits(1, 0), spec().Unique("missing"), spec().Unique("status", "status"),
 		spec().MaxLength(0, "status"), spec().MaxLength(10, "unknown"), spec().MaxLength(10, "total"),
-		new(laravelmodel.ImportOptions[exportOrder]).Fields("status").MatchBy("status"),
+		laravelmodel.Import[exportOrder]().Fields("status").MatchBy("status"),
 	} {
 		opts.Import = bad
 		if _, err := laravelmodel.Compile(def, opts); err == nil {
@@ -94,11 +94,11 @@ func TestImportRequiresBothResourcesAndAppliesRelationScope(t *testing.T) {
 	def, opts := relatedResource(func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 		return q.WhereEq("available", true)
 	})
-	opts.Import = new(laravelmodel.ImportOptions[relatedProduct]).Fields("category").
+	opts.Import = laravelmodel.Import[relatedProduct]().Fields("category").
 		ResolveBy("category", "categories", "name").MatchBy("category").AllowCreate()
 	def.Fields = []resource.Field{fields.Text("category.name", "Category name")}
 	rejected := opts
-	rejected.Import = new(laravelmodel.ImportOptions[relatedProduct]).Fields("lookup").
+	rejected.Import = laravelmodel.Import[relatedProduct]().Fields("lookup").
 		MatchField("lookup", "category.name").MatchBy("lookup").AllowUpdate()
 	if _, err := laravelmodel.Compile(def, rejected); err == nil {
 		t.Fatal("allowed matching a belongs_to projection without verifying access to its resource")
@@ -202,7 +202,7 @@ func TestImportMatchesStoredScalarsAndReportsEmptyValidationErrors(t *testing.T)
 			}
 			return nil, nil
 		},
-		Import: new(laravelmodel.ImportOptions[importCategory]).Fields("name").MatchBy("name").
+		Import: laravelmodel.Import[importCategory]().Fields("name").MatchBy("name").
 			AllowCreate().AllowUpdate().Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {
@@ -238,7 +238,7 @@ func TestApplyImportRequiresADeclaredModelKey(t *testing.T) {
 		Fields: []resource.Field{fields.Text("detail.sku", "SKU")},
 	}
 	spec := func() *laravelmodel.ImportOptions[keyedProduct] {
-		return new(laravelmodel.ImportOptions[keyedProduct]).Fields("sku").MatchField("sku", "detail.sku").
+		return laravelmodel.Import[keyedProduct]().Fields("sku").MatchField("sku", "detail.sku").
 			MatchBy("sku").AllowUpdate().AllowApply()
 	}
 	opts := laravelmodel.Options[keyedProduct]{

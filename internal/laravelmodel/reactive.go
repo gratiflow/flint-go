@@ -27,12 +27,20 @@ type Reaction[T any] interface {
 	reaction() formStep[T]
 }
 
+type reactiveHost[T any] struct {
+	fields    []binding
+	key       binding
+	revision  binding
+	deletedAt binding
+	relations []relationBinding[T]
+}
+
 type formStep[T any] struct {
 	bindMany         func(manyBinding[T], func(T) bool) error
 	key              string
 	deps             []string
 	field            binding
-	resolve          func(*store[T], *formStep[T]) error
+	resolve          func(*reactiveHost[T], *formStep[T]) error
 	choices          func(context.Context, Draft[T], string) ([]resource.Choice, bool, error)
 	compute          func(context.Context, Draft[T]) (reflect.Value, error)
 	persist, confirm bool
@@ -45,7 +53,7 @@ func (r formStep[T]) reaction() formStep[T] { return r }
 func DynamicChoices[T any](
 	key string, deps []string, fn func(context.Context, Draft[T]) ([]resource.Choice, error),
 ) Reaction[T] {
-	return formStep[T]{key: key, deps: slices.Clone(deps), resolve: func(_ *store[T], step *formStep[T]) error {
+	return formStep[T]{key: key, deps: slices.Clone(deps), resolve: func(_ *reactiveHost[T], step *formStep[T]) error {
 		f := step.field
 		if fn == nil || f.field.Kind != resource.Select || f.choices != nil || !f.field.Create && !f.field.Update {
 			return errors.New("requires a dynamic select field and choices callback")
@@ -81,7 +89,7 @@ func DependentRelation[T, R any](
 		}
 		m.narrow, m.ready = fn, ready
 		return nil
-	}, resolve: func(s *store[T], step *formStep[T]) error {
+	}, resolve: func(s *reactiveHost[T], step *formStep[T]) error {
 		for i := range s.relations {
 			rel := &s.relations[i]
 			if rel.field.field.Key != key {
@@ -113,7 +121,7 @@ func (c Calculation[T, V]) reaction() formStep[T] { return c.step }
 func Computed[T, V any](
 	key string, deps []string, fn func(context.Context, Draft[T]) (V, error),
 ) Calculation[T, V] {
-	resolve := func(s *store[T], step *formStep[T]) error {
+	resolve := func(s *reactiveHost[T], step *formStep[T]) error {
 		f := step.field
 		if fn == nil || f.typ != reflect.TypeFor[V]() || f.field.Create || f.field.Update ||
 			!scalarControl(f) || f.field.Kind == resource.Select || f.field.Column == s.key.field.Column ||

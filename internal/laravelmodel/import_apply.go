@@ -16,19 +16,14 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
-func (s *store[T]) CanApplyImport() bool {
-	return s.options.Import != nil && s.options.Import.apply
-}
-
-func (s *store[T]) bindImportApply() error {
-	o := s.options.Import
+func (o *importConfig) bindApply(typ reflect.Type, fields []binding, versioned, hasJournalHistory bool) error {
 	if !o.apply && len(o.createMatches) == 0 {
 		return nil
 	}
-	if !o.apply || !s.descriptor.Versioned || !s.HasJournalHistory() {
+	if !o.apply || !versioned || !hasJournalHistory {
 		return errors.New("import writes require AllowApply, revisions and history")
 	}
-	columns, err := mappedColumns(reflect.TypeFor[T]())
+	columns, err := mappedColumns(typ)
 	if err != nil {
 		return err
 	}
@@ -37,7 +32,7 @@ func (s *store[T]) bindImportApply() error {
 		b, ok := columns[spec.projection]
 		if c == nil || c.projection == nil || c.createMatch != nil || !ok ||
 			len(b.index) != 1 || b.typ != reflect.TypeFor[*string]() ||
-			slices.ContainsFunc(s.fields, func(f binding) bool { return f.field.Column == spec.projection }) {
+			slices.ContainsFunc(fields, func(f binding) bool { return f.field.Column == spec.projection }) {
 			return fmt.Errorf("invalid import match initializer for %q", spec.key)
 		}
 		c.createMatch = &b
@@ -52,24 +47,23 @@ func (s *store[T]) bindImportApply() error {
 	return nil
 }
 
-func (o *ImportOptions[T]) initializeMatch(row *T, line *importLine) {
+func (o *importConfig) initializeMatchValue(row reflect.Value, line *importLine) {
 	for _, alias := range o.aliases {
 		if b := o.columns[alias.key].createMatch; b != nil {
 			value := line.keys[alias.key]
-			reflect.ValueOf(row).Elem().FieldByIndex(b.index).Set(reflect.ValueOf(&value))
+			row.FieldByIndex(b.index).Set(reflect.ValueOf(&value))
 		}
 	}
 }
 
 // Include each resolved key and decoded scalar before discarding the preview's
 // off-screen values. The source bytes and effective mapping are bound separately.
-func (s *store[T]) lineDigestFor(line *importLine, fp resolvedFieldPolicy) [32]byte {
-	o := s.options.Import
+func (o *importConfig) lineDigestFor(descriptorFields []resource.Field, line *importLine, fp resolvedFieldPolicy) [32]byte {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%d:%s:%d:%s:%d:", line.Number, line.Status, len(line.id), line.id, line.revision)
 	_, _ = h.Write(line.stored[:])
 	if fp.restricted {
-		d := fp.digest(s.descriptor.Fields)
+		d := fp.digest(descriptorFields)
 		_, _ = fmt.Fprintf(h, "fp:%d:%s", len(d), d)
 	}
 	for _, key := range o.planFields {
@@ -95,9 +89,8 @@ func importDigest(lines []*importLine) [32]byte {
 // Compare imported columns before and after each write. A host may change
 // them with raw SQL without advancing the revision. Keep NULL distinct from "".
 // Projection keys are verified separately against their mapped columns.
-func (o *ImportOptions[T]) storedDigest(row *T) [32]byte {
+func (o *importConfig) storedDigestValue(v reflect.Value) [32]byte {
 	h := sha256.New()
-	v := reflect.ValueOf(row).Elem()
 	for _, key := range o.planFields {
 		column := o.columns[key]
 		if column.projection != nil {
@@ -114,39 +107,41 @@ func (o *ImportOptions[T]) storedDigest(row *T) [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
-func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error) {
-	if !s.CanApplyImport() || !s.historyEnabled(ctx) {
+func (m *modelImporter[T]) PrepareImportApply(
+	ctx context.Context,
+) (func(importing.ApplyRequest) (importing.Report, error), error) {
+	if !m.CanApplyImport() || !m.s.historyEnabled(ctx) {
 		return nil, resource.ErrForbidden
 	}
-	if err := s.authorizeImport(ctx); err != nil {
+	if err := m.authorizeImport(ctx); err != nil {
 		return nil, err
 	}
 	return func(in importing.ApplyRequest) (importing.Report, error) {
-		writer, err := s.importWriter(ctx)
+		writer, err := m.importWriter(ctx)
 		if err != nil {
 			return importing.Report{}, err
 		}
-		confirmation, lines, err := s.parseImport(writer, in)
+		confirmation, lines, err := m.parseImport(writer, in)
 		if err != nil {
 			return importing.Report{}, err
 		}
-		return s.transactImport(writer, confirmation, lines)
+		return m.transactImport(writer, confirmation, lines)
 	}, nil
 }
 
 // ReadImportReport reauthorizes a committed import without a path to a new write.
-func (s *store[T]) ReadImportReport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
-	if !s.CanQueueImport() || !s.CanApplyImport() || !s.historyEnabled(ctx) {
+func (m *modelImporter[T]) ReadImportReport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
+	if !m.CanQueueImport() || !m.CanApplyImport() || !m.s.historyEnabled(ctx) {
 		return importing.Report{}, resource.ErrForbidden
 	}
-	ctx, err := s.importWriter(ctx)
+	ctx, err := m.importWriter(ctx)
 	if err != nil {
 		return importing.Report{}, err
 	}
-	if err := s.authorizeImport(ctx); err != nil {
+	if err := m.authorizeImport(ctx); err != nil {
 		return importing.Report{}, err
 	}
-	confirmation, lines, err := s.parseImport(ctx, in)
+	confirmation, lines, err := m.parseImport(ctx, in)
 	if err != nil {
 		return importing.Report{}, err
 	}
@@ -155,23 +150,23 @@ func (s *store[T]) ReadImportReport(ctx context.Context, in importing.ApplyReque
 		if err != nil {
 			return importing.Report{}, err
 		}
-		if err := s.authorizeImport(tx); err != nil {
+		if err := m.authorizeImport(tx); err != nil {
 			return importing.Report{}, err
 		}
-		return s.replayImport(tx, lines, saved)
+		return m.replayImport(tx, lines, saved)
 	})
 }
 
 // Parse the bounded file before opening the transaction. Only the decoded
 // input survives the read. No client-supplied ID, revision or operation is used.
-func (s *store[T]) parseImport(
+func (m *modelImporter[T]) parseImport(
 	ctx context.Context, in importing.ApplyRequest,
 ) (importing.Confirmation, []*importLine, error) {
-	o := s.options.Import
+	o := &m.cfg
 	if !slices.Contains(o.formats, in.Format) || in.Confirmation == "" {
 		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
-	_, allowed, err := s.importSchemaFor(ctx)
+	_, allowed, err := m.importSchemaFor(ctx)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
@@ -189,29 +184,29 @@ func (s *store[T]) parseImport(
 		return importing.Confirmation{}, nil, importing.ErrInvalid
 	}
 	in.Mapping = mapping.Mapping
-	ctx, err = s.importProofContext(ctx)
+	ctx, err = m.importProofContext(ctx)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
-	confirmation, err := importing.Verify(ctx, s.descriptor.Key, in.Request, in.Confirmation)
+	confirmation, err := importing.Verify(ctx, m.s.descriptor.Key, in.Request, in.Confirmation)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
 	return confirmation, lines, nil
 }
 
-func (s *store[T]) importProofContext(ctx context.Context) (context.Context, error) {
-	if s.options.Connection == nil {
+func (m *modelImporter[T]) importProofContext(ctx context.Context) (context.Context, error) {
+	if m.s.options.Connection == nil {
 		return ctx, nil
 	}
 	bound, err := importing.BindStore(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("resource %q: check operations.ImportMigrations on the resource connection: %w", s.descriptor.Key, err)
+		return nil, fmt.Errorf("resource %q: check operations.ImportMigrations on the resource connection: %w", m.s.descriptor.Key, err)
 	}
 	return bound, nil
 }
 
-func (s *store[T]) transactImport(
+func (m *modelImporter[T]) transactImport(
 	ctx context.Context, confirmation importing.Confirmation, lines []*importLine,
 ) (importing.Report, error) {
 	var claimed bool
@@ -220,15 +215,15 @@ func (s *store[T]) transactImport(
 		if err != nil {
 			return importing.Report{}, err
 		}
-		if err := s.authorizeImport(tx); err != nil {
+		if err := m.authorizeImport(tx); err != nil {
 			return importing.Report{}, err
 		}
 		var result importing.Report
 		if len(saved) == 0 {
 			claimed = true
-			result, err = s.commitImport(tx, confirmation, lines)
+			result, err = m.commitImport(tx, confirmation, lines)
 		} else {
-			result, err = s.replayImport(tx, lines, saved)
+			result, err = m.replayImport(tx, lines, saved)
 		}
 		if err != nil {
 			return importing.Report{}, err
@@ -265,31 +260,31 @@ type importReceipt struct {
 	IDs    []string         `json:"ids"`
 }
 
-func (s *store[T]) commitImport(
+func (m *modelImporter[T]) commitImport(
 	ctx context.Context, confirmation importing.Confirmation, lines []*importLine,
 ) (importing.Report, error) {
-	schemaFP, allowed, err := s.importSchemaFor(ctx)
+	schemaFP, allowed, err := m.importSchemaFor(ctx)
 	if err != nil {
 		return importing.Report{}, err
 	}
-	if err := s.checkImportPlanFor(ctx, lines, confirmation, allowed, schemaFP); err != nil {
+	if err := m.checkImportPlanFor(ctx, lines, confirmation, allowed, schemaFP); err != nil {
 		return importing.Report{}, err
 	}
 	// Waiting for catalogue and relation locks can exhaust the original preview window.
 	if !confirmation.CanStartWrite(ctx) {
 		return importing.Report{}, importing.ErrStale
 	}
-	writing := s.options.Import.observer.Write()
-	receipt, err := s.writeImportFor(ctx, lines, confirmation, schemaFP)
+	writing := m.cfg.observer.Write()
+	receipt, err := m.writeImportFor(ctx, lines, confirmation, schemaFP)
 	writing.Finish(0)
 	if err != nil {
 		return importing.Report{}, err
 	}
 	// A transactional writer can change a previously resolved lookup itself.
-	if err := s.options.Import.lockImportRelationsFor(ctx, lines, allowed); err != nil {
+	if err := m.cfg.lockImportRelationsFor(ctx, lines, allowed); err != nil {
 		return importing.Report{}, err
 	}
-	if err := s.verifyImportWrites(ctx, lines, receipt); err != nil {
+	if err := m.verifyImportWrites(ctx, lines, receipt); err != nil {
 		return importing.Report{}, err
 	}
 	data, err := json.Marshal(receipt)
@@ -299,23 +294,23 @@ func (s *store[T]) commitImport(
 	if err := importing.Finish(ctx, confirmation, data); err != nil {
 		return importing.Report{}, err
 	}
-	if err := s.options.Import.observer.Committed(ctx, receipt.Report.Created+receipt.Report.Updated); err != nil {
+	if err := m.cfg.observer.Committed(ctx, receipt.Report.Created+receipt.Report.Updated); err != nil {
 		return importing.Report{}, err
 	}
 	return receipt.Report, ctx.Err()
 }
 
-func (s *store[T]) checkImportPlanFor(
+func (m *modelImporter[T]) checkImportPlanFor(
 	ctx context.Context, lines []*importLine, confirmation importing.Confirmation, allowed []string, schemaFP resolvedFieldPolicy,
 ) error {
-	o := s.options.Import
+	o := &m.cfg
 	seen := o.newSeen()
 	for batch := range slices.Chunk(lines, importBatchSize) {
-		if _, err := s.measureImportBatchFor(ctx, batch, seen, allowed, schemaFP); err != nil {
+		if _, err := m.measureImportBatchFor(ctx, batch, seen, allowed, schemaFP); err != nil {
 			return err
 		}
 	}
-	if err := o.checkFileCollations(ctx, seen.unique); err != nil {
+	if err := m.checkFileCollations(ctx, seen.unique); err != nil {
 		return err
 	}
 	for _, line := range lines {
@@ -336,14 +331,14 @@ func (s *store[T]) checkImportPlanFor(
 		if line.id == "" {
 			continue
 		}
-		if err := s.checkLockedImportFor(ctx, line, schemaFP); err != nil {
+		if err := m.checkLockedImportFor(ctx, line, schemaFP); err != nil {
 			return o.importWriteError(line, err)
 		}
 	}
 	return nil
 }
 
-func (s *store[T]) replayImport(ctx context.Context, lines []*importLine, data []byte) (importing.Report, error) {
+func (m *modelImporter[T]) replayImport(ctx context.Context, lines []*importLine, data []byte) (importing.Report, error) {
 	var receipt importReceipt
 	if err := json.Unmarshal(data, &receipt); err != nil {
 		return importing.Report{}, err
@@ -351,36 +346,36 @@ func (s *store[T]) replayImport(ctx context.Context, lines []*importLine, data [
 	if len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) {
 		return importing.Report{}, importing.ErrStale
 	}
-	_, allowed, err := s.importSchemaFor(ctx)
+	_, allowed, err := m.importSchemaFor(ctx)
 	if err != nil {
 		return importing.Report{}, err
 	}
 	for batch := range slices.Chunk(lines, importBatchSize) {
-		if err := s.options.Import.decodeBatchFor(ctx, batch, allowed); err != nil {
+		if err := m.cfg.decodeBatchFor(ctx, batch, allowed); err != nil {
 			return importing.Report{}, err
 		}
 	}
-	err = s.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
+	err = m.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
 		if len(lines[i].problems) != 0 {
 			return resource.ErrForbidden
 		}
 		if row == nil {
 			return importing.ErrStale
 		}
-		if err := s.checkImportedRow(ctx, lines[i], row); err != nil {
+		if err := m.checkImportedRow(ctx, lines[i], row); err != nil {
 			return err
 		}
 		created := receipt.Report.Rows[i].Status == importCreated
-		if (created && !s.options.Import.create) || (!created && !s.options.Import.update) {
+		if (created && !m.cfg.create) || (!created && !m.cfg.update) {
 			return resource.ErrForbidden
 		}
 		if created {
-			if err := s.Authorize(ctx, resource.Create); err != nil {
+			if err := m.s.Authorize(ctx, resource.Create); err != nil {
 				return err
 			}
-			return s.checkAccess(ctx, resource.Create, row)
+			return m.s.checkAccess(ctx, resource.Create, row)
 		}
-		return s.authorize(ctx, resource.Update, row)
+		return m.s.authorize(ctx, resource.Update, row)
 	})
 	if err != nil {
 		return importing.Report{}, err
@@ -390,20 +385,20 @@ func (s *store[T]) replayImport(ctx context.Context, lines []*importLine, data [
 
 // Read back in bounded batches. Index by the actual primary key so even a
 // case-insensitive database cannot substitute another record for a receipt ID.
-func (s *store[T]) visitImportRows(ctx context.Context, ids []string, visit func(int, *T) error) error {
+func (m *modelImporter[T]) visitImportRows(ctx context.Context, ids []string, visit func(int, *T) error) error {
 	offset := 0
 	for batch := range slices.Chunk(ids, importBatchSize) {
-		q, err := s.importQuery(ctx)
+		q, err := m.importQuery(ctx)
 		if err != nil {
 			return err
 		}
-		rows, err := s.trashScope(q, false).WhereIn(s.key.field.Column, batch).Get(ctx)
+		rows, err := m.s.trashScope(q, false).WhereIn(m.s.key.field.Column, batch).Get(ctx)
 		if err != nil {
 			return err
 		}
 		byID := make(map[string]*T, len(rows))
 		for i := range rows {
-			id, err := s.id(reflect.ValueOf(rows[i]))
+			id, err := m.s.id(reflect.ValueOf(rows[i]))
 			if err != nil {
 				return err
 			}

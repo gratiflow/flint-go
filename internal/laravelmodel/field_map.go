@@ -191,7 +191,7 @@ func (s *store[T]) fieldMappings() []FieldMapping {
 		value binding
 		role  string
 	}{
-		{s.key, "identity"}, {s.revision, "revision"}, {s.deletedAt, "soft-delete"},
+		{s.key, "identity"}, {s.revision, revisionName}, {s.deletedAt, "soft-delete"},
 	} {
 		column := extra.value.field.Column
 		if column != "" && !slices.ContainsFunc(fields, func(f FieldMapping) bool {
@@ -212,13 +212,16 @@ func (s *store[T]) fieldMappings() []FieldMapping {
 // Native eager loading also reads the join keys, even when the resource
 // only exposes a text projection. Include each physical column once.
 func (s *store[T]) appendRelationKeys(fields []FieldMapping) []FieldMapping {
-	parent := s.ModelType()
 	names := projectedRelationNames(s.fields)
 	for _, rel := range s.options.Relations {
 		if !slices.Contains(names, rel.name) {
 			names = append(names, rel.name)
 		}
 	}
+	return appendRelationKeysFor(s.ModelType(), fields, names)
+}
+
+func appendRelationKeysFor(parent reflect.Type, fields []FieldMapping, names []string) []FieldMapping {
 	for _, name := range names {
 		field, ok := parent.FieldByNameFunc(func(key string) bool { return db.ColumnName(key) == name })
 		if !ok {
@@ -277,7 +280,35 @@ func relationKey(t reflect.Type, column, kind string, other reflect.Type) FieldM
 }
 
 func (s *store[T]) describeBinding(b binding) FieldMapping {
-	t, f := s.ModelType(), b.field
+	var agg *aggregateSpec
+	if found, ok := s.aggregateBinding(b.field.Key); ok {
+		agg = &found
+	}
+	var computed map[string]bool
+	if s.reactive != nil {
+		computed = make(map[string]bool, len(s.reactive.steps))
+		for _, step := range s.reactive.steps {
+			if step.compute != nil {
+				computed[step.key] = step.persist
+			}
+		}
+	}
+	var relTargets map[string]reflect.Type
+	if b.relation {
+		relTargets = make(map[string]reflect.Type, len(s.relations))
+		for _, rel := range s.relations {
+			if rel.target != nil {
+				relTargets[rel.field.field.Key] = rel.target
+			}
+		}
+	}
+	return describeBindingFor(s.ModelType(), b, agg, computed, relTargets)
+}
+
+func describeBindingFor(
+	t reflect.Type, b binding, agg *aggregateSpec, computed map[string]bool, relTargets map[string]reflect.Type,
+) FieldMapping {
+	f := b.field
 	if p := b.projection; p != nil {
 		association := t.FieldByIndex(p.index)
 		target := association.Type.Elem()
@@ -289,7 +320,7 @@ func (s *store[T]) describeBinding(b binding) FieldMapping {
 		item.Target = target.String()
 		return item
 	}
-	if agg, ok := s.aggregateBinding(f.Key); ok {
+	if agg != nil {
 		item := mappedField(t, b.index, f.Key, f.Kind, "", sourceRelated)
 		item.Relation = agg.fn + ":" + agg.relation
 		if agg.column != "" {
@@ -299,24 +330,17 @@ func (s *store[T]) describeBinding(b binding) FieldMapping {
 		return item
 	}
 	column, source := f.Column, "field"
-	if s.reactive != nil {
-		for _, step := range s.reactive.steps {
-			if step.key == f.Key && step.compute != nil {
-				if step.persist {
-					source = "stored"
-				} else {
-					column, source = "", sourceComputed
-				}
-				break
-			}
+	if persist, ok := computed[f.Key]; ok {
+		if persist {
+			source = "stored"
+		} else {
+			column, source = "", sourceComputed
 		}
 	}
 	item := mappedField(t, b.index, f.Key, f.Kind, column, source)
 	if b.relation {
-		for _, rel := range s.relations {
-			if rel.field.field.Key == f.Key && rel.target != nil {
-				item.Relation, item.Target = belongsToKind, rel.target.String()
-			}
+		if target := relTargets[f.Key]; target != nil {
+			item.Relation, item.Target = belongsToKind, target.String()
 		}
 	}
 	return item

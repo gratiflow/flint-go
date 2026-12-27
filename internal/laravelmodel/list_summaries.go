@@ -82,9 +82,13 @@ type columnSummaryAcc struct {
 }
 
 func (s *store[T]) buildSummaryAccumulators(schemaFP resolvedFieldPolicy) []*columnSummaryAcc {
+	return buildSummaryAccumulatorsFor(s.fields, schemaFP)
+}
+
+func buildSummaryAccumulatorsFor(fields []binding, schemaFP resolvedFieldPolicy) []*columnSummaryAcc {
 	var accs []*columnSummaryAcc
-	for i := range s.fields {
-		b := s.fields[i]
+	for i := range fields {
+		b := fields[i]
 		if len(b.field.Summaries) == 0 || !schemaFP.canRead(b.field) {
 			continue
 		}
@@ -160,6 +164,12 @@ func (s *store[T]) computeSQLSummaries(
 	if err != nil {
 		return nil, err
 	}
+	cols, slots := summaryColumnsAndSlots(accs)
+	sub := q.Reorder().Select(cols...)
+	return runSQLSummaries(ctx, conn, sub, accs, slots)
+}
+
+func summaryColumnsAndSlots(accs []*columnSummaryAcc) ([]string, []summarySlot) {
 	cols := make([]string, 0, len(accs))
 	var slots []summarySlot
 	for _, a := range accs {
@@ -170,6 +180,12 @@ func (s *store[T]) computeSQLSummaries(
 			slots = append(slots, summarySlot{acc: a, kind: kind})
 		}
 	}
+	return cols, slots
+}
+
+func runSQLSummaries(
+	ctx context.Context, conn *db.DB, sub *db.Query, accs []*columnSummaryAcc, slots []summarySlot,
+) (map[string][]resource.SummaryItem, error) {
 	dialect := conn.Dialect()
 	exprs := make([]string, 0, len(slots))
 	for i, slot := range slots {
@@ -177,7 +193,6 @@ func (s *store[T]) computeSQLSummaries(
 		alias := dialect.Quote("s" + strconv.Itoa(i))
 		exprs = append(exprs, summarySQLExpr(dialect, slot.acc.binding.field.Kind, slot.kind, col)+" AS "+alias)
 	}
-	sub := q.Reorder().Select(cols...)
 	agg := db.TableSub(sub, "flint_summary").On(conn).SelectRaw(strings.Join(exprs, ", "))
 	connCtx := conn.Context(ctx)
 	sqlQuery, args, err := agg.ToSQL(connCtx)

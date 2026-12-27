@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"go.laravel.com/db"
+
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -20,66 +22,124 @@ type reactivePlan[T any] struct {
 const parentPrefix = "parent."
 
 func (s *store[T]) compileReactive() error {
-	plan := &reactivePlan[T]{bindings: make(map[string]binding), parent: s.parentFields}
-	for _, field := range s.fields {
-		plan.bindings[field.field.Key] = field
+	host := &reactiveHost[T]{
+		fields:    s.fields,
+		key:       s.key,
+		revision:  s.revision,
+		deletedAt: s.deletedAt,
+		relations: s.relations,
 	}
-	plan.manyDeps = make(map[string][]string)
-	steps := make(map[string]formStep[T])
-	for _, rule := range s.options.Reactive {
-		if value := reflect.ValueOf(rule); !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
-			return errors.New("missing reactive form rule")
+	repeaterKeys := make([]string, 0, len(s.options.Repeaters))
+	for _, group := range s.options.Repeaters {
+		if group != nil {
+			repeaterKeys = append(repeaterKeys, group.groupKey())
 		}
-		step := rule.reaction()
-		if s.options.Connection != nil && step.bindMany == nil {
-			return errors.New("resource connection only supports dependent relation rules")
-		}
-		_, multi := plan.manyDeps[step.key]
-		if _, exists := steps[step.key]; exists || multi {
-			return fmt.Errorf("multiple reactive definitions for %q", step.key)
-		}
-		if m := s.manyByKey(step.key); m != nil {
-			if err := s.bindManyDependency(plan, step, m); err != nil {
-				return err
+	}
+	plan, err := compileReactivePlan(
+		host, s.descriptor, s.options.Connection, s.options.Reactive, repeaterKeys, s.parentFields,
+		func(plan *reactivePlan[T], step formStep[T]) (bool, error) {
+			if m := s.manyByKey(step.key); m != nil {
+				return true, s.bindManyDependency(plan, step, m)
 			}
-			continue
-		}
-		field := plan.bindings[step.key]
-		if !reactiveScalar(field) || step.resolve == nil {
-			return fmt.Errorf("unsupported reactive field %q", step.key)
-		}
-		step.field = field
-		if err := step.resolve(s, &step); err != nil {
-			return fmt.Errorf("reactive field %q: %w", step.key, err)
-		}
-		steps[step.key] = step
-	}
-	for _, f := range s.fields {
-		if f.field.Kind == resource.Select && f.choices == nil && steps[f.field.Key].choices == nil {
-			return fmt.Errorf("select field %q requires 1–250 choices or DynamicChoices", f.field.Key)
-		}
-	}
-	if len(steps) == 0 && len(s.many) == 0 {
-		return nil
-	}
-	if err := plan.order(s, steps); err != nil {
+			return false, nil
+		},
+		len(s.many),
+	)
+	if err != nil {
 		return err
 	}
-	if err := plan.addVisibilityInputs(s); err != nil {
-		return err
-	}
+	s.relations = host.relations
 	s.reactive = plan
 	return nil
 }
 
-func (p *reactivePlan[T]) addVisibilityInputs(s *store[T]) error {
+func compileReactivePlan[T any](
+	host *reactiveHost[T],
+	descriptor resource.Descriptor,
+	conn *db.DB,
+	rules []Reaction[T],
+	repeaterKeys []string,
+	parentFields map[string]binding,
+	bindMany func(*reactivePlan[T], formStep[T]) (bool, error),
+	manyCount int,
+) (*reactivePlan[T], error) {
+	plan := &reactivePlan[T]{bindings: make(map[string]binding), parent: parentFields}
+	for _, field := range host.fields {
+		plan.bindings[field.field.Key] = field
+	}
+	plan.manyDeps = make(map[string][]string)
+	steps := make(map[string]formStep[T])
+	for _, rule := range rules {
+		if err := bindReactiveRule(host, plan, steps, conn, rule, bindMany); err != nil {
+			return nil, err
+		}
+	}
+	for _, f := range host.fields {
+		if f.field.Kind == resource.Select && f.choices == nil && steps[f.field.Key].choices == nil {
+			return nil, fmt.Errorf("select field %q requires 1–250 choices or DynamicChoices", f.field.Key)
+		}
+	}
+	var out *reactivePlan[T]
+	if len(steps) == 0 && manyCount == 0 {
+		return out, nil
+	}
+	if err := plan.order(host.fields, repeaterKeys, steps); err != nil {
+		return nil, err
+	}
+	if err := plan.addVisibilityInputs(descriptor.Presentation); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+func bindReactiveRule[T any](
+	host *reactiveHost[T],
+	plan *reactivePlan[T],
+	steps map[string]formStep[T],
+	conn *db.DB,
+	rule Reaction[T],
+	bindMany func(*reactivePlan[T], formStep[T]) (bool, error),
+) error {
+	if value := reflect.ValueOf(rule); !value.IsValid() || value.Kind() == reflect.Pointer && value.IsNil() {
+		return errors.New("missing reactive form rule")
+	}
+	step := rule.reaction()
+	if conn != nil && step.bindMany == nil {
+		return errors.New("resource connection only supports dependent relation rules")
+	}
+	_, multi := plan.manyDeps[step.key]
+	if _, exists := steps[step.key]; exists || multi {
+		return fmt.Errorf("multiple reactive definitions for %q", step.key)
+	}
+	if bindMany != nil {
+		handled, err := bindMany(plan, step)
+		if err != nil {
+			return err
+		}
+		if handled {
+			return nil
+		}
+	}
+	field := plan.bindings[step.key]
+	if !reactiveScalar(field) || step.resolve == nil {
+		return fmt.Errorf("unsupported reactive field %q", step.key)
+	}
+	step.field = field
+	if err := step.resolve(host, &step); err != nil {
+		return fmt.Errorf("reactive field %q: %w", step.key, err)
+	}
+	steps[step.key] = step
+	return nil
+}
+
+func (p *reactivePlan[T]) addVisibilityInputs(presentation *resource.Presentation) error {
 	// A choice source must see the same active controls as the client.
 	// Visibility drivers need a preview even when the source doesn't read them.
-	if !s.hasFormRules() {
+	if !hasPresentationRules(presentation) {
 		return nil
 	}
 	for _, step := range p.steps {
-		rule := s.descriptor.Presentation.Rules[step.key]
+		rule := presentation.Rules[step.key]
 		for _, condition := range []*resource.When{rule.VisibleWhen, rule.EditableWhen} {
 			if condition != nil {
 				if err := p.addRuleInputs(condition); err != nil {
@@ -104,7 +164,7 @@ func reactiveScalar(f binding) bool {
 
 // Resolve dependencies in declaration order so callbacks with no common
 // dependencies also run deterministically.
-func (p *reactivePlan[T]) order(s *store[T], steps map[string]formStep[T]) error {
+func (p *reactivePlan[T]) order(fields []binding, repeaterKeys []string, steps map[string]formStep[T]) error {
 	done := map[string]bool{}
 	active := map[string]bool{}
 	var visit func(string) error
@@ -123,7 +183,7 @@ func (p *reactivePlan[T]) order(s *store[T], steps map[string]formStep[T]) error
 					return err
 				}
 			}
-			if err := p.addDependency(s, dep); err != nil {
+			if err := p.addDependency(repeaterKeys, dep); err != nil {
 				return fmt.Errorf("reactive field %q: %w", key, err)
 			}
 		}
@@ -134,7 +194,7 @@ func (p *reactivePlan[T]) order(s *store[T], steps map[string]formStep[T]) error
 		active[key], done[key] = false, true
 		return nil
 	}
-	for _, f := range s.fields {
+	for _, f := range fields {
 		if _, ok := steps[f.field.Key]; ok {
 			if err := visit(f.field.Key); err != nil {
 				return err
@@ -144,7 +204,7 @@ func (p *reactivePlan[T]) order(s *store[T], steps map[string]formStep[T]) error
 	return nil
 }
 
-func (p *reactivePlan[T]) addDependency(s *store[T], dep string) error {
+func (p *reactivePlan[T]) addDependency(repeaterKeys []string, dep string) error {
 	if key, parent := strings.CutPrefix(dep, parentPrefix); parent {
 		f, found := p.parent[key]
 		if !found || !reactiveScalar(f) {
@@ -154,12 +214,8 @@ func (p *reactivePlan[T]) addDependency(s *store[T], dep string) error {
 		return nil
 	}
 	field, ok := p.bindings[dep]
-	if !ok {
-		for _, group := range s.options.Repeaters {
-			if group != nil && group.groupKey() == dep {
-				return nil
-			}
-		}
+	if !ok && slices.Contains(repeaterKeys, dep) {
+		return nil
 	}
 	if !ok || !reactiveScalar(field) {
 		return fmt.Errorf("unknown or unsupported dependency %q", dep)
@@ -199,11 +255,4 @@ func (s *store[T]) reactiveDeps() []string {
 		return nil
 	}
 	return slices.Clone(s.reactive.deps)
-}
-
-func (s *store[T]) reactiveParentDeps() []string {
-	if s.reactive == nil {
-		return nil
-	}
-	return slices.Clone(s.reactive.parentDeps)
 }

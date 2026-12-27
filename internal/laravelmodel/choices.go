@@ -144,15 +144,7 @@ func (b binding) choiceLabel(key string) string {
 }
 
 func (s *store[T]) staticFormChoicesFor(op resource.Operation, record resource.Record, fp resolvedFieldPolicy) resource.Record {
-	for _, field := range s.fields {
-		if field.choices == nil || !fp.canWrite(field.field, op) {
-			continue
-		}
-		if record.Choices == nil {
-			record.Choices = make(map[string][]resource.Choice)
-		}
-		record.Choices[field.field.Key] = field.staticChoices(record.Values[field.field.Key])
-	}
+	record = staticChoicesForFields(s.fields, op, record, fp)
 	for _, m := range s.many {
 		f := m.metadata()
 		if len(m.pivotSpecs()) == 0 || !fp.canWrite(f, op) {
@@ -167,6 +159,21 @@ func (s *store[T]) staticFormChoicesFor(op resource.Operation, record resource.R
 			}
 			record.Choices[f.Key+"."+spec.field.Key] = slices.Clone(spec.field.Options)
 		}
+	}
+	return record
+}
+
+func staticChoicesForFields(
+	fields []binding, op resource.Operation, record resource.Record, fp resolvedFieldPolicy,
+) resource.Record {
+	for _, field := range fields {
+		if field.choices == nil || !fp.canWrite(field.field, op) {
+			continue
+		}
+		if record.Choices == nil {
+			record.Choices = make(map[string][]resource.Choice)
+		}
+		record.Choices[field.field.Key] = field.staticChoices(record.Values[field.field.Key])
 	}
 	return record
 }

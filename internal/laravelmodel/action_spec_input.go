@@ -21,24 +21,31 @@ func copyActionRules(rules map[string]resource.FieldRules) map[string]resource.F
 	return clonePresentation(&resource.Presentation{Rules: rules}).Rules
 }
 
+type actionInputForm struct {
+	fields        []binding
+	descriptor    resource.Descriptor
+	initialValues map[string]any
+}
+
 // The form has no table, ID or write policy. Use the resource field compiler,
 // decoder and conditional rules against the input struct alone.
-func compileActionInput[I any](
+func compileActionInput(
+	typ reflect.Type,
 	withForm bool,
 	fields []resource.Field,
 	rules map[string]resource.FieldRules,
 	choiceLoaders map[string]func(context.Context, string) ([]resource.Choice, error),
-) (*store[I], []string, error) {
+) (*actionInputForm, []string, error) {
 	if !withForm {
 		if len(fields) != 0 || len(rules) != 0 || len(choiceLoaders) != 0 {
 			return nil, nil, errors.New("action inputs require FormAction")
 		}
-		return &store[I]{}, nil, nil
+		return &actionInputForm{}, nil, nil
 	}
 	if len(fields) == 0 {
 		return nil, nil, errors.New("form action requires fields")
 	}
-	columns, err := mappedColumns(reflect.TypeFor[I]())
+	columns, err := mappedColumns(typ)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -47,7 +54,7 @@ func compileActionInput[I any](
 	if err != nil {
 		return nil, nil, err
 	}
-	bindings, err := compileFields[I](controls, columns, binding{}, binding{})
+	bindings, err := compileFields(typ, controls, columns, binding{}, binding{}, nil, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -56,7 +63,7 @@ func compileActionInput[I any](
 			return nil, nil, fmt.Errorf("action input %q requires a directly mapped form value", f.field.Key)
 		}
 	}
-	initial, err := compileInitialValues[I](bindings, nil)
+	initial, err := compileInitialValues(bindings, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -64,7 +71,7 @@ func compileActionInput[I any](
 	if err := validateFormFeatures(d, bindings); err != nil {
 		return nil, nil, err
 	}
-	return &store[I]{fields: bindings, descriptor: d, initialValues: initial}, dynamicKeys, nil
+	return &actionInputForm{fields: bindings, descriptor: d, initialValues: initial}, dynamicKeys, nil
 }
 
 func prepareActionControls(
@@ -120,14 +127,14 @@ func actionControlFor(f resource.Field, hasChoiceLoader bool) bool {
 	}
 }
 
-func (s *store[T]) checkActionLabels(labels map[string]map[string]map[string]string) error {
+func (f *actionInputForm) checkActionLabels(labels map[string]map[string]map[string]string) error {
 	for field, options := range labels {
-		i := slices.IndexFunc(s.fields, func(b binding) bool { return b.field.Key == field })
-		if i < 0 || len(s.fields[i].choices) == 0 {
+		i := slices.IndexFunc(f.fields, func(b binding) bool { return b.field.Key == field })
+		if i < 0 || len(f.fields[i].choices) == 0 {
 			return fmt.Errorf("unknown action select field %q", field)
 		}
 		for key := range options {
-			if _, ok := s.fields[i].choices[key]; !ok {
+			if _, ok := f.fields[i].choices[key]; !ok {
 				return fmt.Errorf("unknown action choice %q on %q", key, field)
 			}
 		}
@@ -135,99 +142,99 @@ func (s *store[T]) checkActionLabels(labels map[string]map[string]map[string]str
 	return nil
 }
 
-func (s *store[T]) actionForm(labels map[string]map[string]map[string]string, dynamicKeys []string) *resource.ActionForm {
+func (f *actionInputForm) actionForm(labels map[string]map[string]map[string]string, dynamicKeys []string) *resource.ActionForm {
 	form := &resource.ActionForm{
-		InitialValues: s.createValuesFor(resolvedFieldPolicy{}),
-		Fields:        make([]resource.Field, len(s.fields)),
+		InitialValues: createValuesForFields(f.fields, f.initialValues, nil, resolvedFieldPolicy{}),
+		Fields:        make([]resource.Field, len(f.fields)),
 		ChoiceSearch:  slices.Clone(dynamicKeys),
 	}
-	if s.hasFormRules() {
-		form.Rules = copyActionRules(s.descriptor.Presentation.Rules)
+	if hasPresentationRules(f.descriptor.Presentation) {
+		form.Rules = copyActionRules(f.descriptor.Presentation.Rules)
 	}
-	for i, b := range s.fields {
-		f := b.field
-		if len(f.Options) > 0 {
+	for i, b := range f.fields {
+		field := b.field
+		if len(field.Options) > 0 {
 			if form.Choices == nil {
 				form.Choices = make(map[string][]resource.ActionChoice)
 			}
-			for _, opt := range f.Options {
-				form.Choices[f.Key] = append(form.Choices[f.Key], resource.ActionChoice{
-					Value: opt.Value, Label: opt.Label, Labels: maps.Clone(labels[f.Key][opt.Value]),
+			for _, opt := range field.Options {
+				form.Choices[field.Key] = append(form.Choices[field.Key], resource.ActionChoice{
+					Value: opt.Value, Label: opt.Label, Labels: maps.Clone(labels[field.Key][opt.Value]),
 				})
 			}
 		}
-		f.Options = nil
-		f.Initial = nil
-		f.Column = ""
-		f.Labels = maps.Clone(f.Labels)
-		form.Fields[i] = f
+		field.Options = nil
+		field.Initial = nil
+		field.Column = ""
+		field.Labels = maps.Clone(field.Labels)
+		form.Fields[i] = field
 	}
 	return form
 }
 
+func (f *actionInputForm) decodeActionPayload(
+	values map[string]any, raw map[string]json.RawMessage,
+) (map[string]any, error) {
+	switch {
+	case raw != nil && values != nil:
+		return nil, resource.ErrInvalidQuery
+	case raw != nil:
+		return validateValues(f.fields, resource.Create, raw, binding.decode)
+	default:
+		return validateValues(f.fields, resource.Create, values, binding.decodeValue)
+	}
+}
+
 func actionPreparer[T, I any](
-	input *store[I], handler actionHandler[T, I],
+	input *actionInputForm, handler actionHandler[T, I],
 ) func(map[string]any, map[string]json.RawMessage) (preparedAction[T], error) {
 	return func(values map[string]any, raw map[string]json.RawMessage) (preparedAction[T], error) {
-		var fields map[string]any
-		var err error
-		switch {
-		case raw != nil && values != nil:
-			return nil, resource.ErrInvalidQuery
-		case raw != nil:
-			fields, err = validateValues(input.fields, resource.Create, raw, binding.decode)
-		default:
-			fields, err = validateValues(input.fields, resource.Create, values, binding.decodeValue)
-		}
+		fields, err := input.decodeActionPayload(values, raw)
 		if err != nil {
 			return nil, err
 		}
 		var params I
-		input.assign(reflect.ValueOf(&params).Elem(), fields, resource.Create, false)
-		if err := input.checkFormRules(resource.Create, params, fields); err != nil {
+		paramVal := reflect.ValueOf(&params).Elem()
+		applyBindings(input.fields, paramVal, fields, resource.Create, false)
+		if err := checkFieldRulesValue(input.fields, input.descriptor, resource.Create, paramVal, fields, input.fields); err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context, row T) (map[string]any, error) {
-			return handler(ctx, row, input.copyActionInput(params))
+			copied := params
+			input.copyActionInputValue(reflect.ValueOf(&copied).Elem())
+			return handler(ctx, row, copied)
 		}, nil
 	}
 }
 
 func actionEffectPreparer[T, I any](
-	input *store[I], handler actionEffectHandler[T, I],
+	input *actionInputForm, handler actionEffectHandler[T, I],
 ) func(map[string]any, map[string]json.RawMessage) (preparedEffectAction[T], error) {
 	return func(values map[string]any, raw map[string]json.RawMessage) (preparedEffectAction[T], error) {
-		var fields map[string]any
-		var err error
-		switch {
-		case raw != nil && values != nil:
-			return nil, resource.ErrInvalidQuery
-		case raw != nil:
-			fields, err = validateValues(input.fields, resource.Create, raw, binding.decode)
-		default:
-			fields, err = validateValues(input.fields, resource.Create, values, binding.decodeValue)
-		}
+		fields, err := input.decodeActionPayload(values, raw)
 		if err != nil {
 			return nil, err
 		}
 		var params I
-		input.assign(reflect.ValueOf(&params).Elem(), fields, resource.Create, false)
-		if err := input.checkFormRules(resource.Create, params, fields); err != nil {
+		paramVal := reflect.ValueOf(&params).Elem()
+		applyBindings(input.fields, paramVal, fields, resource.Create, false)
+		if err := checkFieldRulesValue(input.fields, input.descriptor, resource.Create, paramVal, fields, input.fields); err != nil {
 			return nil, err
 		}
 		return func(ctx context.Context, row T) (resource.ActionEffect, error) {
-			return handler(ctx, row, input.copyActionInput(params))
+			copied := params
+			input.copyActionInputValue(reflect.ValueOf(&copied).Elem())
+			return handler(ctx, row, copied)
 		}, nil
 	}
 }
 
 // Give each record its own nullable fields, slices, maps and file buffers. A
 // callback cannot change the shared, validated form for the next record in a bulk action.
-func (s *store[T]) copyActionInput(input T) T {
-	dst := reflect.ValueOf(&input).Elem()
-	for _, f := range s.fields {
-		v := dst.FieldByIndex(f.index)
-		if f.field.Nullable {
+func (f *actionInputForm) copyActionInputValue(dst reflect.Value) {
+	for _, b := range f.fields {
+		v := dst.FieldByIndex(b.index)
+		if b.field.Nullable {
 			if v.IsNil() {
 				continue
 			}
@@ -255,7 +262,6 @@ func (s *store[T]) copyActionInput(input T) T {
 			}
 		}
 	}
-	return input
 }
 
 func cloneActionFieldMetadata(f resource.Field) resource.Field {

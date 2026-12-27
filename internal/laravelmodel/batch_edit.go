@@ -18,21 +18,43 @@ import (
 )
 
 func (s *store[T]) compileBatchEdit(keys []string) error {
+	compiled, err := compileBatchEditFields(
+		keys, s.descriptor, s.pagination.Style == datagrid.LoadMore, s.fields,
+		s.options.Update != nil, s.HasRepeaters() || s.HasReactiveForm(), s.actionWritesColumn,
+	)
+	if err != nil {
+		return err
+	}
+	if len(compiled) > 0 {
+		s.batchEdit = compiled
+		s.descriptor.BatchEdit = slices.Clone(keys)
+	}
+	return nil
+}
+
+func compileBatchEditFields(
+	keys []string,
+	descriptor resource.Descriptor,
+	isLoadMore bool,
+	fields []binding,
+	hasCustomUpdate, hasReactive bool,
+	actionWrites func(string) bool,
+) ([]binding, error) {
 	if len(keys) == 0 {
-		return nil
+		return nil, nil
 	}
-	if !s.descriptor.Versioned || s.options.Update != nil {
-		return errors.New("batch edit requires a versioned resource using the native model writer")
+	if !descriptor.Versioned || hasCustomUpdate {
+		return nil, errors.New("batch edit requires a versioned resource using the native model writer")
 	}
-	if s.pagination.Style == datagrid.LoadMore {
-		return errors.New("batch edit is not supported with load-more pagination")
+	if isLoadMore {
+		return nil, errors.New("batch edit is not supported with load-more pagination")
 	}
-	if s.HasRepeaters() || s.HasReactiveForm() {
-		return errors.New("batch edit does not support repeaters or reactive forms")
+	if hasReactive {
+		return nil, errors.New("batch edit does not support repeaters or reactive forms")
 	}
 
-	byKey := make(map[string]binding, len(s.fields))
-	for _, f := range s.fields {
+	byKey := make(map[string]binding, len(fields))
+	for _, f := range fields {
 		byKey[f.field.Key] = f
 	}
 	seenKeys := make(map[string]bool, len(keys))
@@ -41,25 +63,25 @@ func (s *store[T]) compileBatchEdit(keys []string) error {
 
 	for _, key := range keys {
 		if seenKeys[key] {
-			return fmt.Errorf("batch edit field %q is duplicated", key)
+			return nil, fmt.Errorf("batch edit field %q is duplicated", key)
 		}
 		b, ok := byKey[key]
 		if !ok {
-			return fmt.Errorf("unknown batch edit field %q", key)
+			return nil, fmt.Errorf("unknown batch edit field %q", key)
 		}
-		if err := s.validateBatchEditField(b, seenCols); err != nil {
-			return fmt.Errorf("batch edit field %q: %w", key, err)
+		if err := validateBatchEditField(descriptor.Presentation, b, seenCols, actionWrites); err != nil {
+			return nil, fmt.Errorf("batch edit field %q: %w", key, err)
 		}
 		seenKeys[key] = true
 		seenCols[b.field.Column] = true
 		compiled = append(compiled, b)
 	}
-	s.batchEdit = compiled
-	s.descriptor.BatchEdit = slices.Clone(keys)
-	return nil
+	return compiled, nil
 }
 
-func (s *store[T]) validateBatchEditField(b binding, seenCols map[string]bool) error {
+func validateBatchEditField(
+	presentation *resource.Presentation, b binding, seenCols map[string]bool, actionWrites func(string) bool,
+) error {
 	f := b.field
 	if seenCols[f.Column] {
 		return fmt.Errorf("duplicate column %q", f.Column)
@@ -75,10 +97,10 @@ func (s *store[T]) validateBatchEditField(b binding, seenCols map[string]bool) e
 	if b.customInitialDecoder() {
 		return errors.New("uses custom decoding and cannot be batch-edited")
 	}
-	if b.ruleDriver || (s.hasFormRules() && s.hasRuleFor(f.Key)) {
+	if b.ruleDriver || (hasPresentationRules(presentation) && presentationHasRule(presentation, f.Key)) {
 		return errors.New("cannot participate in conditional form rules")
 	}
-	if s.actionWritesColumn(f.Column) {
+	if actionWrites(f.Column) {
 		return errors.New("column is managed by an explicit record action")
 	}
 	if !batchEditScalarKind(f) {
@@ -90,11 +112,11 @@ func (s *store[T]) validateBatchEditField(b binding, seenCols map[string]bool) e
 	return nil
 }
 
-func (s *store[T]) hasRuleFor(key string) bool {
-	if s.descriptor.Presentation == nil {
+func presentationHasRule(p *resource.Presentation, key string) bool {
+	if p == nil {
 		return false
 	}
-	_, ok := s.descriptor.Presentation.Rules[key]
+	_, ok := p.Rules[key]
 	return ok
 }
 
@@ -131,12 +153,12 @@ func (s *store[T]) BatchEditColumnsFor(ctx context.Context) ([]resource.BatchEdi
 	return s.batchEditColumnsFor(fp), nil
 }
 
-func (s *store[T]) batchEditFieldsFor(fp resolvedFieldPolicy) []binding {
-	if len(s.batchEdit) == 0 || !fp.restricted {
-		return s.batchEdit
+func filterBatchEditFields(batchEdit []binding, fp resolvedFieldPolicy) []binding {
+	if len(batchEdit) == 0 || !fp.restricted {
+		return batchEdit
 	}
-	out := make([]binding, 0, len(s.batchEdit))
-	for _, b := range s.batchEdit {
+	out := make([]binding, 0, len(batchEdit))
+	for _, b := range batchEdit {
 		if fp.canRead(b.field) && fp.canUpdate(b.field) {
 			out = append(out, b)
 		}
@@ -145,7 +167,10 @@ func (s *store[T]) batchEditFieldsFor(fp resolvedFieldPolicy) []binding {
 }
 
 func (s *store[T]) batchEditColumnsFor(fp resolvedFieldPolicy) []resource.BatchEditColumn {
-	fields := s.batchEditFieldsFor(fp)
+	return batchEditColumnsFromFields(filterBatchEditFields(s.batchEdit, fp))
+}
+
+func batchEditColumnsFromFields(fields []binding) []resource.BatchEditColumn {
 	if len(fields) == 0 {
 		return nil
 	}
@@ -233,11 +258,13 @@ func (s *store[T]) authorizeBatchEditRow(ctx context.Context, row *T) error {
 }
 
 func (s *store[T]) batchEditValuesFor(row T, fp resolvedFieldPolicy) map[string]any {
-	fields := s.batchEditFieldsFor(fp)
+	return batchEditValuesFromRow(filterBatchEditFields(s.batchEdit, fp), reflect.ValueOf(row))
+}
+
+func batchEditValuesFromRow(fields []binding, modelVal reflect.Value) map[string]any {
 	if len(fields) == 0 {
 		return nil
 	}
-	modelVal := reflect.ValueOf(row)
 	out := make(map[string]any, len(fields))
 	for _, b := range fields {
 		val, err := modelVal.FieldByIndexErr(b.index)
@@ -253,13 +280,19 @@ func (s *store[T]) batchEditValuesFor(row T, fp resolvedFieldPolicy) map[string]
 func (s *store[T]) validateBatchEditInputFor(
 	records []resource.BatchEditRecordInput, fp resolvedFieldPolicy,
 ) ([]resource.RevisionedID, error) {
-	if !s.HasBatchEdit() {
+	return validateBatchEditInput(s.batchEdit, records, fp, s.validBatchID)
+}
+
+func validateBatchEditInput(
+	batchEdit []binding, records []resource.BatchEditRecordInput, fp resolvedFieldPolicy, validBatchID func(string) bool,
+) ([]resource.RevisionedID, error) {
+	if len(batchEdit) == 0 {
 		return nil, resource.ErrNotFound
 	}
 	if len(records) == 0 || len(records) > datagrid.MaxPageSize {
 		return nil, resource.ErrInvalidQuery
 	}
-	fields := s.batchEditFieldsFor(fp)
+	fields := filterBatchEditFields(batchEdit, fp)
 	if len(fields) == 0 {
 		return nil, resource.ErrForbidden
 	}
@@ -270,7 +303,7 @@ func (s *store[T]) validateBatchEditInputFor(
 	refs := make([]resource.RevisionedID, 0, len(records))
 	seen := make(map[string]bool, len(records))
 	for _, rec := range records {
-		if !s.validBatchID(rec.ID) || seen[rec.ID] ||
+		if !validBatchID(rec.ID) || seen[rec.ID] ||
 			strings.HasPrefix(rec.Revision, "-") || !canonicalInt(rec.Revision, 64) ||
 			len(rec.Values) == 0 {
 			return nil, resource.ErrInvalidQuery
@@ -289,9 +322,15 @@ func (s *store[T]) validateBatchEditInputFor(
 func (s *store[T]) decodeBatchEditValuesFor(
 	supplied map[string]json.RawMessage, fp resolvedFieldPolicy,
 ) (map[string]any, error) {
+	return decodeBatchEditValues(s.batchEdit, supplied, fp)
+}
+
+func decodeBatchEditValues(
+	batchEdit []binding, supplied map[string]json.RawMessage, fp resolvedFieldPolicy,
+) (map[string]any, error) {
 	validated := make(map[string]any, len(supplied))
 	problems := make(map[string]fieldProblem)
-	for _, field := range s.batchEdit {
+	for _, field := range batchEdit {
 		raw, provided := supplied[field.field.Key]
 		if !provided {
 			continue
@@ -494,10 +533,15 @@ func (c *batchValidationCollector) err() error {
 func (s *store[T]) diffBatchEditRow(
 	original T, changes map[string]any,
 ) (map[string]resource.BatchEditChange, map[string]any) {
-	origVal := reflect.ValueOf(original)
+	return diffBatchEditValues(s.batchEdit, reflect.ValueOf(original), changes)
+}
+
+func diffBatchEditValues(
+	batchEdit []binding, origVal reflect.Value, changes map[string]any,
+) (map[string]resource.BatchEditChange, map[string]any) {
 	diff := make(map[string]resource.BatchEditChange, len(changes))
 	plan := make(map[string]any, len(changes))
-	for _, b := range s.batchEdit {
+	for _, b := range batchEdit {
 		nextRaw, ok := changes[b.field.Column]
 		if !ok {
 			continue

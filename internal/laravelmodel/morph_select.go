@@ -374,8 +374,14 @@ func (s *store[T]) resolveMorphLabels(
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]map[string]string, len(s.morphs))
-	for _, m := range s.morphs {
+	return resolveMorphLabelsFor(ctx, conn, s.morphs, rows, fp)
+}
+
+func resolveMorphLabelsFor[T any](
+	ctx context.Context, conn *db.DB, morphs []morphBinding[T], rows []T, fp resolvedFieldPolicy,
+) (map[string]map[string]string, error) {
+	out := make(map[string]map[string]string, len(morphs))
+	for _, m := range morphs {
 		if fp.restricted && !fp.canRead(m.field) {
 			continue
 		}

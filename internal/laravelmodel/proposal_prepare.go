@@ -25,15 +25,21 @@ func (p *proposalPlan[T]) fieldPolicyFor(ctx context.Context, op resource.Operat
 func (p *proposalPlan[T]) decodeFor(
 	op resource.Operation, values map[string]any, fp resolvedFieldPolicy,
 ) (db.Values, error) {
-	fields := p.allowedFieldsFor(op, fp)
-	if len(fields) == 0 {
+	return decodeProposalValues(p.fields[op], p.allowedFieldsFor(op, fp), p.store.fields, op, values, fp)
+}
+
+func decodeProposalValues(
+	allOpFields, allowedFields []proposalField, storeFields []binding,
+	op resource.Operation, values map[string]any, fp resolvedFieldPolicy,
+) (db.Values, error) {
+	if len(allowedFields) == 0 {
 		return nil, resource.ErrForbidden
 	}
 	if len(values) == 0 {
 		return nil, resource.ErrInvalidQuery
 	}
 	typed := make(map[string]any, len(values))
-	for _, f := range fields {
+	for _, f := range allowedFields {
 		key := f.field.Key
 		raw, ok := values[key]
 		if !ok {
@@ -56,7 +62,7 @@ func (p *proposalPlan[T]) decodeFor(
 	}
 	if len(typed) != len(values) {
 		for key := range values {
-			if _, ok := typed[key]; !ok && slices.ContainsFunc(p.fields[op], func(f proposalField) bool {
+			if _, ok := typed[key]; !ok && slices.ContainsFunc(allOpFields, func(f proposalField) bool {
 				return f.field.Key == key
 			}) {
 				return nil, resource.ErrForbidden
@@ -64,10 +70,10 @@ func (p *proposalPlan[T]) decodeFor(
 		}
 		return nil, resource.ErrInvalidQuery
 	}
-	if op == resource.Create && len(typed) != len(fields) {
+	if op == resource.Create && len(typed) != len(allowedFields) {
 		return nil, resource.ErrInvalidQuery
 	}
-	return validateValuesFor(p.store.fields, op, typed, binding.decodeValue, fp)
+	return validateValuesFor(storeFields, op, typed, binding.decodeValue, fp)
 }
 
 func proposalScalar(v reflect.Value) any {
@@ -78,8 +84,14 @@ func proposalScalar(v reflect.Value) any {
 }
 
 func (p *proposalPlan[T]) changes(op resource.Operation, original T, values db.Values) []ProposalChange {
+	return buildProposalChanges(p.fields[op], op, reflect.ValueOf(original), values)
+}
+
+func buildProposalChanges(
+	opFields []proposalField, op resource.Operation, original reflect.Value, values db.Values,
+) []ProposalChange {
 	var changes []ProposalChange
-	for _, f := range p.fields[op] {
+	for _, f := range opFields {
 		value, ok := values[f.field.Column]
 		if !ok {
 			continue
@@ -93,7 +105,7 @@ func (p *proposalPlan[T]) changes(op resource.Operation, original T, values db.V
 			change.Labels = maps.Clone(f.field.Labels)
 		}
 		if op == resource.Update {
-			change.Before = proposalScalar(reflect.ValueOf(original).FieldByIndex(f.index))
+			change.Before = proposalScalar(original.FieldByIndex(f.index))
 		}
 		changes = append(changes, change)
 	}
@@ -201,7 +213,7 @@ func (p *proposalPlan[T]) preview(
 		s.dropUnchanged(original, values)
 	}
 	c.Changes = p.changes(op, original, values)
-	if err := p.choices(ctx, &c, lock); err != nil {
+	if err := resolveProposalChoices(ctx, p.fields[c.Operation], &c, lock); err != nil {
 		return ProposalCandidate{}, original, err
 	}
 	row, scope, err := p.candidate(ctx, original, op, values)
@@ -263,7 +275,7 @@ func (p *proposalPlan[T]) Review(ctx context.Context, c ProposalCandidate, appli
 		return "", err
 	}
 	fresh := ProposalCandidate{Operation: c.Operation, Changes: p.changes(c.Operation, original, decoded)}
-	if err = p.choices(ctx, &fresh, false); err != nil {
+	if err = resolveProposalChoices(ctx, p.fields[fresh.Operation], &fresh, false); err != nil {
 		return "", err
 	}
 	if !sameReferenceScopes(c.Relations, fresh.Relations) {

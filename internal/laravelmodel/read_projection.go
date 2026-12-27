@@ -83,14 +83,20 @@ type ReadPlan interface {
 	Read(ctx context.Context, id string) (map[string]any, error)
 }
 
-type readProjection[T any] struct {
-	store    *store[T]
+type readProjectionMeta struct {
+	key      binding
+	desc     resource.Descriptor
 	list     []binding
 	sums     []binding
 	detail   []binding
 	filters  []ReadField
 	sorts    []string
 	pageSize int
+}
+
+type readProjection[T any] struct {
+	store *store[T]
+	meta  readProjectionMeta
 }
 
 // CompileRead validates an external read against the original bindings.
@@ -106,18 +112,30 @@ func CompileRead(source Compiled, spec ReadSpec) (ReadPlan, error) {
 }
 
 func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
-	if spec.Key != s.descriptor.Key || spec.List == nil && spec.Detail == nil {
-		return nil, fmt.Errorf("resource %q requires an explicit read projection", spec.Key)
+	filterDescs := make([]resource.Filter, len(s.filters))
+	for i, f := range s.filters {
+		filterDescs[i] = f.descriptor
 	}
-	// Reserve revisions, lifecycle columns, relation keys and aliases (e.g.
-	// the disk key of an upload published under a second text field).
-	reserved := s.reservedModelColumns()
-	available := make(map[string]binding, len(s.fields))
-	for _, b := range s.fields {
+	meta, err := compileReadMeta(spec, s.descriptor, s.key, s.fields, s.reservedModelColumns(), s.pagination, filterDescs)
+	if err != nil {
+		return nil, err
+	}
+	return &readProjection[T]{store: s.scalarReadStore(), meta: meta}, nil
+}
+
+func compileReadMeta(
+	spec ReadSpec, desc resource.Descriptor, key binding, fields []binding,
+	reserved map[string]bool, paging datagrid.Pagination, filters []resource.Filter,
+) (readProjectionMeta, error) {
+	if spec.Key != desc.Key || spec.List == nil && spec.Detail == nil {
+		return readProjectionMeta{}, fmt.Errorf("resource %q requires an explicit read projection", spec.Key)
+	}
+	available := make(map[string]binding, len(fields))
+	for _, b := range fields {
 		// A dynamic select gets its labels from a draft-only callback. Its
 		// stored choice key is not a display value for an external reader.
 		// A select on the primary key also conflicts with returning exact IDs.
-		if b.field.Kind == resource.Select && (b.choices == nil || b.field.Column == s.key.field.Column) {
+		if b.field.Kind == resource.Select && (b.choices == nil || b.field.Column == key.field.Column) {
 			continue
 		}
 		if !reserved[b.field.Column] && b.readablePrimitive() && b.field.Kind != resource.MultiSelect {
@@ -126,20 +144,20 @@ func (s *store[T]) compileRead(spec ReadSpec) (ReadPlan, error) {
 	}
 	list, err := readBindings(available, spec.List, false)
 	if err != nil {
-		return nil, err
+		return readProjectionMeta{}, err
 	}
 	detail, err := readBindings(available, spec.Detail, true)
 	if err != nil {
-		return nil, err
+		return readProjectionMeta{}, err
 	}
-	p := &readProjection[T]{store: s.scalarReadStore(), list: list, detail: detail}
-	if err := p.compileSummary(spec, available); err != nil {
-		return nil, err
+	meta := readProjectionMeta{key: key, desc: desc, list: list, detail: detail}
+	if err := meta.compileSummary(spec, available); err != nil {
+		return readProjectionMeta{}, err
 	}
-	if err := p.compileQuery(spec, available); err != nil {
-		return nil, err
+	if err := meta.compileQuery(spec, available, paging, filters, fields); err != nil {
+		return readProjectionMeta{}, err
 	}
-	return p, nil
+	return meta, nil
 }
 
 // Skip automatic panel preloads, which can include entire child collections.
@@ -169,47 +187,47 @@ func readBindings(available map[string]binding, keys []string, detail bool) ([]b
 	return fields, nil
 }
 
-func (p *readProjection[T]) compileQuery(spec ReadSpec, available map[string]binding) error {
-	if len(p.list) == 0 {
+func (m *readProjectionMeta) compileQuery(
+	spec ReadSpec, available map[string]binding, paging datagrid.Pagination, filters []resource.Filter, fields []binding,
+) error {
+	if len(m.list) == 0 {
 		if spec.PageSize != 0 || spec.Filters != nil || spec.Sorts != nil {
 			return errors.New("read query options require list fields")
 		}
 		return nil
 	}
-	paging := p.store.pagination
 	_, size, err := paging.Resolve(1, spec.PageSize, "")
 	if err != nil || size > 25 || paging.Strategy == datagrid.Cursor {
 		return errors.New("unsupported read pagination")
 	}
-	p.pageSize = size
+	m.pageSize = size
 	for i, key := range spec.Sorts {
 		if !slices.Contains(spec.List, key) || !available[key].field.Sortable || slices.Contains(spec.Sorts[:i], key) {
 			return fmt.Errorf("invalid or duplicate read sort %q", key)
 		}
 	}
-	p.sorts = slices.Clone(spec.Sorts)
+	m.sorts = slices.Clone(spec.Sorts)
 	for i, key := range spec.Filters {
 		if slices.Contains(spec.Filters[:i], key) || !slices.Contains(spec.List, key) && !slices.Contains(spec.Detail, key) {
 			return fmt.Errorf("invalid or duplicate read filter %q", key)
 		}
-		filter, err := p.store.readFilter(available[key])
+		filter, err := readFilterFrom(filters, fields, available[key])
 		if err != nil {
 			return err
 		}
-		p.filters = append(p.filters, filter)
+		m.filters = append(m.filters, filter)
 	}
 	return nil
 }
 
-func (s *store[T]) readFilter(b binding) (ReadField, error) {
-	for _, compiled := range s.filters {
-		f := compiled.descriptor
+func readFilterFrom(filters []resource.Filter, fields []binding, b binding) (ReadField, error) {
+	for _, f := range filters {
 		if f.Key != b.field.Key || f.Key == trashKey || f.Kind == resource.Search || f.Key == resource.Search {
 			continue
 		}
 		// A named field toggle may reuse the public key of another field.
 		// Matching that key alone would allow filtering an undisclosed value.
-		if f.Kind == resource.Toggle && slices.ContainsFunc(s.fields, func(other binding) bool {
+		if f.Kind == resource.Toggle && slices.ContainsFunc(fields, func(other binding) bool {
 			return other.field.ToggleFilter.Key == f.Key && other.field.Key != f.Key
 		}) {
 			continue
@@ -259,7 +277,7 @@ func ReadCatalogFor(ctx context.Context, plan ReadPlan) (ReadCatalog, error) {
 }
 
 func (p *readProjection[T]) Catalog() ReadCatalog {
-	return p.catalogForPolicy(resolvedFieldPolicy{})
+	return p.meta.catalogForPolicy(resolvedFieldPolicy{})
 }
 
 func (p *readProjection[T]) catalogFor(ctx context.Context) (ReadCatalog, error) {
@@ -267,24 +285,24 @@ func (p *readProjection[T]) catalogFor(ctx context.Context) (ReadCatalog, error)
 	if err != nil {
 		return ReadCatalog{}, err
 	}
-	return p.catalogForPolicy(fp), nil
+	return p.meta.catalogForPolicy(fp), nil
 }
 
-func (p *readProjection[T]) catalogForPolicy(fp resolvedFieldPolicy) ReadCatalog {
-	list := filterReadableBindings(p.list, fp)
-	detail := filterReadableBindings(p.detail, fp)
+func (m *readProjectionMeta) catalogForPolicy(fp resolvedFieldPolicy) ReadCatalog {
+	list := filterReadableBindings(m.list, fp)
+	detail := filterReadableBindings(m.detail, fp)
 	var sums []binding
 	var sorts []string
 	var filters []ReadField
 	if len(list) > 0 {
-		sums = filterReadableBindings(p.sums, fp)
-		sorts = p.sortsFor(fp)
-		filters = p.filtersFor(fp)
+		sums = filterReadableBindings(m.sums, fp)
+		sorts = m.sortsFor(fp)
+		filters = m.filtersFor(fp)
 	}
 	return ReadCatalog{
-		Key: p.store.descriptor.Key, Title: p.store.descriptor.Title,
+		Key: m.desc.Key, Title: m.desc.Title,
 		Summary: readFields(sums), List: readFields(list), Detail: readFields(detail), Filters: filters,
-		Sorts: sorts, PageSize: p.pageSize,
+		Sorts: sorts, PageSize: m.pageSize,
 	}
 }
 
@@ -301,24 +319,24 @@ func filterReadableBindings(fields []binding, fp resolvedFieldPolicy) []binding 
 	return out
 }
 
-func (p *readProjection[T]) sortsFor(fp resolvedFieldPolicy) []string {
+func (m *readProjectionMeta) sortsFor(fp resolvedFieldPolicy) []string {
 	if !fp.restricted {
-		return slices.Clone(p.sorts)
+		return slices.Clone(m.sorts)
 	}
-	out := make([]string, 0, len(p.sorts))
-	for _, key := range p.sorts {
-		if f, ok := p.store.fieldByKey(key); ok && fp.canRead(f) {
+	out := make([]string, 0, len(m.sorts))
+	for _, key := range m.sorts {
+		if f, ok := descriptorFieldByKey(m.desc.Fields, key); ok && fp.canRead(f) {
 			out = append(out, key)
 		}
 	}
 	return out
 }
 
-func (p *readProjection[T]) filtersFor(fp resolvedFieldPolicy) []ReadField {
-	out := make([]ReadField, 0, len(p.filters))
-	for _, filter := range p.filters {
+func (m *readProjectionMeta) filtersFor(fp resolvedFieldPolicy) []ReadField {
+	out := make([]ReadField, 0, len(m.filters))
+	for _, filter := range m.filters {
 		if fp.restricted {
-			f, ok := p.store.fieldByKey(filter.Key)
+			f, ok := descriptorFieldByKey(m.desc.Fields, filter.Key)
 			if !ok || !fp.canRead(f) {
 				continue
 			}
@@ -334,9 +352,9 @@ func (p *readProjection[T]) Authorize(ctx context.Context) error {
 	return p.store.Authorize(ctx, resource.List)
 }
 
-func (p *readProjection[T]) acceptsFor(q resource.Query, sorts []string, filters []ReadField) bool {
+func (m *readProjectionMeta) acceptsFor(q resource.Query, sorts []string, filters []ReadField) bool {
 	if q.View != "" || q.PageURL != nil || q.Cursor != "" || q.Page < 0 || q.Page > maxReadPage ||
-		q.PageSize != 0 && q.PageSize != p.pageSize || q.Sort != (resource.Sort{}) && !slices.Contains(sorts, q.Sort.Key) {
+		q.PageSize != 0 && q.PageSize != m.pageSize || q.Sort != (resource.Sort{}) && !slices.Contains(sorts, q.Sort.Key) {
 		return false
 	}
 	for key, value := range q.Filters {
@@ -353,7 +371,7 @@ func (p *readProjection[T]) acceptsFor(q resource.Query, sorts []string, filters
 }
 
 func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPage, error) {
-	if len(p.list) == 0 {
+	if len(p.meta.list) == 0 {
 		return ReadPage{}, resource.ErrForbidden
 	}
 	if err := p.Authorize(ctx); err != nil {
@@ -363,14 +381,14 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 	if err != nil {
 		return ReadPage{}, err
 	}
-	listCols := filterReadableBindings(p.list, schemaFP)
+	listCols := filterReadableBindings(p.meta.list, schemaFP)
 	if len(listCols) == 0 {
 		return ReadPage{}, resource.ErrForbidden
 	}
-	if !p.acceptsFor(q, p.sortsFor(schemaFP), p.filtersFor(schemaFP)) {
+	if !p.meta.acceptsFor(q, p.meta.sortsFor(schemaFP), p.meta.filtersFor(schemaFP)) {
 		return ReadPage{}, resource.ErrInvalidQuery
 	}
-	q.PageSize = p.pageSize
+	q.PageSize = p.meta.pageSize
 	result, err := p.store.readPageFor(ctx, q, schemaFP, func() (*model.Builder[T], error) {
 		return p.store.listQueryFor(ctx, q.Filters, false, schemaFP)
 	})
@@ -390,7 +408,7 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 		if err != nil {
 			return ReadPage{}, err
 		}
-		item, err := p.values(result.Rows[i], filterReadableBindings(listCols, rowFP))
+		item, err := p.meta.projectValues(reflect.ValueOf(result.Rows[i]), filterReadableBindings(listCols, rowFP))
 		if err != nil {
 			return ReadPage{}, err
 		}
@@ -400,7 +418,7 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 }
 
 func (p *readProjection[T]) Read(ctx context.Context, id string) (map[string]any, error) {
-	if len(p.detail) == 0 {
+	if len(p.meta.detail) == 0 {
 		return nil, resource.ErrForbidden
 	}
 	row, err := p.store.detailRow(ctx, id)
@@ -411,19 +429,18 @@ func (p *readProjection[T]) Read(ctx context.Context, id string) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	detailCols := filterReadableBindings(p.detail, rowFP)
+	detailCols := filterReadableBindings(p.meta.detail, rowFP)
 	if len(detailCols) == 0 {
 		return nil, resource.ErrForbidden
 	}
-	return p.values(*row, detailCols)
+	return p.meta.projectValues(reflect.ValueOf(*row), detailCols)
 }
 
-func (p *readProjection[T]) values(row T, fields []binding) (map[string]any, error) {
-	v := reflect.ValueOf(row)
+func (m *readProjectionMeta) projectValues(v reflect.Value, fields []binding) (map[string]any, error) {
 	values := make(map[string]any, len(fields))
 	for _, b := range fields {
-		if b.field.Column == p.store.key.field.Column {
-			id, err := p.store.id(v)
+		if b.field.Column == m.key.field.Column {
+			id, err := recordID(m.key, m.desc.Key, v)
 			if err != nil {
 				return nil, err
 			}
@@ -471,7 +488,7 @@ func ReadVersion(ctx context.Context, plan ReadPlan, id string) (map[string]any,
 }
 
 func (p *readProjection[T]) ReadVersion(ctx context.Context, id string) (map[string]any, string, error) {
-	if len(p.detail) == 0 || !p.store.descriptor.Versioned {
+	if len(p.meta.detail) == 0 || !p.store.descriptor.Versioned {
 		return nil, "", resource.ErrForbidden
 	}
 	row, err := p.store.detailRow(ctx, id)
@@ -482,11 +499,11 @@ func (p *readProjection[T]) ReadVersion(ctx context.Context, id string) (map[str
 	if err != nil {
 		return nil, "", err
 	}
-	detailCols := filterReadableBindings(p.detail, rowFP)
+	detailCols := filterReadableBindings(p.meta.detail, rowFP)
 	if len(detailCols) == 0 {
 		return nil, "", resource.ErrForbidden
 	}
-	out, err := p.values(*row, detailCols)
+	out, err := p.meta.projectValues(reflect.ValueOf(*row), detailCols)
 	return out, p.store.historyRevision(*row), err
 }
 
@@ -498,7 +515,7 @@ type UpdateReader interface {
 
 func (p *readProjection[T]) ReadUpdateVersion(ctx context.Context, plan ProposalPlan, id string) (map[string]any, string, error) {
 	w, ok := plan.(*proposalPlan[T])
-	if !ok || w.store.descriptor.Key != p.store.descriptor.Key || len(p.detail) == 0 {
+	if !ok || w.store.descriptor.Key != p.store.descriptor.Key || len(p.meta.detail) == 0 {
 		return nil, "", resource.ErrForbidden
 	}
 	if err := w.Authorize(ctx, resource.Update); err != nil {
@@ -516,10 +533,10 @@ func (p *readProjection[T]) ReadUpdateVersion(ctx context.Context, plan Proposal
 	if err != nil {
 		return nil, "", err
 	}
-	detailCols := filterReadableBindings(p.detail, rowFP)
+	detailCols := filterReadableBindings(p.meta.detail, rowFP)
 	if len(detailCols) == 0 {
 		return nil, "", resource.ErrForbidden
 	}
-	out, err := p.values(*row, detailCols)
+	out, err := p.meta.projectValues(reflect.ValueOf(*row), detailCols)
 	return out, w.store.historyRevision(*row), err
 }

@@ -42,9 +42,24 @@ func HasIndependentSections(p *resource.Presentation) bool {
 }
 
 func (s *store[T]) compileSections() error {
-	p := s.descriptor.Presentation
+	sections, err := compileEditSections(s.descriptor, s.fields, s.formDependencies(), s.bindSectionRelations)
+	if err != nil {
+		return err
+	}
+	s.sections = sections
+	return nil
+}
+
+func compileEditSections(
+	descriptor resource.Descriptor,
+	fields []binding,
+	deps []string,
+	bindRelations func(editSection) error,
+) (map[string]editSection, error) {
+	var sections map[string]editSection
+	p := descriptor.Presentation
 	if p == nil {
-		return nil
+		return sections, nil
 	}
 	seen := make(map[string]bool)
 	for _, layout := range []*resource.FormLayout{{Tabs: p.Tabs}, p.CreateLayout, p.ViewLayout, p.EditLayout} {
@@ -53,38 +68,54 @@ func (s *store[T]) compileSections() error {
 		}
 		for _, tab := range layout.Tabs {
 			for _, section := range tab.Sections {
-				if err := s.addSection(section, layout == p.EditLayout, seen); err != nil {
-					return err
+				group, ok, err := buildEditSection(descriptor, fields, deps, section, layout == p.EditLayout, seen, bindRelations)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					if sections == nil {
+						sections = make(map[string]editSection)
+					}
+					sections[section.Key] = group
 				}
 			}
 		}
 	}
-	return nil
+	return sections, nil
 }
 
-func (s *store[T]) addSection(section resource.FormSection, edit bool, seen map[string]bool) error {
+func buildEditSection(
+	descriptor resource.Descriptor,
+	fields []binding,
+	deps []string,
+	section resource.FormSection,
+	edit bool,
+	seen map[string]bool,
+	bindRelations func(editSection) error,
+) (editSection, bool, error) {
 	if section.Inline && !section.SaveIndependently {
-		return errors.New("inline editing requires independent section saves")
+		return editSection{}, false, errors.New("inline editing requires independent section saves")
 	}
 	if section.Key == "" && !section.SaveIndependently {
-		return nil
+		return editSection{}, false, nil
 	}
 	if !publicKey.MatchString(section.Key) || seen[section.Key] {
-		return fmt.Errorf("form section %q requires a unique public key", section.Key)
+		return editSection{}, false, fmt.Errorf("form section %q requires a unique public key", section.Key)
 	}
 	seen[section.Key] = true
 	if !section.SaveIndependently {
-		return nil
+		return editSection{}, false, nil
 	}
-	if !edit || !s.descriptor.Versioned && !s.descriptor.Snapshot {
-		return fmt.Errorf("independent section %q requires EditLayout and a revision column or snapshot", section.Key)
+	if !edit || !descriptor.Versioned && !descriptor.Snapshot {
+		return editSection{}, false, fmt.Errorf(
+			"independent section %q requires EditLayout and a revision column or snapshot", section.Key,
+		)
 	}
-	byKey := make(map[string]binding, len(s.fields))
-	for _, b := range s.fields {
+	byKey := make(map[string]binding, len(fields))
+	for _, b := range fields {
 		byKey[b.field.Key] = b
 	}
 	group := editSection{drivers: make(map[string]binding), layout: section}
-	deps := s.formDependencies()
 	for _, key := range section.Fields {
 		f := byKey[key]
 		if f.relation && f.field.Update && reactiveScalar(f) && f.field.Tree == nil && f.field.Component == "" &&
@@ -94,21 +125,19 @@ func (s *store[T]) addSection(section resource.FormSection, edit bool, seen map[
 			}
 			group.relations[key] = []string{}
 		} else if !sectionScalar(f) || slices.Contains(deps, key) {
-			return fmt.Errorf("section %q requires an independent, readable, editable scalar field: %q", section.Key, key)
+			return editSection{}, false, fmt.Errorf(
+				"section %q requires an independent, readable, editable scalar field: %q", section.Key, key,
+			)
 		}
 		group.fields = append(group.fields, f)
-		if err := group.addDrivers(s.descriptor.Presentation.Rules[key], byKey); err != nil {
-			return fmt.Errorf("section %q field %q: %w", section.Key, key, err)
+		if err := group.addDrivers(descriptor.Presentation.Rules[key], byKey); err != nil {
+			return editSection{}, false, fmt.Errorf("section %q field %q: %w", section.Key, key, err)
 		}
 	}
-	if err := s.bindSectionRelations(group); err != nil {
-		return fmt.Errorf("section %q: %w", section.Key, err)
+	if err := bindRelations(group); err != nil {
+		return editSection{}, false, fmt.Errorf("section %q: %w", section.Key, err)
 	}
-	if s.sections == nil {
-		s.sections = make(map[string]editSection)
-	}
-	s.sections[section.Key] = group
-	return nil
+	return group, true, nil
 }
 
 func sectionScalar(f binding) bool {

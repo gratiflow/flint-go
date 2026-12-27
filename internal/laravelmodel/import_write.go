@@ -27,7 +27,7 @@ func compareImportIDs(a, b *importLine) int { return strings.Compare(a.id, b.id)
 
 // Resolve again under locks. An exact name may have moved to a different
 // seller between the non-locking plan query and this transaction's writes.
-func (o *ImportOptions[T]) lockImportRelationsFor(ctx context.Context, lines []*importLine, allowed []string) error {
+func (o *importConfig) lockImportRelationsFor(ctx context.Context, lines []*importLine, allowed []string) error {
 	for _, spec := range o.relations {
 		if !slices.Contains(allowed, spec.key) {
 			continue
@@ -55,61 +55,62 @@ func (o *ImportOptions[T]) lockImportRelationsFor(ctx context.Context, lines []*
 	return nil
 }
 
-func (s *store[T]) checkImportedRow(ctx context.Context, line *importLine, row *T) error {
+func (m *modelImporter[T]) checkImportedRow(ctx context.Context, line *importLine, row *T) error {
 	for _, op := range []resource.Operation{resource.List, resource.Import} {
-		if err := s.checkAccess(ctx, op, row); err != nil {
+		if err := m.s.checkAccess(ctx, op, row); err != nil {
 			return err
 		}
 	}
-	o := s.options.Import
+	o := &m.cfg
+	rv := reflect.ValueOf(*row)
 	for _, key := range o.match {
 		c := o.columns[key]
 		b := c.binding
 		if c.createMatch != nil {
 			b = *c.createMatch
 		}
-		if importValue(reflect.ValueOf(*row), b) != line.keys[key] {
+		if importValue(rv, b) != line.keys[key] {
 			return importing.ErrStale
 		}
 	}
 	return nil
 }
 
-func (s *store[T]) checkLockedImportFor(ctx context.Context, line *importLine, schemaFP resolvedFieldPolicy) error {
-	row, err := s.lockBulkUpdate(ctx, line.id)
+func (m *modelImporter[T]) checkLockedImportFor(ctx context.Context, line *importLine, schemaFP resolvedFieldPolicy) error {
+	row, err := m.s.lockBulkUpdate(ctx, line.id)
 	if err != nil {
 		return err
 	}
-	if err := s.checkImportSource(ctx, line, &row); err != nil {
+	if err := m.checkImportSource(ctx, line, &row); err != nil {
 		return err
 	}
-	if err := s.authorize(ctx, resource.Update, &row); err != nil {
+	if err := m.s.authorize(ctx, resource.Update, &row); err != nil {
 		return err
 	}
-	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+	rowFP, err := m.s.recordFieldPolicy(ctx, schemaFP, row)
 	if err != nil {
 		return err
 	}
-	if err := s.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
+	if err := m.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
 		return err
 	}
-	return s.checkRevision(ctx, row, strconv.FormatInt(line.revision, 10))
+	return m.s.checkRevision(ctx, row, strconv.FormatInt(line.revision, 10))
 }
 
-func (s *store[T]) checkImportSource(ctx context.Context, line *importLine, row *T) error {
-	if err := s.checkImportedRow(ctx, line, row); err != nil {
+func (m *modelImporter[T]) checkImportSource(ctx context.Context, line *importLine, row *T) error {
+	if err := m.checkImportedRow(ctx, line, row); err != nil {
 		return err
 	}
-	if line.stored != s.options.Import.storedDigest(row) {
+	if line.stored != m.cfg.storedDigestValue(reflect.ValueOf(row).Elem()) {
 		return importing.ErrStale
 	}
 	return nil
 }
 
-func (s *store[T]) writeImportFor(
+func (m *modelImporter[T]) writeImportFor(
 	ctx context.Context, lines []*importLine, confirmation importing.Confirmation, schemaFP resolvedFieldPolicy,
 ) (importReceipt, error) {
-	plan := s.batchPlan(ctx, "import")
+	plan := m.s.batchPlan(ctx, "import")
 	// Each changed import row needs an event in the same transaction as the receipt.
 	plan.requireHistory = true
 	// Unchanged rows and final validation can consume the remaining window.
@@ -125,15 +126,15 @@ func (s *store[T]) writeImportFor(
 	}}
 	for i, line := range lines {
 		plan.checkScope = func(tx context.Context, row *T) error {
-			if err := s.checkImportedRow(tx, line, row); err != nil {
+			if err := m.checkImportedRow(tx, line, row); err != nil {
 				return err
 			}
-			line.stored = s.options.Import.storedDigest(row)
+			line.stored = m.cfg.storedDigestValue(reflect.ValueOf(row).Elem())
 			return nil
 		}
-		id, status, err := s.writeImportLineFor(ctx, line, plan, schemaFP)
+		id, status, err := m.writeImportLineFor(ctx, line, plan, schemaFP)
 		if err != nil {
-			return importReceipt{}, s.options.Import.importWriteError(line, err)
+			return importReceipt{}, m.cfg.importWriteError(line, err)
 		}
 		if status != importUnchanged {
 			plan.beforeWrite = nil
@@ -150,52 +151,52 @@ func (s *store[T]) writeImportFor(
 		}
 		importing.Progress(ctx, i+1)
 	}
-	if err := s.flushHistory(ctx, plan.history); err != nil {
+	if err := m.s.flushHistory(ctx, plan.history); err != nil {
 		return importReceipt{}, err
 	}
 	return receipt, nil
 }
 
-func (s *store[T]) writeImportLineFor(
+func (m *modelImporter[T]) writeImportLineFor(
 	ctx context.Context, line *importLine, plan writePlan[T], schemaFP resolvedFieldPolicy,
 ) (id, status string, err error) {
 	mutation := resource.Mutation{}
 	if line.Status == string(resource.Create) {
-		if err := s.Authorize(ctx, resource.Create); err != nil {
+		if err := m.s.Authorize(ctx, resource.Create); err != nil {
 			return "", "", err
 		}
-		if err := s.checkImportFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
+		if err := m.checkImportFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
 			return "", "", err
 		}
 		var row T
 		target := reflect.ValueOf(&row).Elem()
-		s.assign(target, line.values, resource.Create, false)
-		s.options.Import.initializeMatch(&row, line)
-		target.FieldByIndex(s.revision.index).SetInt(1)
+		m.s.assign(target, line.values, resource.Create, false)
+		m.cfg.initializeMatchValue(target, line)
+		target.FieldByIndex(m.s.revision.index).SetInt(1)
 		if err := plan.checkScope(ctx, &row); err != nil {
 			return "", "", err
 		}
 		createPlan := plan
 		createPlan.skipBeforeSave = true
-		record, err := s.createInTransaction(withResolvedFieldPolicy(ctx, schemaFP), row, line.values, mutation, createPlan)
+		record, err := m.s.createInTransaction(withResolvedFieldPolicy(ctx, schemaFP), row, line.values, mutation, createPlan)
 		return record.ID, importCreated, err
 	}
 	// Recheck the locked source after preceding hooks, before discarding
 	// unchanged values. A hook must not silently turn a write into a no-op.
-	ops := s.operationsFor(mutation, plan)
+	ops := m.s.operationsFor(mutation, plan)
 	expected := strconv.FormatInt(line.revision, 10)
 	outcome, err := recordupdate.Run(ctx, ops, line.id, expected, func(row T) (map[string]any, error) {
-		if err := s.checkImportSource(ctx, line, &row); err != nil {
+		if err := m.checkImportSource(ctx, line, &row); err != nil {
 			return nil, err
 		}
-		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+		rowFP, err := m.s.recordFieldPolicy(ctx, schemaFP, row)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
+		if err := m.checkImportFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
 			return nil, err
 		}
-		return line.values, s.validateRelations(ctx, line.values)
+		return line.values, m.s.validateRelations(ctx, line.values)
 	})
 	if err != nil {
 		return "", "", err
@@ -208,14 +209,14 @@ func (s *store[T]) writeImportLineFor(
 
 // A later transactional hook can still change or delete a row we already
 // processed. Check its identity, scope and expected revision before committing.
-func (s *store[T]) verifyImportWrites(ctx context.Context, lines []*importLine, receipt importReceipt) error {
-	return s.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
+func (m *modelImporter[T]) verifyImportWrites(ctx context.Context, lines []*importLine, receipt importReceipt) error {
+	return m.visitImportRows(ctx, receipt.IDs, func(i int, row *T) error {
 		line := lines[i]
-		if row == nil || line.stored != s.options.Import.storedDigest(row) {
-			return s.options.Import.importWriteError(line, importing.ErrStale)
+		if row == nil || line.stored != m.cfg.storedDigestValue(reflect.ValueOf(row).Elem()) {
+			return m.cfg.importWriteError(line, importing.ErrStale)
 		}
-		if err := s.checkImportedRow(ctx, line, row); err != nil {
-			return s.options.Import.importWriteError(line, err)
+		if err := m.checkImportedRow(ctx, line, row); err != nil {
+			return m.cfg.importWriteError(line, err)
 		}
 		expected, op := line.revision, resource.Update
 		switch receipt.Report.Rows[i].Status {
@@ -224,14 +225,14 @@ func (s *store[T]) verifyImportWrites(ctx context.Context, lines []*importLine, 
 		case importUpdated:
 			expected++
 		}
-		if revision, _ := s.version(*row); revision != expected {
-			return s.options.Import.importWriteError(line, importing.ErrStale)
+		if revision, _ := m.s.version(*row); revision != expected {
+			return m.cfg.importWriteError(line, importing.ErrStale)
 		}
-		return s.checkAccess(ctx, op, row)
+		return m.s.checkAccess(ctx, op, row)
 	})
 }
 
-func (o *ImportOptions[T]) importWriteError(line *importLine, err error) error {
+func (o *importConfig) importWriteError(line *importLine, err error) error {
 	var conflict *resource.ConflictError
 	var validation *resource.ValidationError
 	switch {

@@ -75,7 +75,7 @@ func versionFixture(
 		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
 		Authorize: func(context.Context, resource.Operation, *queuedItem) error { return nil },
 		History:   history, AfterWrite: hook,
-		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name", "label").MatchBy("name").
+		Import: laravelmodel.Import[queuedItem]().Fields("name", "label").MatchBy("name").
 			AllowCreate().AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {

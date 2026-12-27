@@ -16,14 +16,26 @@ const duplicateValueMessage = "The file repeats this unique value."
 // Values that differ byte-for-byte may compare equal on the target column.
 // Compare each distinct spelling once across the entire file. Keep spellings
 // already reported as duplicates so they can still collide with a third row.
-func (o *ImportOptions[T]) checkFileCollations(ctx context.Context, seen map[string]importValues) error {
+func (m *modelImporter[T]) checkFileCollations(ctx context.Context, seen map[string]importValues) error {
+	return m.cfg.checkFileCollations(ctx, seen, func(ctx context.Context, column string) (string, []any, error) {
+		dialect := db.From(ctx).Dialect()
+		return model.Query[T]().WhereRaw("1 = 0").Select().
+			SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
+	})
+}
+
+func (o *importConfig) checkFileCollations(
+	ctx context.Context,
+	seen map[string]importValues,
+	emptySelect func(ctx context.Context, column string) (string, []any, error),
+) error {
 	for _, key := range o.unique {
 		c := o.columns[key]
 		if len(seen[key]) < 2 || c.scalarType().Kind() != reflect.String {
 			continue
 		}
 		values := slices.Collect(maps.Keys(seen[key]))
-		duplicates, err := duplicateTextIndexes[T](ctx, c.field.Column, values)
+		duplicates, err := duplicateTextIndexes(ctx, emptySelect, c.field.Column, values)
 		if err != nil {
 			return err
 		}
@@ -36,7 +48,12 @@ func (o *ImportOptions[T]) checkFileCollations(ctx context.Context, seen map[str
 	return nil
 }
 
-func duplicateTextIndexes[T any](ctx context.Context, column string, values []string) ([]int, error) {
+func duplicateTextIndexes(
+	ctx context.Context,
+	emptySelect func(ctx context.Context, column string) (string, []any, error),
+	column string,
+	values []string,
+) ([]int, error) {
 	dialect := db.From(ctx).Dialect()
 	var input string
 	switch dialect {
@@ -58,8 +75,7 @@ func duplicateTextIndexes[T any](ctx context.Context, column string, values []st
 	}
 	// The empty arm supplies only the column's comparison rules. No stored
 	// record can enter this query. The file is supplied as one bound value.
-	empty, args, err := model.Query[T]().WhereRaw("1 = 0").Select().
-		SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
+	empty, args, err := emptySelect(ctx, column)
 	if err != nil {
 		return nil, err
 	}

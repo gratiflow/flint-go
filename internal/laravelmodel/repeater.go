@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -51,7 +50,7 @@ type RepeaterSpec[T, R any] struct {
 
 // Repeater starts a one-level group. The host must declare its row policy.
 func Repeater[T, R any](key, label string) RepeaterSpec[T, R] {
-	return RepeaterSpec[T, R]{key: key, label: label, revision: "revision", max: 100}
+	return RepeaterSpec[T, R]{key: key, label: label, revision: revisionName, max: 100}
 }
 
 func (g RepeaterSpec[T, R]) groupKey() string { return g.key }
@@ -115,7 +114,7 @@ func (g RepeaterSpec[T, R]) Authorize(fn func(context.Context, resource.Operatio
 type groupBinding[T, R any] struct {
 	spec              RepeaterSpec[T, R]
 	parent            *store[T]
-	child             *store[R]
+	child             *repeaterChild[R]
 	association       []int
 	foreign, position binding
 }
@@ -197,29 +196,15 @@ func (g RepeaterSpec[T, R]) bindGroup(parent *store[T], controls map[string]bind
 	if err := validateChoiceSearchFields(g.fields); err != nil {
 		return nil, err
 	}
-	child, err := compileModel(resource.Definition[R]{
-		Key: "row", Title: g.label, Fields: g.fields,
-		Concurrency: resource.Concurrency{RevisionColumn: g.revision}, Presentation: resource.Presentation{Rules: g.rules},
-	},
-		Options[R]{
-			Connection: parent.options.Connection,
-			Relations:  g.relations, Reactive: g.reactions,
-			Scope: func(_ context.Context, q *model.Builder[R]) *model.Builder[R] { return q },
-		})
+	child, err := compileRepeaterChild(g, parent.options.Connection, controls)
 	if err != nil {
 		return nil, err
 	}
-	if err = child.compileForm(controls); err != nil {
+	foreign, err := validateRepeaterForeignKey[T, R](parent, child, g.key, f)
+	if err != nil {
 		return nil, err
 	}
-	m := manager[T, R]{parent: parent, target: child, spec: Related[T, R](g.key, "row").AllowCreate().AllowEdit()}
-	if err = m.validate(); err != nil {
-		return nil, err
-	}
-	if len(m.ParentFields()) > 0 {
-		return nil, errors.New("the parent key is managed by the repeater")
-	}
-	result := &groupBinding[T, R]{spec: g, parent: parent, child: child, association: f.Index, foreign: m.foreign}
+	result := &groupBinding[T, R]{spec: g, parent: parent, child: child, association: f.Index, foreign: foreign}
 	if err = result.bindPosition(); err != nil {
 		return nil, err
 	}

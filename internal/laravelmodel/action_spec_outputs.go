@@ -13,18 +13,20 @@ import (
 )
 
 func (s *store[T]) actionOutputs(keys []string) ([]binding, error) {
+	return compileActionOutputs(keys, s.fields, s.reservedActionColumns(), s.reservedActionFields())
+}
+
+func compileActionOutputs(keys []string, fields []binding, reserved, blocked map[string]bool) ([]binding, error) {
 	if len(keys) == 0 {
 		return nil, errors.New("action requires an explicit set of output fields")
 	}
-	reserved := s.reservedActionColumns()
-	blocked := s.reservedActionFields()
 	result := make([]binding, 0, len(keys))
 	for _, key := range keys {
-		i := slices.IndexFunc(s.fields, func(f binding) bool { return f.field.Key == key })
+		i := slices.IndexFunc(fields, func(f binding) bool { return f.field.Key == key })
 		if i < 0 {
 			return nil, fmt.Errorf("unknown action output %q", key)
 		}
-		f := s.fields[i]
+		f := fields[i]
 		if blocked[key] || reserved[f.field.Column] || f.relation || f.projection != nil || f.ruleDriver ||
 			len(f.index) != 1 || !actionControl(f.field) || f.field.Kind == resource.MultiSelect ||
 			f.field.Kind == resource.ActionFile || f.customInitialDecoder() {
@@ -75,19 +77,23 @@ func (s *store[T]) reservedActionColumns() map[string]bool {
 }
 
 func (s *store[T]) reservedModelColumns() map[string]bool {
+	return reservedModelColumnsFor(reflect.TypeFor[T](), s.revision.field.Column, s.key.field.Column, s.fields)
+}
+
+func reservedModelColumnsFor(modelType reflect.Type, revisionCol, keyCol string, fields []binding) map[string]bool {
 	reserved := map[string]bool{
-		s.revision.field.Column: true,
-		deletedAtColumn:         true, "created_at": true, "updated_at": true,
+		revisionCol:     true,
+		deletedAtColumn: true, "created_at": true, "updated_at": true,
 	}
 	// A host may declare a local relation key as a plain field without a Flint selector.
-	for f := range reflect.TypeFor[T]().Fields() {
+	for f := range modelType.Fields() {
 		reserveActionRelationKeys(reserved, f)
 	}
 	// A primary key may also identify the parent in a relationship. It is
 	// still safe for reads unless declared under multiple field aliases.
-	delete(reserved, s.key.field.Column)
-	seen := make(map[string]bool, len(s.fields))
-	for _, f := range s.fields {
+	delete(reserved, keyCol)
+	seen := make(map[string]bool, len(fields))
+	for _, f := range fields {
 		column := f.field.Column
 		if seen[column] {
 			reserved[column] = true
@@ -107,7 +113,7 @@ func reserveActionRelationKeys(reserved map[string]bool, f reflect.StructField) 
 	belongsTo := kind == "belongs_to"
 	for option := range strings.SplitSeq(options, ",") {
 		key, column, _ := strings.Cut(option, "=")
-		if key == localKeyOption || belongsTo && key == "foreign_key" {
+		if key == localKeyOption || belongsTo && key == foreignKeyOption {
 			reserved[column] = true
 			return
 		}

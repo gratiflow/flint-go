@@ -357,8 +357,10 @@ func (m *manager[T, R]) bindKind(kind, options string) error {
 }
 
 const (
-	localKeyOption = "local_key"
-	morphManyKind  = "morph_many"
+	localKeyOption   = "local_key"
+	foreignKeyOption = "foreign_key"
+	morphManyKind    = "morph_many"
+	revisionName     = "revision"
 )
 
 func (m *manager[T, R]) parseMorphOptions(options string) (typeCol, idCol string, err error) {
@@ -474,7 +476,7 @@ func (m *manager[T, R]) bindForeign(options string) error {
 	for option := range strings.SplitSeq(options, ",") {
 		key, val, _ := strings.Cut(option, "=")
 		switch key {
-		case "foreign_key":
+		case foreignKeyOption:
 			column = val
 		case localKeyOption:
 			if m.mutable() && val != m.parent.key.field.Column {

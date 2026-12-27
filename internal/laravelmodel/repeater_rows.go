@@ -278,7 +278,7 @@ func (g *groupBinding[T, R]) plainSearch(
 func (g *groupBinding[T, R]) rowChoices(ctx context.Context, result *resource.FormRow, row R) error {
 	value := reflect.ValueOf(row)
 	record := resource.Record{Values: g.child.visibleValues(value)}
-	record, err := g.child.formChoicesFor(ctx, g.child.scoped(ctx), resource.Update, value, nil, record, resolvedFieldPolicy{})
+	record, err := g.child.formChoicesFor(ctx, resource.Update, value, record)
 	if err != nil {
 		return err
 	}

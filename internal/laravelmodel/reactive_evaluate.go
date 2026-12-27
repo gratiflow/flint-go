@@ -21,29 +21,45 @@ type reactionRun[T any] struct {
 	problems map[string]fieldProblem
 }
 
-func (s *store[T]) react(
-	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
-) (T, resource.FormPreview, error) {
-	return s.reactFor(ctx, draft, changes, expected, search, resolvedFieldPolicy{})
+type reactiveEvalInput[T any] struct {
+	draft    Draft[T]
+	changes  map[string]any
+	expected map[string]json.RawMessage
+	search   *resource.FormSearch
+	fp       resolvedFieldPolicy
 }
 
 func (s *store[T]) reactFor(
 	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
 	fp resolvedFieldPolicy,
 ) (T, resource.FormPreview, error) {
+	return evaluateReactivePlan(
+		ctx, s.reactive, s.descriptor, s.ruleValues,
+		reactiveEvalInput[T]{draft: draft, changes: changes, expected: expected, search: search, fp: fp},
+	)
+}
+
+func evaluateReactivePlan[T any](
+	ctx context.Context,
+	plan *reactivePlan[T],
+	descriptor resource.Descriptor,
+	ruleValues func(T) map[string]any,
+	in reactiveEvalInput[T],
+) (T, resource.FormPreview, error) {
+	draft, changes, expected, search, fp := in.draft, in.changes, in.expected, in.search, in.fp
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update
 	}
 	if search != nil {
-		if s.reactive == nil || !s.reactive.searchable(search.Field) {
+		if plan == nil || !plan.searchable(search.Field) {
 			return draft.Current, resource.FormPreview{}, resource.ErrInvalidQuery
 		}
-		if f, ok := s.fieldByKey(search.Field); !ok || !fp.canWrite(f, op) {
+		if f, ok := descriptorFieldByKey(descriptor.Fields, search.Field); !ok || !fp.canWrite(f, op) {
 			return draft.Current, resource.FormPreview{}, resource.ErrForbidden
 		}
 	}
-	if s.reactive == nil {
+	if plan == nil {
 		return draft.Current, resource.FormPreview{}, nil
 	}
 	run := reactionRun[T]{
@@ -52,47 +68,48 @@ func (s *store[T]) reactFor(
 			Choices: make(map[string][]resource.Choice), Computed: make(map[string]any), Invalid: make(map[string]string),
 		},
 	}
-	if len(s.reactive.parentDeps) > 0 && draft.Parent == nil {
+	if len(plan.parentDeps) > 0 && draft.Parent == nil {
 		return draft.Current, resource.FormPreview{}, errors.New("repeater parent is missing")
 	}
 	var controls map[string]any
-	if s.hasFormRules() {
-		controls = s.ruleValues(draft.Current)
+	if hasPresentationRules(descriptor.Presentation) {
+		controls = ruleValues(draft.Current)
 	}
-	for _, step := range s.reactive.steps {
-		if err := s.runReactionStep(ctx, &run, step, op, controls, fp); err != nil {
+	for _, step := range plan.steps {
+		if err := runReactionStep(ctx, plan, descriptor.Presentation, &run, step, op, controls, fp); err != nil {
 			return draft.Current, resource.FormPreview{}, err
 		}
 	}
 	if draft.Saving && len(run.problems) > 0 {
-		return draft.Current, resource.FormPreview{}, codedValidation(s.sanitizeReactionProblems(run.problems, fp))
+		return draft.Current, resource.FormPreview{}, codedValidation(sanitizeReactionProblemsFor(descriptor.Fields, run.problems, fp))
 	}
 	// Virtual outputs can feed later calculations, but they must never
 	// leak into the model passed to model.Create or a custom writer.
-	for _, step := range s.reactive.steps {
+	for _, step := range plan.steps {
 		if step.compute != nil && !step.persist {
 			reflect.ValueOf(&run.draft.Current).Elem().FieldByIndex(step.field.index).Set(
 				reflect.ValueOf(draft.Current).FieldByIndex(step.field.index))
 		}
 	}
 	if fp.restricted && !draft.Saving {
-		s.pruneReactionPreview(&run.result, fp)
+		pruneReactionPreviewFor(descriptor.Fields, &run.result, fp)
 	}
 	return run.draft.Current, run.result, nil
 }
 
-func (s *store[T]) runReactionStep(
-	ctx context.Context, run *reactionRun[T], step formStep[T], op resource.Operation,
+func runReactionStep[T any](
+	ctx context.Context, plan *reactivePlan[T], presentation *resource.Presentation,
+	run *reactionRun[T], step formStep[T], op resource.Operation,
 	controls map[string]any, fp resolvedFieldPolicy,
 ) error {
 	if step.compute == nil && !fp.canWrite(step.field.field, op) && (!run.draft.Saving || op == resource.Create) {
 		return nil
 	}
-	if controls != nil && !fieldEnabled(s.descriptor.Presentation.Rules[step.key], controls) {
+	if controls != nil && !fieldEnabled(presentation.Rules[step.key], controls) {
 		run.result.Disabled = append(run.result.Disabled, step.key)
 		return nil
 	}
-	err := run.evaluate(ctx, s.reactive, step)
+	err := run.evaluate(ctx, plan, step)
 	if err == nil {
 		return nil
 	}
@@ -115,13 +132,24 @@ func (s *store[T]) runReactionStep(
 	return nil
 }
 
-func (s *store[T]) sanitizeReactionProblems(problems map[string]fieldProblem, fp resolvedFieldPolicy) map[string]fieldProblem {
+func descriptorFieldByKey(fields []resource.Field, key string) (resource.Field, bool) {
+	for _, f := range fields {
+		if f.Key == key {
+			return f, true
+		}
+	}
+	return resource.Field{}, false
+}
+
+func sanitizeReactionProblemsFor(
+	fields []resource.Field, problems map[string]fieldProblem, fp resolvedFieldPolicy,
+) map[string]fieldProblem {
 	if !fp.restricted {
 		return problems
 	}
 	out := make(map[string]fieldProblem, len(problems))
 	for key, problem := range problems {
-		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+		if f, ok := descriptorFieldByKey(fields, key); ok && !fp.canRead(f) {
 			out[formErrorKey] = fieldProblem{code: "validation_failed", message: checkValuesMessage}
 			continue
 		}
@@ -130,24 +158,24 @@ func (s *store[T]) sanitizeReactionProblems(problems map[string]fieldProblem, fp
 	return out
 }
 
-func (s *store[T]) pruneReactionPreview(result *resource.FormPreview, fp resolvedFieldPolicy) {
+func pruneReactionPreviewFor(fields []resource.Field, result *resource.FormPreview, fp resolvedFieldPolicy) {
 	for key := range result.Computed {
-		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+		if f, ok := descriptorFieldByKey(fields, key); ok && !fp.canRead(f) {
 			delete(result.Computed, key)
 		}
 	}
 	for key := range result.Choices {
-		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+		if f, ok := descriptorFieldByKey(fields, key); ok && !fp.canRead(f) {
 			delete(result.Choices, key)
 		}
 	}
 	for key := range result.Invalid {
-		if f, ok := s.fieldByKey(key); ok && !fp.canRead(f) {
+		if f, ok := descriptorFieldByKey(fields, key); ok && !fp.canRead(f) {
 			delete(result.Invalid, key)
 		}
 	}
 	result.Disabled = slices.DeleteFunc(result.Disabled, func(key string) bool {
-		f, ok := s.fieldByKey(key)
+		f, ok := descriptorFieldByKey(fields, key)
 		return ok && !fp.canRead(f)
 	})
 }

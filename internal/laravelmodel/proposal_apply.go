@@ -100,7 +100,7 @@ func (p *proposalPlan[T]) verifyBeforeWrite(
 	} else if scope != c.Scope {
 		return resource.ErrForbidden
 	}
-	if err := p.verifyChoices(ctx, c); err != nil {
+	if err := verifyProposalChoices(ctx, p.fields[c.Operation], c); err != nil {
 		return err
 	}
 	return beforeWrite()
@@ -152,16 +152,16 @@ func (p *proposalPlan[T]) checkStored(c ProposalCandidate, original T) func(cont
 		if scope != c.Scope {
 			return errProposalWrite
 		}
-		return p.verifyChoices(ctx, c)
+		return verifyProposalChoices(ctx, p.fields[c.Operation], c)
 	}
 }
 
-func (p *proposalPlan[T]) verifyChoices(ctx context.Context, c ProposalCandidate) error {
+func verifyProposalChoices(ctx context.Context, opFields []proposalField, c ProposalCandidate) error {
 	if len(c.Relations) == 0 {
 		return nil
 	}
 	fresh := ProposalCandidate{Operation: c.Operation, Changes: append([]ProposalChange(nil), c.Changes...)}
-	if err := p.choices(ctx, &fresh, true); err != nil {
+	if err := resolveProposalChoices(ctx, opFields, &fresh, true); err != nil {
 		return err
 	}
 	if !reflect.DeepEqual(c.Relations, fresh.Relations) || !reflect.DeepEqual(c.Changes, fresh.Changes) {

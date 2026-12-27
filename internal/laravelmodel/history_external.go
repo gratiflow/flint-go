@@ -1,12 +1,9 @@
 package laravelmodel
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"reflect"
-	"slices"
 	"time"
 
 	"github.com/gratiflow/flint-go/resource"
@@ -63,35 +60,35 @@ type HistoryVersionFinder interface {
 // ExternalSource binds a read-only external history source to this resource.
 // Flint does not write mutations to an external source and does not require Config.Journal.
 func (h *HistoryOptions[T]) ExternalSource(source HistorySource) *HistoryOptions[T] {
-	h.external = source
+	h.cfg.external = source
 	return h
 }
 
 // IsExternal reports whether history is served from a host-owned ExternalSource.
 func (h *HistoryOptions[T]) IsExternal() bool {
-	return h != nil && h.external != nil
+	return h != nil && h.cfg.external != nil
 }
 
 // HasExternalHistory reports whether this resource serves history from an ExternalSource.
 func (s *store[T]) HasExternalHistory() bool {
-	return s.options.History != nil && s.options.History.external != nil
+	return s.history != nil && s.history.HasExternalHistory()
 }
 
 // HasJournalHistory reports whether this resource uses the built-in laravel-go-audit journal.
 func (s *store[T]) HasJournalHistory() bool {
-	return s.options.History != nil && s.options.History.external == nil
+	return s.history != nil && s.history.HasJournalHistory()
 }
 
 // ExternalHistorySource returns the configured read-only external source, or nil.
 func (s *store[T]) ExternalHistorySource() HistorySource {
-	if s.options.History == nil {
+	if s.history == nil {
 		return nil
 	}
-	return s.options.History.external
+	return s.history.ExternalHistorySource()
 }
 
 func (s *store[T]) historyReadable(ctx context.Context) bool {
-	return s.HasExternalHistory() || s.historyEnabled(ctx)
+	return s.history != nil && s.history.historyReadable(ctx)
 }
 
 // WithExternalHistoryRestore marks an ordinary patch after the server has verified
@@ -100,11 +97,11 @@ func WithExternalHistoryRestore(ctx context.Context, versionID, scope string) co
 	return context.WithValue(ctx, restoreKey{}, restoreVersion{externalID: versionID, scope: scope})
 }
 
-func validateExternalHistory[T any](h HistoryOptions[T]) error {
+func (h *historyConfig) validateExternal(hasView bool) error {
 	if h.external == nil {
 		return nil
 	}
-	if h.view == nil {
+	if !hasView {
 		return errors.New("external history requires AuthorizeView")
 	}
 	if h.views || h.actions {
@@ -118,18 +115,27 @@ func validateExternalHistory[T any](h HistoryOptions[T]) error {
 	return nil
 }
 
-func (s *store[T]) verifyExternalRestoreVersion(
+func (h *modelHistory[T]) HasExternalHistory() bool { return h.cfg.external != nil }
+func (h *modelHistory[T]) HasJournalHistory() bool  { return h.cfg.external == nil }
+
+func (h *modelHistory[T]) ExternalHistorySource() HistorySource { return h.cfg.external }
+
+func (h *modelHistory[T]) historyReadable(ctx context.Context) bool {
+	return h.HasExternalHistory() || h.historyEnabled(ctx)
+}
+
+func (h *modelHistory[T]) verifyExternalRestoreVersion(
 	ctx context.Context, row T, input resource.Mutation, restore restoreVersion,
 ) error {
-	finder, ok := s.options.History.external.(HistoryVersionFinder)
+	finder, ok := h.cfg.external.(HistoryVersionFinder)
 	if !ok || restore.externalID == "" {
 		return resource.ErrForbidden
 	}
-	id, err := s.id(reflect.ValueOf(row))
+	id, err := h.s.id(reflect.ValueOf(row))
 	if err != nil {
 		return err
 	}
-	entry, err := finder.Find(writeAuthorityContext(ctx), s.descriptor.Key, id, restore.externalID)
+	entry, err := finder.Find(writeAuthorityContext(ctx), h.s.descriptor.Key, id, restore.externalID)
 	if errors.Is(err, resource.ErrNotFound) || errors.Is(err, resource.ErrForbidden) {
 		return err
 	}
@@ -139,16 +145,5 @@ func (s *store[T]) verifyExternalRestoreVersion(
 	if entry.Scope != restore.scope || !entry.CompleteSnapshot || entry.After == nil {
 		return resource.ErrForbidden
 	}
-	for key, raw := range input.Values {
-		field, exists := entry.After[key]
-		if !exists || slices.Contains(entry.Masked, key) || slices.Contains(s.options.History.mask, key) ||
-			!slices.Contains(s.options.History.restorable, key) {
-			return resource.ErrForbidden
-		}
-		expected, err := json.Marshal(field)
-		if err != nil || !bytes.Equal(expected, raw) {
-			return resource.ErrForbidden
-		}
-	}
-	return nil
+	return h.cfg.verifyRestoreValues(entry.After, entry.Masked, input.Values, true)
 }

@@ -66,16 +66,27 @@ type boundCollectionAction struct {
 }
 
 func (s *store[T]) bindCollectionActions() error {
-	if len(s.options.CollectionActions) == 0 {
-		return nil
+	bound, err := compileCollectionActions(s.options.CollectionActions)
+	if err != nil {
+		return err
 	}
-	seen := make(map[string]bool, len(s.options.CollectionActions))
-	for _, spec := range s.options.CollectionActions {
+	s.collectionActions = bound
+	s.descriptor.HasCollectionActions = len(bound) > 0
+	return nil
+}
+
+func compileCollectionActions(specs []CollectionAction) ([]boundCollectionAction, error) {
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(specs))
+	out := make([]boundCollectionAction, 0, len(specs))
+	for _, spec := range specs {
 		if !identifier.Field.MatchString(spec.Key) || strings.TrimSpace(spec.Label) == "" || spec.Run == nil {
-			return fmt.Errorf("collection action %q requires a valid key, label and Run handler", spec.Key)
+			return nil, fmt.Errorf("collection action %q requires a valid key, label and Run handler", spec.Key)
 		}
 		if seen[spec.Key] {
-			return fmt.Errorf("duplicate collection action %q", spec.Key)
+			return nil, fmt.Errorf("duplicate collection action %q", spec.Key)
 		}
 		seen[spec.Key] = true
 		info := CollectionActionInfo{
@@ -98,13 +109,12 @@ func (s *store[T]) bindCollectionActions() error {
 			}
 			info.Form = &resource.ActionForm{Fields: formFields}
 		}
-		s.collectionActions = append(s.collectionActions, boundCollectionAction{
+		out = append(out, boundCollectionAction{
 			spec: spec,
 			info: info,
 		})
 	}
-	s.descriptor.HasCollectionActions = len(s.collectionActions) > 0
-	return nil
+	return out, nil
 }
 
 func (s *store[T]) HasCollectionActions() bool {
@@ -112,8 +122,12 @@ func (s *store[T]) HasCollectionActions() bool {
 }
 
 func (s *store[T]) CollectionActionPermissions() []string {
+	return collectionActionPermissionsFor(s.collectionActions)
+}
+
+func collectionActionPermissionsFor(actions []boundCollectionAction) []string {
 	var keys []string
-	for _, action := range s.collectionActions {
+	for _, action := range actions {
 		if action.spec.Permission != "" {
 			keys = append(keys, action.spec.Permission)
 		}
@@ -121,14 +135,16 @@ func (s *store[T]) CollectionActionPermissions() []string {
 	return keys
 }
 
-func (s *store[T]) authorizeCollectionAction(ctx context.Context, action boundCollectionAction) error {
+func authorizeCollectionActionFor(
+	ctx context.Context, authorizeList func(context.Context) error, action boundCollectionAction,
+) error {
 	if action.spec.Feature != "" && !featuregate.Active(ctx, action.spec.Feature) {
 		return resource.ErrNotFound
 	}
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
 	}
-	if err := s.Authorize(ctx, resource.List); err != nil {
+	if err := authorizeList(ctx); err != nil {
 		return err
 	}
 	if action.spec.Permission != "" {
@@ -147,12 +163,20 @@ func (s *store[T]) authorizeCollectionAction(ctx context.Context, action boundCo
 }
 
 func (s *store[T]) AuthorizedCollectionActions(ctx context.Context) ([]CollectionActionInfo, error) {
-	if len(s.collectionActions) == 0 || !accesscheck.AllowsMutation(ctx) {
+	return authorizedCollectionActionsFor(ctx, s.collectionActions, func(ctx context.Context) error {
+		return s.Authorize(ctx, resource.List)
+	})
+}
+
+func authorizedCollectionActionsFor(
+	ctx context.Context, actions []boundCollectionAction, authorizeList func(context.Context) error,
+) ([]CollectionActionInfo, error) {
+	if len(actions) == 0 || !accesscheck.AllowsMutation(ctx) {
 		return nil, nil
 	}
 	var out []CollectionActionInfo
-	for _, action := range s.collectionActions {
-		if err := s.authorizeCollectionAction(ctx, action); err != nil {
+	for _, action := range actions {
+		if err := authorizeCollectionActionFor(ctx, authorizeList, action); err != nil {
 			if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
 				continue
 			}
@@ -174,17 +198,26 @@ func (s *store[T]) AuthorizedCollectionActions(ctx context.Context) ([]Collectio
 func (s *store[T]) ExecuteCollectionAction(
 	ctx context.Context, key string, raw map[string]json.RawMessage, confirmed bool,
 ) (resource.ActionEffect, error) {
+	return executeCollectionActionFor(ctx, s.collectionActions, func(ctx context.Context) error {
+		return s.Authorize(ctx, resource.List)
+	}, key, raw, confirmed)
+}
+
+func executeCollectionActionFor(
+	ctx context.Context, actions []boundCollectionAction, authorizeList func(context.Context) error,
+	key string, raw map[string]json.RawMessage, confirmed bool,
+) (resource.ActionEffect, error) {
 	var target *boundCollectionAction
-	for i := range s.collectionActions {
-		if s.collectionActions[i].spec.Key == key {
-			target = &s.collectionActions[i]
+	for i := range actions {
+		if actions[i].spec.Key == key {
+			target = &actions[i]
 			break
 		}
 	}
 	if target == nil {
 		return resource.ActionEffect{}, resource.ErrNotFound
 	}
-	if err := s.authorizeCollectionAction(ctx, *target); err != nil {
+	if err := authorizeCollectionActionFor(ctx, authorizeList, *target); err != nil {
 		return resource.ActionEffect{}, err
 	}
 	if target.spec.Confirm && len(target.spec.Fields) == 0 && !confirmed {

@@ -17,9 +17,11 @@ var contentLocale = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 // Compile translations into ordinary, independently addressable bindings.
 // They go through the same policy, revision check, validation and transaction.
 // No persisted fallback and no implicit mutation of other locales.
-func translationFields[T any](def resource.Definition[T], cfg *resource.TranslationColumns) ([]resource.Field, error) {
+func translationFields(
+	fields []resource.Field, rules map[string]resource.FieldRules, cfg *resource.TranslationColumns,
+) ([]resource.Field, error) {
 	if cfg == nil {
-		return def.Fields, nil
+		return fields, nil
 	}
 	if len(cfg.Locales) < 2 || cfg.Column == nil {
 		return nil, errors.New("translations require a column mapping and at least two locales")
@@ -35,14 +37,14 @@ func translationFields[T any](def resource.Definition[T], cfg *resource.Translat
 			suffixes[locale] = "_" + strings.ToLower(strings.ReplaceAll(locale, "-", "_"))
 		}
 	}
-	out := make([]resource.Field, 0, len(def.Fields))
-	for _, base := range def.Fields {
+	out := make([]resource.Field, 0, len(fields))
+	for _, base := range fields {
 		spec := base.Translation
 		if spec == nil {
 			out = append(out, base)
 			continue
 		}
-		if err := validateTranslation(def, cfg, base); err != nil {
+		if err := validateTranslation(rules, cfg, base); err != nil {
 			return nil, err
 		}
 		base.Translation = nil
@@ -104,13 +106,17 @@ func (s *store[T]) checkRequiredTranslations(row T) error {
 	if s.options.Translations == nil {
 		return nil
 	}
+	return checkRequiredTranslationsValue(s.fields, reflect.ValueOf(row))
+}
+
+func checkRequiredTranslationsValue(fields []binding, row reflect.Value) error {
 	var problems map[string]fieldProblem
-	for i := range s.fields {
-		b := &s.fields[i]
+	for i := range fields {
+		b := &fields[i]
 		if !b.field.Update || !b.field.Required || b.field.TranslationInput == nil {
 			continue
 		}
-		value, err := reflect.ValueOf(row).FieldByIndexErr(b.index)
+		value, err := row.FieldByIndexErr(b.index)
 		if err != nil || !reflect.Indirect(value).IsValid() || blankString(value) {
 			if problems == nil {
 				problems = make(map[string]fieldProblem)
@@ -124,9 +130,9 @@ func (s *store[T]) checkRequiredTranslations(row T) error {
 	return nil
 }
 
-func validateTranslation[T any](def resource.Definition[T], cfg *resource.TranslationColumns, base resource.Field) error {
+func validateTranslation(rules map[string]resource.FieldRules, cfg *resource.TranslationColumns, base resource.Field) error {
 	spec := base.Translation
-	_, conditional := def.Presentation.Rules[base.Key]
+	_, conditional := rules[base.Key]
 	if !base.Read || (base.Kind != resource.Text && base.Kind != resource.Textarea) ||
 		base.Component != "" || base.Slug != nil || base.Upload != nil || conditional {
 		return fmt.Errorf("field %q: translations require an unconditional readable text field", base.Key)

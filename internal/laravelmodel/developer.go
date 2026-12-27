@@ -183,7 +183,7 @@ func (s *store[T]) developerFields(all map[string]Compiled) []DeveloperField {
 			}
 		}
 		if b.projection != nil {
-			f.Target, f.RelationKind = developerProjection[T](all, b.projection)
+			f.Target, f.RelationKind = developerProjectionType(reflect.TypeFor[T](), all, b.projection)
 		}
 		s.developerConditions(&f)
 		fields = append(fields, f)
@@ -224,8 +224,8 @@ func (s *store[T]) developerConditions(field *DeveloperField) {
 	}
 }
 
-func developerProjection[T any](all map[string]Compiled, p *relationProjection) (key, kind string) {
-	association := reflect.TypeFor[T]().FieldByIndex(p.index)
+func developerProjectionType(root reflect.Type, all map[string]Compiled, p *relationProjection) (key, kind string) {
+	association := root.FieldByIndex(p.index)
 	target := association.Type.Elem()
 	if target.Kind() == reflect.Pointer {
 		target = target.Elem()

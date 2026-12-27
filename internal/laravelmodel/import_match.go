@@ -42,16 +42,16 @@ func importScalar(v reflect.Value) string {
 
 // Match in the same scoped collection as the resource list, including the
 // trash so a reserved key is never interpreted as a create or restore.
-func (s *store[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
-	q, err := s.mutationScope(ctx)
+func (m *modelImporter[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
+	q, err := m.s.mutationScope(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return s.visible(ctx, q)
+	return m.s.visible(ctx, q)
 }
 
-func (s *store[T]) importMatches(ctx context.Context, batch []*importLine) ([][]T, error) {
-	o := s.options.Import
+func (m *modelImporter[T]) importMatches(ctx context.Context, batch []*importLine) ([][]T, error) {
+	o := &m.cfg
 	matches := make([][]T, len(batch))
 	wanted := make(map[string][]int, len(batch))
 	for i, l := range batch {
@@ -63,7 +63,7 @@ func (s *store[T]) importMatches(ctx context.Context, batch []*importLine) ([][]
 	if len(wanted) == 0 {
 		return matches, nil
 	}
-	q, err := s.importQuery(ctx)
+	q, err := m.importQuery(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (s *store[T]) importMatches(ctx context.Context, batch []*importLine) ([][]
 		return nil, importing.ErrLimit
 	}
 	for _, row := range rows {
-		o.collectMatch(row, wanted, batch, matches)
+		m.collectMatch(row, wanted, batch, matches)
 	}
 	return matches, nil
 }
@@ -113,13 +113,22 @@ func matchProjection[T any](q *model.Builder[T], p *relationProjection, raw, tri
 	})
 }
 
-func (o *ImportOptions[T]) collectMatch(row T, wanted map[string][]int, batch []*importLine, matches [][]T) {
+func (m *modelImporter[T]) collectMatch(row T, wanted map[string][]int, batch []*importLine, matches [][]T) {
+	indices := m.cfg.matchIndices(reflect.ValueOf(row), wanted, batch)
+	for _, i := range indices {
+		if len(matches[i]) < 2 {
+			matches[i] = append(matches[i], row)
+		}
+	}
+}
+
+func (o *importConfig) matchIndices(rv reflect.Value, wanted map[string][]int, batch []*importLine) []int {
 	// Verify equality after SQL, including for case-insensitive collations.
 	values := make(map[string]string, len(o.match))
 	var padded map[string]string
 	for _, key := range o.match {
 		c := o.columns[key]
-		v := importValue(reflect.ValueOf(row), c.binding)
+		v := importValue(rv, c.binding)
 		if c.projection != nil && strings.TrimSpace(v) != v {
 			if padded == nil {
 				padded = make(map[string]string)
@@ -129,11 +138,17 @@ func (o *ImportOptions[T]) collectMatch(row T, wanted map[string][]int, batch []
 		}
 		values[key] = v
 	}
-	for _, i := range wanted[importKey(o.match, values)] {
-		if len(matches[i]) < 2 && sameSpelling(batch[i].Values, padded) {
-			matches[i] = append(matches[i], row)
+	candidates := wanted[importKey(o.match, values)]
+	if len(padded) == 0 {
+		return candidates
+	}
+	out := make([]int, 0, len(candidates))
+	for _, i := range candidates {
+		if sameSpelling(batch[i].Values, padded) {
+			out = append(out, i)
 		}
 	}
+	return out
 }
 
 func sameSpelling(input, padded map[string]string) bool {
@@ -148,8 +163,8 @@ func sameSpelling(input, padded map[string]string) bool {
 // Let the database compare each unique value using the column's actual
 // collation. Project the input position only, so the caller never learns
 // another record's ID or values. Use one statement per field and batch.
-func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]T) error {
-	o := s.options.Import
+func (m *modelImporter[T]) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]T) error {
+	o := &m.cfg
 	// A conflict on one field must not hide violations on later fields.
 	var candidates []int
 	for i, line := range batch {
@@ -161,7 +176,7 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 		return nil
 	}
 	for _, key := range o.unique {
-		base, err := s.importQuery(ctx)
+		base, err := m.importQuery(ctx)
 		if err != nil {
 			return err
 		}
@@ -174,8 +189,8 @@ func (s *store[T]) checkImportUnique(ctx context.Context, batch []*importLine, m
 			}
 			q := base.WhereEq(column, line.values[column])
 			if existing := matches[i]; len(existing) == 1 {
-				id := reflect.ValueOf(existing[0]).FieldByIndex(s.key.index)
-				q = q.WhereNe(s.key.field.Column, id.Interface())
+				id := reflect.ValueOf(existing[0]).FieldByIndex(m.s.key.index)
+				q = q.WhereNe(m.s.key.field.Column, id.Interface())
 			}
 			// The arithmetic context lets PostgreSQL infer an integer bind
 			// parameter even when every arm of the UNION is parameterized.

@@ -74,8 +74,8 @@ func richTextMediaLookup(
 	return item, nil
 }
 
-func (s *store[T]) richTextMediaTarget(field resource.Field, id string) resource.UploadTarget {
-	return resource.UploadTarget{Resource: s.descriptor.Key, RecordID: id, Field: field.Key}
+func richTextMediaTarget(resourceKey string, field resource.Field, id string) resource.UploadTarget {
+	return resource.UploadTarget{Resource: resourceKey, RecordID: id, Field: field.Key}
 }
 
 func validRichTextImage(image resource.RichTextImage) bool {
@@ -116,12 +116,21 @@ func privateRichTextDisk(disk config.Disk) bool {
 }
 
 func (s *store[T]) withRichTextImagesFor(ctx context.Context, record *resource.Record, fp resolvedFieldPolicy) error {
-	for _, b := range s.fields {
+	return populateRichTextImages(ctx, s.descriptor.Key, s.fields, func(ctx context.Context) error {
+		return s.Authorize(ctx, resource.List)
+	}, record, fp)
+}
+
+func populateRichTextImages(
+	ctx context.Context, resourceKey string, fields []binding,
+	authorizeList func(context.Context) error, record *resource.Record, fp resolvedFieldPolicy,
+) error {
+	for _, b := range fields {
 		if !fp.canUpdate(b.field) || !fp.canRead(b.field) || b.field.RichTextImages == nil {
 			continue
 		}
 		if record.RichTextImages == nil {
-			if err := s.Authorize(ctx, resource.List); err != nil {
+			if err := authorizeList(ctx); err != nil {
 				if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
 					return nil // An update-only host policy may still edit plain text.
 				}
@@ -129,14 +138,14 @@ func (s *store[T]) withRichTextImagesFor(ctx context.Context, record *resource.R
 			}
 			record.RichTextImages = make(map[string][]resource.RichTextImage)
 		}
-		items, err := richTextImages(ctx, b.field, s.descriptor.Key, record.ID)
+		items, err := richTextImages(ctx, b.field, resourceKey, record.ID)
 		if err != nil {
 			return err
 		}
 		if raw, ok := record.Values[b.field.Key].(string); b.field.RichTextMedia != nil && ok && raw != "" {
 			refs, _, err := decodeRichText(raw)
 			if err == nil {
-				items, err = s.appendReferencedMedia(ctx, b.field, record.ID, items, richTextMediaRefs(refs))
+				items, err = appendReferencedRichTextMedia(ctx, resourceKey, b.field, record.ID, items, richTextMediaRefs(refs))
 			}
 			if err != nil && !errors.Is(err, errRichText) {
 				return err
@@ -147,8 +156,9 @@ func (s *store[T]) withRichTextImagesFor(ctx context.Context, record *resource.R
 	return nil
 }
 
-func (s *store[T]) appendReferencedMedia(
-	ctx context.Context, field resource.Field, recordID string, items []resource.RichTextImage, refs []richTextMediaRef,
+func appendReferencedRichTextMedia(
+	ctx context.Context, resourceKey string, field resource.Field, recordID string,
+	items []resource.RichTextImage, refs []richTextMediaRef,
 ) ([]resource.RichTextImage, error) {
 	seen := make(map[string]bool, len(items))
 	for _, item := range items {
@@ -159,7 +169,7 @@ func (s *store[T]) appendReferencedMedia(
 			continue
 		}
 		seen[ref.id] = true
-		item, err := richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), ref.id)
+		item, err := richTextMediaLookup(ctx, field, richTextMediaTarget(resourceKey, field, recordID), ref.id)
 		switch {
 		case errors.Is(err, resource.ErrNotFound), errors.Is(err, resource.ErrForbidden):
 			continue
@@ -172,7 +182,19 @@ func (s *store[T]) appendReferencedMedia(
 }
 
 func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes map[string]any) error {
-	for _, b := range s.fields {
+	return validateRichTextImagesFor(
+		ctx, s.descriptor.Key, s.fields, s.inlineVideos,
+		func(ctx context.Context) error { return s.Authorize(ctx, resource.List) },
+		func() (string, error) { return s.id(reflect.ValueOf(*row)) },
+		changes,
+	)
+}
+
+func validateRichTextImagesFor(
+	ctx context.Context, resourceKey string, fields []binding, inlineVideos map[string]resource.Upload,
+	authorizeList func(context.Context) error, resolveID func() (string, error), changes map[string]any,
+) error {
+	for _, b := range fields {
 		if b.field.RichTextImages == nil {
 			continue
 		}
@@ -192,24 +214,25 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 		if len(refs) == 0 {
 			continue
 		}
-		if err := s.Authorize(ctx, resource.List); err != nil {
+		if err := authorizeList(ctx); err != nil {
 			return err
 		}
-		recordID, err := s.id(reflect.ValueOf(*row))
+		recordID, err := resolveID()
 		if err != nil {
 			return err
 		}
-		items, err := richTextImages(ctx, b.field, s.descriptor.Key, recordID)
+		items, err := richTextImages(ctx, b.field, resourceKey, recordID)
 		if err != nil {
 			return err
 		}
 		if b.field.RichTextMedia != nil {
-			items, err = s.appendReferencedMedia(ctx, b.field, recordID, items, refs)
+			items, err = appendReferencedRichTextMedia(ctx, resourceKey, b.field, recordID, items, refs)
 			if err != nil {
 				return err
 			}
 		}
-		if err := s.validateVideoVariants(ctx, s.richTextMediaTarget(b.field, recordID), refs, items); err != nil {
+		slot := richTextMediaTarget(resourceKey, b.field, recordID)
+		if err := validateRichTextVideoVariants(ctx, fields, inlineVideos, slot, refs, items); err != nil {
 			return err
 		}
 		if !allowedRichTextMedia(refs, items) {
@@ -221,8 +244,9 @@ func (s *store[T]) validateRichTextImages(ctx context.Context, row *T, changes m
 	return nil
 }
 
-func (s *store[T]) validateVideoVariants(
-	ctx context.Context, slot resource.UploadTarget, refs []richTextMediaRef, items []resource.RichTextImage,
+func validateRichTextVideoVariants(
+	ctx context.Context, fields []binding, inlineVideos map[string]resource.Upload,
+	slot resource.UploadTarget, refs []richTextMediaRef, items []resource.RichTextImage,
 ) error {
 	// Resolve each selected copy once even when the document embeds it repeatedly.
 	selected := make(map[string]bool)
@@ -235,7 +259,7 @@ func (s *store[T]) validateVideoVariants(
 		if !selected[item.ID] {
 			continue
 		}
-		result, _, err := s.ProcessedRichTextVideo(ctx, slot, item)
+		result, _, err := resolveProcessedRichTextVideo(ctx, fields, inlineVideos, slot, item)
 		if err != nil {
 			return err
 		}
@@ -306,14 +330,20 @@ func (s *store[T]) RichTextImage(ctx context.Context, recordID, key, imageID str
 	if err != nil {
 		return resource.RichTextImage{}, err
 	}
+	return lookupRichTextImage(ctx, s.descriptor.Key, field, recordID, imageID)
+}
+
+func lookupRichTextImage(
+	ctx context.Context, resourceKey string, field resource.Field, recordID, imageID string,
+) (resource.RichTextImage, error) {
 	if field.RichTextMedia != nil {
-		media, err := richTextMediaLookup(ctx, field, s.richTextMediaTarget(field, recordID), imageID)
+		media, err := richTextMediaLookup(ctx, field, richTextMediaTarget(resourceKey, field, recordID), imageID)
 		if !errors.Is(err, resource.ErrNotFound) {
 			return media, err
 		}
 		// Legacy or manually supplied items can still live only in the picker.
 	}
-	items, err := richTextImages(ctx, field, s.descriptor.Key, recordID)
+	items, err := richTextImages(ctx, field, resourceKey, recordID)
 	if err != nil {
 		return resource.RichTextImage{}, err
 	}
@@ -338,8 +368,15 @@ func (s *store[T]) BindRichTextVideo(field string, upload resource.Upload) {
 func (s *store[T]) ProcessedRichTextVideo(
 	ctx context.Context, slot resource.UploadTarget, item resource.RichTextImage,
 ) (resource.ProcessingResult, bool, error) {
-	upload, ok := s.inlineVideos[slot.Field]
-	if result, err := s.savedVideoRendition(ctx, upload, slot.Field, item); err != nil || result.State != "" {
+	return resolveProcessedRichTextVideo(ctx, s.fields, s.inlineVideos, slot, item)
+}
+
+func resolveProcessedRichTextVideo(
+	ctx context.Context, fields []binding, inlineVideos map[string]resource.Upload,
+	slot resource.UploadTarget, item resource.RichTextImage,
+) (resource.ProcessingResult, bool, error) {
+	upload, ok := inlineVideos[slot.Field]
+	if result, err := resolveSavedVideoRendition(ctx, fields, upload, slot.Field, item); err != nil || result.State != "" {
 		return result, true, err
 	}
 	processor, has := upload.InlineVideo.(resource.UploadProcessing)
@@ -364,13 +401,13 @@ func (s *store[T]) ProcessedRichTextVideo(
 	return result, false, nil
 }
 
-func (s *store[T]) savedVideoRendition(
-	ctx context.Context, upload resource.Upload, field string, item resource.RichTextImage,
+func resolveSavedVideoRendition(
+	ctx context.Context, fields []binding, upload resource.Upload, field string, item resource.RichTextImage,
 ) (resource.ProcessingResult, error) {
 	if item.Kind != resource.RichTextVideo || upload.Processing == nil && upload.SavedRenditions == nil {
 		return resource.ProcessingResult{}, nil
 	}
-	target, found := s.attachmentFileTarget(field, item.ID)
+	target, found := resolveAttachmentFileTarget(fields, field, item.ID)
 	if !found {
 		return resource.ProcessingResult{}, nil
 	}
@@ -382,8 +419,8 @@ func (s *store[T]) savedVideoRendition(
 	return result, err
 }
 
-func (s *store[T]) attachmentFileTarget(field, id string) (resource.UploadTarget, bool) {
-	for _, binding := range s.fields {
+func resolveAttachmentFileTarget(fields []binding, field, id string) (resource.UploadTarget, bool) {
+	for _, binding := range fields {
 		if binding.field.Key != field || binding.field.RichTextUpload == nil {
 			continue
 		}

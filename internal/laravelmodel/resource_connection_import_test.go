@@ -40,7 +40,7 @@ func TestResourceConnectionImportLookup(t *testing.T) {
 	def, opts := relatedResource(func(_ context.Context, q *model.Builder[relatedCategory]) *model.Builder[relatedCategory] {
 		return q.WhereEq("available", true)
 	})
-	opts.Import = new(laravelmodel.ImportOptions[relatedProduct]).Fields("category").
+	opts.Import = laravelmodel.Import[relatedProduct]().Fields("category").
 		ResolveBy("category", "categories", "name").MatchBy("category").AllowCreate()
 	products, err := laravelmodel.Compile(def, opts)
 	if err != nil {

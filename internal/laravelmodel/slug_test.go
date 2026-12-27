@@ -203,7 +203,7 @@ func TestSlugUnicodeAndImport(t *testing.T) {
 	ctx := slugDB(t)
 	def, opts := slugDefinition()
 	fields.SlugUnicode()(&def.Fields[2])
-	opts.Import = new(laravelmodel.ImportOptions[exportOrder]).Fields("title").MatchBy("title").Unique("slug").
+	opts.Import = laravelmodel.Import[exportOrder]().Fields("title").MatchBy("title").Unique("slug").
 		AllowCreate().AllowUpdate().Authorize(func(context.Context) error { return nil })
 	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
@@ -243,7 +243,7 @@ func slugImporter(t *testing.T, unicode bool) laravelmodel.Importable {
 		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
 		Authorize: func(context.Context, resource.Operation, *queuedItem) error { return nil },
 		History:   laravelmodel.History[queuedItem]().Fields("name", "label").BatchVersions(),
-		Import: new(laravelmodel.ImportOptions[queuedItem]).Fields("name").MatchBy("name").Unique("label").
+		Import: laravelmodel.Import[queuedItem]().Fields("name").MatchBy("name").Unique("label").
 			AllowCreate().AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {
