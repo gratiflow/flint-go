@@ -4,14 +4,23 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
+	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/examples/starter/bootstrap"
 	"github.com/gratiflow/flint-go/examples/starter/database/seeders"
+	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
 func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
@@ -29,10 +38,11 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 		"_token": {csrf}, "email": {seeders.DemoEmail}, "password": {seeders.DemoPassword},
 	}).AssertRedirect("/")
 
-	// 1. Open Settings -> API tokens in host mode and issue a profile:read token.
+	// 1. Open Settings -> API tokens in host mode and verify fail-closed default lifetime (30d, not 0).
 	page := client.Get("/admin/settings/api-tokens").AssertOK()
 	page.AssertInertia("Flint/Settings/APITokens")
 	page.AssertProp("apiTokens.canIssue", true)
+	page.AssertProp("apiTokens.defaultLifetimeDays", float64(30))
 	csrf = page.Request.Session().Token()
 
 	profileRes := client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/api-tokens", map[string]any{
@@ -85,17 +95,71 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	app.WithToken(catalogIssued.Token).PostJSON("/api/products", map[string]any{
 		"name":        "API Desk Lamp",
 		"nameEnglish": "API Desk Lamp",
+		"sku":         "  ",
 		"price":       4900,
 		"sellerId":    sellerID,
 	}).AssertStatus(http.StatusCreated).AssertJSONPath("data.name", "API Desk Lamp")
 
-	// 4. Inspect both tokens in Settings -> Project settings -> User API tokens with owner email resolved.
-	adminPage := client.Get("/admin/settings/user-api-tokens").AssertOK()
+	// Duplicate product name returns 422 (never 500), and second blank-SKU product succeeds cleanly.
+	app.WithToken(catalogIssued.Token).PostJSON("/api/products", map[string]any{
+		"name":     "API Desk Lamp",
+		"price":    4900,
+		"sellerId": sellerID,
+	}).AssertStatus(http.StatusUnprocessableEntity)
+	app.WithToken(catalogIssued.Token).PostJSON("/api/products", map[string]any{
+		"name":     "API Floor Lamp",
+		"sku":      "",
+		"price":    5900,
+		"sellerId": sellerID,
+	}).AssertStatus(http.StatusCreated)
+
+	// 4. Inspect tokens in User API tokens, including owner email search via SearchOwners.
+	adminPage := client.Get("/admin/settings/user-api-tokens?q=" + url.QueryEscape(seeders.DemoEmail)).AssertOK()
 	adminPage.AssertInertia("Flint/Settings/APITokensAdmin")
 	adminPage.AssertProp("apiTokensAdmin.total", float64(2))
 	if !strings.Contains(adminPage.Body, seeders.DemoEmail) {
 		t.Fatalf("expected resolved owner email %q in admin token view", seeders.DemoEmail)
 	}
+
+	// Non-admin host user: can mint profile:read (defaulting to 30d expiry when days omitted),
+	// cannot mint catalog scopes, and cannot call /api/products even with a pre-created token.
+	hashed, err := hash.Make(app.Context(), "regular-pass-123")
+	if err != nil {
+		t.Fatalf("hash regular user password: %v", err)
+	}
+	regularUser := models.User{Email: "regular-api@example.test", Password: hashed, TeamID: 1, Admin: false}
+	if err := model.Create(app.Context(), &regularUser); err != nil {
+		t.Fatalf("create regular user: %v", err)
+	}
+	app.PostJSON("/api/tokens", map[string]any{
+		"email": regularUser.Email, "password": "regular-pass-123",
+		"name": "Regular catalog attempt", "scopes": []string{"catalog:write"},
+	}).AssertStatus(http.StatusForbidden)
+	regRes := app.PostJSON("/api/tokens", map[string]any{
+		"email": regularUser.Email, "password": "regular-pass-123", "name": "Regular profile",
+	}).AssertStatus(http.StatusCreated)
+	var regIssued struct {
+		Token  string                   `json:"token"`
+		Record auth.PersonalAccessToken `json:"record"`
+	}
+	if err := json.Unmarshal([]byte(regRes.Body), &regIssued); err != nil {
+		t.Fatalf("unmarshal regular token: %v", err)
+	}
+	if regIssued.Record.ExpiresAt == nil {
+		t.Fatalf("expected omitted days on POST /api/tokens to default to 30 days, got nil expires_at")
+	}
+	app.WithToken(regIssued.Token).Get("/api/me").AssertOK().AssertJSONPath("user.email", regularUser.Email)
+
+	forcedCatTok, err := auth.CreateToken(
+		app.Context(), &regularUser, "Forced cat", auth.WithScopes("catalog:read", "catalog:write"),
+	)
+	if err != nil {
+		t.Fatalf("create forced regular catalog token: %v", err)
+	}
+	app.WithToken(forcedCatTok.PlainText()).Get("/api/products").AssertStatus(http.StatusForbidden)
+	app.WithToken(forcedCatTok.PlainText()).PostJSON("/api/products", map[string]any{
+		"name": "Unauthorized product", "price": 100, "sellerId": sellerID,
+	}).AssertStatus(http.StatusForbidden)
 
 	// 5. Revoke profile token via Flint UI -> /api/me immediately returns 401.
 	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON(issued.Record.RevokeURL, map[string]any{}).AssertOK()
@@ -104,48 +168,129 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	// 6. Revoke current catalog token via DELETE /api/tokens/current -> /api/products returns 401.
 	app.WithToken(catalogIssued.Token).Delete("/api/tokens/current").AssertStatus(http.StatusNoContent)
 	app.WithToken(catalogIssued.Token).Get("/api/products").AssertStatus(http.StatusUnauthorized)
+
+	// 7. POST /api/tokens enforces 2FA challenge when user has confirmed TOTP.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {seeders.DemoPassword},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+	setupRes := client.Get("/admin/settings/two-factor/setup").AssertOK()
+	match := starterGuestDocRE.FindStringSubmatch(setupRes.Body)
+	if len(match) != 2 {
+		t.Fatalf("missing setup document JSON")
+	}
+	var setupDoc struct {
+		View struct {
+			Key string `json:"key"`
+		} `json:"view"`
+	}
+	if err := json.Unmarshal([]byte(match[1]), &setupDoc); err != nil {
+		t.Fatalf("unmarshal setup doc: %v", err)
+	}
+	setupCSRF := setupRes.Request.Session().Token()
+	client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {setupCSRF}, "action": {"confirm"}, "code": {starterTOTP(t, setupDoc.View.Key, time.Now())},
+	}).AssertOK()
+
+	tfPrompt := app.PostJSON("/api/tokens", map[string]any{
+		"email": seeders.DemoEmail, "password": seeders.DemoPassword, "name": "2FA CLI",
+	}).AssertOK()
+	tfPrompt.AssertJSONPath("two_factor", true)
+	if !strings.Contains(tfPrompt.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("expected private, no-store on two_factor prompt, got %q", tfPrompt.Header.Get("Cache-Control"))
+	}
+	app.PostJSON("/api/tokens", map[string]any{
+		"email": seeders.DemoEmail, "password": seeders.DemoPassword, "name": "2FA CLI", "code": "000000",
+	}).AssertStatus(http.StatusUnprocessableEntity)
+	app.PostJSON("/api/tokens", map[string]any{
+		"email": seeders.DemoEmail, "password": seeders.DemoPassword, "name": "2FA CLI",
+		"code": starterTOTP(t, setupDoc.View.Key, time.Now().Add(30*time.Second)),
+	}).AssertStatus(http.StatusCreated)
 }
 
 func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 	t.Parallel()
-	env := databaseEnv(t, "memory").With(map[string]string{
-		"FLINT_INDEPENDENT_AUTH": "true",
-		"FLINT_ACCESS":           "true",
+	dsn := "sqlite:" + filepath.Join(t.TempDir(), "starter-api-tokens.sqlite")
+	env := config.NewEnv(map[string]string{
+		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
+		"BCRYPT_ROUNDS": "4", "DATABASE_URL": dsn, "SESSION_DRIVER": "cookie",
+		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true",
+		"FLINT_DEMO_API_TOKENS": "true",
 	})
-	app := laraveltest.New(t, bootstrap.Options(env))
-	app.Command("migrate --force").AssertSuccessful()
-	app.Command("db:seed demo --force").AssertSuccessful()
+	options, panel := bootstrap.Build(env, bootstrap.DemoVideo{})
+	setup := laraveltest.New(t, options)
+	setup.Command("migrate --force").AssertSuccessful()
+	setup.Command("db:seed demo --force").AssertSuccessful()
+	setup.Command("flint:admin:create "+independentEmail,
+		laraveltest.Answer("Administrator password", independentSecret),
+		laraveltest.Answer("Repeat the administrator password", independentSecret),
+	).AssertSuccessful()
+
+	browser := openStarterBrowser(t, options, panel)
 
 	// Mint a host API token via POST /api/tokens in independent starter mode.
-	mintRes := app.PostJSON("/api/tokens", map[string]any{
+	mintBody, err := json.Marshal(map[string]any{
 		"email":    seeders.DemoEmail,
 		"password": seeders.DemoPassword,
 		"name":     "External CLI",
 		"scopes":   []string{"profile:read", "catalog:read"},
 		"days":     30,
-	}).AssertStatus(http.StatusCreated)
+	})
+	if err != nil {
+		t.Fatalf("marshal mint payload: %v", err)
+	}
+	mintRes := browser.send(http.MethodPost, "/api/tokens", string(mintBody), http.Header{
+		"Content-Type": {"application/json"},
+		"Accept":       {"application/json"},
+	})
+	mintRes.wantStatus(t, http.StatusCreated)
 	var minted struct {
 		Token  string `json:"token"`
 		Record struct {
 			ID int64 `json:"id"`
 		} `json:"record"`
 	}
-	if err := json.Unmarshal([]byte(mintRes.Body), &minted); err != nil {
+	if err := json.Unmarshal([]byte(mintRes.body), &minted); err != nil {
 		t.Fatalf("unmarshal minted token: %v", err)
 	}
 	if !strings.HasPrefix(minted.Token, "flint_") || minted.Record.ID <= 0 {
 		t.Fatalf("unexpected minted token payload: %+v", minted)
 	}
 
-	app.WithToken(minted.Token).Get("/api/me").AssertOK().AssertJSONPath("user.email", seeders.DemoEmail)
-	app.WithToken(minted.Token).Get("/api/products").AssertOK()
-	app.WithToken(minted.Token).PostJSON("/api/products", map[string]any{
-		"name": "Denied write", "price": 100, "sellerId": 1,
-	}).AssertStatus(http.StatusForbidden)
+	bearer := http.Header{"Authorization": {"Bearer " + minted.Token}, "Accept": {"application/json"}}
+	browser.send(http.MethodGet, "/api/me", "", bearer).wantStatus(t, http.StatusOK)
+	browser.send(http.MethodGet, "/api/products", "", bearer).wantStatus(t, http.StatusOK)
+	browser.send(http.MethodPost, "/api/products", `{"name":"Denied write","price":100,"sellerId":1}`, http.Header{
+		"Authorization": {"Bearer " + minted.Token},
+		"Content-Type":  {"application/json"},
+		"Accept":        {"application/json"},
+	}).wantStatus(t, http.StatusForbidden)
+
+	// Sign in as independent Flint admin, search host token by owner email, and revoke it via AdminModule.
+	browser.loginAdmin("")
+	tokensPage := browser.get("/admin/settings/user-api-tokens?q=" + url.QueryEscape(seeders.DemoEmail))
+	tokensPage.wantStatus(t, http.StatusOK)
+	if !strings.Contains(tokensPage.body, "External CLI") || !strings.Contains(tokensPage.body, seeders.DemoEmail) {
+		t.Fatalf("expected External CLI and resolved owner email in independent admin view")
+	}
+
+	revokeRes := browser.send(
+		http.MethodPost,
+		"/admin/settings/user-api-tokens/"+strconv.FormatInt(minted.Record.ID, 10)+"/revoke",
+		`{}`,
+		http.Header{
+			"Content-Type": {"application/json"},
+			"Accept":       {"application/json"},
+			"X-CSRF-TOKEN": {csrfMeta(t, tokensPage.body)},
+		},
+	)
+	revokeRes.wantStatus(t, http.StatusOK)
+	browser.send(http.MethodGet, "/api/me", "", bearer).wantStatus(t, http.StatusUnauthorized)
 
 	// Verify opt-out removes API token endpoints cleanly.
-	optOut := laraveltest.New(t, bootstrap.Options(env.With(map[string]string{
-		"FLINT_DEMO_API_TOKENS": "false",
+	optOut := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "memory").With(map[string]string{
+		"FLINT_INDEPENDENT_AUTH": "true",
+		"FLINT_ACCESS":           "true",
+		"FLINT_DEMO_API_TOKENS":  "false",
 	})))
 	optOut.Command("migrate --force").AssertSuccessful()
 	optOut.Get("/api/me").AssertNotFound()

@@ -39,11 +39,12 @@ type Config struct {
 
 // HostRuntime supplies panel-level presentation and routing context bound at compile time.
 type HostRuntime struct {
-	BasePath      string
-	TablePrefix   func() string
-	HasAppearance bool
-	Locales       locale.Options
-	ViteTags      func(context.Context) (template.HTML, error)
+	BasePath         string
+	TablePrefix      func() string
+	HasAppearance    bool
+	HasPersonalTheme bool
+	Locales          locale.Options
+	ViteTags         func(context.Context) (template.HTML, error)
 }
 
 // GateFunc enforces mandatory host 2FA after panel admission and RBAC binding.
@@ -58,8 +59,9 @@ type Feature struct {
 // New constructs the host two-factor authentication module for user type U.
 func New[U auth.TwoFactorAuthenticatable](cfg Config) panelweb.Module {
 	mod := panelweb.Module{
-		ID:    ModuleID,
-		Pages: []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage},
+		ID:       ModuleID,
+		Requires: []string{panelweb.SettingsID},
+		Pages:    []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage},
 	}
 	panelweb.SetModuleFeature(&mod, Feature{
 		Config: cfg,

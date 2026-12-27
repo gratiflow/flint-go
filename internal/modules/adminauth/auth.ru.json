@@ -174,5 +174,7 @@
   "Enter a verification code from your authenticator app or a saved recovery code.": "Введите код из приложения-аутентификатора или сохранённый резервный код.",
   "No unused recovery codes remain. Regenerate codes to create a new set.": "Неиспользованных резервных кодов не осталось. Перевыпустите коды, чтобы создать новый набор.",
   "Enabled on %s.": "Включена %s.",
-  "Unused recovery codes remaining: %d.": "Осталось неиспользованных резервных кодов: %d."
+  "Unused recovery codes remaining: %d.": "Осталось неиспользованных резервных кодов: %d.",
+  "Too many attempts. Please try again in %d seconds.": "Слишком много попыток. Повторите через %d с.",
+  "Too many attempts. Please try again shortly.": "Слишком много попыток. Повторите чуть позже."
 }

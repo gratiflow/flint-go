@@ -46,6 +46,8 @@
 | Версия Flint в футере | `flint.Version()` | Ничего дополнительно |
 | Предпросмотр роли | `flint.RolePreview()` | `access.Module(...)` |
 | Учётная запись и Безопасность | `adminauth.Module(...)` | Миграции `adminauth` (при хост-логине профиль даёт `profile.Module(...)`) |
+| 2FA хост-сессии | `flint.TwoFactor[U](...)` / `flint.WithTwoFactor[U]` | `flint.Settings()`, `auth.Session[U]` (несовместим с `adminauth.Module`) |
+| API-токены (личные и администрирование) | `apitokens.Module[U](...)` / `apitokens.AdminModule(...)` (`flint.WithAPITokens[U]`, `flint.WithAPITokenManagement`) | `flint.Settings()`; self-service требует `m.Tokens = true` и host-auth, `AdminModule` работает и в `adminauth`, и в host-auth |
 | Приглашения администраторов и Восстановление запусков | `adminauth.Module(adminauth.Config{Invitations: true, ...})` | `access.Module(...)`, `Security.Mail`, `WORKFLOW_STORE=database` и `migrate --force` |
 | Настройки уведомлений | `inbox.Preferences(...)` | `inbox.Module(...)` (если не указан `Headless: true`) |
 | Ключи MCP / Remote MCP-клиенты | `flintmcp.New(...)` / `flintmcp.Remote(...)` | Адаптер `github.com/gratiflow/flint-go/integrations/mcp`, `adminauth.Module`, `access.Module`, `flint.Settings()` |

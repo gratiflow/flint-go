@@ -2,6 +2,7 @@ package adminauth
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -59,25 +60,27 @@ type GuestDocumentLink struct {
 // GuestDocumentOptions configures a document-boundary Flint/Guest security screen
 // used by host two-factor setup, recovery code display, and login challenges.
 type GuestDocumentOptions struct {
-	Title           string
-	Summary         string
-	Notice          string
-	Message         string
-	Info            string
-	QR              template.URL
-	Key             string
-	Codes           []string
-	Forms           []GuestDocumentForm
-	Links           []GuestDocumentLink
-	Utilities       bool
-	Status          int
-	PrivateReferrer bool
-	BasePath        string
-	TablePrefix     string
-	HasAppearance   bool
-	Locales         locale.Options
-	Language        string
-	ViteTags        template.HTML
+	Title             string
+	Summary           string
+	Notice            string
+	Message           string
+	RetryAfterSeconds int
+	Info              string
+	QR                template.URL
+	Key               string
+	Codes             []string
+	Forms             []GuestDocumentForm
+	Links             []GuestDocumentLink
+	Utilities         bool
+	Status            int
+	PrivateReferrer   bool
+	BasePath          string
+	TablePrefix       string
+	HasAppearance     bool
+	Locales           locale.Options
+	Language          string
+	Mode              string
+	ViteTags          template.HTML
 }
 
 func guestDocumentLabels(language string) map[string]string {
@@ -98,6 +101,9 @@ func guestDocumentLabels(language string) map[string]string {
 func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web.Response {
 	if r.Header.Get("X-Inertia") != "" {
 		if r.Method == http.MethodGet {
+			if r.HasSession() {
+				r.Session().Reflash()
+			}
 			return inertia.Location(r.URL.RequestURI()).
 				WithHeader("Vary", "X-Inertia").
 				WithHeader("Cache-Control", "private, no-store")
@@ -126,6 +132,9 @@ func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web
 	language := appearance.Locale
 	if opts.Language != "" {
 		language = opts.Language
+	}
+	if validGuestMode(opts.Mode) {
+		appearance.Mode = opts.Mode
 	}
 
 	request := presented.Clone(presented.Context())
@@ -191,11 +200,15 @@ func buildGuestDocumentScreen(
 		}
 		return Text(language, s)
 	}
+	message := t(opts.Message)
+	if message == "" && opts.RetryAfterSeconds > 0 {
+		message = fmt.Sprintf(Text(language, "Too many attempts. Please try again in %d seconds."), opts.RetryAfterSeconds)
+	}
 	view := guestScreenView{
 		Title:   t(opts.Title),
 		Summary: t(opts.Summary),
 		Notice:  t(opts.Notice),
-		Message: t(opts.Message),
+		Message: message,
 		Info:    t(opts.Info),
 		QR:      string(opts.QR),
 		Key:     opts.Key,

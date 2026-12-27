@@ -1,5 +1,5 @@
 import { Link, router } from '@inertiajs/react'
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import '../shared/apiTokens.css'
 import {
@@ -23,6 +23,11 @@ export function APITokensAdminPage({
   const [query, setQuery] = useState(screen.query)
   const [status, setStatus] = useState(screen.status)
   const [userId, setUserId] = useState(screen.userId)
+  useEffect(() => {
+    setQuery(screen.query)
+    setStatus(screen.status)
+    setUserId(screen.userId)
+  }, [screen.query, screen.status, screen.userId])
 
   const hasFilters = Boolean(screen.query || screen.status !== 'all' || screen.userId)
 
@@ -72,7 +77,7 @@ export function APITokensAdminPage({
                 name="q"
                 type="search"
                 value={query}
-                placeholder={t('Token name or user ID')}
+                placeholder={t('Token name, owner, or user ID')}
                 onChange={event => setQuery(event.target.value)}
               />
             </div>
@@ -85,8 +90,8 @@ export function APITokensAdminPage({
                 onChange={event => setStatus(event.target.value as APITokensAdminScreen['status'])}
               >
                 <option value="all">{t('All statuses')}</option>
-                <option value="active">{t('Active')}</option>
-                <option value="expired">{t('Expired')}</option>
+                <option value="active">{t('Active tokens')}</option>
+                <option value="expired">{t('Expired tokens')}</option>
               </select>
             </div>
             <div className="flint-field">
@@ -133,7 +138,7 @@ export function APITokensAdminPage({
                     <p className="flint-api-token-item__owner">
                       {t('Owner')}: <strong>{item.ownerLabel}</strong>
                       {item.ownerEmail && item.ownerEmail !== item.ownerLabel ? ` (${item.ownerEmail})` : ''}
-                      {' · '}#{item.userId}
+                      {' · ID '}{item.userId}
                     </p>
                     <div className="flint-api-token-chips">
                       {item.scopes.map(scope => (

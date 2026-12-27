@@ -101,6 +101,7 @@ func compileHostTwoFactorBefore(ctx *compileContext) error {
 		return errors.New("flint: invalid host two-factor module configuration")
 	}
 	hasAppearance := slices.ContainsFunc(ctx.modules, func(m Module) bool { return m.ID == panelwebAppearanceID })
+	hasPersonalTheme := slices.ContainsFunc(ctx.modules, func(m Module) bool { return m.ID == "flint.theme" })
 	rt := hosttwofactor.HostRuntime{
 		BasePath: ctx.panel.config.BasePath,
 		TablePrefix: func() string {
@@ -109,9 +110,10 @@ func compileHostTwoFactorBefore(ctx *compileContext) error {
 			}
 			return ctx.panel.config.TablePrefix
 		},
-		HasAppearance: hasAppearance,
-		Locales:       ctx.panel.config.locales,
-		ViteTags:      ctx.panel.viteDevTags,
+		HasAppearance:    hasAppearance,
+		HasPersonalTheme: hasPersonalTheme,
+		Locales:          ctx.panel.config.locales,
+		ViteTags:         ctx.panel.viteDevTags,
 	}
 	bound, gate := feature.Bind(ctx.module, rt)
 	ctx.modules[ctx.index] = bound

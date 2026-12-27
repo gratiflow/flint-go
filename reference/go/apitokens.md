@@ -37,13 +37,13 @@ Config configures personal self-service API tokens (and optional admin managemen
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Scopes`](../../internal/modules/apitokens/module.go#L109) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
-| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L112) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
-| [`Lifetimes`](../../internal/modules/apitokens/module.go#L114) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
-| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L116) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 or first preset). |
-| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L118) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
-| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L120) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
-| [`Management`](../../internal/modules/apitokens/module.go#L122) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
+| [`Scopes`](../../internal/modules/apitokens/module.go#L112) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
+| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L115) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
+| [`Lifetimes`](../../internal/modules/apitokens/module.go#L117) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
+| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L120) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 when available, otherwise the first positive preset, or 0 when only non-expiring tokens are configured). |
+| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L122) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
+| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L124) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
+| [`Management`](../../internal/modules/apitokens/module.go#L126) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
 
 ### Lifetime
 
@@ -53,9 +53,9 @@ Lifetime declares a selectable token expiration preset.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Days`](../../internal/modules/apitokens/module.go#L79) | `int` Days is the lifetime in days. Zero means never expires (requires AllowNoExpiry). |
-| [`Label`](../../internal/modules/apitokens/module.go#L80) | `string` |
-| [`Labels`](../../internal/modules/apitokens/module.go#L81) | `map[string]string` |
+| [`Days`](../../internal/modules/apitokens/module.go#L80) | `int` Days is the lifetime in days. Zero means never expires (requires AllowNoExpiry). |
+| [`Label`](../../internal/modules/apitokens/module.go#L81) | `string` |
+| [`Labels`](../../internal/modules/apitokens/module.go#L82) | `map[string]string` |
 
 ### ManagementConfig
 
@@ -65,11 +65,12 @@ ManagementConfig configures admin inspection, revocation and pruning of personal
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Table`](../../internal/modules/apitokens/module.go#L94) | `string` Table overrides the personal&#95;access&#95;tokens table name (defaults to "personal&#95;access&#95;tokens"). |
-| [`ShowInNavigation`](../../internal/modules/apitokens/module.go#L96) | `bool` ShowInNavigation also adds User API tokens to the main sidebar navigation. |
-| [`PruneAfterHours`](../../internal/modules/apitokens/module.go#L98) | `int` PruneAfterHours sets the retention window for pruning expired tokens (defaults to 24). |
-| [`ResolveOwners`](../../internal/modules/apitokens/module.go#L100) | `func(ctx context.Context, userIDs []string) (map[string]Owner, error)` ResolveOwners optionally resolves owner labels/emails in a single batch per page. |
-| [`Authorize`](../../internal/modules/apitokens/module.go#L103) | `func(ctx context.Context, action Action) error` Authorize supplies an explicit host policy when Access RBAC is not installed, or narrows Access RBAC when both are configured. |
+| [`Table`](../../internal/modules/apitokens/module.go#L95) | `string` Table overrides the personal&#95;access&#95;tokens table name (defaults to "personal&#95;access&#95;tokens"). |
+| [`ShowInNavigation`](../../internal/modules/apitokens/module.go#L97) | `bool` ShowInNavigation also adds User API tokens to the main sidebar navigation. |
+| [`PruneAfterHours`](../../internal/modules/apitokens/module.go#L99) | `int` PruneAfterHours sets the retention window for pruning expired tokens (defaults to 24). |
+| [`ResolveOwners`](../../internal/modules/apitokens/module.go#L101) | `func(ctx context.Context, userIDs []string) (map[string]Owner, error)` ResolveOwners optionally resolves owner labels/emails in a single batch per page. |
+| [`SearchOwners`](../../internal/modules/apitokens/module.go#L103) | `func(ctx context.Context, query string) ([]string, error)` SearchOwners optionally returns owner user IDs matching a search query (for example by email or name). |
+| [`Authorize`](../../internal/modules/apitokens/module.go#L106) | `func(ctx context.Context, action Action) error` Authorize supplies an explicit host policy when Access RBAC is not installed, or narrows Access RBAC when both are configured. |
 
 ### Owner
 
@@ -79,9 +80,9 @@ Owner describes the display identity of a personal access token owner.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/apitokens/module.go#L86) | `string` |
-| [`Label`](../../internal/modules/apitokens/module.go#L87) | `string` |
-| [`Email`](../../internal/modules/apitokens/module.go#L88) | `string` |
+| [`ID`](../../internal/modules/apitokens/module.go#L87) | `string` |
+| [`Label`](../../internal/modules/apitokens/module.go#L88) | `string` |
+| [`Email`](../../internal/modules/apitokens/module.go#L89) | `string` |
 
 ### Scope
 
@@ -91,11 +92,11 @@ Scope declares an allowlisted token scope selectable by users.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/modules/apitokens/module.go#L69) | `string` |
-| [`Label`](../../internal/modules/apitokens/module.go#L70) | `string` |
-| [`Labels`](../../internal/modules/apitokens/module.go#L71) | `map[string]string` |
-| [`Description`](../../internal/modules/apitokens/module.go#L72) | `string` |
-| [`Descriptions`](../../internal/modules/apitokens/module.go#L73) | `map[string]string` |
+| [`Key`](../../internal/modules/apitokens/module.go#L70) | `string` |
+| [`Label`](../../internal/modules/apitokens/module.go#L71) | `string` |
+| [`Labels`](../../internal/modules/apitokens/module.go#L72) | `map[string]string` |
+| [`Description`](../../internal/modules/apitokens/module.go#L73) | `string` |
+| [`Descriptions`](../../internal/modules/apitokens/module.go#L74) | `map[string]string` |
 
 ## Constants
 

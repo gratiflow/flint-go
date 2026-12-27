@@ -1,7 +1,7 @@
 import type { Router } from '@inertiajs/core'
 
 import type { Localized } from './contracts.ts'
-import { confirmAction, readNotification } from './feedback.ts'
+import { confirmAction, notify, readNotification } from './feedback.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
@@ -89,7 +89,7 @@ export function apiTokenView(
 ) {
   const active = token.status === 'active'
   return {
-    status: translate(language, active ? 'Active' : 'Token expired'),
+    status: translate(language, active ? 'Active token' : 'Expired token'),
     tone: active ? 'success' : 'neutral',
     created: translate(language, 'Created {time}', { time: monitorTime(token.createdAt, true, language) }),
     lastUsed: token.lastUsedAt
@@ -342,6 +342,16 @@ export function createAPITokensAdmin(
     }
   }
 
+  function reloadCurrent(pageOverride?: number) {
+    const page = pageOverride ?? screen.page
+    router.get(screen.url, {
+      ...(screen.query ? { q: screen.query } : {}),
+      ...(screen.status !== 'all' ? { status: screen.status } : {}),
+      ...(screen.userId ? { user_id: screen.userId } : {}),
+      ...(page > 1 ? { page: String(page) } : {}),
+    }, { preserveScroll: true, replace: true })
+  }
+
   return {
     getState: () => state,
     subscribe(listener: () => void) {
@@ -377,11 +387,14 @@ export function createAPITokensAdmin(
       }) || state !== source) return
       return post(item.revokeUrl, data => {
         if (!data.ok) return update({ error: tokenUncertain })
+        const message = translate(currentLocale.getState().language, 'Token revoked.')
+        notify({ type: 'success', message })
         update({
           tokens: state.tokens.filter(existing => existing.id !== item.id),
           total: Math.max(0, state.total - 1),
-          notice: 'Token revoked.',
+          notice: message,
         })
+        reloadCurrent()
       })
     },
     async revokeAllForOwner(item: AdminAPIToken) {
@@ -397,12 +410,16 @@ export function createAPITokensAdmin(
       }) || state !== source) return
       return post(item.revokeAllOwnerUrl, data => {
         if (!data.ok) return update({ error: tokenUncertain })
-        const removed = state.tokens.filter(existing => existing.userId === item.userId).length
+        const removedOnPage = state.tokens.filter(existing => existing.userId === item.userId).length
+        const count = data.revoked ?? removedOnPage
+        const message = translate(currentLocale.getState().language, 'Revoked {count} token(s).', { count })
+        notify({ type: 'success', message })
         update({
           tokens: state.tokens.filter(existing => existing.userId !== item.userId),
-          total: Math.max(0, state.total - (data.revoked ?? removed)),
-          notice: translate(currentLocale.getState().language, 'Revoked {count} token(s).', { count: data.revoked ?? removed }),
+          total: Math.max(0, state.total - removedOnPage),
+          notice: message,
         })
+        reloadCurrent()
       })
     },
     async prune() {
@@ -423,19 +440,15 @@ export function createAPITokensAdmin(
       return post(screen.pruneUrl, data => {
         if (!data.ok) return update({ error: tokenUncertain })
         const pruned = data.pruned ?? 0
-        update({
-          notice: pruned > 0
-            ? translate(currentLocale.getState().language, 'Pruned {count} expired token(s).', { count: pruned })
-            : translate(currentLocale.getState().language, 'No expired tokens were ready to prune.'),
-        })
         if (pruned > 0) {
-          router.get(screen.url, {
-            ...(screen.query ? { q: screen.query } : {}),
-            ...(screen.status !== 'all' ? { status: screen.status } : {}),
-            ...(screen.userId ? { user_id: screen.userId } : {}),
-            ...(screen.page > 1 ? { page: String(screen.page) } : {}),
-          }, { preserveScroll: true, replace: true })
+          const message = translate(currentLocale.getState().language, 'Pruned {count} expired token(s).', { count: pruned })
+          notify({ type: 'success', message })
+          reloadCurrent(1)
+          return
         }
+        update({
+          notice: translate(currentLocale.getState().language, 'No expired tokens were ready to prune.'),
+        })
       })
     },
   }

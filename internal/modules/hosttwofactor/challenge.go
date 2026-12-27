@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/inertia"
+	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/locale"
@@ -59,16 +61,16 @@ type challengeHandler[U auth.TwoFactorAuthenticatable] struct {
 // "two-factor.challenge" route.
 func Challenge[U auth.TwoFactorAuthenticatable](opts ChallengeOptions) ChallengeHandlers {
 	basePath := opts.BasePath
-	if basePath == "" {
+	if basePath == "" || !panelweb.LocalURL(basePath) {
 		basePath = panelweb.PanelPath
 	}
-	redirectTo := opts.RedirectTo
-	if redirectTo == "" {
-		redirectTo = panelweb.URL(basePath, "/")
+	redirectTo := panelweb.URL(basePath, "/")
+	if candidate := strings.TrimSpace(opts.RedirectTo); candidate != "" && panelweb.LocalURL(candidate) {
+		redirectTo = candidate
 	}
-	loginURL := opts.LoginURL
-	if loginURL == "" {
-		loginURL = "/login"
+	var loginURL string
+	if candidate := strings.TrimSpace(opts.LoginURL); candidate != "" && panelweb.LocalURL(candidate) {
+		loginURL = candidate
 	}
 	h := &challengeHandler[U]{
 		opts:       opts,
@@ -79,7 +81,27 @@ func Challenge[U auth.TwoFactorAuthenticatable](opts ChallengeOptions) Challenge
 	return ChallengeHandlers{Show: h.show, Submit: h.submit}
 }
 
-func (h *challengeHandler[U]) render(r *web.Request, notice, message string, status int) *web.Response {
+func (h *challengeHandler[U]) resolveLoginURL(r *web.Request) string {
+	if h.loginURL != "" {
+		return h.loginURL
+	}
+	if link, err := urls.Route(r, "login"); err == nil && link != "" {
+		root := strings.TrimSuffix(urls.To(r, "/"), "/")
+		path, ok := strings.CutPrefix(link, root)
+		if !ok {
+			path = link
+		}
+		if path == "" {
+			path = "/"
+		}
+		if panelweb.LocalURL(path) {
+			return path
+		}
+	}
+	return "/login"
+}
+
+func (h *challengeHandler[U]) render(r *web.Request, notice, message string, retryAfter, status int) *web.Response {
 	prefix := panelstore.DefaultPrefix
 	if h.opts.TablePrefix != nil {
 		if p := h.opts.TablePrefix(); p != "" {
@@ -92,18 +114,19 @@ func (h *challengeHandler[U]) render(r *web.Request, notice, message string, sta
 		viteTags, _ = h.opts.ViteTags(r.Context())
 	}
 	return modadminauth.RenderGuestSecurityDocument(r, modadminauth.GuestDocumentOptions{
-		Title:           "Two-step verification",
-		Summary:         "Enter a verification code from your authenticator app or a saved recovery code.",
-		Notice:          notice,
-		Message:         message,
-		Utilities:       true,
-		PrivateReferrer: true,
-		Status:          status,
-		BasePath:        h.basePath,
-		TablePrefix:     prefix,
-		HasAppearance:   hasAppearance,
-		Locales:         h.opts.Locales,
-		ViteTags:        viteTags,
+		Title:             "Two-step verification",
+		Summary:           "Enter a verification code from your authenticator app or a saved recovery code.",
+		Notice:            notice,
+		Message:           message,
+		RetryAfterSeconds: retryAfter,
+		Utilities:         true,
+		PrivateReferrer:   true,
+		Status:            status,
+		BasePath:          h.basePath,
+		TablePrefix:       prefix,
+		HasAppearance:     hasAppearance,
+		Locales:           h.opts.Locales,
+		ViteTags:          viteTags,
 		Forms: []modadminauth.GuestDocumentForm{{
 			Action: r.URL.EscapedPath(),
 			Submit: "Verify",
@@ -115,7 +138,7 @@ func (h *challengeHandler[U]) render(r *web.Request, notice, message string, sta
 			}},
 		}},
 		Links: []modadminauth.GuestDocumentLink{{
-			URL:   h.loginURL,
+			URL:   h.resolveLoginURL(r),
 			Label: "Back to sign in",
 		}},
 	})
@@ -130,7 +153,11 @@ func (h *challengeHandler[U]) requireChallenged(r *web.Request) (*U, *web.Respon
 		return nil, web.Fail(err)
 	}
 	if user == nil {
-		return nil, web.Redirect(h.loginURL).WithStatus(http.StatusSeeOther)
+		target := h.resolveLoginURL(r)
+		if r.Header.Get("X-Inertia") != "" {
+			return nil, inertia.Location(target).WithHeader("Vary", "X-Inertia")
+		}
+		return nil, web.Redirect(target).WithStatus(http.StatusSeeOther)
 	}
 	return user, nil
 }
@@ -143,23 +170,26 @@ func (h *challengeHandler[U]) show(r *web.Request) *web.Response {
 	if r.HasSession() {
 		notice, _ = r.Session().Value[string]("status")
 	}
-	return h.render(r, notice, "", http.StatusOK)
+	return h.render(r, notice, "", 0, http.StatusOK)
 }
 
 func (h *challengeHandler[U]) submit(r *web.Request) *web.Response {
+	if res := rejectNonDocumentPost(r); res != nil {
+		return res
+	}
 	if _, failed := h.requireChallenged(r); failed != nil {
 		return failed
 	}
 	var form challengeForm
 	if err := r.BindInto(&form); err != nil || strings.TrimSpace(form.Code) == "" {
-		return h.render(r, "", "The provided two-factor authentication code was invalid.", http.StatusUnprocessableEntity)
+		return h.render(r, "", invalidCodeMsg, 0, http.StatusUnprocessableEntity)
 	}
 	if err := auth.CompleteTwoFactorChallenge(r, strings.TrimSpace(form.Code)); err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) {
-			return web.Redirect(h.loginURL).WithStatus(http.StatusSeeOther)
+			return web.Redirect(h.resolveLoginURL(r)).WithStatus(http.StatusSeeOther)
 		}
-		status, msg, hdrs := twoFactorErrorMessage(r, err)
-		return copyHeaders(h.render(r, "", msg, status), hdrs)
+		tfErr := parseTwoFactorError(r, err)
+		return copyHeaders(h.render(r, "", tfErr.message, tfErr.retryAfter, tfErr.status), tfErr.headers)
 	}
 	return auth.RedirectIntended(h.redirectTo)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"slices"
 	"strconv"
@@ -224,9 +225,26 @@ func isTokensDisabledError(err error) bool {
 	return strings.Contains(msg, "m.Tokens = true") || strings.Contains(msg, "personal access tokens belong to")
 }
 
+func requireJSONPost(r *web.Request, expectBody bool) *web.Response {
+	if r.Header.Get("X-Inertia") != "" || !r.ExpectsJSON() {
+		return panelweb.ResponseError(r, http.StatusBadRequest, "Invalid panel request.")
+	}
+	rawCT := strings.TrimSpace(r.Header.Get("Content-Type"))
+	if expectBody || rawCT != "" {
+		ct, _, err := mime.ParseMediaType(rawCT)
+		if err != nil || ct != "application/json" {
+			return panelweb.ResponseError(r, http.StatusBadRequest, "Invalid panel request.")
+		}
+	}
+	return nil
+}
+
 func (h *personalHandler[U]) create(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
+	}
+	if res := requireJSONPost(r, true); res != nil {
+		return res
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
@@ -235,9 +253,9 @@ func (h *personalHandler[U]) create(r *web.Request) *web.Response {
 		}
 		return web.Fail(err)
 	}
-	var form createTokenInput
-	if err := r.BindInto(&form); err != nil {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, "Check the token fields and try again.")
+	form, badJSON := panelweb.ReadJSON[createTokenInput](r)
+	if badJSON != nil {
+		return badJSON
 	}
 	if res := verifyLocalPassword(r, (*user).AuthPassword(), form.Current); res != nil {
 		return res
@@ -286,6 +304,9 @@ func (h *personalHandler[U]) revoke(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
+	if res := requireJSONPost(r, false); res != nil {
+		return res
+	}
 	user, err := h.currentUser(r)
 	if err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) {
@@ -320,6 +341,9 @@ func (h *personalHandler[U]) revokeAll(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
+	if res := requireJSONPost(r, true); res != nil {
+		return res
+	}
 	user, err := h.currentUser(r)
 	if err != nil {
 		if errors.Is(err, auth.ErrUnauthenticated) {
@@ -327,9 +351,9 @@ func (h *personalHandler[U]) revokeAll(r *web.Request) *web.Response {
 		}
 		return web.Fail(err)
 	}
-	var form revokeAllInput
-	if err := r.BindInto(&form); err != nil {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, "Check your current password and try again.")
+	form, badJSON := panelweb.ReadJSON[revokeAllInput](r)
+	if badJSON != nil {
+		return badJSON
 	}
 	if res := verifyLocalPassword(r, (*user).AuthPassword(), form.Current); res != nil {
 		return res
@@ -341,9 +365,11 @@ func (h *personalHandler[U]) revokeAll(r *web.Request) *web.Response {
 		}
 		return web.Fail(err)
 	}
-	h.recordAudit(r, "api_token.revoked_all", (*user).AuthIdentifier(), map[string]any{
-		metaKeyRevoked: revoked,
-	})
+	if revoked > 0 {
+		h.recordAudit(r, "api_token.revoked_all", (*user).AuthIdentifier(), map[string]any{
+			metaKeyRevoked: revoked,
+		})
+	}
 	return web.JSON(map[string]any{"ok": true, metaKeyRevoked: revoked}).WithHeader("Cache-Control", "private, no-store")
 }
 
@@ -382,7 +408,7 @@ func (h *personalHandler[U]) validateScopes(selected []string, wildcard bool) ([
 	for _, raw := range selected {
 		key := strings.TrimSpace(raw)
 		if !allowed[key] {
-			return nil, fmt.Sprintf("Scope %q is not allowed.", key)
+			return nil, "One or more selected scopes are not allowed."
 		}
 		if !seen[key] {
 			seen[key] = true
@@ -400,14 +426,11 @@ func (h *personalHandler[U]) validateLifetime(daysPtr *int) (int, string) {
 	if days < 0 {
 		return 0, "Choose a valid token lifetime."
 	}
-	if days == 0 {
-		if !h.cfg.AllowNoExpiry {
-			return 0, "Non-expiring tokens are disabled for this panel."
-		}
-		return 0, ""
+	if days == 0 && !h.cfg.AllowNoExpiry {
+		return 0, "Non-expiring tokens are disabled for this panel."
 	}
-	if h.cfg.MaxLifetimeDays > 0 && days > h.cfg.MaxLifetimeDays {
-		return 0, fmt.Sprintf("Token lifetime cannot exceed %d days.", h.cfg.MaxLifetimeDays)
+	if days > 0 && h.cfg.MaxLifetimeDays > 0 && days > h.cfg.MaxLifetimeDays {
+		return 0, "Selected token lifetime exceeds the allowed maximum."
 	}
 	for _, lt := range h.cfg.Lifetimes {
 		if lt.Days == days {

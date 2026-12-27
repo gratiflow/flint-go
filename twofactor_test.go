@@ -273,7 +273,7 @@ func TestTwoFactorConflictsWithIndependentAuthAndPresets(t *testing.T) {
 	// Combining adminauth.Module with flint.TwoFactor[U] must fail closed on startup.
 	panel := flint.New(flint.Config{
 		ClientFS: twoFactorClientFS(t),
-	}, flint.Shell(adminauth.Module(), flint.TwoFactor[twoFactorUser]())...)
+	}, flint.Shell(flint.Settings(), adminauth.Module(), flint.TwoFactor[twoFactorUser]())...)
 
 	_, err := laravel.New(laravel.Options{
 		Env: config.NewEnv(map[string]string{
@@ -572,4 +572,137 @@ func TestTwoFactorRequiredGateAndSSOOnlyAndRolePreview(t *testing.T) {
 	previewBase := previewRedirect.Header.Get("Location")
 	previewClient.Get(previewBase + "/settings/two-factor").AssertNotFound()
 	previewClient.Get(previewBase + "/settings/two-factor/setup").AssertNotFound()
+
+	// Role Preview + Required:true must redirect unenrolled user to canonical /admin/settings/two-factor,
+	// never to a 404 preview-prefixed 2FA URL.
+	reqRoleApp, reqRolePanel := newTwoFactorTestApp(t, true, access.Module(accessCfg), flint.RolePreview())
+	if err := reqRolePanel.Access().Start(reqRoleApp.Context()); err != nil {
+		t.Fatalf("start req access: %v", err)
+	}
+	t.Cleanup(reqRolePanel.Access().Stop)
+	waitForAccess(t, reqRolePanel)
+
+	reqAdmin := seedTwoFactorUser(t, reqRoleApp.Context(), "req-rp@example.test", "secret-pass-123", true)
+	reqPreview := reqRoleApp.ActingAs(&reqAdmin).WithoutRedirects()
+	reqPreview.Get("/admin/access/preview?role=viewer").AssertRedirect("/admin/settings/two-factor")
+	// Even direct access to a preview-prefixed mount URL must redirect to canonical /admin/settings/two-factor,
+	// never to a 404 preview-prefixed 2FA URL.
+	reqPreview.Get("/admin/access/preview/view/viewer/L2FkbWlu").AssertRedirect("/admin/settings/two-factor")
+}
+
+func TestTwoFactorReviewHardening(t *testing.T) {
+	t.Parallel()
+
+	// 1. Missing flint.Settings() fails with explicit Requires error.
+	noSettingsPanel := flint.New(flint.Config{
+		ClientFS:  twoFactorClientFS(t),
+		LoginURL:  "/login",
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(flint.TwoFactor[twoFactorUser]())...)
+	_, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC),
+			"APP_URL": "http://127.0.0.1", "DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "database",
+		}),
+		Packages: []laravel.Package{noSettingsPanel},
+		Drivers:  []db.Driver{sqlite.Driver},
+	})
+	if err == nil || !strings.Contains(err.Error(), "flint.settings") {
+		t.Fatalf("expected missing settings module error, got %v", err)
+	}
+
+	// 2. Cancel setup (on /settings/two-factor and /setup), TOTP challenge login, X-Inertia challenge guards,
+	//    JSON 406 on document-only actions, and Required:true allowing /locale while blocking other POSTs.
+	app, _ := newTwoFactorTestApp(t, true)
+	seedTwoFactorUser(t, app.Context(), "hardening@example.test", "secret-pass-123", true)
+	client := app.WithoutRedirects()
+
+	// Expired / missing challenge behavior: plain GET -> 303 /login, X-Inertia GET -> 409 Location, X-Inertia POST -> 400.
+	client.Get("/two-factor-challenge").AssertRedirect("/login")
+	inertiaExpired := client.WithHeader("X-Inertia", "true").Get("/two-factor-challenge").AssertStatus(http.StatusConflict)
+	if loc := inertiaExpired.Header.Get("X-Inertia-Location"); loc != "/login" {
+		t.Fatalf("expected X-Inertia-Location /login, got %q", loc)
+	}
+
+	csrf := client.Get("/login").AssertOK().Request.Session().Token()
+	client.WithHeader("X-Inertia", "true").Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {"000000"},
+	}).AssertStatus(http.StatusBadRequest)
+
+	// Sign in as staff without 2FA under Required:true.
+	client.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"hardening@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/admin")
+
+	settingsRes := client.Get("/admin/settings/two-factor").AssertOK()
+	csrf = settingsRes.Request.Session().Token()
+
+	// Required:true allows header locale switching while still blocking unrelated POSTs.
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/locale", map[string]string{
+		"locale": "ru",
+	}).AssertOK()
+
+	// Start setup, verify Continue setup button redirects to /setup (compatible with older clients without section.links),
+	// verify Accept: application/json is rejected (406) on document-only setup screen, then cancel setup.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"secret-pass-123"},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+	pendingSettings := client.Get("/admin/settings/two-factor").AssertOK()
+	csrf = pendingSettings.Request.Session().Token()
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"continue"},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+	client.WithHeader("Accept", "application/json").Get("/admin/settings/two-factor/setup").AssertStatus(http.StatusNotAcceptable)
+
+	setupPage := client.Get("/admin/settings/two-factor/setup").AssertOK()
+	csrf = setupPage.Request.Session().Token()
+	client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"cancel"},
+	}).AssertRedirect("/admin/settings/two-factor")
+	client.Get("/admin/settings/two-factor/setup").AssertRedirect("/admin/settings/two-factor")
+
+	// Re-enable, submit empty code (422 without burning confirm), then confirm with real TOTP.
+	csrf = client.Get("/admin/settings/two-factor").AssertOK().Request.Session().Token()
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"secret-pass-123"},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+
+	setupPage = client.Get("/admin/settings/two-factor/setup").AssertOK()
+	doc := parseGuestDocument(t, setupPage.Body)
+	csrf = setupPage.Request.Session().Token()
+	client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"confirm"}, "code": {"   "},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+
+	totpNow := totpCodeForSecret(t, doc.View.Key, time.Now())
+	client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"confirm"}, "code": {totpNow},
+	}).AssertOK()
+
+	// Cancel action must NEVER disable an already-confirmed 2FA enrollment.
+	csrf = client.Get("/admin/settings/two-factor").AssertOK().Request.Session().Token()
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"cancel"},
+	}).AssertRedirect("/admin/settings/two-factor")
+	client.Get("/admin").AssertOK()
+
+	// Log out and sign in using a 6-digit TOTP code on /two-factor-challenge (not just recovery code).
+	client.Post("/logout", url.Values{"_token": {csrf}}).AssertRedirect("/login")
+	csrf = client.Get("/login").AssertOK().Request.Session().Token()
+	client.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"hardening@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/two-factor-challenge")
+
+	chPage := client.Get("/two-factor-challenge").AssertOK()
+	csrf = chPage.Request.Session().Token()
+	// X-Inertia POST on active challenge must fail with 400 before consuming challenge.
+	client.WithHeader("X-Inertia", "true").Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {totpNow},
+	}).AssertStatus(http.StatusBadRequest)
+
+	// Valid next-step TOTP completes challenge and admits to /admin (prevents same-step replay).
+	client.Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {totpCodeForSecret(t, doc.View.Key, time.Now().Add(30*time.Second))},
+	}).AssertRedirect("/admin")
+	client.Get("/admin").AssertOK()
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,8 +21,10 @@ const (
 	statusActive  = "active"
 	statusExpired = "expired"
 
-	defaultPageSize = 20
-	maxPageSize     = 100
+	defaultPageSize     = 20
+	maxPageSize         = 100
+	maxPageNumber       = 100000
+	maxSearchedOwnerIDs = 200
 )
 
 var safeTablePattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
@@ -65,11 +68,12 @@ type TokenMeta struct {
 
 // ListFilter narrows admin token inspection queries.
 type ListFilter struct {
-	Query    string
-	Status   string
-	UserID   string
-	Page     int
-	PageSize int
+	Query           string
+	MatchedOwnerIDs []string
+	Status          string
+	UserID          string
+	Page            int
+	PageSize        int
 }
 
 // ListPage holds one page of non-secret token metadata.
@@ -95,6 +99,9 @@ func normalizePage(page, size int) (resolvedPage, resolvedSize int) {
 	if page < 1 {
 		page = 1
 	}
+	if page > maxPageNumber {
+		page = maxPageNumber
+	}
 	if size <= 0 {
 		size = defaultPageSize
 	}
@@ -104,9 +111,39 @@ func normalizePage(page, size int) (resolvedPage, resolvedSize int) {
 	return page, size
 }
 
+func userIDCastExpr(ctx context.Context) string {
+	if db.From(ctx).Dialect() == db.MySQL {
+		return "CAST(user_id AS CHAR)"
+	}
+	return "CAST(user_id AS TEXT)"
+}
+
+func parsePositiveDecimalID(raw string) (int64, bool) {
+	if raw == "" {
+		return 0, false
+	}
+	for i := range len(raw) {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+func whereUserID(ctx context.Context, q *db.Query, userID string) *db.Query {
+	if id, ok := parsePositiveDecimalID(userID); ok {
+		return q.WhereEq("user_id", id)
+	}
+	return q.WhereRaw(userIDCastExpr(ctx)+" = ?", userID)
+}
+
 func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now time.Time) *db.Query {
 	if userID := strings.TrimSpace(filter.UserID); userID != "" {
-		q = q.WhereEq("user_id", userID)
+		q = whereUserID(ctx, q, userID)
 	}
 	switch normalizeStatus(filter.Status) {
 	case statusActive:
@@ -118,16 +155,46 @@ func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now t
 	}
 	if term := strings.TrimSpace(filter.Query); term != "" {
 		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
-		castExpr := "CAST(user_id AS TEXT)"
-		if db.From(ctx).Dialect() == db.MySQL {
-			castExpr = "CAST(user_id AS CHAR)"
-		}
+		castExpr := userIDCastExpr(ctx)
+		numIDs, strIDs := splitOwnerIDs(filter.MatchedOwnerIDs)
 		q = q.WhereGroup(func(g *db.Query) *db.Query {
-			return g.WhereRaw("LOWER(name) LIKE ? ESCAPE '!'", pattern).
+			g = g.WhereRaw("LOWER(name) LIKE ? ESCAPE '!'", pattern).
 				OrWhereRaw("LOWER("+castExpr+") LIKE ? ESCAPE '!'", pattern)
+			if len(numIDs) > 0 {
+				g = g.OrWhereGroup(func(sub *db.Query) *db.Query {
+					return sub.WhereIn("user_id", numIDs)
+				})
+			}
+			for _, sid := range strIDs {
+				g = g.OrWhereRaw(castExpr+" = ?", sid)
+			}
+			return g
 		})
 	}
 	return q
+}
+
+func splitOwnerIDs(rawIDs []string) (numeric []any, text []string) {
+	if len(rawIDs) == 0 {
+		return nil, nil
+	}
+	seen := make(map[string]bool, len(rawIDs))
+	for _, raw := range rawIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if len(seen) > maxSearchedOwnerIDs {
+			break
+		}
+		if n, ok := parsePositiveDecimalID(id); ok {
+			numeric = append(numeric, n)
+		} else {
+			text = append(text, id)
+		}
+	}
+	return numeric, text
 }
 
 func escapeLike(s string) string {
@@ -186,7 +253,7 @@ func RevokeTokenByID(ctx context.Context, table string, id int64) (TokenMeta, bo
 // RevokeAllForOwner deletes every token owned by userID and returns the deleted count.
 func RevokeAllForOwner(ctx context.Context, table, userID string) (int64, error) {
 	tbl := resolveTable(table)
-	return db.Table(tbl).WhereEq("user_id", userID).Delete(ctx)
+	return whereUserID(ctx, db.Table(tbl), strings.TrimSpace(userID)).Delete(ctx)
 }
 
 // PruneExpired deletes tokens whose expires_at is strictly before cutoff,

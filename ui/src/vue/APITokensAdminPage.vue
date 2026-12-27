@@ -68,14 +68,14 @@ const rows = computed(() => state.value.tokens.map(item => ({
         >
           <div class="flint-field">
             <label for="admin-tokens-q">{{ t('Search') }}</label>
-            <input id="admin-tokens-q" v-model="query" name="q" type="search" :placeholder="t('Token name or user ID')">
+            <input id="admin-tokens-q" v-model="query" name="q" type="search" :placeholder="t('Token name, owner, or user ID')">
           </div>
           <div class="flint-field">
             <label for="admin-tokens-status">{{ t('Status') }}</label>
             <select id="admin-tokens-status" v-model="status" name="status">
               <option value="all">{{ t('All statuses') }}</option>
-              <option value="active">{{ t('Active') }}</option>
-              <option value="expired">{{ t('Expired') }}</option>
+              <option value="active">{{ t('Active tokens') }}</option>
+              <option value="expired">{{ t('Expired tokens') }}</option>
             </select>
           </div>
           <div class="flint-field">
@@ -102,7 +102,7 @@ const rows = computed(() => state.value.tokens.map(item => ({
             <p class="flint-api-token-item__owner">
               {{ t('Owner') }}: <strong>{{ item.ownerLabel }}</strong>
               <template v-if="item.ownerEmail && item.ownerEmail !== item.ownerLabel"> ({{ item.ownerEmail }})</template>
-              · #{{ item.userId }}
+              · ID {{ item.userId }}
             </p>
             <div class="flint-api-token-chips">
               <span v-for="scope in item.scopes" :key="scope" class="flint-api-token-chip">

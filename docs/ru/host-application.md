@@ -166,9 +166,26 @@ panel := flint.New(cfg, flint.BaseModules(
             {Key: "catalog:read", Label: "Чтение каталога"},
             {Key: "catalog:write", Label: "Изменение каталога"},
         },
+    }),
+)...)
+```
+
+Чтобы дополнительно включить админский экран (**Настройки → Настройки проекта → API-токены пользователей**),
+подключите `access.Module(...)` (проверяет права `apitokens.View`, `apitokens.Revoke`, `apitokens.Prune`)
+либо передайте явную политику `ManagementConfig.Authorize`:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithAPITokens[models.User](apitokens.Config{
+        Scopes: []apitokens.Scope{
+            {Key: "profile:read", Label: "Чтение профиля"},
+            {Key: "catalog:read", Label: "Чтение каталога"},
+        },
         Management: &apitokens.ManagementConfig{
             PruneAfterHours: 24,
             ResolveOwners:   resolveOwners, // опциональная батчевая подгрузка владельцев
+            SearchOwners:    searchOwners,  // опциональный поиск владельцев по email/имени
+            Authorize:       authorizeTokenAdmin,
         },
     }),
 )...)

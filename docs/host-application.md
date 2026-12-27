@@ -186,9 +186,26 @@ panel := flint.New(cfg, flint.BaseModules(
             {Key: "catalog:read", Label: "Read catalog"},
             {Key: "catalog:write", Label: "Write catalog"},
         },
+    }),
+)...)
+```
+
+To also mount the admin management screen (**Settings → Project settings → User API tokens**),
+either install `access.Module(...)` (enforces `apitokens.View`, `apitokens.Revoke`, `apitokens.Prune`)
+or pass an explicit `ManagementConfig.Authorize` policy:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithAPITokens[models.User](apitokens.Config{
+        Scopes: []apitokens.Scope{
+            {Key: "profile:read", Label: "Read profile"},
+            {Key: "catalog:read", Label: "Read catalog"},
+        },
         Management: &apitokens.ManagementConfig{
             PruneAfterHours: 24,
             ResolveOwners:   resolveOwners, // optional batch owner lookup
+            SearchOwners:    searchOwners,  // optional owner search by email/name
+            Authorize:       authorizeTokenAdmin,
         },
     }),
 )...)

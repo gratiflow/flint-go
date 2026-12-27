@@ -28,6 +28,8 @@ A host registers Flint once with Laravel and passes the features it wants to `fl
 | Settings and Profile | UI and slots; independent authentication supplies a profile with sign-out if the host has not provided one |
 | Access | `access.Module(cfg)` installs the authorization runtime, its schema (with the built-in source) and operator UI (`Headless: true` omits the UI; `Administrators: true` adds the administrator directory) |
 | IndependentAuth | `adminauth.Module(cfg)` adds separate admin accounts, sessions, MFA, invitations, optional SSO and default profile |
+| Host Two-Factor | `flint.TwoFactor[U](cfg)` (or `flint.WithTwoFactor[U]`) adds host-session TOTP/recovery code settings and optional `Required: true` panel enforcement backed by `go.laravel.com/auth`. Requires `flint.Settings()` and `auth.Session[U]`; mutually exclusive with `adminauth.Module` |
+| API Tokens | `apitokens.Module[U](cfg)` (`flint.WithAPITokens[U]`) adds host-session self-service personal access tokens; `apitokens.AdminModule(cfg)` (`flint.WithAPITokenManagement`) adds admin token inspection, search, revocation and pruning for both host-auth and `adminauth` panels. Requires `flint.Settings()` |
 | NotificationPreferences | `inbox.Preferences(cfg)` adds stored settings and native Laravel delivery resolution; `Headless` omits the built-in page. A mail or Telegram transport is always separate |
 
 Disabling a module is a configuration change at startup, not dynamic code unloading. Disabled features do not publish their routes or navigation. Their tables are not removed. The standard React/Vue bundles can include components the current panel does not use.
