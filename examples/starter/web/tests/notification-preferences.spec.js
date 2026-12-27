@@ -6,16 +6,23 @@ import { field, signIn } from './support.js';
 const independent = process.env.FLINT_TEST_INDEPENDENT_AUTH === '1';
 const notifications = '/admin/settings/notifications';
 
+async function openInterfaceSections(page) {
+  // Wait for the destination before expanding its mobile menu. The previous
+  // Inertia page also has a navigation element which is about to unmount.
+  await expect(page.getByRole('heading', { name: 'Interface', exact: true })).toBeVisible();
+  await openSettingsSections(page);
+}
+
 test('my profile routes each event without disclosing or redirecting destinations', async ({ page }) => {
   test.skip(!process.env.FLINT_TEST_PREFERENCES || independent, 'requires the host-login synthetic fixture');
   await page.setViewportSize({ width: 375, height: 812 });
   await signIn(page);
   await page.goto('/admin/settings/profile');
   await page.getByRole('main').getByRole('link', { name: 'Settings', exact: true }).click();
+  await openInterfaceSections(page);
   await page.evaluate(() => { window.notificationDocumentMarker = true; });
   const visit = page.waitForResponse(response =>
     new URL(response.url()).pathname === '/admin/settings/notifications' && response.headers()['x-inertia'] === 'true');
-  await openSettingsSections(page);
   await page.getByRole('link', { name: 'Notifications', exact: true }).click();
   await expect(page).toHaveTitle('Notifications');
   expect(await page.evaluate(() => !!window.notificationDocumentMarker)).toBe(true);
@@ -57,7 +64,7 @@ test('my profile routes each event without disclosing or redirecting destination
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.getByRole('link', { name: 'Back to settings' }).click();
-  await openSettingsSections(page);
+  await openInterfaceSections(page);
   await page.getByRole('link', { name: 'Project appearance', exact: true }).click();
   await page.getByRole('radio', { name: 'Violet', exact: true }).check();
   await openSettingsSections(page);
@@ -70,7 +77,7 @@ test('my profile routes each event without disclosing or redirecting destination
   expect((await second).status()).toBe(429);
   await expect(page.getByRole('alert')).toContainText('Try again in a minute.');
   await page.getByRole('link', { name: 'Back to settings' }).click();
-  await openSettingsSections(page);
+  await openInterfaceSections(page);
   await page.getByRole('link', { name: 'Project appearance', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Violet', exact: true })).toBeChecked();
 });

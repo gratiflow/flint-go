@@ -153,14 +153,60 @@ func checkSnapshotQueueHealth(
 		res.Summary = "Queue snapshot unavailable"
 		return res
 	}
+	return classifySnapshotQueueHealth(res, snap, now, warnLag, failLag)
+}
+
+func classifySnapshotQueueHealth(
+	res HealthCheckResult,
+	snap QueueSnapshot,
+	now time.Time,
+	warnLag, failLag time.Duration,
+) HealthCheckResult {
+	hasReady := snap.Ready != nil && *snap.Ready >= 0
+	hasActive := snap.Active != nil && *snap.Active >= 0
+	hasOldest := !snap.OldestEligibleAt.IsZero()
+	if !hasReady && !hasActive && !hasOldest {
+		res.Status = HealthSkipped
+		res.Summary = "Queue snapshot reported no metrics"
+		return res
+	}
 	var ready, active int64
-	if snap.Ready != nil && *snap.Ready >= 0 {
+	if hasReady {
 		ready = *snap.Ready
 	}
-	if snap.Active != nil && *snap.Active >= 0 {
+	if hasActive {
 		active = *snap.Active
 	}
-	return classifyQueueLag(res, ready, active, snap.OldestEligibleAt, now, warnLag, failLag)
+	oldest := snap.OldestEligibleAt
+	if (!hasReady || ready > 0) && !oldest.IsZero() && now.After(oldest) {
+		lag := now.Sub(oldest)
+		prefix := "Oldest job waiting"
+		if hasReady {
+			prefix = fmt.Sprintf("%d pending; oldest job waiting", ready)
+		}
+		switch {
+		case lag >= failLag:
+			res.Status = HealthFailed
+			res.Summary = fmt.Sprintf("%s %s", prefix, lag.Round(time.Second))
+			return res
+		case lag >= warnLag:
+			res.Status = HealthWarning
+			res.Summary = fmt.Sprintf("%s %s", prefix, lag.Round(time.Second))
+			return res
+		}
+	}
+	res.Status = HealthOK
+	switch {
+	case hasReady && hasActive:
+		res.Summary = fmt.Sprintf("%d pending, %d active", ready, active)
+	case hasReady:
+		res.Summary = fmt.Sprintf("%d pending, active unknown", ready)
+	case hasActive:
+		res.Summary = fmt.Sprintf("pending unknown, %d active", active)
+	default:
+		res.Summary = "Queue lag within threshold; counts unknown"
+	}
+	return res
 }
 
 func classifyQueueLag(

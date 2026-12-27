@@ -115,27 +115,27 @@ func (h *historyConfig) validateExternal(hasView bool) error {
 	return nil
 }
 
-func (h *modelHistory[T]) HasExternalHistory() bool { return h.cfg.external != nil }
-func (h *modelHistory[T]) HasJournalHistory() bool  { return h.cfg.external == nil }
+func (h *modelHistory) HasExternalHistory() bool { return h.cfg.external != nil }
+func (h *modelHistory) HasJournalHistory() bool  { return h.cfg.external == nil }
 
-func (h *modelHistory[T]) ExternalHistorySource() HistorySource { return h.cfg.external }
+func (h *modelHistory) ExternalHistorySource() HistorySource { return h.cfg.external }
 
-func (h *modelHistory[T]) historyReadable(ctx context.Context) bool {
+func (h *modelHistory) historyReadable(ctx context.Context) bool {
 	return h.HasExternalHistory() || h.historyEnabled(ctx)
 }
 
-func (h *modelHistory[T]) verifyExternalRestoreVersion(
-	ctx context.Context, row T, input resource.Mutation, restore restoreVersion,
+func (h *modelHistory) verifyExternalRestoreVersion(
+	ctx context.Context, row any, input resource.Mutation, restore restoreVersion,
 ) error {
 	finder, ok := h.cfg.external.(HistoryVersionFinder)
 	if !ok || restore.externalID == "" {
 		return resource.ErrForbidden
 	}
-	id, err := h.s.id(reflect.ValueOf(row))
+	id, err := recordID(h.drv.key, h.drv.resourceKey, reflect.ValueOf(row))
 	if err != nil {
 		return err
 	}
-	entry, err := finder.Find(writeAuthorityContext(ctx), h.s.descriptor.Key, id, restore.externalID)
+	entry, err := finder.Find(writeAuthorityContext(ctx), h.drv.resourceKey, id, restore.externalID)
 	if errors.Is(err, resource.ErrNotFound) || errors.Is(err, resource.ErrForbidden) {
 		return err
 	}

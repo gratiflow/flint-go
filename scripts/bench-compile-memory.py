@@ -47,15 +47,15 @@ def run_toolexec(log_path: str, cmd: list[str]) -> int:
     elapsed = time.perf_counter() - started
 
     stderr_text = proc.stderr or ""
-    rss_mib = 0.0
+    rss_mib: float | None = None
     if system == "darwin":
         m = MACOS_RSS_RE.search(stderr_text)
         if m:
-            rss_mib = int(m.group(1)) / (1024.0 * 1024.0)
+            rss_mib = round(int(m.group(1)) / (1024.0 * 1024.0), 2)
     else:
         m = LINUX_RSS_RE.search(stderr_text)
         if m:
-            rss_mib = int(m.group(1)) / 1024.0
+            rss_mib = round(int(m.group(1)) / 1024.0, 2)
 
     # Forward real compiler/linker errors if the command failed.
     if proc.returncode != 0 and stderr_text:
@@ -65,7 +65,8 @@ def run_toolexec(log_path: str, cmd: list[str]) -> int:
         "tool": tool_name,
         "pkg": pkg,
         "output": out_path,
-        "rss_mib": round(rss_mib, 2),
+        "rss_mib": rss_mib,
+        "rss_parsed": rss_mib is not None,
         "wall_s": round(elapsed, 4),
         "exit_code": proc.returncode,
     }
@@ -103,7 +104,20 @@ def root_go_versions() -> tuple[str, str]:
     return go_directive, laravel_ver
 
 
-def host_metadata(go_bin: str) -> dict[str, object]:
+def git_dirty() -> bool | None:
+    proc = subprocess.run(
+        ["git", "status", "--porcelain"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    return bool(proc.stdout.strip())
+
+
+def host_metadata(go_bin: str, base_env: dict[str, str] | None = None) -> dict[str, object]:
     env_proc = subprocess.run(
         [go_bin, "env", "GOOS", "GOARCH", "GOMODCACHE"],
         capture_output=True,
@@ -112,13 +126,20 @@ def host_metadata(go_bin: str) -> dict[str, object]:
     )
     lines = [line.strip() for line in env_proc.stdout.splitlines()]
     _, laravel_ver = root_go_versions()
+    env_src = base_env if base_env is not None else os.environ
     return {
+        "bench_schema": 2,
         "sha": git_sha(),
+        "dirty": git_dirty(),
         "go": go_version(go_bin),
         "go_laravel": laravel_ver,
         "goos": lines[0] if len(lines) > 0 else "",
         "goarch": lines[1] if len(lines) > 1 else "",
         "gomodcache": lines[2] if len(lines) > 2 else "",
+        "gomemlimit": env_src.get("GOMEMLIMIT", ""),
+        "gomaxprocs": env_src.get("GOMAXPROCS", ""),
+        "goflags": env_src.get("GOFLAGS", ""),
+        "cache_mode": "isolated-warm-deps",
         "cpus": os.cpu_count() or 1,
         "platform": platform.platform(),
     }
@@ -215,12 +236,20 @@ def summarize_runs(runs: list[dict[str, object]]) -> dict[str, object]:
         vals = [float(r[key]) for r in runs]
         return round(max(vals), 2)
 
+    def opt_med(key: str) -> float | None:
+        vals = [float(r[key]) for r in runs if r[key] is not None]
+        return round(statistics.median(vals), 2) if len(vals) == len(runs) else None
+
+    def opt_mx(key: str) -> float | None:
+        vals = [float(r[key]) for r in runs if r[key] is not None]
+        return round(max(vals), 2) if len(vals) == len(runs) else None
+
     return {
         "runs": runs,
         "median_compile_rss_mib": med("compile_peak_rss_mib"),
         "max_compile_rss_mib": mx("compile_peak_rss_mib"),
-        "median_link_rss_mib": med("link_rss_mib"),
-        "max_link_rss_mib": mx("link_rss_mib"),
+        "median_link_rss_mib": opt_med("link_rss_mib"),
+        "max_link_rss_mib": opt_mx("link_rss_mib"),
         "median_compile_wall_s": med("compile_wall_s"),
         "median_total_wall_s": med("total_wall_s"),
         "archive_mib": runs[-1]["archive_mib"],
@@ -275,9 +304,14 @@ def run_build_measurement(
     all_compiles = [e for e in events if e["tool"] == "compile"]
     links = [e for e in events if e["tool"] == "link"]
 
-    compile_peak_rss = max((float(e["rss_mib"]) for e in target_compiles), default=0.0)
+    if any(e.get("rss_mib") is None for e in target_compiles):
+        raise RuntimeError("failed to parse cmd/compile maximum RSS from /usr/bin/time output")
+    if any(e.get("rss_mib") is None for e in links):
+        raise RuntimeError("failed to parse cmd/link maximum RSS from /usr/bin/time output")
+
+    compile_peak_rss = max(float(e["rss_mib"]) for e in target_compiles)
     compile_wall = sum(float(e["wall_s"]) for e in target_compiles)
-    link_rss = max((float(e["rss_mib"]) for e in links), default=0.0)
+    link_rss: float | None = max(float(e["rss_mib"]) for e in links) if links else None
     binary_mib = round(out_bin.stat().st_size / (1024.0 * 1024.0), 2) if out_bin.exists() else 0.0
 
     # Locate the compiled .a archives via go list -export.
@@ -297,7 +331,8 @@ def run_build_measurement(
         "compile_peak_rss_mib": round(compile_peak_rss, 2),
         "compile_invocations": len(all_compiles),
         "compile_wall_s": round(compile_wall, 3),
-        "link_rss_mib": round(link_rss, 2),
+        "link_invocations": len(links),
+        "link_rss_mib": round(link_rss, 2) if link_rss is not None else None,
         "total_wall_s": round(total_wall, 3),
         "archive_mib": nm["archive_mib"],
         "binary_mib": binary_mib,
@@ -644,26 +679,55 @@ def benchmark_synthetic(
     return summary
 
 
-def format_markdown(report: dict[str, object], baseline: dict[str, object] | None = None) -> str:
+def metadata_differences(meta: dict[str, object], baseline_meta: dict[str, object]) -> list[str]:
+    keys = ("go", "goos", "goarch", "go_laravel", "gomemlimit", "gomaxprocs", "goflags", "cache_mode", "dirty")
+    diffs = []
+    for k in keys:
+        old_val = baseline_meta.get(k)
+        new_val = meta.get(k)
+        if old_val is None and new_val is None:
+            continue
+        if old_val != new_val:
+            diffs.append(f"{k}: `{old_val}` vs `{new_val}`")
+    return diffs
+
+
+def validate_baseline(baseline: object) -> None:
+    # Reports written before partial results were introduced had no status.
+    if (not isinstance(baseline, dict) or baseline.get("status", "ok") != "ok"
+            or "error" in baseline or not isinstance(baseline.get("meta"), dict)
+            or not isinstance(baseline.get("results"), list) or not baseline["results"]):
+        raise ValueError("--compare requires a complete benchmark report")
+
+
+def format_markdown(
+    report: dict[str, object],
+    baseline: dict[str, object] | None = None,
+    allow_mismatch: bool = False,
+) -> str:
+    if baseline is not None:
+        validate_baseline(baseline)
     meta = report["meta"]
     lines = [
         "# Flint Compile Memory Benchmark",
         "",
-        f"- Commit: `{meta['sha']}`",
+        f"- Commit: `{meta['sha']}` (dirty: `{meta.get('dirty')}`)",
         f"- Go: `{meta['go']}` (`{meta['goos']}/{meta['goarch']}`, {meta['cpus']} CPUs)",
         f"- Laravel Go: `{meta.get('go_laravel', 'unknown')}`",
+        f"- Env: `GOMEMLIMIT={meta.get('gomemlimit', '') or '<unset>'}`, `GOMAXPROCS={meta.get('gomaxprocs', '') or '<unset>'}`, `GOFLAGS={meta.get('goflags', '') or '<unset>'}`",
         f"- Runs per scenario: `{report['runs']}`",
         "",
     ]
+    baseline_diffs: list[str] = []
     if baseline:
         bmeta = baseline.get("meta", {})
-        diffs = [
-            f"{k}: `{bmeta.get(k)}` vs `{meta.get(k)}`"
-            for k in ("go", "goos", "goarch", "go_laravel")
-            if bmeta.get(k) and meta.get(k) and bmeta.get(k) != meta.get(k)
-        ]
-        if diffs:
-            lines += [f"> Warning: baseline metadata differs ({', '.join(diffs)}).", ""]
+        baseline_diffs = metadata_differences(meta, bmeta)
+        if baseline_diffs:
+            lines += [
+                f"> Warning: baseline metadata differs ({', '.join(baseline_diffs)}). "
+                + ("Showing deltas because `--allow-mismatch` was set." if allow_mismatch else "Percentage deltas suppressed; pass `--allow-mismatch` to force."),
+                "",
+            ]
     base_by_name = {}
     if baseline:
         for item in baseline.get("results", []):
@@ -684,14 +748,21 @@ def format_markdown(report: dict[str, object], baseline: dict[str, object] | Non
         nm = item["nm"]
         name = item["scenario"]
         rss = item["median_compile_rss_mib"]
+        link_rss = item.get("median_link_rss_mib")
+        link_str = f"{link_rss:.1f}" if link_rss is not None else "n/a"
         if baseline and name in base_by_name:
             old = base_by_name[name]
             old_rss = old["median_compile_rss_mib"]
-            delta_pct = ((rss - old_rss) / old_rss * 100.0) if old_rss else 0.0
+            flags_differ = old.get("flags", []) != item.get("flags", [])
+            if (baseline_diffs or flags_differ) and not allow_mismatch:
+                delta_str = "n/a (mismatch)"
+            else:
+                delta_pct = ((rss - old_rss) / old_rss * 100.0) if old_rss else 0.0
+                delta_str = f"{delta_pct:+.1f}%"
             old_sym = old["nm"]["laravelmodel_text"]
             sym_delta = nm["laravelmodel_text"] - old_sym
             lines.append(
-                f"| `{name}` | {old_rss:.1f} → **{rss:.1f}** | {delta_pct:+.1f}% | "
+                f"| `{name}` | {old_rss:.1f} → **{rss:.1f}** | {delta_str} | "
                 f"{old['median_compile_wall_s']:.2f} → {item['median_compile_wall_s']:.2f} | "
                 f"{old['archive_mib']:.1f} → {item['archive_mib']:.1f} | "
                 f"{old_sym} → {nm['laravelmodel_text']} ({sym_delta:+d}) | "
@@ -707,11 +778,45 @@ def format_markdown(report: dict[str, object], baseline: dict[str, object] | Non
         else:
             lines.append(
                 f"| `{name}` | **{rss:.1f}** (max {item['max_compile_rss_mib']:.1f}) | "
-                f"{item['median_link_rss_mib']:.1f} | {item['median_compile_wall_s']:.2f} | "
+                f"{link_str} | {item['median_compile_wall_s']:.2f} | "
                 f"{item['archive_mib']:.1f} | {nm['laravelmodel_text']} / {nm['total_text']} | "
                 f"{nm['store_type_count']} |"
             )
     return "\n".join(lines) + "\n"
+
+
+VALID_SCENARIOS = {"starter", "synthetic"}
+
+
+def parse_model_counts(raw: str) -> list[int]:
+    counts: list[int] = []
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        try:
+            value = int(token)
+        except ValueError as exc:
+            raise SystemExit(f"invalid --models value {token!r}: must be a positive integer") from exc
+        if value < 1:
+            raise SystemExit(f"invalid --models value {value}: must be >= 1")
+        if value not in counts:
+            counts.append(value)
+    if not counts:
+        raise SystemExit("--models must specify at least one positive integer")
+    return counts
+
+
+def parse_extended_counts(raw: str, model_counts: list[int]) -> list[int]:
+    mode = raw.strip().lower()
+    if mode in ("", "default"):
+        targets = [c for c in (22, max(model_counts)) if c in model_counts and c >= 10]
+        return list(dict.fromkeys(targets))
+    if mode == "all":
+        return [c for c in model_counts if c >= 10]
+    if mode == "none":
+        return []
+    return parse_model_counts(raw)
 
 
 def main() -> int:
@@ -724,6 +829,11 @@ def main() -> int:
         help="Comma-separated synthetic model counts (default: 1,10,22).",
     )
     parser.add_argument(
+        "--extended-models",
+        default="default",
+        help="Model counts for extended scenarios (actions_repeaters, split5_p1): default (22 and max >= 10), all, none, or comma-separated ints.",
+    )
+    parser.add_argument(
         "--scenarios",
         default="starter,synthetic",
         help="Comma-separated scenario groups: starter,synthetic (default: starter,synthetic).",
@@ -732,6 +842,11 @@ def main() -> int:
     parser.add_argument("--out", help="Write full JSON report to path.")
     parser.add_argument("--md", help="Write Markdown summary to path.")
     parser.add_argument("--compare", help="Compare against a baseline JSON report.")
+    parser.add_argument(
+        "--allow-mismatch",
+        action="store_true",
+        help="Still print percentage deltas when --compare baseline metadata differs.",
+    )
     args, remainder = parser.parse_known_args()
 
     if args.toolexec_log:
@@ -739,17 +854,30 @@ def main() -> int:
             remainder = remainder[1:]
         return run_toolexec(args.toolexec_log, remainder)
 
+    if remainder:
+        raise SystemExit(f"unrecognized arguments: {' '.join(remainder)}")
     if args.runs < 1:
         raise SystemExit("--runs must be >= 1")
 
     selected = {s.strip() for s in args.scenarios.split(",") if s.strip()}
-    model_counts = [int(x.strip()) for x in args.models.split(",") if x.strip()]
+    unknown = sorted(selected - VALID_SCENARIOS)
+    if not selected or unknown:
+        raise SystemExit(
+            f"invalid --scenarios {args.scenarios!r}; allowed values: {', '.join(sorted(VALID_SCENARIOS))}"
+        )
+    model_counts = parse_model_counts(args.models) if "synthetic" in selected else []
+    extended_counts = parse_extended_counts(args.extended_models, model_counts) if "synthetic" in selected else []
 
     baseline = None
     if args.compare:
-        baseline = json.loads(Path(args.compare).read_text(encoding="utf-8"))
+        try:
+            baseline = json.loads(Path(args.compare).read_text(encoding="utf-8"))
+            validate_baseline(baseline)
+        except (OSError, ValueError) as exc:
+            raise SystemExit(str(exc)) from exc
 
     results: list[dict[str, object]] = []
+    error_message: str | None = None
     with tempfile.TemporaryDirectory(prefix="flint-compile-bench.") as tmp:
         tmp_root = Path(tmp)
         gocache = tmp_root / "gocache"
@@ -759,50 +887,70 @@ def main() -> int:
         base_env["GOCACHE"] = str(gocache)
         base_env["CGO_ENABLED"] = "0"
         base_env["GOWORK"] = "off"
+        meta = host_metadata(args.go_bin, base_env)
 
-        if "starter" in selected:
-            print("Running starter (default)...", file=sys.stderr, flush=True)
-            results.append(benchmark_starter(args.go_bin, args.runs, tmp_root, base_env, [], "starter_default"))
+        try:
+            if "starter" in selected:
+                print("Running starter (default)...", file=sys.stderr, flush=True)
+                results.append(benchmark_starter(args.go_bin, args.runs, tmp_root, base_env, [], "starter_default"))
 
-        if "synthetic" in selected:
-            for count in model_counts:
-                print(f"Running synthetic single_pkg_{count}...", file=sys.stderr, flush=True)
-                results.append(
-                    benchmark_synthetic(
-                        args.go_bin, args.runs, tmp_root, base_env,
-                        f"synth_single_{count}", count, False, 0, False, [],
+            if "synthetic" in selected:
+                for count in model_counts:
+                    print(f"Running synthetic single_pkg_{count}...", file=sys.stderr, flush=True)
+                    results.append(
+                        benchmark_synthetic(
+                            args.go_bin, args.runs, tmp_root, base_env,
+                            f"synth_single_{count}", count, False, 0, False, [],
+                        )
                     )
-                )
-            max_models = max(model_counts)
-            if max_models >= 10:
-                print(f"Running synthetic actions_repeaters_{max_models}...", file=sys.stderr, flush=True)
-                results.append(
-                    benchmark_synthetic(
-                        args.go_bin, args.runs, tmp_root, base_env,
-                        f"synth_actions_repeaters_{max_models}", max_models, True, 0, False, [],
+                for ext_count in extended_counts:
+                    print(f"Running synthetic actions_repeaters_{ext_count}...", file=sys.stderr, flush=True)
+                    results.append(
+                        benchmark_synthetic(
+                            args.go_bin, args.runs, tmp_root, base_env,
+                            f"synth_actions_repeaters_{ext_count}", ext_count, True, 0, False, [],
+                        )
                     )
-                )
-                print(f"Running synthetic split5_p1_{max_models}...", file=sys.stderr, flush=True)
-                results.append(
-                    benchmark_synthetic(
-                        args.go_bin, args.runs, tmp_root, base_env,
-                        f"synth_split5_p1_{max_models}", max_models, False, 5, False, ["-p=1"],
+                    print(f"Running synthetic split5_p1_{ext_count}...", file=sys.stderr, flush=True)
+                    results.append(
+                        benchmark_synthetic(
+                            args.go_bin, args.runs, tmp_root, base_env,
+                            f"synth_split5_p1_{ext_count}", ext_count, False, 5, False, ["-p=1"],
+                        )
                     )
-                )
-                print("Running synthetic duplicate_type_10...", file=sys.stderr, flush=True)
-                results.append(
-                    benchmark_synthetic(
-                        args.go_bin, args.runs, tmp_root, base_env,
-                        "synth_duplicate_10", 10, False, 0, True, [],
+                if extended_counts:
+                    print("Running synthetic duplicate_type_10...", file=sys.stderr, flush=True)
+                    results.append(
+                        benchmark_synthetic(
+                            args.go_bin, args.runs, tmp_root, base_env,
+                            "synth_duplicate_10", 10, False, 0, True, [],
+                        )
                     )
-                )
+        except Exception as exc:
+            error_message = str(exc)
+            if args.out and results:
+                partial = {
+                    "status": "partial",
+                    "error": error_message,
+                    "meta": meta,
+                    "runs": args.runs,
+                    "results": results,
+                }
+                out_path = Path(args.out)
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path.write_text(json.dumps(partial, indent=2) + "\n", encoding="utf-8")
+            raise
+
+    if not results:
+        raise SystemExit("no benchmark scenarios produced results")
 
     report = {
-        "meta": host_metadata(args.go_bin),
+        "status": "ok",
+        "meta": meta,
         "runs": args.runs,
         "results": results,
     }
-    md = format_markdown(report, baseline)
+    md = format_markdown(report, baseline, allow_mismatch=args.allow_mismatch)
     if args.out:
         out_path = Path(args.out)
         out_path.parent.mkdir(parents=True, exist_ok=True)

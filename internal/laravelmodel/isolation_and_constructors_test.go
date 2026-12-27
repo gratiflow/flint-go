@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
@@ -72,58 +73,231 @@ func dualCategoryBaseDef(key, title string) resource.Definition[dualCategory] {
 	}
 }
 
-func TestOptionConstructorsFailClosed(t *testing.T) {
+func TestOptionStructLiteralsMatchConstructors(t *testing.T) {
 	t.Parallel()
 
 	allow := func(context.Context, resource.Operation, *dualCategory) error { return nil }
 	scope := func(_ context.Context, q *model.Builder[dualCategory]) *model.Builder[dualCategory] { return q }
+	allowOp := func(context.Context) error { return nil }
+	allowView := func(context.Context, dualCategory) error { return nil }
 
-	cases := []struct {
-		name string
-		opts laravelmodel.Options[dualCategory]
-		want string
+	// 1. Bare zero Export/Import literals fail with the exact same validation error as empty constructors.
+	for _, tc := range []struct {
+		name    string
+		factory laravelmodel.Options[dualCategory]
+		literal laravelmodel.Options[dualCategory]
 	}{
 		{
 			name: "zero ExportOptions",
-			opts: laravelmodel.Options[dualCategory]{
-				Scope:     scope,
-				Authorize: allow,
-				Export:    &laravelmodel.ExportOptions[dualCategory]{},
+			factory: laravelmodel.Options[dualCategory]{
+				Scope: scope, Authorize: allow, Export: laravelmodel.Export[dualCategory](),
 			},
-			want: "operations.Export",
+			literal: laravelmodel.Options[dualCategory]{
+				Scope: scope, Authorize: allow, Export: &laravelmodel.ExportOptions[dualCategory]{},
+			},
 		},
 		{
 			name: "zero ImportOptions",
-			opts: laravelmodel.Options[dualCategory]{
-				Scope:     scope,
-				Authorize: allow,
-				Import:    &laravelmodel.ImportOptions[dualCategory]{},
+			factory: laravelmodel.Options[dualCategory]{
+				Scope: scope, Authorize: allow, Import: laravelmodel.Import[dualCategory](),
 			},
-			want: "operations.Import",
-		},
-		{
-			name: "zero HistoryOptions",
-			opts: laravelmodel.Options[dualCategory]{
-				Scope:     scope,
-				Authorize: allow,
-				History:   &laravelmodel.HistoryOptions[dualCategory]{},
+			literal: laravelmodel.Options[dualCategory]{
+				Scope: scope, Authorize: allow, Import: &laravelmodel.ImportOptions[dualCategory]{},
 			},
-			want: "history.For",
 		},
-	}
-
-	for _, tc := range cases {
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			def := dualCategoryBaseDef("dual-check", "Dual Check")
-			_, err := laravelmodel.Compile(def, tc.opts)
-			if err == nil {
-				t.Fatalf("expected error for %s, got nil", tc.name)
+			_, ferr := laravelmodel.Compile(def, tc.factory)
+			_, lerr := laravelmodel.Compile(def, tc.literal)
+			if ferr == nil || lerr == nil {
+				t.Fatalf("expected both factory and bare literal to fail validation: factory=%v literal=%v", ferr, lerr)
 			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("expected error mentioning %q, got %v", tc.want, err)
+			if ferr.Error() != lerr.Error() {
+				t.Fatalf("validation error mismatch: factory=%q literal=%q", ferr.Error(), lerr.Error())
 			}
 		})
+	}
+
+	// 2. Configured struct literals and bare &HistoryOptions{} match constructor execution end-to-end.
+	verifyOptionLiteralExecutionParity(t, scope, allow, allowOp, allowView)
+}
+
+func verifyOptionLiteralExecutionParity(
+	t *testing.T,
+	scope func(context.Context, *model.Builder[dualCategory]) *model.Builder[dualCategory],
+	allow func(context.Context, resource.Operation, *dualCategory) error,
+	allowOp func(context.Context) error,
+	allowView func(context.Context, dualCategory) error,
+) {
+	t.Helper()
+	conn, err := db.Open(db.Config{
+		URL:            "sqlite:" + filepath.Join(t.TempDir(), "option_literals.sqlite"),
+		MaxConnections: 1,
+	}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := db.Exec(conn.Context(t.Context()), `CREATE TABLE dual_categories (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		revision INTEGER NOT NULL DEFAULT 1,
+		name TEXT NOT NULL,
+		code TEXT NOT NULL UNIQUE,
+		priority INTEGER NOT NULL DEFAULT 0,
+		internal_note TEXT NOT NULL DEFAULT '',
+		archived INTEGER NOT NULL DEFAULT 0
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	const seedSQL = `INSERT INTO dual_categories
+		(id, revision, name, code, priority, internal_note, archived)
+		VALUES (1, 1, 'Alpha', 'alpha', 10, '', 0)`
+	if _, err := db.Exec(conn.Context(t.Context()), seedSQL); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := accesscheck.Bind(conn.Context(t.Context()), dualAllowAllDecision{})
+	ctx, journal := journalFixture(t, ctx)
+
+	def := dualCategoryBaseDef("parity-categories", "Parity Categories")
+
+	// 2a. Factory vs fluent struct literal for Export + Import + configured History.
+	factoryCompiled, err := laravelmodel.Compile(def, laravelmodel.Options[dualCategory]{
+		Scope:     scope,
+		Authorize: allow,
+		Export:    laravelmodel.Export[dualCategory]().Fields("id", "name").Formats(excel.CSV).Authorize(allowOp),
+		Import: laravelmodel.Import[dualCategory]().
+			Fields("code", "name").MatchBy("code").
+			AllowCreate().AllowUpdate().Formats(excel.CSV).Authorize(allowOp),
+		History: laravelmodel.History[dualCategory]().Fields("name").AuthorizeView(allowView),
+	})
+	if err != nil {
+		t.Fatalf("compile factory pair: %v", err)
+	}
+	literalCompiled, err := laravelmodel.Compile(def, laravelmodel.Options[dualCategory]{
+		Scope:     scope,
+		Authorize: allow,
+		Export:    (&laravelmodel.ExportOptions[dualCategory]{}).Fields("id", "name").Formats(excel.CSV).Authorize(allowOp),
+		Import: (&laravelmodel.ImportOptions[dualCategory]{}).
+			Fields("code", "name").MatchBy("code").
+			AllowCreate().AllowUpdate().Formats(excel.CSV).Authorize(allowOp),
+		History: (&laravelmodel.HistoryOptions[dualCategory]{}).Fields("name").AuthorizeView(allowView),
+	})
+	if err != nil {
+		t.Fatalf("compile fluent literal pair: %v", err)
+	}
+
+	verifyExportLiteralParity(t, ctx, factoryCompiled, literalCompiled)
+	verifyImportLiteralParity(t, ctx, factoryCompiled, literalCompiled)
+	verifyHistoryLiteralParity(t, ctx, journal, scope, allow, factoryCompiled, literalCompiled)
+}
+
+func verifyExportLiteralParity(t *testing.T, ctx context.Context, factoryCompiled, literalCompiled laravelmodel.Compiled) {
+	t.Helper()
+	var factoryCSV, literalCSV bytes.Buffer
+	fExp := asCap[laravelmodel.Exportable](t, factoryCompiled)
+	lExp := asCap[laravelmodel.Exportable](t, literalCompiled)
+	fScope, err := fExp.AuthorizeExport(ctx)
+	if err != nil {
+		t.Fatalf("factory AuthorizeExport: %v", err)
+	}
+	lScope, err := lExp.AuthorizeExport(ctx)
+	if err != nil {
+		t.Fatalf("literal AuthorizeExport: %v", err)
+	}
+	fCount, err := fExp.Export(ctx, resource.Query{Page: 1}, laravelmodel.ExportSelection{}, excel.CSV, fScope, &factoryCSV, 10)
+	if err != nil {
+		t.Fatalf("factory Export: %v", err)
+	}
+	lCount, err := lExp.Export(ctx, resource.Query{Page: 1}, laravelmodel.ExportSelection{}, excel.CSV, lScope, &literalCSV, 10)
+	if err != nil {
+		t.Fatalf("literal Export: %v", err)
+	}
+	if fCount != 1 || lCount != 1 || factoryCSV.String() != literalCSV.String() {
+		t.Fatalf("export mismatch: factory=(%d,%q) literal=(%d,%q)", fCount, factoryCSV.String(), lCount, literalCSV.String())
+	}
+}
+
+func verifyImportLiteralParity(t *testing.T, ctx context.Context, factoryCompiled, literalCompiled laravelmodel.Compiled) {
+	t.Helper()
+	csvIn := "code,name\nalpha,Alpha Updated\nbeta,Beta New\n"
+	fPrevFn, err := asCap[laravelmodel.Importable](t, factoryCompiled).PrepareImport(ctx)
+	if err != nil {
+		t.Fatalf("factory PrepareImport: %v", err)
+	}
+	lPrevFn, err := asCap[laravelmodel.Importable](t, literalCompiled).PrepareImport(ctx)
+	if err != nil {
+		t.Fatalf("literal PrepareImport: %v", err)
+	}
+	fPrev, err := fPrevFn(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csvIn), Size: int64(len(csvIn))})
+	if err != nil {
+		t.Fatalf("factory import preview: %v", err)
+	}
+	lPrev, err := lPrevFn(importing.Request{Format: excel.CSV, Reader: strings.NewReader(csvIn), Size: int64(len(csvIn))})
+	if err != nil {
+		t.Fatalf("literal import preview: %v", err)
+	}
+	if fPrev.Create != 1 || fPrev.Update != 1 ||
+		lPrev.Create != fPrev.Create || lPrev.Update != fPrev.Update || lPrev.ErrorCount != 0 {
+		t.Fatalf("import preview mismatch: factory=%+v literal=%+v", fPrev, lPrev)
+	}
+}
+
+func verifyHistoryLiteralParity(
+	t *testing.T,
+	ctx context.Context,
+	journal *audit.Journal,
+	scope func(context.Context, *model.Builder[dualCategory]) *model.Builder[dualCategory],
+	allow func(context.Context, resource.Operation, *dualCategory) error,
+	factoryCompiled, literalCompiled laravelmodel.Compiled,
+) {
+	t.Helper()
+	fHist := asCap[laravelmodel.Auditable](t, factoryCompiled)
+	lHist := asCap[laravelmodel.Auditable](t, literalCompiled)
+	fAcc, err := fHist.HistoryAccess(ctx, "1")
+	if err != nil {
+		t.Fatalf("factory HistoryAccess: %v", err)
+	}
+	lAcc, err := lHist.HistoryAccess(ctx, "1")
+	if err != nil {
+		t.Fatalf("literal HistoryAccess: %v", err)
+	}
+	if !slices.Equal(fAcc.Fields, lAcc.Fields) || fAcc.Current["name"] != lAcc.Current["name"] {
+		t.Fatalf("configured history access mismatch: factory=%+v literal=%+v", fAcc, lAcc)
+	}
+
+	// 2b. Bare zero &HistoryOptions{} vs History[T](): both compile, log metadata-only events, and forbid view.
+	bareFactoryDef := dualCategoryBaseDef("bare-hist-factory", "Bare Factory")
+	bareFactory, err := laravelmodel.Compile(bareFactoryDef, laravelmodel.Options[dualCategory]{
+		Scope: scope, Authorize: allow, History: laravelmodel.History[dualCategory](),
+	})
+	if err != nil {
+		t.Fatalf("compile bare factory history: %v", err)
+	}
+	bareLiteralDef := dualCategoryBaseDef("bare-hist-literal", "Bare Literal")
+	bareLiteral, err := laravelmodel.Compile(bareLiteralDef, laravelmodel.Options[dualCategory]{
+		Scope: scope, Authorize: allow, History: &laravelmodel.HistoryOptions[dualCategory]{},
+	})
+	if err != nil {
+		t.Fatalf("compile bare literal history: %v", err)
+	}
+	if _, err := asCap[laravelmodel.Auditable](t, bareFactory).HistoryAccess(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("bare factory HistoryAccess: got %v, want ErrForbidden", err)
+	}
+	if _, err := asCap[laravelmodel.Auditable](t, bareLiteral).HistoryAccess(ctx, "1"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("bare literal HistoryAccess: got %v, want ErrForbidden", err)
+	}
+	if _, err := bareLiteral.Create(ctx, resource.Mutation{Values: map[string]json.RawMessage{
+		"name": json.RawMessage(`"Gamma"`),
+		"code": json.RawMessage(`"gamma"`),
+	}}); err != nil {
+		t.Fatalf("bare literal history Create: %v", err)
+	}
+	page, err := journal.List(ctx, audit.Filter{Resource: "bare-hist-literal", Snapshots: true})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Kind != audit.Created || len(page.Entries[0].After) != 0 {
+		t.Fatalf("bare literal history journal entries = %+v, err = %v", page.Entries, err)
 	}
 }
 

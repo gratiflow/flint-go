@@ -65,16 +65,13 @@ func (u twoFactorUser) TwoFactorCredentials() *auth.TwoFactorCredentials {
 	return &u.TwoFactor.Value
 }
 
-func twoFactorClientFS(t *testing.T, extraPages ...string) fstest.MapFS {
+func twoFactorClientFS(t *testing.T) fstest.MapFS {
 	t.Helper()
-	basePages := []string{
+	pages := []string{
 		"Flint/Root", "Flint/Error", "Flint/Dashboard", "Flint/Settings/Index",
 		"Flint/Settings/Appearance", "Flint/Settings/Security", "Flint/Guest",
 		"Flint/Resources/Index", "Flint/Resources/Form",
 	}
-	pages := make([]string, 0, len(basePages)+len(extraPages))
-	pages = append(pages, basePages...)
-	pages = append(pages, extraPages...)
 	encodedPages, err := json.Marshal(pages)
 	if err != nil {
 		t.Fatalf("marshal manifest pages: %v", err)

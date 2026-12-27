@@ -40,68 +40,6 @@ func importScalar(v reflect.Value) string {
 	}
 }
 
-// Match in the same scoped collection as the resource list, including the
-// trash so a reserved key is never interpreted as a create or restore.
-func (m *modelImporter[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
-	q, err := m.s.mutationScope(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return m.s.visible(ctx, q)
-}
-
-func (m *modelImporter[T]) importMatches(ctx context.Context, batch []*importLine) ([][]T, error) {
-	o := &m.cfg
-	matches := make([][]T, len(batch))
-	wanted := make(map[string][]int, len(batch))
-	for i, l := range batch {
-		if l.Status == "" {
-			key := importKey(o.match, l.keys)
-			wanted[key] = append(wanted[key], i)
-		}
-	}
-	if len(wanted) == 0 {
-		return matches, nil
-	}
-	q, err := m.importQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, alias := range o.aliases {
-		q = q.With(o.columns[alias.key].projection.name)
-	}
-	q = q.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
-		for _, l := range batch {
-			if l.Status != "" {
-				continue
-			}
-			group = group.OrWhereGroup(func(pair *model.Builder[T]) *model.Builder[T] {
-				for _, key := range o.match {
-					c := o.columns[key]
-					if p := c.projection; p != nil {
-						pair = matchProjection(pair, p, l.Values[key], l.keys[key])
-					} else {
-						pair = pair.WhereEq(c.field.Column, l.values[c.field.Column])
-					}
-				}
-				return pair
-			})
-		}
-		return group
-	})
-	rows, err := q.Limit(importQueryLimit + 1).Get(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) > importQueryLimit {
-		return nil, importing.ErrLimit
-	}
-	for _, row := range rows {
-		m.collectMatch(row, wanted, batch, matches)
-	}
-	return matches, nil
-}
-
 // Check the original spelling too. A legacy SKU may include spaces, and
 // matching both spellings must produce a conflict rather than pick a row.
 func matchProjection[T any](q *model.Builder[T], p *relationProjection, raw, trimmed string) *model.Builder[T] {
@@ -111,15 +49,6 @@ func matchProjection[T any](q *model.Builder[T], p *relationProjection, raw, tri
 	return q.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
 		return group.WhereRelationEq(p.name, p.column, trimmed).OrWhereRelationEq(p.name, p.column, raw)
 	})
-}
-
-func (m *modelImporter[T]) collectMatch(row T, wanted map[string][]int, batch []*importLine, matches [][]T) {
-	indices := m.cfg.matchIndices(reflect.ValueOf(row), wanted, batch)
-	for _, i := range indices {
-		if len(matches[i]) < 2 {
-			matches[i] = append(matches[i], row)
-		}
-	}
 }
 
 func (o *importConfig) matchIndices(rv reflect.Value, wanted map[string][]int, batch []*importLine) []int {
@@ -163,7 +92,7 @@ func sameSpelling(input, padded map[string]string) bool {
 // Let the database compare each unique value using the column's actual
 // collation. Project the input position only, so the caller never learns
 // another record's ID or values. Use one statement per field and batch.
-func (m *modelImporter[T]) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]T) error {
+func (m *modelImporter) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]any) error {
 	o := &m.cfg
 	// A conflict on one field must not hide violations on later fields.
 	var candidates []int
@@ -176,25 +105,23 @@ func (m *modelImporter[T]) checkImportUnique(ctx context.Context, batch []*impor
 		return nil
 	}
 	for _, key := range o.unique {
-		base, err := m.importQuery(ctx)
+		var conflicts *db.Query
+		column := o.columns[key].field.Column
+		arm, err := m.drv.uniqueField(ctx, column)
 		if err != nil {
 			return err
 		}
-		var conflicts *db.Query
-		column := o.columns[key].field.Column
 		for _, i := range candidates {
 			line := batch[i]
-			if _, ok := line.values[column]; !ok {
+			val, ok := line.values[column]
+			if !ok {
 				continue // A derived slug is only assigned on creation.
 			}
-			q := base.WhereEq(column, line.values[column])
+			var excludeID any
 			if existing := matches[i]; len(existing) == 1 {
-				id := reflect.ValueOf(existing[0]).FieldByIndex(m.s.key.index)
-				q = q.WhereNe(m.s.key.field.Column, id.Interface())
+				excludeID = reflect.ValueOf(existing[0]).FieldByIndex(m.drv.key.index).Interface()
 			}
-			// The arithmetic context lets PostgreSQL infer an integer bind
-			// parameter even when every arm of the UNION is parameterized.
-			check := q.Select().SelectRaw("? + 0 AS input_index", i).Distinct()
+			check := arm(val, excludeID, i)
 			if conflicts == nil {
 				conflicts = check
 			} else {

@@ -644,9 +644,10 @@ grows:
    Splitting packages reduces per-process memory, but by default `go build`
    compiles multiple packages in parallel, stacking their RAM peaks. Limiting
    package concurrency keeps peak RSS bounded to one (or two) domain packages
-   at a time. On Go 1.27.5 (`make bench-compile-memory`), registering 22
-   distinct models drops from **~3.29 GiB** peak compile RSS in a single package
-   to **~885 MiB** across 5 domain packages with `go build -p=1`.
+   at a time. On Go 1.27.5 with Laravel Go `v0.7.0` (`make bench-compile-memory`),
+   registering 22 distinct models drops from **~3,451 MiB (~3.37 GiB)** peak
+   compile RSS in a single package to **~918 MiB** across 5 domain packages
+   with `go build -p=1`.
 3. **Keep Docker builds lean on small hosts.**
    - Prefer `github.com/gratiflow/flint-go-assets/{react,vue}` when you do not
      need custom frontend components so your Docker build needs no Node.js stage

@@ -44,20 +44,6 @@ type exportProjection struct {
 	schemaFP  resolvedFieldPolicy
 }
 
-type exportEngine interface {
-	CanQueueExport() bool
-	ExportFormats() []excel.Format
-	ExportFields() []string
-	ExportFieldsFor(ctx context.Context) ([]string, error)
-	ExportMaxSelected() int
-	ExportLimits() (int, int64)
-	AuthorizeExport(ctx context.Context) (string, error)
-	ValidateExport(ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string) error
-	Export(
-		ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
-	) (int, error)
-}
-
 type exportConfig struct {
 	keys         []string
 	formats      []excel.Format
@@ -72,13 +58,12 @@ type exportConfig struct {
 
 // ExportOptions declares the allowed projection for one resource's list operation.
 type ExportOptions[T any] struct {
-	cfg  exportConfig
-	bind func(*store[T]) (exportEngine, error)
+	cfg exportConfig
 }
 
 // Export opts in to downloading a model-backed collection.
 func Export[T any]() *ExportOptions[T] {
-	return &ExportOptions[T]{bind: bindModelExporter[T]}
+	return &ExportOptions[T]{}
 }
 
 // Fields declares the readable list fields in file order.
@@ -124,15 +109,123 @@ func (s *store[T]) bindExport() error {
 	if s.options.Export == nil {
 		return nil
 	}
-	if s.options.Export.bind == nil {
-		return errors.New("export options must be created with operations.Export")
-	}
-	exporter, err := s.options.Export.bind(s)
-	if err != nil {
+	cfg := s.options.Export.cfg
+	if err := cfg.compile(s.fields, s.options.AccessScopes != nil); err != nil {
 		return err
 	}
-	s.exporter = exporter
+	drv := exportDriver{
+		key:             s.key,
+		resourceKey:     s.descriptor.Key,
+		hasAccessScopes: s.options.AccessScopes != nil,
+		authorizeOp:     s.Authorize,
+		authorizeExport: func(ctx context.Context) error { return s.options.Authorize(ctx, resource.Export, nil) },
+		permissionKey:   s.permissionKey,
+		schemaPolicy:    s.schemaFieldPolicy,
+		validBatchID:    s.validBatchID,
+		exactScope: func(ctx context.Context, raw any) (string, error) {
+			row, ok := raw.(T)
+			if !ok {
+				return "", errors.New("unexpected export record type")
+			}
+			return s.exactScope(ctx, row)
+		},
+		recordPolicy: func(ctx context.Context, fp resolvedFieldPolicy, raw any) (resolvedFieldPolicy, error) {
+			row, ok := raw.(T)
+			if !ok {
+				return resolvedFieldPolicy{}, errors.New("unexpected export record type")
+			}
+			return s.recordFieldPolicy(ctx, fp, row)
+		},
+		prepareAndStream: s.exportStream,
+	}
+	s.exporter = &modelExporter{drv: drv, cfg: cfg}
 	return nil
+}
+
+func (s *store[T]) exportQueryFor(
+	ctx context.Context, filters map[string]string, scope string, fp resolvedFieldPolicy,
+) (*model.Builder[T], error) {
+	filtered, trashedMode, err := s.trashFilter(filters)
+	if err != nil {
+		return nil, err
+	}
+	query, err := s.listQueryForMode(ctx, filtered, trashedMode, fp)
+	if err != nil {
+		return nil, err
+	}
+	if s.options.AccessScopeQuery == nil {
+		if scope != "" {
+			return nil, resource.ErrForbidden
+		}
+		return query, nil
+	}
+	ref, err := exportScope(scope)
+	if err != nil {
+		return nil, err
+	}
+	// listQuery already restricts rows to the list policy. Intersect that SQL
+	// predicate with the one partition approved for the export.
+	predicate, err := s.accessScopePredicate(ctx, []rbac.ScopeRef{ref})
+	if err != nil {
+		return nil, err
+	}
+	if predicate == nil {
+		return nil, resource.ErrForbidden
+	}
+	return query.WhereExists(predicate), nil
+}
+
+func (s *store[T]) exportStream(
+	ctx context.Context,
+	q resource.Query,
+	selection ExportSelection,
+	scope string,
+	fp resolvedFieldPolicy,
+	mapRow func(context.Context, any) (excel.Row, error),
+	stream func(ctx context.Context, rows iter.Seq2[excel.Row, error]) (int, error),
+) (int, error) {
+	builder, err := s.orderedFor(q.Sort, fp, func() (*model.Builder[T], error) {
+		return s.exportQueryFor(ctx, q.Filters, scope, fp)
+	})
+	if err != nil {
+		return 0, err
+	}
+	if selection.RecordIDs != nil {
+		builder = builder.WhereIn(s.key.field.Column, selection.RecordIDs)
+	}
+	if stream == nil {
+		return 0, nil
+	}
+	run := func(runCtx context.Context, b *model.Builder[T]) (int, error) {
+		return stream(runCtx, laravel.Rows(runCtx, b, func(row T) (excel.Row, error) {
+			return mapRow(runCtx, row)
+		}))
+	}
+	if s.options.AccessScopes == nil && selection.RecordIDs == nil {
+		return run(ctx, builder)
+	}
+	// Scope may pin a tenant connection with On. Bind both the cursor and
+	// AccessScopes to its transaction so nested SQL fails with db.ErrCursorOpen
+	// instead of waiting for another connection from an exhausted pool.
+	conn, err := s.scopeConnection(ctx, builder)
+	if err != nil {
+		return 0, err
+	}
+	conn = conn.Within(ctx)
+	write := func(tx context.Context) (int, error) {
+		return run(tx, builder.On(db.From(tx)))
+	}
+	// PostgreSQL may reject a route-safe UUID or a Go integer wider than
+	// its SQL column. Isolate invalid parameters from the caller's transaction.
+	checkIDs := selection.RecordIDs != nil && conn.Dialect() == db.Postgres
+	if !checkIDs && (conn.InTransaction() || s.options.AccessScopes == nil) {
+		return write(conn.Context(ctx))
+	}
+	n, err := db.TransactionValue(conn.Context(ctx), write)
+	if checkIDs && db.FailureOf(err) == db.InvalidValue {
+		return 0, resource.ErrInvalidQuery
+	}
+	return n, err
 }
 
 func (s *store[T]) CanQueueExport() bool {
@@ -371,27 +464,38 @@ func matchingExportRows(rows iter.Seq2[excel.Row, error]) iter.Seq2[excel.Row, e
 	}
 }
 
-type modelExporter[T any] struct {
-	s   *store[T]
+type exportDriver struct {
+	key              binding
+	resourceKey      string
+	hasAccessScopes  bool
+	authorizeOp      func(context.Context, resource.Operation) error
+	authorizeExport  func(context.Context) error
+	permissionKey    func(resource.Operation) string
+	schemaPolicy     func(context.Context) (resolvedFieldPolicy, error)
+	validBatchID     func(string) bool
+	exactScope       func(context.Context, any) (string, error)
+	recordPolicy     func(context.Context, resolvedFieldPolicy, any) (resolvedFieldPolicy, error)
+	prepareAndStream func(
+		ctx context.Context, q resource.Query, selection ExportSelection, scope string,
+		fp resolvedFieldPolicy,
+		mapRow func(context.Context, any) (excel.Row, error),
+		stream func(ctx context.Context, rows iter.Seq2[excel.Row, error]) (int, error),
+	) (int, error)
+}
+
+type modelExporter struct {
+	drv exportDriver
 	cfg exportConfig
 }
 
-func bindModelExporter[T any](s *store[T]) (exportEngine, error) {
-	cfg := s.options.Export.cfg
-	if err := cfg.compile(s.fields, s.options.AccessScopes != nil); err != nil {
-		return nil, err
-	}
-	return &modelExporter[T]{s: s, cfg: cfg}, nil
-}
+func (e *modelExporter) CanQueueExport() bool          { return e.cfg.queue }
+func (e *modelExporter) ExportFormats() []excel.Format { return slices.Clone(e.cfg.formats) }
+func (e *modelExporter) ExportFields() []string        { return slices.Clone(e.cfg.keys) }
+func (e *modelExporter) ExportMaxSelected() int        { return e.cfg.maxSelected() }
+func (e *modelExporter) ExportLimits() (int, int64)    { return e.cfg.maxRows, e.cfg.maxBytes }
 
-func (e *modelExporter[T]) CanQueueExport() bool          { return e.cfg.queue }
-func (e *modelExporter[T]) ExportFormats() []excel.Format { return slices.Clone(e.cfg.formats) }
-func (e *modelExporter[T]) ExportFields() []string        { return slices.Clone(e.cfg.keys) }
-func (e *modelExporter[T]) ExportMaxSelected() int        { return e.cfg.maxSelected() }
-func (e *modelExporter[T]) ExportLimits() (int, int64)    { return e.cfg.maxRows, e.cfg.maxBytes }
-
-func (e *modelExporter[T]) ExportFieldsFor(ctx context.Context) ([]string, error) {
-	fp, err := e.s.schemaFieldPolicy(ctx)
+func (e *modelExporter) ExportFieldsFor(ctx context.Context) ([]string, error) {
+	fp, err := e.drv.schemaPolicy(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -399,11 +503,11 @@ func (e *modelExporter[T]) ExportFieldsFor(ctx context.Context) ([]string, error
 	return slices.Clone(keys), nil
 }
 
-func (e *modelExporter[T]) AuthorizeExport(ctx context.Context) (string, error) {
+func (e *modelExporter) AuthorizeExport(ctx context.Context) (string, error) {
 	if !accesscheck.AllowsMutation(ctx) {
 		return "", resource.ErrForbidden
 	}
-	if err := e.s.Authorize(ctx, resource.List); err != nil {
+	if err := e.drv.authorizeOp(ctx, resource.List); err != nil {
 		return "", err
 	}
 	var (
@@ -423,14 +527,14 @@ func (e *modelExporter[T]) AuthorizeExport(ctx context.Context) (string, error) 
 	}
 	if decision := accesscheck.From(ctx); decision != nil {
 		for _, op := range []resource.Operation{resource.List, resource.Export} {
-			if err := decision.Check(ctx, e.s.permissionKey(op), refs...); err != nil {
+			if err := decision.Check(ctx, e.drv.permissionKey(op), refs...); err != nil {
 				return scope, err
 			}
 		}
 	} else if e.cfg.policy == nil {
 		return scope, resource.ErrForbidden
 	}
-	if err := e.s.options.Authorize(ctx, resource.Export, nil); err != nil {
+	if err := e.drv.authorizeExport(ctx); err != nil {
 		return scope, err
 	}
 	if e.cfg.policy != nil {
@@ -438,7 +542,7 @@ func (e *modelExporter[T]) AuthorizeExport(ctx context.Context) (string, error) 
 			return scope, err
 		}
 	}
-	fp, err := e.s.schemaFieldPolicy(ctx)
+	fp, err := e.drv.schemaPolicy(ctx)
 	if err != nil {
 		return scope, err
 	}
@@ -448,98 +552,69 @@ func (e *modelExporter[T]) AuthorizeExport(ctx context.Context) (string, error) 
 	return scope, nil
 }
 
-func (e *modelExporter[T]) ValidateExport(
+func (e *modelExporter) ValidateExport(
 	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string,
 ) error {
-	_, _, err := e.prepareExport(ctx, q, selection, format, scope)
+	projection, err := e.prepareProjection(ctx, selection, format)
+	if err != nil {
+		return err
+	}
+	_, err = e.drv.prepareAndStream(ctx, q, selection, scope, projection.schemaFP, nil, nil)
 	return err
 }
 
-func (e *modelExporter[T]) prepareExport(
-	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string,
-) (*model.Builder[T], exportProjection, error) {
+func (e *modelExporter) prepareProjection(
+	ctx context.Context, selection ExportSelection, format excel.Format,
+) (exportProjection, error) {
 	if !slices.Contains(e.cfg.formats, format) {
-		return nil, exportProjection{}, resource.ErrInvalidQuery
+		return exportProjection{}, resource.ErrInvalidQuery
 	}
-	fp, err := e.s.schemaFieldPolicy(ctx)
+	fp, err := e.drv.schemaPolicy(ctx)
 	if err != nil {
-		return nil, exportProjection{}, err
+		return exportProjection{}, err
 	}
-	projection, err := e.cfg.projectionFor(selection, fp, e.s.validBatchID)
-	if err != nil {
-		return nil, exportProjection{}, err
-	}
-	builder, err := e.s.orderedFor(q.Sort, projection.schemaFP, func() (*model.Builder[T], error) {
-		return e.exportQueryFor(ctx, q.Filters, scope, projection.schemaFP)
-	})
-	if err != nil {
-		return nil, exportProjection{}, err
-	}
-	if selection.RecordIDs != nil {
-		builder = builder.WhereIn(e.s.key.field.Column, selection.RecordIDs)
-	}
-	return builder, projection, nil
+	return e.cfg.projectionFor(selection, fp, e.drv.validBatchID)
 }
 
-func (e *modelExporter[T]) Export(
+func (e *modelExporter) Export(
 	ctx context.Context, q resource.Query, selection ExportSelection, format excel.Format, scope string, dst io.Writer, limit int,
 ) (int, error) {
 	maxRows, _ := e.ExportLimits()
 	if limit <= 0 || limit > maxRows || (dst == nil && selection.Observe == nil) {
 		return 0, resource.ErrInvalidQuery
 	}
-	builder, projection, err := e.prepareExport(ctx, q, selection, format, scope)
+	projection, err := e.prepareProjection(ctx, selection, format)
 	if err != nil {
 		return 0, err
 	}
-	if e.s.options.AccessScopes == nil && selection.RecordIDs == nil {
-		return e.writeExport(ctx, builder, projection, format, scope, dst, limit)
-	}
-	// Scope may pin a tenant connection with On. Bind both the cursor and
-	// AccessScopes to its transaction so nested SQL fails with db.ErrCursorOpen
-	// instead of waiting for another connection from an exhausted pool.
-	conn, err := e.s.scopeConnection(ctx, builder)
-	if err != nil {
-		return 0, err
-	}
-	conn = conn.Within(ctx)
-	write := func(tx context.Context) (int, error) {
-		return e.writeExport(tx, builder.On(db.From(tx)), projection, format, scope, dst, limit)
-	}
-	// PostgreSQL may reject a route-safe UUID or a Go integer wider than
-	// its SQL column. Isolate invalid parameters from the caller's transaction.
-	checkIDs := selection.RecordIDs != nil && conn.Dialect() == db.Postgres
-	if !checkIDs && (conn.InTransaction() || e.s.options.AccessScopes == nil) {
-		return write(conn.Context(ctx))
-	}
-	n, err := db.TransactionValue(conn.Context(ctx), write)
-	if checkIDs && db.FailureOf(err) == db.InvalidValue {
-		return 0, resource.ErrInvalidQuery
-	}
-	return n, err
+	count := 0
+	return e.drv.prepareAndStream(ctx, q, selection, scope, projection.schemaFP,
+		func(runCtx context.Context, raw any) (excel.Row, error) {
+			if count >= limit {
+				return nil, ErrExportLimit
+			}
+			record, err := e.exportRow(runCtx, raw, scope, projection)
+			if len(record) > 0 {
+				count++
+			}
+			return record, err
+		},
+		func(runCtx context.Context, rows iter.Seq2[excel.Row, error]) (int, error) {
+			return e.writeExport(runCtx, rows, &count, projection, format, dst)
+		},
+	)
 }
 
-func (e *modelExporter[T]) writeExport(
-	ctx context.Context, builder *model.Builder[T], p exportProjection, format excel.Format, scope string, dst io.Writer, limit int,
+func (e *modelExporter) writeExport(
+	ctx context.Context, rows iter.Seq2[excel.Row, error], count *int, p exportProjection, format excel.Format, dst io.Writer,
 ) (int, error) {
-	count := 0
-	rows := laravel.Rows(ctx, builder, func(row T) (excel.Row, error) {
-		if count >= limit {
-			return nil, ErrExportLimit
-		}
-		record, err := e.exportRow(ctx, row, scope, p)
-		if len(record) > 0 {
-			count++
-		}
-		return record, err
-	})
 	if dst == nil {
 		for _, err := range rows {
 			if err != nil {
 				return 0, err
 			}
 		}
-		return count, ctx.Err()
+		return *count, ctx.Err()
 	}
 	if p.remaining != nil {
 		// Peek once on the same cursor. An empty explicit selection has no
@@ -562,45 +637,12 @@ func (e *modelExporter[T]) writeExport(
 		}
 		return 0, err
 	}
-	return count, nil
+	return *count, nil
 }
 
-func (e *modelExporter[T]) exportQueryFor(
-	ctx context.Context, filters map[string]string, scope string, fp resolvedFieldPolicy,
-) (*model.Builder[T], error) {
-	filtered, trashedMode, err := e.s.trashFilter(filters)
-	if err != nil {
-		return nil, err
-	}
-	query, err := e.s.listQueryForMode(ctx, filtered, trashedMode, fp)
-	if err != nil {
-		return nil, err
-	}
-	if e.s.options.AccessScopeQuery == nil {
-		if scope != "" {
-			return nil, resource.ErrForbidden
-		}
-		return query, nil
-	}
-	ref, err := exportScope(scope)
-	if err != nil {
-		return nil, err
-	}
-	// listQuery already restricts rows to the list policy. Intersect that SQL
-	// predicate with the one partition approved for the export.
-	predicate, err := e.s.accessScopePredicate(ctx, []rbac.ScopeRef{ref})
-	if err != nil {
-		return nil, err
-	}
-	if predicate == nil {
-		return nil, resource.ErrForbidden
-	}
-	return query.WhereExists(predicate), nil
-}
-
-func (e *modelExporter[T]) exportRow(ctx context.Context, row T, scope string, p exportProjection) (excel.Row, error) {
-	if e.s.options.AccessScopes != nil {
-		actual, err := e.s.exactScope(ctx, row)
+func (e *modelExporter) exportRow(ctx context.Context, raw any, scope string, p exportProjection) (excel.Row, error) {
+	if e.drv.hasAccessScopes {
+		actual, err := e.drv.exactScope(ctx, raw)
 		if err != nil {
 			return nil, err
 		}
@@ -608,14 +650,14 @@ func (e *modelExporter[T]) exportRow(ctx context.Context, row T, scope string, p
 			return nil, resource.ErrForbidden
 		}
 	}
-	rowFP, err := e.s.recordFieldPolicy(ctx, p.schemaFP, row)
+	rowFP, err := e.drv.recordPolicy(ctx, p.schemaFP, raw)
 	if err != nil {
 		return nil, err
 	}
-	value := reflect.ValueOf(row)
+	value := reflect.ValueOf(raw)
 	var id string
 	if p.remaining != nil || p.observe != nil {
-		id, err = e.s.id(value)
+		id, err = recordID(e.drv.key, e.drv.resourceKey, value)
 		if err != nil {
 			return nil, err
 		}
@@ -628,7 +670,7 @@ func (e *modelExporter[T]) exportRow(ctx context.Context, row T, scope string, p
 		}
 		delete(p.remaining, id)
 	}
-	cells, err := exportCellsFor(e.s.key, e.s.descriptor.Key, value, p.columns, rowFP)
+	cells, err := exportCellsFor(e.drv.key, e.drv.resourceKey, value, p.columns, rowFP)
 	if err == nil && p.observe != nil {
 		p.observe(id, cells)
 	}

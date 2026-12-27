@@ -55,24 +55,24 @@ func (s *store[T]) appendHistory(ctx context.Context, entry audit.Entry) error {
 	return s.history.appendHistory(ctx, entry)
 }
 
-func (h *modelHistory[T]) HistoryConnection() *db.DB {
+func (h *modelHistory) HistoryConnection() *db.DB {
 	if !h.HasJournalHistory() {
 		return nil
 	}
-	return h.s.options.Connection
+	return h.drv.connection
 }
 
-func (h *modelHistory[T]) HistoryConnectionName() string {
+func (h *modelHistory) HistoryConnectionName() string {
 	if h.HasJournalHistory() && h.cfg.connectionName != "" {
 		return h.cfg.connectionName
 	}
 	if h.HistoryConnection() != nil {
-		return "resource-" + h.s.descriptor.Key
+		return "resource-" + h.drv.resourceKey
 	}
 	return "default"
 }
 
-func (h *modelHistory[T]) includeHistory(ctx context.Context, kind, action string) bool {
+func (h *modelHistory) includeHistory(ctx context.Context, kind, action string) bool {
 	include := h.cfg.include
 	return include == nil || include(writeAuthorityContext(ctx), kind, action)
 }
@@ -86,6 +86,6 @@ func HistoryError(model Compiled, err error) error {
 	return err
 }
 
-func (h *modelHistory[T]) appendHistory(ctx context.Context, entry audit.Entry) error {
-	return HistoryError(h.s, Journal(ctx).Append(ctx, entry))
+func (h *modelHistory) appendHistory(ctx context.Context, entry audit.Entry) error {
+	return HistoryError(h.drv.owner, Journal(ctx).Append(ctx, entry))
 }

@@ -28,6 +28,10 @@ type historyConfig struct {
 	external                               HistorySource
 	columns                                []binding
 	restorable                             []string
+	archived                               func(context.Context, any, string, string) error
+	view                                   func(context.Context, any) error
+	restorePolicy                          func(context.Context, any) error
+	scope                                  func(context.Context, any) (string, error)
 }
 
 type historyUpdateMeta struct {
@@ -39,48 +43,15 @@ type historyUpdateMeta struct {
 	restore        *restoreVersion
 }
 
-type historyEngine interface {
-	config() *historyConfig
-	HasExternalHistory() bool
-	HasJournalHistory() bool
-	ExternalHistorySource() HistorySource
-	TracksViews() bool
-	HistoryConnection() *db.DB
-	HistoryConnectionName() string
-	historyEnabled(ctx context.Context) bool
-	historyReadable(ctx context.Context) bool
-	includeHistory(ctx context.Context, kind, action string) bool
-	historyScope(ctx context.Context, row any) (string, error)
-	authorizeHistory(ctx context.Context, row any) error
-	canRestoreHistory(ctx context.Context, rowPtr any) error
-	historyHeader(ctx context.Context, row any, kind string) (audit.Entry, error)
-	appendHistory(ctx context.Context, entry audit.Entry) error
-	historyBefore(ctx context.Context, row any, kind string) (audit.Entry, error)
-	historyAfter(ctx context.Context, row any, before audit.Entry, batch *historyBatch) error
-	actionPlanMeta(ctx context.Context, key string, bulk bool) (action, group string)
-	batchVersionsEnabled(ctx context.Context) bool
-	flushHistory(tx context.Context, batch *historyBatch) error
-	updateHistory(ctx context.Context, row any, meta historyUpdateMeta) (audit.Entry, error)
-	verifyHistoryRestore(ctx context.Context, row any, input resource.Mutation, restore *restoreVersion) error
-	HistoryScope(ctx context.Context, id string) (string, error)
-	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
-	LogView(ctx context.Context, id string) error
-}
-
 // HistoryOptions declares a record history. Only named fields and groups are
 // collected. Recording does not by itself grant permission to read the journal.
 type HistoryOptions[T any] struct {
-	cfg           historyConfig
-	archived      func(context.Context, T, string, string) error
-	view          func(context.Context, T) error
-	restorePolicy func(context.Context, T) error
-	scope         func(context.Context, T) (string, error)
-	bind          func(*store[T]) (historyEngine, error)
+	cfg historyConfig
 }
 
 // History starts with event metadata only.
 func History[T any]() *HistoryOptions[T] {
-	return &HistoryOptions[T]{bind: bindModelHistory[T]}
+	return &HistoryOptions[T]{}
 }
 
 // Fields permits snapshots of the named readable public scalar fields.
@@ -104,7 +75,17 @@ func (h *HistoryOptions[T]) Repeaters(keys ...string) *HistoryOptions[T] {
 // AuthorizeArchivedRow lets the host approve historical values of removed
 // child rows. Active rows always require the repeater's current list policy.
 func (h *HistoryOptions[T]) AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *HistoryOptions[T] {
-	h.archived = fn
+	if fn == nil {
+		h.cfg.archived = nil
+	} else {
+		h.cfg.archived = func(ctx context.Context, raw any, key, id string) error {
+			row, ok := raw.(T)
+			if !ok {
+				return errors.New("unexpected history record type")
+			}
+			return fn(ctx, row, key, id)
+		}
+	}
 	return h
 }
 
@@ -138,13 +119,33 @@ func (h *HistoryOptions[T]) TrackViews() *HistoryOptions[T] {
 
 // Scope binds events to a stable host partition when Flint Access is absent.
 func (h *HistoryOptions[T]) Scope(fn func(context.Context, T) (string, error)) *HistoryOptions[T] {
-	h.scope = fn
+	if fn == nil {
+		h.cfg.scope = nil
+	} else {
+		h.cfg.scope = func(ctx context.Context, raw any) (string, error) {
+			row, ok := raw.(T)
+			if !ok {
+				return "", errors.New("unexpected history record type")
+			}
+			return fn(ctx, row)
+		}
+	}
 	return h
 }
 
 // AuthorizeView adds the history permission to the existing detail checks.
 func (h *HistoryOptions[T]) AuthorizeView(fn func(context.Context, T) error) *HistoryOptions[T] {
-	h.view = fn
+	if fn == nil {
+		h.cfg.view = nil
+	} else {
+		h.cfg.view = func(ctx context.Context, raw any) error {
+			row, ok := raw.(T)
+			if !ok {
+				return errors.New("unexpected history record type")
+			}
+			return fn(ctx, row)
+		}
+	}
 	return h
 }
 
@@ -156,7 +157,17 @@ func (h *HistoryOptions[T]) AllowRestore() *HistoryOptions[T] {
 
 // AuthorizeRestore supplies the additional policy for version restoration.
 func (h *HistoryOptions[T]) AuthorizeRestore(fn func(context.Context, T) error) *HistoryOptions[T] {
-	h.restorePolicy = fn
+	if fn == nil {
+		h.cfg.restorePolicy = nil
+	} else {
+		h.cfg.restorePolicy = func(ctx context.Context, raw any) error {
+			row, ok := raw.(T)
+			if !ok {
+				return errors.New("unexpected history record type")
+			}
+			return fn(ctx, row)
+		}
+	}
 	return h
 }
 
@@ -188,14 +199,154 @@ func (s *store[T]) bindHistory() error {
 	if s.options.History == nil {
 		return nil
 	}
-	if s.options.History.bind == nil {
-		return errors.New("history options must be created with history.For")
+	cfg := s.options.History.cfg
+	cfg.columns = nil
+	cfg.restorable = nil
+	groupKeys := make([]string, len(s.groups))
+	for i, g := range s.groups {
+		groupKeys[i] = g.groupKey()
 	}
-	engine, err := s.options.History.bind(s)
-	if err != nil {
+	hasCustomWriters := s.options.Create != nil || s.options.Update != nil || s.options.Delete != nil
+	if err := cfg.validateAndBind(historyBindSpec{
+		versioned:        s.descriptor.Versioned,
+		hasView:          cfg.view != nil,
+		hasRestorePolicy: cfg.restorePolicy != nil,
+		hasScope:         cfg.scope != nil,
+		hasAccessScopes:  s.options.AccessScopes != nil,
+		hasCustomWriters: hasCustomWriters,
+		fields:           s.fields,
+		groupKeys:        groupKeys,
+		reserved:         s.reservedActionColumns(),
+		actionWrites:     s.actionWritesColumn,
+	}); err != nil {
 		return err
 	}
-	s.history = engine
+	drv := historyDriver{
+		owner:            s,
+		resourceKey:      s.descriptor.Key,
+		descriptorFields: s.descriptor.Fields,
+		key:              s.key,
+		revision:         s.revision,
+		versioned:        s.descriptor.Versioned,
+		connection:       s.options.Connection,
+		hasAccessScopes:  s.options.AccessScopes != nil,
+		authorizeOp:      s.Authorize,
+		writeContext:     s.writeContext,
+		checkMutConn: func(ctx context.Context) error {
+			return s.checkMutationConnection(ctx, s.scoped(ctx))
+		},
+		detailRow: func(ctx context.Context, id string) (any, any, error) {
+			row, err := s.detailRow(ctx, id)
+			if err != nil {
+				return nil, nil, err
+			}
+			return *row, row, nil
+		},
+		authorizeUpdate: func(ctx context.Context, rawPtr any) error {
+			row, ok := rawPtr.(*T)
+			if !ok {
+				return errors.New("unexpected history record pointer type")
+			}
+			return s.authorize(ctx, resource.Update, row)
+		},
+		effectivePolicy: func(ctx context.Context, raw any) (resolvedFieldPolicy, error) {
+			if ptr, ok := raw.(*T); ok {
+				return s.effectiveFieldPolicy(ctx, ptr)
+			}
+			row, ok := raw.(T)
+			if !ok {
+				return resolvedFieldPolicy{}, errors.New("unexpected history record type")
+			}
+			return s.effectiveFieldPolicy(ctx, &row)
+		},
+		snapshotExtras: s.historySnapshotExtras,
+		groupAccess:    s.historyGroupAccess,
+	}
+	if s.options.AccessScopes != nil {
+		drv.exactScope = func(ctx context.Context, raw any) (string, error) {
+			row, ok := raw.(T)
+			if !ok {
+				return "", errors.New("unexpected history record type")
+			}
+			return s.exactScope(ctx, row)
+		}
+	}
+	s.history = &modelHistory{drv: drv, cfg: cfg}
+	return nil
+}
+
+func (s *store[T]) historySnapshotExtras(
+	ctx context.Context, raw any, groups []string, values map[string]any,
+) (map[string]any, error) {
+	row, ok := raw.(T)
+	if !ok {
+		return nil, errors.New("unexpected history record type")
+	}
+	for _, g := range s.groups {
+		if !slices.Contains(groups, g.groupKey()) {
+			continue
+		}
+		items, err := g.historyRows(ctx, row)
+		if err != nil {
+			return nil, err
+		}
+		if values == nil {
+			values = make(map[string]any)
+		}
+		values[g.groupKey()] = items
+	}
+	for _, m := range s.many {
+		if len(m.pivotSpecs()) == 0 {
+			continue
+		}
+		ids, err := m.current(ctx, row, false)
+		if err != nil {
+			return nil, err
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		if err != nil {
+			return nil, err
+		}
+		if !fp.canRead(m.metadata()) {
+			continue
+		}
+		pivotVals, err := m.currentPivot(ctx, row, ids, fp)
+		if err != nil {
+			return nil, err
+		}
+		if values == nil {
+			values = make(map[string]any)
+		}
+		values[m.metadata().Key] = map[string]any{"ids": ids, "pivot": pivotVals}
+	}
+	return values, nil
+}
+
+func (s *store[T]) historyGroupAccess(ctx context.Context, raw any, groups []string, result *HistoryAccess) error {
+	row, ok := raw.(T)
+	if !ok {
+		return errors.New("unexpected history record type")
+	}
+	for _, g := range s.groups {
+		key := g.groupKey()
+		if !slices.Contains(groups, key) {
+			continue
+		}
+		fields, ids, err := g.historyFields(ctx, row)
+		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		group := g.metadata()
+		result.GroupLabels[key] = resource.Repeater{Key: group.Key, Label: group.Label, Labels: group.Labels}
+		result.currentRows[key] = ids
+		result.GroupFields[key] = fields
+		for _, f := range fields {
+			result.Groups[key] = append(result.Groups[key], f.Key)
+		}
+	}
 	return nil
 }
 
@@ -425,66 +576,47 @@ func WithHistoryRestore(ctx context.Context, versionID int64, scope string) cont
 	return context.WithValue(ctx, restoreKey{}, restoreVersion{id: versionID, scope: scope})
 }
 
-type modelHistory[T any] struct {
-	s             *store[T]
-	cfg           historyConfig
-	archived      func(context.Context, T, string, string) error
-	view          func(context.Context, T) error
-	restorePolicy func(context.Context, T) error
-	scope         func(context.Context, T) (string, error)
+type historyDriver struct {
+	owner            Compiled
+	resourceKey      string
+	descriptorFields []resource.Field
+	key              binding
+	revision         binding
+	versioned        bool
+	connection       *db.DB
+	hasAccessScopes  bool
+	authorizeOp      func(context.Context, resource.Operation) error
+	authorizeUpdate  func(context.Context, any) error
+	detailRow        func(context.Context, string) (any, any, error)
+	exactScope       func(context.Context, any) (string, error)
+	effectivePolicy  func(context.Context, any) (resolvedFieldPolicy, error)
+	writeContext     func(context.Context) (context.Context, error)
+	checkMutConn     func(context.Context) error
+	snapshotExtras   func(context.Context, any, []string, map[string]any) (map[string]any, error)
+	groupAccess      func(context.Context, any, []string, *HistoryAccess) error
 }
 
-func bindModelHistory[T any](s *store[T]) (historyEngine, error) {
-	opt := s.options.History
-	cfg := opt.cfg
-	cfg.columns = nil
-	cfg.restorable = nil
-	groupKeys := make([]string, len(s.groups))
-	for i, g := range s.groups {
-		groupKeys[i] = g.groupKey()
-	}
-	hasCustomWriters := s.options.Create != nil || s.options.Update != nil || s.options.Delete != nil
-	if err := cfg.validateAndBind(historyBindSpec{
-		versioned:        s.descriptor.Versioned,
-		hasView:          opt.view != nil,
-		hasRestorePolicy: opt.restorePolicy != nil,
-		hasScope:         opt.scope != nil,
-		hasAccessScopes:  s.options.AccessScopes != nil,
-		hasCustomWriters: hasCustomWriters,
-		fields:           s.fields,
-		groupKeys:        groupKeys,
-		reserved:         s.reservedActionColumns(),
-		actionWrites:     s.actionWritesColumn,
-	}); err != nil {
-		return nil, err
-	}
-	return &modelHistory[T]{
-		s:             s,
-		cfg:           cfg,
-		archived:      opt.archived,
-		view:          opt.view,
-		restorePolicy: opt.restorePolicy,
-		scope:         opt.scope,
-	}, nil
+type modelHistory struct {
+	drv historyDriver
+	cfg historyConfig
 }
 
-func (h *modelHistory[T]) config() *historyConfig { return &h.cfg }
-func (h *modelHistory[T]) TracksViews() bool      { return h.cfg.views }
+func (h *modelHistory) config() *historyConfig { return &h.cfg }
+func (h *modelHistory) TracksViews() bool      { return h.cfg.views }
 
-func (h *modelHistory[T]) historyScope(ctx context.Context, raw any) (string, error) {
-	row, ok := raw.(T)
-	if !ok {
-		return "", errors.New("unexpected history record type")
+func (h *modelHistory) rowRevision(row reflect.Value) string {
+	if !h.drv.versioned {
+		return ""
 	}
-	return h.historyScopeTyped(ctx, row)
+	return strconv.FormatInt(row.FieldByIndex(h.drv.revision.index).Int(), 10)
 }
 
-func (h *modelHistory[T]) historyScopeTyped(ctx context.Context, row T) (string, error) {
-	if h.s.options.AccessScopes != nil {
-		return h.s.exactScope(ctx, row)
+func (h *modelHistory) historyScope(ctx context.Context, raw any) (string, error) {
+	if h.drv.hasAccessScopes {
+		return h.drv.exactScope(ctx, raw)
 	}
-	if h.scope != nil {
-		key, err := h.scope(writeAuthorityContext(ctx), row)
+	if h.cfg.scope != nil {
+		key, err := h.cfg.scope(writeAuthorityContext(ctx), raw)
 		if err == nil && strings.TrimSpace(key) == "" {
 			return "", resource.ErrForbidden
 		}
@@ -493,67 +625,65 @@ func (h *modelHistory[T]) historyScopeTyped(ctx context.Context, row T) (string,
 	return "", nil
 }
 
-func (h *modelHistory[T]) authorizeHistory(ctx context.Context, raw any) error {
-	row, ok := raw.(T)
-	if !ok {
-		return errors.New("unexpected history record type")
-	}
-	return h.authorizeHistoryTyped(ctx, row)
-}
-
-func (h *modelHistory[T]) authorizeHistoryTyped(ctx context.Context, row T) error {
-	if h.view == nil {
+func (h *modelHistory) authorizeHistory(ctx context.Context, raw any) error {
+	if h.cfg.view == nil {
 		return resource.ErrForbidden
 	}
-	return h.view(writeAuthorityContext(ctx), row)
+	return h.cfg.view(writeAuthorityContext(ctx), raw)
 }
 
-func (h *modelHistory[T]) historyRow(ctx context.Context, id string) (*T, string, error) {
-	if h.s.options.Connection == nil {
-		if err := h.s.checkMutationConnection(ctx, h.s.scoped(ctx)); err != nil {
-			return nil, "", err
+func (h *modelHistory) historyRow(ctx context.Context, id string) (rowVal, rowPtr any, scope string, err error) {
+	if h.drv.connection == nil {
+		if err = h.drv.checkMutConn(ctx); err != nil {
+			return nil, nil, "", err
 		}
 	}
-	row, err := h.s.detailRow(ctx, id)
+	rowVal, rowPtr, err = h.drv.detailRow(ctx, id)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
-	if err = h.authorizeHistoryTyped(ctx, *row); err != nil {
-		return nil, "", err
+	if err = h.authorizeHistory(ctx, rowVal); err != nil {
+		return nil, nil, "", err
 	}
-	scope, err := h.historyScopeTyped(ctx, *row)
-	return row, scope, err
+	scope, err = h.historyScope(ctx, rowVal)
+	return rowVal, rowPtr, scope, err
 }
 
-func (h *modelHistory[T]) HistoryScope(ctx context.Context, id string) (string, error) {
-	_, scope, err := h.historyRow(ctx, id)
+func (h *modelHistory) HistoryScope(ctx context.Context, id string) (string, error) {
+	_, _, scope, err := h.historyRow(ctx, id)
 	return scope, err
 }
 
-func (h *modelHistory[T]) HistoryAccess(ctx context.Context, id string) (HistoryAccess, error) {
+func (h *modelHistory) HistoryAccess(ctx context.Context, id string) (HistoryAccess, error) {
 	var result HistoryAccess
-	row, scope, err := h.historyRow(ctx, id)
+	rowVal, rowPtr, scope, err := h.historyRow(ctx, id)
 	if err != nil {
 		return result, err
 	}
-	rowFP, err := h.s.effectiveFieldPolicy(ctx, row)
+	rowFP, err := h.drv.effectivePolicy(ctx, rowPtr)
 	if err != nil {
 		return result, err
 	}
-	visibleCols, visibleFields, masked, current := h.cfg.accessFieldsFor(reflect.ValueOf(*row), rowFP)
+	rv := reflect.ValueOf(rowVal)
+	visibleCols, visibleFields, masked, current := h.cfg.accessFieldsFor(rv, rowFP)
 	result = HistoryAccess{
-		Scope: scope, Revision: h.s.historyRevision(*row), Fields: visibleFields,
+		Scope: scope, Revision: h.rowRevision(rv), Fields: visibleFields,
 		Masked: masked, Current: current,
 		Groups: make(map[string][]string), GroupFields: make(map[string][]resource.Field),
 		FieldsInfo: historyFieldInfo(visibleCols), GroupLabels: make(map[string]resource.Repeater),
 		currentRows: make(map[string]map[string]bool),
 	}
-	if err := h.historyGroups(ctx, *row, &result); err != nil {
+	if h.cfg.archived != nil {
+		result.archived = func(ctx context.Context, key, id string) error {
+			return h.cfg.archived(ctx, rowVal, key, id)
+		}
+	}
+	if err := h.drv.groupAccess(ctx, rowVal, h.cfg.groups, &result); err != nil {
 		return HistoryAccess{}, err
 	}
 	if h.cfg.restore && accesscheck.AllowsMutation(ctx) {
-		if err := h.canRestoreHistory(ctx, row); err == nil {
-			result.Restorable = h.cfg.restorableFieldsFor(h.s.descriptor.Fields, rowFP)
+		if err := h.canRestoreHistory(ctx, rowVal, rowPtr); err == nil {
+			result.Restorable = h.cfg.restorableFieldsFor(h.drv.descriptorFields, rowFP)
 		} else if !errors.Is(err, resource.ErrForbidden) && !errors.Is(err, resource.ErrNotFound) {
 			return HistoryAccess{}, err
 		}
@@ -561,45 +691,14 @@ func (h *modelHistory[T]) HistoryAccess(ctx context.Context, id string) (History
 	return result, nil
 }
 
-func (h *modelHistory[T]) historyGroups(ctx context.Context, row T, result *HistoryAccess) error {
-	if h.archived != nil {
-		result.archived = func(ctx context.Context, key, id string) error { return h.archived(ctx, row, key, id) }
-	}
-	for _, g := range h.s.groups {
-		key := g.groupKey()
-		if !slices.Contains(h.cfg.groups, key) {
-			continue
-		}
-		fields, ids, err := g.historyFields(ctx, row)
-		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, resource.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		group := g.metadata()
-		result.GroupLabels[key] = resource.Repeater{Key: group.Key, Label: group.Label, Labels: group.Labels}
-		result.currentRows[key] = ids
-		result.GroupFields[key] = fields
-		for _, f := range fields {
-			result.Groups[key] = append(result.Groups[key], f.Key)
-		}
-	}
-	return nil
-}
-
-func (h *modelHistory[T]) canRestoreHistory(ctx context.Context, rawPtr any) error {
-	row, ok := rawPtr.(*T)
-	if !ok {
-		return errors.New("unexpected history record pointer type")
-	}
-	if err := h.s.authorize(ctx, resource.Update, row); err != nil {
+func (h *modelHistory) canRestoreHistory(ctx context.Context, rowVal, rowPtr any) error {
+	if err := h.drv.authorizeUpdate(ctx, rowPtr); err != nil {
 		return err
 	}
-	return h.restorePolicy(writeAuthorityContext(ctx), *row)
+	return h.cfg.restorePolicy(writeAuthorityContext(ctx), rowVal)
 }
 
-func (h *modelHistory[T]) checkHistoryRestore(ctx context.Context, row T, input resource.Mutation, restore restoreVersion) error {
+func (h *modelHistory) checkHistoryRestore(ctx context.Context, row any, input resource.Mutation, restore restoreVersion) error {
 	if !h.cfg.restore ||
 		!accesscheck.AllowsMutation(ctx) || len(input.Values) == 0 || len(input.Repeaters)+len(input.Removed)+
 		len(input.StoredFiles)+len(input.Uploads) > 0 {
@@ -614,7 +713,7 @@ func (h *modelHistory[T]) checkHistoryRestore(ctx context.Context, row T, input 
 	}
 	// The locked lookup verifies row visibility. Also recheck the host's
 	// list grant, which may have changed since opening the history.
-	if err := h.s.Authorize(ctx, resource.List); err != nil {
+	if err := h.drv.authorizeOp(ctx, resource.List); err != nil {
 		return err
 	}
 	if err := h.authorizeHistory(ctx, row); err != nil {
@@ -627,16 +726,16 @@ func (h *modelHistory[T]) checkHistoryRestore(ctx context.Context, row T, input 
 	if scope != restore.scope {
 		return resource.ErrForbidden
 	}
-	if err := h.restorePolicy(writeAuthorityContext(ctx), row); err != nil {
+	if err := h.cfg.restorePolicy(writeAuthorityContext(ctx), row); err != nil {
 		return err
 	}
-	rowFP, err := h.s.effectiveFieldPolicy(ctx, &row)
+	rowFP, err := h.drv.effectivePolicy(ctx, row)
 	if err != nil {
 		return err
 	}
 	if rowFP.restricted {
 		for key := range input.Values {
-			if f, ok := h.s.fieldByKey(key); !ok || !rowFP.canRead(f) || !rowFP.canUpdate(f) {
+			if f, ok := descriptorFieldByKey(h.drv.descriptorFields, key); !ok || !rowFP.canRead(f) || !rowFP.canUpdate(f) {
 				return resource.ErrForbidden
 			}
 		}
@@ -647,14 +746,14 @@ func (h *modelHistory[T]) checkHistoryRestore(ctx context.Context, row T, input 
 	return h.verifyRestoreVersion(ctx, row, input, restore)
 }
 
-func (h *modelHistory[T]) verifyRestoreVersion(
-	ctx context.Context, row T, input resource.Mutation, restore restoreVersion,
+func (h *modelHistory) verifyRestoreVersion(
+	ctx context.Context, row any, input resource.Mutation, restore restoreVersion,
 ) error {
-	id, err := h.s.id(reflect.ValueOf(row))
+	id, err := recordID(h.drv.key, h.drv.resourceKey, reflect.ValueOf(row))
 	if err != nil {
 		return err
 	}
-	entry, err := Journal(ctx).Find(ctx, audit.Subject(h.s.descriptor.Key, id), restore.id)
+	entry, err := Journal(ctx).Find(ctx, audit.Subject(h.drv.resourceKey, id), restore.id)
 	if errors.Is(err, audit.ErrNotFound) || errors.Is(err, audit.ErrForbidden) {
 		return resource.ErrNotFound
 	}

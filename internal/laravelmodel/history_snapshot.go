@@ -34,46 +34,9 @@ func (b binding) historyValue(v reflect.Value) any {
 	return b.initialFormValue(value.Interface())
 }
 
-func (h *modelHistory[T]) historySnapshot(ctx context.Context, row T) (map[string]any, error) {
+func (h *modelHistory) historySnapshot(ctx context.Context, row any) (map[string]any, error) {
 	values := h.cfg.values(reflect.ValueOf(row))
-	for _, g := range h.s.groups {
-		if !slices.Contains(h.cfg.groups, g.groupKey()) {
-			continue
-		}
-		items, err := g.historyRows(ctx, row)
-		if err != nil {
-			return nil, err
-		}
-		if values == nil {
-			values = make(map[string]any)
-		}
-		values[g.groupKey()] = items
-	}
-	for _, m := range h.s.many {
-		if len(m.pivotSpecs()) == 0 {
-			continue
-		}
-		ids, err := m.current(ctx, row, false)
-		if err != nil {
-			return nil, err
-		}
-		fp, err := h.s.effectiveFieldPolicy(ctx, &row)
-		if err != nil {
-			return nil, err
-		}
-		if !fp.canRead(m.metadata()) {
-			continue
-		}
-		pivotVals, err := m.currentPivot(ctx, row, ids, fp)
-		if err != nil {
-			return nil, err
-		}
-		if values == nil {
-			values = make(map[string]any)
-		}
-		values[m.metadata().Key] = map[string]any{"ids": ids, "pivot": pivotVals}
-	}
-	return values, nil
+	return h.drv.snapshotExtras(ctx, row, h.cfg.groups, values)
 }
 
 // Retain static choices for display, without publishing bindings or executable

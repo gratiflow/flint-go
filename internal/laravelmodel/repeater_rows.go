@@ -248,7 +248,7 @@ func (g *groupBinding[T, R]) stage(
 	}
 	result.ID = item.ID
 	result.Revision = item.Revision
-	err = g.rowChoices(ctx, &result, row.current)
+	err = g.rowChoices(ctx, op, &result, row.current)
 	if err == nil && lookup != nil {
 		err = lookup(ctx, result.Choices)
 	}
@@ -275,10 +275,12 @@ func (g *groupBinding[T, R]) plainSearch(
 	return nil
 }
 
-func (g *groupBinding[T, R]) rowChoices(ctx context.Context, result *resource.FormRow, row R) error {
+func (g *groupBinding[T, R]) rowChoices(
+	ctx context.Context, op resource.Operation, result *resource.FormRow, row R,
+) error {
 	value := reflect.ValueOf(row)
 	record := resource.Record{Values: g.child.visibleValues(value)}
-	record, err := g.child.formChoicesFor(ctx, resource.Update, value, record)
+	record, err := g.child.formChoicesFor(ctx, op, value, record)
 	if err != nil {
 		return err
 	}
