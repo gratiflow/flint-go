@@ -1,12 +1,12 @@
 # Installation
 
-This guide targets Flint `v1.0.0-rc.1` (pre-release candidate on Go 1.27.5
-and Laravel Go `v0.5.0`). Choose the track that matches your project.
+This guide targets Flint `v1.0.0-rc.1` (Go 1.27.5; `main` / upcoming `v1.0.0-rc.2`
+uses Laravel Go `v0.7.0`). Choose the track that matches your project.
 
 | Component | Tested version |
 | --- | --- |
 | Go | `1.27.5` |
-| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Laravel Go (`go.laravel.com`) | `v0.7.0` |
 | Node.js (for custom clients) | `24` |
 | Vite (for custom clients) | `8` (`^8.0.0`) |
 
@@ -64,11 +64,11 @@ to keep your current authentication and sessions.
 ### New project without a site login
 
 This 5-minute walkthrough uses Go 1.27.5, the
-[Laravel Go v0.5.0 template](https://github.com/laravel/go/tree/v0.5.0) and
+[Laravel Go v0.7.0 template](https://github.com/laravel/go/tree/v0.7.0) and
 local SQLite.
 
 ```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
+git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git shop
 cd shop
 cp .env.example .env
 ```
@@ -115,7 +115,8 @@ go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Expect `github.com/gratiflow/flint-go v1.0.0-rc.1` and `go.laravel.com v0.5.0`.
+Expect `github.com/gratiflow/flint-go v1.0.0-rc.1` and `go.laravel.com v0.7.0`
+(or `v0.5.0` if installing `v1.0.0-rc.1` against an older `v0.5.0` template).
 Until `v1.0.0-rc.1` is published, resolve it from a local checkout or staged
 module proxy. Install
 [optional adapters](integrations.md#install-matching-versions) separately at

@@ -37,6 +37,9 @@ if err := flint.ConfigureTrustedProxies(&options.Middleware, cfg); err != nil {
   единственный приватный IP; при `FailOnLookupError: true` ошибка DNS остановит
   старт, иначе запишется предупреждение).
 - Список IP/CIDR через запятую или пробел выбирает `flint.ProxyExplicit`.
+- Поле `cfg.TrustedHeaders` позволяет ограничить список доверенных forwarded-заголовков
+  (`Middleware.TrustedHeaders`); если оставить пустым, используются значения по
+  умолчанию Laravel Go.
 
 ### Типизированные страницы настроек (`flint.TypedSettingsPage`)
 

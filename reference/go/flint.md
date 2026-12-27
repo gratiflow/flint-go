@@ -125,13 +125,13 @@ Computed declares a derived field evaluated from the named controls.
 
 ### ConfigureTrustedProxies
 
-`func ConfigureTrustedProxies(m *go.laravel.com.Middleware, cfg ProxyConfig) error` · [Source](../../proxy.go#L69)
+`func ConfigureTrustedProxies(m *go.laravel.com.Middleware, cfg ProxyConfig) error` · [Source](../../proxy.go#L73)
 
 ConfigureTrustedProxies applies cfg to Laravel's middleware stack.
 
 ### ConfigureTrustedProxiesContext
 
-`func ConfigureTrustedProxiesContext(ctx context.Context, m *go.laravel.com.Middleware, cfg ProxyConfig) error` · [Source](../../proxy.go#L75)
+`func ConfigureTrustedProxiesContext(ctx context.Context, m *go.laravel.com.Middleware, cfg ProxyConfig) error` · [Source](../../proxy.go#L79)
 
 ConfigureTrustedProxiesContext applies cfg to Laravel's middleware stack using ctx for any DNS resolution required in ProxyDokploy mode.
 
@@ -443,7 +443,7 @@ ProjectAppearance installs shared palette settings with a transport-independent 
 
 ### ProxyConfigFromEnv
 
-`func ProxyConfigFromEnv(raw string, failOnLookupError bool) ProxyConfig` · [Source](../../proxy.go#L50)
+`func ProxyConfigFromEnv(raw string, failOnLookupError bool) ProxyConfig` · [Source](../../proxy.go#L54)
 
 ProxyConfigFromEnv parses a TRUSTED&#95;PROXIES environment variable value into a ProxyConfig. An empty string returns ProxyOff; "dokploy-traefik" selects ProxyDokploy; any other comma- or whitespace-separated list selects ProxyExplicit.
 
@@ -1768,22 +1768,23 @@ Principal identifies a stable panel account through Namespace and Subject.
 
 ### ProxyConfig
 
-`type ProxyConfig struct` · [Source](../../proxy.go#L32)
+`type ProxyConfig struct` · [Source](../../proxy.go#L33)
 
 ProxyConfig configures reverse-proxy trust for a Laravel Go application.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Mode`](../../proxy.go#L33) | `ProxyMode` |
-| [`Addresses`](../../proxy.go#L35) | `[]string` Addresses lists explicit proxy IPs or CIDRs when Mode is ProxyExplicit. |
-| [`Alias`](../../proxy.go#L37) | `string` Alias overrides the DNS alias resolved in ProxyDokploy mode (defaults to dokploy-traefik). |
-| [`LookupTimeout`](../../proxy.go#L39) | `time.Duration` LookupTimeout bounds DNS lookup in ProxyDokploy mode (defaults to 2s). |
-| [`FailOnLookupError`](../../proxy.go#L42) | `bool` FailOnLookupError causes ConfigureTrustedProxies to return an error instead of logging a warning and leaving proxies empty when Dokploy DNS lookup fails. |
-| [`Lookup`](../../proxy.go#L44) | `func(ctx context.Context, network string, host string) ([]netip.Addr, error)` Lookup optionally replaces net.DefaultResolver.LookupNetIP in tests. |
+| [`Mode`](../../proxy.go#L34) | `ProxyMode` |
+| [`Addresses`](../../proxy.go#L36) | `[]string` Addresses lists explicit proxy IPs or CIDRs when Mode is ProxyExplicit. |
+| [`TrustedHeaders`](../../proxy.go#L39) | `[]string` TrustedHeaders optionally restricts which forwarded headers Laravel accepts from trusted proxies (for example, X-Forwarded-For and X-Forwarded-Proto). |
+| [`Alias`](../../proxy.go#L41) | `string` Alias overrides the DNS alias resolved in ProxyDokploy mode (defaults to dokploy-traefik). |
+| [`LookupTimeout`](../../proxy.go#L43) | `time.Duration` LookupTimeout bounds DNS lookup in ProxyDokploy mode (defaults to 2s). |
+| [`FailOnLookupError`](../../proxy.go#L46) | `bool` FailOnLookupError causes ConfigureTrustedProxies to return an error instead of logging a warning and leaving proxies empty when Dokploy DNS lookup fails. |
+| [`Lookup`](../../proxy.go#L48) | `func(ctx context.Context, network string, host string) ([]netip.Addr, error)` Lookup optionally replaces net.DefaultResolver.LookupNetIP in tests. |
 
 ### ProxyMode
 
-`type ProxyMode uint8` · [Source](../../proxy.go#L18)
+`type ProxyMode uint8` · [Source](../../proxy.go#L19)
 
 ProxyMode selects how Flint configures Laravel's trusted reverse proxy list.
 
@@ -2547,19 +2548,19 @@ Resource operation constants for Authorize callbacks.
 
 ### ProxyDokploy
 
-`const ProxyDokploy ProxyMode = 2` · [Source](../../proxy.go#L26)
+`const ProxyDokploy ProxyMode = 2` · [Source](../../proxy.go#L27)
 
 ProxyDokploy resolves the dokploy-traefik container alias to a single private IP.
 
 ### ProxyExplicit
 
-`const ProxyExplicit ProxyMode = 1` · [Source](../../proxy.go#L24)
+`const ProxyExplicit ProxyMode = 1` · [Source](../../proxy.go#L25)
 
 ProxyExplicit trusts the explicitly supplied IP addresses or CIDRs.
 
 ### ProxyOff
 
-`const ProxyOff ProxyMode = 0` · [Source](../../proxy.go#L22)
+`const ProxyOff ProxyMode = 0` · [Source](../../proxy.go#L23)
 
 ProxyOff disables trusting forwarded headers (direct connection).
 

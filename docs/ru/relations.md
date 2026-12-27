@@ -114,9 +114,12 @@ type Order struct {
 }
 ```
 
-Агрегатные поля строго read-only (нельзя включать `Editable`, `Sortable`,
-`Filterable`, `Searchable`) и подчиняются `AuthorizeFields` /
-`AuthorizeRecordFields`.
+Агрегатные поля строго read-only (нельзя включать `Editable`, `Filterable` и
+`Searchable`) и подчиняются `AuthorizeFields` / `AuthorizeRecordFields`.
+Агрегаты `count`, `sum`, `avg`, `min` и `max` поддерживают `fields.Sortable()`
+при постраничной и load-more пагинации (через `OrderByCount`, `OrderBySum`,
+`OrderByAvg`, `OrderByMin` и `OrderByMax` в Laravel Go); агрегат `exists` и
+курсорная пагинация `datagrid.Cursor` сортировку по агрегатам не поддерживают.
 
 Когда модель ссылается на разные типы сущностей через пару колонок
 `*_type` / `*_id` (`model:"morph_to,..."`), объявите составной селектор

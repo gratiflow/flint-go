@@ -11,7 +11,7 @@ No check updates your Git refs, publishes versions or deploys an app.
 adapter series to an exact Go and Laravel Go version, the official template
 tag and commit, the client contract and the supported direct upgrade paths.
 Update this file and the corresponding manifests together. The setup check
-exports [laravel/go at the pinned commit](https://github.com/laravel/go/commit/c849ba1bbb40510e741e1e896210f492895a72f8) (`v0.5.0`)
+exports [laravel/go at the pinned commit](https://github.com/laravel/go/commit/18fecaf2fbb700cb649cdd4cb9f738cc797e3316) (`v0.7.0`)
 and checks the versions Go resolves after installation. Use
 `FLINT_FIRST_LOGIN_TEMPLATE` to supply a local Git checkout containing this
 object. Local changes in that checkout are excluded.
@@ -28,7 +28,7 @@ release, which has no stable predecessor.
 
 | Component | Version or selection |
 | --- | --- |
-| Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.5.0` and `laravel/go v0.5.0` at `c849ba1` |
+| Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.7.0` and `laravel/go v0.7.0` at `18fecaf` |
 | Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.1` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.1` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.12+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |

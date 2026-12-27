@@ -1,9 +1,9 @@
 {
   "go": "go1.27.5",
-  "laravel": "v0.5.0",
+  "laravel": "v0.7.0",
   "template": {
-    "tag": "v0.5.0",
-    "commit": "c849ba1bbb40510e741e1e896210f492895a72f8"
+    "tag": "v0.7.0",
+    "commit": "18fecaf2fbb700cb649cdd4cb9f738cc797e3316"
   },
   "sdk": "1.0.0",
   "contract": 9,

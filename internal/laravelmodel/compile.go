@@ -262,7 +262,8 @@ func validateCursorSortFields(paging datagrid.Pagination, fields []binding) erro
 		return nil
 	}
 	for _, field := range fields {
-		if field.field.Sortable && (field.field.Nullable || field.typ.Kind() == reflect.Pointer || len(field.index) != 1) {
+		if field.field.Sortable &&
+			(field.aggregate || field.field.Nullable || field.typ.Kind() == reflect.Pointer || len(field.index) != 1) {
 			return fmt.Errorf("cursor pagination requires non-null direct sort fields: %s", field.field.Key)
 		}
 	}
@@ -705,6 +706,9 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	if declared.Nullable {
 		typ = typ.Elem()
 	}
+	if isEncryptedColumnType(typ) {
+		return binding{}, fmt.Errorf("column %q is encrypted and cannot be exposed as a resource field", declared.Column)
+	}
 	choices, err := compileChoiceOptions(declared, typ)
 	if err != nil {
 		return binding{}, err
@@ -736,6 +740,12 @@ func compileField(declared resource.Field, columns map[string]binding, key, revi
 	column.field = declared
 
 	return column, nil
+}
+
+func isEncryptedColumnType(typ reflect.Type) bool {
+	return typ.Kind() == reflect.Struct &&
+		typ.PkgPath() == "go.laravel.com/crypt" &&
+		strings.HasPrefix(typ.Name(), "Encrypted[")
 }
 
 func checkMorphRevisionCollisions[T any](morphs []morphBinding[T], revCol string) error {

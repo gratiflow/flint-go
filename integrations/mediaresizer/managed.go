@@ -658,15 +658,13 @@ func reclaimUnusedRenditions(ctx context.Context, row managedFile) error {
 	if err := json.Unmarshal([]byte(row.Renditions), &stored); err != nil {
 		return err
 	}
+	paths := make([]string, 0, len(stored.Variants))
 	for _, variant := range stored.Variants {
 		if variant.RelativePath != row.Original {
-			err := disk.Delete(ctx, variant.RelativePath)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
+			paths = append(paths, variant.RelativePath)
 		}
 	}
-	return nil
+	return deleteStorageKeys(ctx, disk, paths)
 }
 
 type partialRenditions struct {
@@ -723,13 +721,35 @@ func deleteUnreservedRenditions(ctx context.Context, row managedFile, keys []str
 	if err != nil {
 		return err
 	}
+	paths := make([]string, 0, len(keys))
 	for _, key := range keys {
 		if reserved[key] || !fs.ValidPath(key) || key == "." || strings.Contains(key, "\\") || path.Dir(key) != path.Dir(row.Original) {
 			continue
 		}
-		if err := disk.Delete(ctx, key); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
+		paths = append(paths, key)
 	}
-	return nil
+	return deleteStorageKeys(ctx, disk, paths)
+}
+
+func deleteStorageKeys(ctx context.Context, disk *storage.Disk, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	err := disk.DeleteMany(ctx, keys)
+	if err == nil {
+		return nil
+	}
+	var delErr *storage.DeleteError
+	if errors.As(err, &delErr) {
+		for _, failure := range delErr.Failures {
+			if !errors.Is(failure.Err, fs.ErrNotExist) {
+				return failure.Err
+			}
+		}
+		return nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
 }

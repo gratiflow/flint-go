@@ -290,7 +290,7 @@ func (run *reactionRun[T]) sameAsStored(step formStep[T], value reflect.Value) b
 		return false
 	}
 	old := reflect.ValueOf(*run.draft.Original).FieldByIndex(step.field.index)
-	return reflect.DeepEqual(old.Interface(), value.Interface())
+	return fieldValuesEqual(old.Interface(), value.Interface())
 }
 
 func (run *reactionRun[T]) persist(step formStep[T], value reflect.Value) {
@@ -308,14 +308,14 @@ func (run *reactionRun[T]) acknowledged(plan *reactivePlan[T], step formStep[T],
 		return false
 	}
 	expected, problem := step.field.decode(supplied, true, resource.Update)
-	return problem.code == "" && reflect.DeepEqual(expected, value.Interface())
+	return problem.code == "" && fieldValuesEqual(expected, value.Interface())
 }
 
 func (run *reactionRun[T]) sameDependencies(plan *reactivePlan[T], step formStep[T]) bool {
 	old, current := reflect.ValueOf(*run.draft.Original), reflect.ValueOf(run.draft.Current)
 	for _, key := range step.deps {
 		b, ok := plan.bindings[key]
-		if !ok || !reflect.DeepEqual(old.FieldByIndex(b.index).Interface(), current.FieldByIndex(b.index).Interface()) {
+		if !ok || !fieldValuesEqual(old.FieldByIndex(b.index).Interface(), current.FieldByIndex(b.index).Interface()) {
 			return false
 		}
 	}

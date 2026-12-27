@@ -3,6 +3,14 @@ module github.com/gratiflow/flint-go/examples/starter
 go 1.27.5
 
 require (
+	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
+	github.com/assurrussa/gowebsocket v0.4.0
+	github.com/assurrussa/laravel-go-audit v0.1.0
+	github.com/assurrussa/laravel-go-excel v0.1.0
+	github.com/assurrussa/laravel-go-uploads v0.2.0
+	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
+	github.com/assurrussa/outbox v0.17.0
+	github.com/google/uuid v1.6.0
 	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261226204745-f12973db1a6b
 	github.com/gratiflow/flint-go/integrations/analytics v0.0.0
 	github.com/gratiflow/flint-go/integrations/authhub v0.0.0
@@ -12,16 +20,8 @@ require (
 	github.com/gratiflow/flint-go/integrations/mediaresizer v0.0.0
 	github.com/gratiflow/flint-go/integrations/notifyhub v0.0.0
 	github.com/gratiflow/flint-go/integrations/oidc v0.0.0
-	github.com/assurrussa/gouploads v0.17.1-0.20261211110645-ca5283261bec
-	github.com/assurrussa/gowebsocket v0.4.0
-	github.com/assurrussa/laravel-go-audit v0.1.0
-	github.com/assurrussa/laravel-go-excel v0.1.0
-	github.com/assurrussa/laravel-go-uploads v0.2.0
-	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
-	github.com/assurrussa/outbox v0.17.0
-	github.com/google/uuid v1.6.0
 	github.com/modelcontextprotocol/go-sdk v1.8.0
-	go.laravel.com v0.5.0
+	go.laravel.com v0.7.0
 )
 
 require (
@@ -51,7 +51,6 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.19.27 // indirect
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.103.1 // indirect
 	github.com/aws/smithy-go v1.27.1 // indirect
-	github.com/boombuler/barcode v1.1.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
@@ -60,7 +59,6 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/georgysavva/scany/v2 v2.1.4 // indirect
-	github.com/gertd/go-pluralize v0.2.1 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -104,6 +102,7 @@ require (
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sethvargo/go-retry v0.3.0 // indirect
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	github.com/tinylib/msgp v1.6.4 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.74.0 // indirect

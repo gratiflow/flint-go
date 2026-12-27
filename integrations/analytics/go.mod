@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261226204745-f12973db1a6b
-	go.laravel.com v0.5.0
+	go.laravel.com v0.7.0
 	golang.org/x/oauth2 v0.38.0
 	google.golang.org/api v0.319.0
 )
@@ -17,13 +17,11 @@ require (
 	github.com/assurrussa/gocache v0.2.2 // indirect
 	github.com/assurrussa/laravel-go-audit v0.1.0 // indirect
 	github.com/assurrussa/laravel-go-excel v0.1.0 // indirect
-	github.com/boombuler/barcode v1.1.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
-	github.com/gertd/go-pluralize v0.2.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
@@ -44,6 +42,7 @@ require (
 	github.com/redis/go-redis/v9 v9.23.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/cors v1.11.1 // indirect
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 // indirect
 	go.opentelemetry.io/otel v1.48.0 // indirect

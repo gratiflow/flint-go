@@ -146,8 +146,9 @@ func accumulateSummaryValues(row reflect.Value, sums []binding, totals []big.Int
 func (m *readProjectionMeta) compileSummary(spec ReadSpec, available map[string]binding) error {
 	for i, k := range spec.Summary {
 		b, ok := available[k]
-		if !ok || !slices.Contains(spec.List, k) || slices.Contains(spec.Summary[:i], k) || b.field.Kind != resource.Integer ||
-			b.field.Nullable || b.field.Column == m.key.field.Column || b.typ.Kind() == reflect.Pointer {
+		if !ok || b.aggregate || !slices.Contains(spec.List, k) || slices.Contains(spec.Summary[:i], k) ||
+			b.field.Kind != resource.Integer || b.field.Nullable ||
+			b.field.Column == m.key.field.Column || b.typ.Kind() == reflect.Pointer {
 			return resource.ErrInvalidQuery
 		}
 		m.sums = append(m.sums, b)
