@@ -216,10 +216,21 @@ export function createTreePicker(onChange?: () => void) {
     }
     if (next.rootTruncated) return true
     const truncatedParents = next.truncatedParents ?? {}
-    for (const [id, isOpen] of Object.entries(next.expanded)) {
-      if (isOpen && truncatedParents[id]) return true
+    const walk = (nodes: TreeNode[], level: number, ancestors: Set<string>): boolean => {
+      if (level > maxTreeDepth) return false
+      for (const node of nodes) {
+        if (ancestors.has(node.id) || !next.expanded[node.id]) continue
+        if (truncatedParents[node.id]) return true
+        const kids = next.childrenByParent[node.id]
+        if (kids && kids.length > 0) {
+          const nextAncestors = new Set(ancestors)
+          nextAncestors.add(node.id)
+          if (walk(kids, level + 1, nextAncestors)) return true
+        }
+      }
+      return false
     }
-    return false
+    return walk(next.roots, 1, new Set())
   }
 
   function publish(patch: Partial<TreePickerState>) {

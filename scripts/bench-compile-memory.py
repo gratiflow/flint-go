@@ -90,6 +90,19 @@ def go_version(go_bin: str) -> str:
     return proc.stdout.strip()
 
 
+def root_go_versions() -> tuple[str, str]:
+    root_gomod = (REPO_ROOT / "go.mod").read_text(encoding="utf-8")
+    go_directive = "1.27.5"
+    laravel_ver = ""
+    for line in root_gomod.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("go "):
+            go_directive = stripped.split()[1]
+        elif stripped.startswith("go.laravel.com "):
+            laravel_ver = stripped.split()[1]
+    return go_directive, laravel_ver
+
+
 def host_metadata(go_bin: str) -> dict[str, object]:
     env_proc = subprocess.run(
         [go_bin, "env", "GOOS", "GOARCH", "GOMODCACHE"],
@@ -98,9 +111,11 @@ def host_metadata(go_bin: str) -> dict[str, object]:
         check=True,
     )
     lines = [line.strip() for line in env_proc.stdout.splitlines()]
+    _, laravel_ver = root_go_versions()
     return {
         "sha": git_sha(),
         "go": go_version(go_bin),
+        "go_laravel": laravel_ver,
         "goos": lines[0] if len(lines) > 0 else "",
         "goarch": lines[1] if len(lines) > 1 else "",
         "gomodcache": lines[2] if len(lines) > 2 else "",
@@ -144,49 +159,44 @@ def invalidate_gocache_exports(go_bin: str, workdir: Path, env: dict[str, str], 
                 pass
 
 
-def inspect_archive_nm(go_bin: str, archive_path: Path, env: dict[str, str]) -> dict[str, object]:
-    if not archive_path.exists():
-        return {
-            "archive_mib": 0.0,
-            "total_text": 0,
-            "laravelmodel_text": 0,
-            "laravel_model_text": 0,
-            "laravel_pagination_text": 0,
-            "store_types": [],
-        }
-    archive_mib = round(archive_path.stat().st_size / (1024.0 * 1024.0), 2)
-    proc = subprocess.run(
-        [go_bin, "tool", "nm", "-size", str(archive_path)],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+def inspect_archives_nm(go_bin: str, archive_paths: list[Path], env: dict[str, str]) -> dict[str, object]:
+    archive_bytes = 0
     total_text = 0
     laravelmodel_text = 0
     laravel_model_text = 0
     laravel_pagination_text = 0
     store_types: set[str] = set()
-    for line in proc.stdout.splitlines():
-        parts = line.split()
-        if len(parts) < 4:
+    for archive_path in archive_paths:
+        if not archive_path.exists():
             continue
-        sym_type = parts[2]
-        if sym_type not in ("T", "t"):
-            continue
-        name = " ".join(parts[3:])
-        total_text += 1
-        if "internal/laravelmodel." in name:
-            laravelmodel_text += 1
-            m = STORE_TYPE_RE.search(name)
-            if m and not m.group(1).startswith("go.shape."):
-                store_types.add(m.group(1))
-        elif "go.laravel.com/model." in name:
-            laravel_model_text += 1
-        elif "go.laravel.com/pagination." in name:
-            laravel_pagination_text += 1
+        archive_bytes += archive_path.stat().st_size
+        proc = subprocess.run(
+            [go_bin, "tool", "nm", "-size", str(archive_path)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        for line in proc.stdout.splitlines():
+            parts = line.split()
+            if len(parts) < 4:
+                continue
+            sym_type = parts[2]
+            if sym_type not in ("T", "t"):
+                continue
+            name = " ".join(parts[3:])
+            total_text += 1
+            if "internal/laravelmodel." in name:
+                laravelmodel_text += 1
+                m = STORE_TYPE_RE.search(name)
+                if m and not m.group(1).startswith("go.shape."):
+                    store_types.add(m.group(1))
+            elif "go.laravel.com/model." in name:
+                laravel_model_text += 1
+            elif "go.laravel.com/pagination." in name:
+                laravel_pagination_text += 1
     return {
-        "archive_mib": archive_mib,
+        "archive_mib": round(archive_bytes / (1024.0 * 1024.0), 2),
         "total_text": total_text,
         "laravelmodel_text": laravelmodel_text,
         "laravel_model_text": laravel_model_text,
@@ -224,7 +234,7 @@ def run_build_measurement(
     workdir: Path,
     build_target: str,
     expected_compile_pkgs: set[str],
-    nm_pkg: str,
+    nm_pkgs: list[str],
     env: dict[str, str],
     tmp_dir: Path,
     extra_build_flags: list[str],
@@ -270,17 +280,17 @@ def run_build_measurement(
     link_rss = max((float(e["rss_mib"]) for e in links), default=0.0)
     binary_mib = round(out_bin.stat().st_size / (1024.0 * 1024.0), 2) if out_bin.exists() else 0.0
 
-    # Locate the compiled .a archive via go list -export.
+    # Locate the compiled .a archives via go list -export.
     export_proc = subprocess.run(
-        [go_bin, "list", "-export", "-f", "{{.Export}}", nm_pkg],
+        [go_bin, "list", "-export", "-f", "{{.Export}}", *nm_pkgs],
         cwd=workdir,
         env=env,
         capture_output=True,
         text=True,
         check=True,
     )
-    archive_path = Path(export_proc.stdout.strip())
-    nm = inspect_archive_nm(go_bin, archive_path, env)
+    archive_paths = [Path(line.strip()) for line in export_proc.stdout.splitlines() if line.strip()]
+    nm = inspect_archives_nm(go_bin, archive_paths, env)
 
     return {
         "run": run_idx,
@@ -325,7 +335,7 @@ def benchmark_starter(
             workdir=starter_dir,
             build_target=".",
             expected_compile_pkgs={bootstrap_pkg},
-            nm_pkg="./bootstrap",
+            nm_pkgs=["./bootstrap"],
             env=base_env,
             tmp_dir=run_tmp,
             extra_build_flags=extra_build_flags,
@@ -345,9 +355,10 @@ def generate_synthetic_module(
     with_actions_repeaters: bool,
     split_size: int,
     duplicate_type: bool,
-) -> tuple[list[str], str]:
+) -> tuple[list[str], list[str]]:
     """Generate a realistic Flint consumer module using root go.mod dependency versions."""
     root_gomod = (REPO_ROOT / "go.mod").read_text(encoding="utf-8")
+    go_directive, _ = root_go_versions()
     req_lines = []
     in_req = False
     for line in root_gomod.splitlines():
@@ -363,7 +374,7 @@ def generate_synthetic_module(
     go_mod = "\n".join([
         "module example.com/flintbench",
         "",
-        "go 1.27.5",
+        f"go {go_directive}",
         "",
         "require github.com/gratiflow/flint-go v0.0.0",
         "",
@@ -446,7 +457,7 @@ def generate_synthetic_module(
                     f"\t_        [{i}]byte",
                 ]
                 if with_actions_repeaters and g_idx == 1 and i <= 2:
-                    lines.append(f'\tLines    []ItemLine{i} `model:"has_many,foreign=item_id"`')
+                    lines.append(f'\tLines    []ItemLine{i} `model:"has_many,foreign_key=item_id"`')
                 lines += [
                     "}",
                     f'func (Item{i}) TableName() string {{ return "items_{i}" }}',
@@ -564,8 +575,8 @@ def generate_synthetic_module(
         "",
     ]
     (mod_dir / "main.go").write_text("\n".join(main_lines), encoding="utf-8")
-    nm_pkg = f"./{pkg_imports[0][0]}"
-    return target_pkgs, nm_pkg
+    nm_pkgs = [f"./{pkg_name}" for pkg_name, _ in pkg_imports]
+    return target_pkgs, nm_pkgs
 
 
 def benchmark_synthetic(
@@ -582,7 +593,7 @@ def benchmark_synthetic(
 ) -> dict[str, object]:
     mod_dir = tmp_root / f"synth-{label}"
     mod_dir.mkdir(parents=True, exist_ok=True)
-    target_pkgs, nm_pkg = generate_synthetic_module(
+    target_pkgs, nm_pkgs = generate_synthetic_module(
         mod_dir=mod_dir,
         model_count=model_count,
         with_actions_repeaters=with_actions_repeaters,
@@ -615,7 +626,7 @@ def benchmark_synthetic(
             workdir=mod_dir,
             build_target=".",
             expected_compile_pkgs=set(target_pkgs),
-            nm_pkg=nm_pkg,
+            nm_pkgs=nm_pkgs,
             env=base_env,
             tmp_dir=run_tmp,
             extra_build_flags=extra_build_flags,
@@ -640,9 +651,19 @@ def format_markdown(report: dict[str, object], baseline: dict[str, object] | Non
         "",
         f"- Commit: `{meta['sha']}`",
         f"- Go: `{meta['go']}` (`{meta['goos']}/{meta['goarch']}`, {meta['cpus']} CPUs)",
+        f"- Laravel Go: `{meta.get('go_laravel', 'unknown')}`",
         f"- Runs per scenario: `{report['runs']}`",
         "",
     ]
+    if baseline:
+        bmeta = baseline.get("meta", {})
+        diffs = [
+            f"{k}: `{bmeta.get(k)}` vs `{meta.get(k)}`"
+            for k in ("go", "goos", "goarch", "go_laravel")
+            if bmeta.get(k) and meta.get(k) and bmeta.get(k) != meta.get(k)
+        ]
+        if diffs:
+            lines += [f"> Warning: baseline metadata differs ({', '.join(diffs)}).", ""]
     base_by_name = {}
     if baseline:
         for item in baseline.get("results", []):
@@ -675,6 +696,13 @@ def format_markdown(report: dict[str, object], baseline: dict[str, object] | Non
                 f"{old['archive_mib']:.1f} → {item['archive_mib']:.1f} | "
                 f"{old_sym} → {nm['laravelmodel_text']} ({sym_delta:+d}) | "
                 f"{old['nm']['store_type_count']} → {nm['store_type_count']} |"
+            )
+        elif baseline:
+            lines.append(
+                f"| `{name}` | **{rss:.1f}** (max {item['max_compile_rss_mib']:.1f}) | "
+                f"n/a | {item['median_compile_wall_s']:.2f} | "
+                f"{item['archive_mib']:.1f} | {nm['laravelmodel_text']} / {nm['total_text']} | "
+                f"{nm['store_type_count']} |"
             )
         else:
             lines.append(

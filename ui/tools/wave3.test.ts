@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { defaultOptions, type HttpRequest } from 'tus-js-client'
 
 import { isGridInteractiveTarget } from '../src/datagrid/contract.ts'
 import { dashboardCards, type Widget } from '../src/shared/dashboard.ts'
@@ -108,6 +109,93 @@ test('Wave 3: tusController ignores superseded upload abort when switching from 
     ;(globalThis as { window?: unknown }).window = prevWindow
     ;(globalThis as { document?: unknown }).document = prevDocument
   }
+})
+
+test('Wave 3: tusController delivers watchMediaProcessing updates after start() resolves and aborts watcher on cancel/reset', async t => {
+  const origin = 'https://panel.example.test'
+  const endpoint = '/admin/media/tus'
+  const statusUrl = '/admin/media/tus-status'
+  const file = new File(['video bytes'], 'clip.mp4', { type: 'video/mp4' })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/lessons' } } })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+
+  t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async () => [])
+  t.mock.method(defaultOptions.urlStorage, 'addUpload', async () => 'k1')
+  t.mock.method(defaultOptions.urlStorage, 'removeUpload', async () => {})
+  t.mock.method(defaultOptions.fileReader, 'openFile', async () => ({
+    size: file.size,
+    slice: async (start: number, end: number) => ({ value: await file.slice(start, end).arrayBuffer(), done: start >= file.size }),
+    close() {},
+  }))
+  t.mock.method(defaultOptions.httpStack, 'createRequest', (method: string, url: string): HttpRequest => {
+    const headers = new Headers()
+    return {
+      getMethod: () => method, getURL: () => url,
+      setHeader: (name, value) => headers.set(name, value), getHeader: name => headers.get(name) ?? undefined,
+      setProgressHandler() {}, abort: async () => {}, getUnderlyingObject() {},
+      async send() {
+        const reply = new Headers()
+        if (method === 'POST') {
+          reply.set('Location', origin + endpoint + '/rec1')
+          return { getStatus: () => 201, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
+        }
+        reply.set('Upload-Offset', String(file.size))
+        return { getStatus: () => 204, getHeader: name => reply.get(name) ?? undefined, getBody: () => '', getUnderlyingObject() {} }
+      },
+    }
+  })
+
+  let statusCalls = 0
+  let watchSignal: AbortSignal | undefined
+  let releasePendingPoll!: () => void
+  t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
+    const pathname = new URL(input, origin).pathname
+    if (pathname === `${endpoint}/rec1/complete`) {
+      return Response.json({ file: { id: 'rec1' } })
+    }
+    if (pathname === statusUrl) {
+      statusCalls++
+      if (statusCalls === 1) {
+        return Response.json({ ready: true })
+      }
+      // Subsequent calls come from watchMediaProcessing after start() has returned.
+      watchSignal = init?.signal ?? undefined
+      if (statusCalls === 2) {
+        return Response.json({ processing: 'pending' })
+      }
+      await new Promise<void>(resolve => {
+        releasePendingPoll = resolve
+        init?.signal?.addEventListener('abort', () => resolve(), { once: true })
+      })
+      return Response.json({ processing: 'ready' })
+    }
+    return new Response(null, { status: 404 })
+  })
+
+  const observed: Array<string | undefined> = []
+  const controller = createTusUploadController({
+    client: { endpoint, statusUrl, chunkSize: 1024 },
+  })
+  controller.subscribe(() => {
+    observed.push(controller.getState().status?.processing?.state)
+  })
+
+  const receipt = await controller.start(file, { processing: true })
+  assert.equal(receipt, 'rec1')
+
+  // Allow watchMediaProcessing to emit the initial 'pending' state AFTER start() settled.
+  await new Promise(resolve => setTimeout(resolve, 25))
+  assert.equal(controller.getState().status?.processing?.state, 'pending')
+  assert.ok(observed.includes('pending'), 'processing updates must not be dropped after start() returns')
+  assert.ok(watchSignal && !watchSignal.aborted, 'watcher signal must stay live while watching')
+
+  // Resetting or cancelling must abort the background media watcher so it does not leak.
+  controller.reset()
+  assert.equal(watchSignal?.aborted, true, 'reset() must abort active watchMediaProcessing signal')
+  releasePendingPoll?.()
+  controller.dispose()
 })
 
 test('Wave 3: React and Vue SDK entrypoints export useTusUpload and MediaPreview', () => {

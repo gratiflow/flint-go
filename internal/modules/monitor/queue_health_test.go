@@ -191,3 +191,26 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 		t.Fatalf("expected 1 retry and 1 audit callback, got retries=%d audit=%d", retries.Load(), auditCalls.Load())
 	}
 }
+
+func TestQueueHealthGuardsNilReaderAndMissingQueueContext(t *testing.T) {
+	t.Parallel()
+	src := monitor.QueueHealthSource(monitor.QueueHealthConfig{
+		Targets: []monitor.QueueMonitorTarget{{Connection: "database", Queue: "  mail  ", Title: "Mail Queue"}},
+		Snapshots: []monitor.QueueSnapshotSource{
+			{Backend: "outbox", Title: "Broken", Read: nil},
+		},
+	})
+	results, err := src.Read(t.Context())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 2 {
+		t.Fatalf("expected 2 results, got %d", len(results))
+	}
+	if results[0].Status != monitor.HealthFailed || results[0].Name != "database:mail" {
+		t.Fatalf("expected failed normalized native target without queue ctx, got %+v", results[0])
+	}
+	if results[1].Status != monitor.HealthFailed || results[1].Name != "outbox:Broken" {
+		t.Fatalf("expected failed status for nil snapshot reader, got %+v", results[1])
+	}
+}

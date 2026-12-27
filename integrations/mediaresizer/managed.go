@@ -660,9 +660,11 @@ func reclaimUnusedRenditions(ctx context.Context, row managedFile) error {
 	}
 	paths := make([]string, 0, len(stored.Variants))
 	for _, variant := range stored.Variants {
-		if variant.RelativePath != row.Original {
-			paths = append(paths, variant.RelativePath)
+		p := variant.RelativePath
+		if p == row.Original || !fs.ValidPath(p) || p == "." || strings.Contains(p, "\\") || path.Dir(p) != path.Dir(row.Original) {
+			continue
 		}
+		paths = append(paths, p)
 	}
 	return deleteStorageKeys(ctx, disk, paths)
 }
@@ -741,12 +743,17 @@ func deleteStorageKeys(ctx context.Context, disk *storage.Disk, keys []string) e
 	}
 	var delErr *storage.DeleteError
 	if errors.As(err, &delErr) {
+		var errs []error
 		for _, failure := range delErr.Failures {
 			if !errors.Is(failure.Err, fs.ErrNotExist) {
-				return failure.Err
+				if failure.Path != "" {
+					errs = append(errs, fmt.Errorf("%s: %w", failure.Path, failure.Err))
+				} else {
+					errs = append(errs, failure.Err)
+				}
 			}
 		}
-		return nil
+		return errors.Join(errs...)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

@@ -328,7 +328,7 @@ to the same module. Use the exact strings as keys in `Messages`. For a
 regional code, Flint merges the base language messages first and then
 applies any regional overrides.
 
-On [Laravel Go v0.5.0](../go.mod), Flint integrates with the native
+On [Laravel Go v0.7.0](../go.mod), Flint integrates with the native
 `go.laravel.com/lang` package so application JSON catalogs (`lang/ru.json`,
 `lang/en.json`, and other locales) resolve resource titles, field labels,
 tabs, sections, and navigation items automatically. Explicit keys in

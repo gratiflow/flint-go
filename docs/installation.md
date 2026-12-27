@@ -37,7 +37,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-Once `v1.0.0-rc.1` is tagged, you can pass `--branch v1.0.0-rc.1` to `git clone`.
+You can also pass `--branch v1.0.0-rc.1` to `git clone` to check out the published RC.1 tag.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -117,9 +117,7 @@ go list -m github.com/gratiflow/flint-go go.laravel.com
 
 Expect `github.com/gratiflow/flint-go v1.0.0-rc.1` and `go.laravel.com v0.7.0`
 (or `v0.5.0` if installing `v1.0.0-rc.1` against an older `v0.5.0` template).
-Until `v1.0.0-rc.1` is published, resolve it from a local checkout or staged
-module proxy. Install
-[optional adapters](integrations.md#install-matching-versions) separately at
+Install [optional adapters](integrations.md#install-matching-versions) separately at
 `v0.1.0-rc.1` only when your application needs them.
 
 If your site already has its own sign-in page, continue with

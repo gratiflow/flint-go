@@ -3,6 +3,7 @@ package mediaresizer
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"go.laravel.com/config"
@@ -47,15 +48,22 @@ func TestDeleteStorageKeys(t *testing.T) {
 		t.Fatalf("expected a/keep.bin to remain, exists=%v err=%v", exists, err)
 	}
 
-	// Non-ErrNotExist failures (such as a non-empty directory) must be surfaced.
-	nonEmptyDir := filepath.Join(dir, "files", "a", "nonempty")
-	if err := os.MkdirAll(nonEmptyDir, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	// Non-ErrNotExist failures (such as non-empty directories) must be surfaced with path context.
+	for _, dirName := range []string{"nonempty-a", "nonempty-b"} {
+		full := filepath.Join(dir, "files", "a", dirName)
+		if err := os.MkdirAll(full, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", dirName, err)
+		}
+		if err := os.WriteFile(filepath.Join(full, "child.txt"), []byte("x"), 0o600); err != nil {
+			t.Fatalf("write child %s: %v", dirName, err)
+		}
 	}
-	if err := os.WriteFile(filepath.Join(nonEmptyDir, "child.txt"), []byte("x"), 0o600); err != nil {
-		t.Fatalf("write child: %v", err)
-	}
-	if err := deleteStorageKeys(ctx, disk, []string{"a/nonempty"}); err == nil {
-		t.Fatal("expected deleting a non-empty directory to fail")
+	if err := deleteStorageKeys(ctx, disk, []string{"a/nonempty-a", "a/nonempty-b"}); err == nil {
+		t.Fatal("expected deleting non-empty directories to fail")
+	} else {
+		msg := err.Error()
+		if !strings.Contains(msg, "a/nonempty-a") || !strings.Contains(msg, "a/nonempty-b") {
+			t.Fatalf("expected joined error to include both failed paths, got %q", msg)
+		}
 	}
 }

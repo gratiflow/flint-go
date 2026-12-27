@@ -82,20 +82,33 @@ type guestUtilities struct {
 
 type guestScreenBuilder struct {
 	guestScreenView
-	data    map[string]any
-	base    string
-	lang    string
-	mode    string
-	locales locale.Options
+	data             map[string]any
+	base             string
+	lang             string
+	mode             string
+	locales          locale.Options
+	maxPasswordBytes int
 }
 
-func makeGuestScreen(
-	screen, title, notice, base, lang, mode string, locales locale.Options, data map[string]any,
-) guestScreenView {
-	b := guestScreenBuilder{data: data, base: base, lang: lang, mode: mode, locales: locales}
-	b.Title, b.Notice = b.text(title), b.text(notice)
+type guestScreenParams struct {
+	screen           string
+	title            string
+	notice           string
+	base             string
+	lang             string
+	mode             string
+	locales          locale.Options
+	maxPasswordBytes int
+	data             map[string]any
+}
+
+func makeGuestScreen(p guestScreenParams) guestScreenView {
+	b := guestScreenBuilder{
+		data: p.data, base: p.base, lang: p.lang, mode: p.mode, locales: p.locales, maxPasswordBytes: p.maxPasswordBytes,
+	}
+	b.Title, b.Notice = b.text(p.title), b.text(p.notice)
 	b.Forms, b.Links, b.Codes = []guestForm{}, []guestLink{}, []string{}
-	switch screen {
+	switch p.screen {
 	case guestLogin:
 		b.login()
 	case guestSetup:
@@ -141,7 +154,7 @@ func (b guestScreenBuilder) email(label string) guestField {
 func (b guestScreenBuilder) password(name, label string) guestField {
 	field := guestField{Name: name, Label: b.text(label), Type: accountPasswordField, Auto: securityNewPassword, Min: 12}
 	if name == accountPasswordField {
-		field.Hint = b.text(lengthRequirementHint)
+		field.Hint = passwordLengthHint(b.lang, b.maxPasswordBytes)
 	}
 	return field
 }

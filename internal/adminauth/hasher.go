@@ -366,7 +366,8 @@ func laravelHasherFromContext(ctx context.Context) (result hash.Hasher, ok bool)
 }
 
 func isBcryptHash(hashed string) bool {
-	return strings.HasPrefix(hashed, "$2y$") || strings.HasPrefix(hashed, "$2b$") || strings.HasPrefix(hashed, "$2a$")
+	return len(hashed) == 60 &&
+		(strings.HasPrefix(hashed, "$2y$") || strings.HasPrefix(hashed, "$2b$") || strings.HasPrefix(hashed, "$2a$"))
 }
 
 type parsedArgon2id struct {

@@ -5,7 +5,7 @@ from a saved record. The host chooses the model, the fields each provider
 may receive and the tasks staff can run. Omit `ai.New` to leave the
 assistant and both routes out of the panel. No MCP key or server is required.
 
-On Laravel Go `v0.5.0`, Flint integrates directly with the native Laravel Go AI
+On Laravel Go `v0.5.0+`, Flint integrates directly with the native Laravel Go AI
 SDK via `ai.LaravelAgent` and `ai.LaravelPrompt`, and also accepts any custom Go
 function via `ai.Provider`. Your application still owns provider credentials,
 prompt templates, field allowlists and data retention policies.

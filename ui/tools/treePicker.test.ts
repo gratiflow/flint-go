@@ -126,6 +126,39 @@ test('tree picker tracks root, child-branch, and search truncation independently
   assert.equal(picker.getState().truncated, true)
   picker.dispose()
 
+  // Case 3: collapsing a visible ancestor clears truncation from hidden expanded descendants.
+  const nestedPicker = createTreePicker()
+  nestedPicker.configure(async (query): Promise<TreePage> => {
+    if (query.parent === '1') {
+      return {
+        nodes: [{ id: '2', parentId: '1', label: 'Sub', hasChildren: true, selectable: false }],
+        truncated: false,
+      }
+    }
+    if (query.parent === '2') {
+      return {
+        nodes: [{ id: '3', parentId: '2', label: 'Leaf', hasChildren: false, selectable: true }],
+        truncated: true,
+      }
+    }
+    return {
+      nodes: [{ id: '1', label: 'Top', hasChildren: true, selectable: false }],
+      truncated: false,
+    }
+  })
+  await nestedPicker.open()
+  await nestedPicker.toggleExpand('1')
+  assert.equal(nestedPicker.getState().truncated, false)
+  await nestedPicker.toggleExpand('2')
+  assert.equal(nestedPicker.getState().truncated, true)
+  // Collapsing ancestor '1' hides expanded child '2', so visible tree is no longer truncated.
+  await nestedPicker.toggleExpand('1')
+  assert.equal(nestedPicker.getState().truncated, false)
+  // Re-expanding ancestor '1' makes expanded truncated child '2' visible again.
+  await nestedPicker.toggleExpand('1')
+  assert.equal(nestedPicker.getState().truncated, true)
+  nestedPicker.dispose()
+
   // Case 2: truncated root list survives exact search + clear.
   const rootPicker = createTreePicker()
   rootPicker.configure(async (query): Promise<TreePage> => {

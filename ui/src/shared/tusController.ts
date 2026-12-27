@@ -55,6 +55,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   }
   const listeners = new Set<() => void>()
   let activeAbort: AbortController | null = null
+  let mediaWatchAbort: AbortController | null = null
   let currentFile: File | null = null
   let currentProcessing = false
   let lastFingerprint: string | null = null
@@ -68,6 +69,13 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   function isCurrent(controller: AbortController) {
     return activeAbort === controller
+  }
+
+  function stopMediaWatch(reason: string) {
+    if (!mediaWatchAbort) return
+    const current = mediaWatchAbort
+    mediaWatchAbort = null
+    current.abort(new DOMException(reason, 'AbortError'))
   }
 
   async function runCustomEndpoint(file: File, controller: AbortController): Promise<string> {
@@ -158,6 +166,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   async function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
     const previousAbort = activeAbort
     const resumingSameFile = state.paused && currentFile === file
+    stopMediaWatch('Superseded')
     const controller = new AbortController()
     activeAbort = controller
     activeUpload = null
@@ -191,10 +200,14 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
         if (!isCurrent(controller)) return null
         receipt = result.receipt
         emit({ status: { name: file.name, step: 'ready', percent: 100, receipt }, receipt, uploading: false, paused: false })
-        void watchMediaProcessing(options.client, controller.signal, processing => {
-          if (!isCurrent(controller)) return
+        const watchController = new AbortController()
+        mediaWatchAbort = watchController
+        void watchMediaProcessing(options.client, watchController.signal, processing => {
+          if (mediaWatchAbort !== watchController || watchController.signal.aborted) return
           emit({ status: state.status ? { ...state.status, processing } : { name: file.name, step: 'ready', percent: 100, receipt, processing } })
-        }, receipt)
+        }, receipt).finally(() => {
+          if (mediaWatchAbort === watchController) mediaWatchAbort = null
+        })
       } else {
         receipt = await runCustomEndpoint(file, controller)
         if (!isCurrent(controller)) return null
@@ -243,6 +256,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   async function cancel() {
     pauseRequested = false
+    stopMediaWatch('Cancelled')
     if (activeUpload) {
       await activeUpload.abort(true).catch(() => {})
       activeUpload = null
@@ -263,6 +277,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   function reset() {
     pauseRequested = false
+    stopMediaWatch('Reset')
     if (activeAbort) {
       activeAbort.abort(new DOMException('Reset', 'AbortError'))
       activeAbort = null
@@ -273,6 +288,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   function dispose() {
     pauseRequested = false
+    stopMediaWatch('Disposed')
     if (activeAbort) {
       activeAbort.abort(new DOMException('Disposed', 'AbortError'))
       activeAbort = null

@@ -24,17 +24,17 @@ ancestor, an omitted preceding stable release, a downgrade or a different
 major fails before the matrix. An empty list is reserved for the first
 release, which has no stable predecessor.
 
-## Version set for `v1.0.0-rc.1` (and `v1.0.0` promotion target)
+## Version set for `v1.0.0-rc.2` (and `v1.0.0` promotion target)
 
 | Component | Version or selection |
 | --- | --- |
 | Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.7.0` and `laravel/go v0.7.0` at `18fecaf` |
-| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.1` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.1` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
+| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.2` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.2` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.12+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
-| Core (`github.com/gratiflow/flint-go`) | `v1.0.0-rc.1` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
-| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.1` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
+| Core (`github.com/gratiflow/flint-go`) | `v1.0.0-rc.2` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
+| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.2` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).

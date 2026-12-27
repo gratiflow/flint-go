@@ -1,6 +1,7 @@
 package laravelmodel_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,8 +9,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/model"
@@ -300,5 +304,235 @@ func TestDecimalUpdateAndUnchangedNoPanic(t *testing.T) {
 	}
 	if !changed.Changed || changed.Record.Revision != "2" || changed.Record.Values["rate"] != "19.75" {
 		t.Fatalf("unexpected changed decimal result: %+v", changed)
+	}
+}
+
+type exportExtraTypesModel struct {
+	ID          int64
+	Title       string
+	Rate        numeric.Decimal
+	Discount    *numeric.Decimal
+	StartDate   date.Date
+	PublishedAt time.Time
+}
+
+func (exportExtraTypesModel) TableName() string { return "export_extra_types" }
+
+func TestExportDecimalDateDateTimeNoPanic(t *testing.T) {
+	t.Parallel()
+	conn, err := db.Open(db.Config{
+		URL:            "sqlite:" + filepath.Join(t.TempDir(), "export_extra.sqlite"),
+		MaxConnections: 1,
+	}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ctx := accesscheck.Bind(conn.Context(t.Context()), dualAllowAllDecision{})
+	for _, stmt := range []string{
+		`CREATE TABLE export_extra_types (
+			id INTEGER PRIMARY KEY,
+			title TEXT NOT NULL,
+			rate TEXT NOT NULL,
+			discount TEXT,
+			start_date TEXT NOT NULL,
+			published_at TEXT NOT NULL
+		)`,
+		`INSERT INTO export_extra_types (id, title, rate, discount, start_date, published_at) VALUES
+			(1, 'Alpha', '12.50', '1.25', '2026-05-14', '2026-05-14T10:30:00Z'),
+			(2, 'Beta', '0.00', NULL, '2026-05-15', '2026-05-15T08:00:00Z')`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	compiled, err := laravelmodel.Compile(resource.Definition[exportExtraTypesModel]{
+		Key:   "export-extra",
+		Title: "Export Extra",
+		Fields: []resource.Field{
+			fields.Text("title", "Title"),
+			fields.Decimal("rate", "Rate"),
+			fields.Decimal("discount", "Discount"),
+			fields.Date("start_date", "Start date"),
+			fields.DateTime("published_at", "Published at"),
+		},
+	}, laravelmodel.Options[exportExtraTypesModel]{
+		Scope: func(_ context.Context, q *model.Builder[exportExtraTypesModel]) *model.Builder[exportExtraTypesModel] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *exportExtraTypesModel) error { return nil },
+		Export: laravelmodel.Export[exportExtraTypesModel]().
+			Fields("title", "rate", "discount", "start_date", "published_at").
+			Formats(excel.CSV).
+			Limits(10, 4096).
+			Authorize(func(context.Context) error { return nil }),
+	})
+	if err != nil {
+		t.Fatalf("compile export extra: %v", err)
+	}
+	exp, ok := compiled.(laravelmodel.Exportable)
+	if !ok {
+		t.Fatal("expected Exportable")
+	}
+	var buf bytes.Buffer
+	count, err := exp.Export(ctx, resource.Query{}, laravelmodel.ExportSelection{}, excel.CSV, "", &buf, 10)
+	if err != nil {
+		t.Fatalf("export failed: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("exported rows = %d, want 2", count)
+	}
+	csv := buf.String()
+	for _, want := range []string{"Alpha,12.50,1.25,2026-05-14,2026-05-14T10:30:00Z", "Beta,0.00,,2026-05-15,2026-05-15T08:00:00Z"} {
+		if !strings.Contains(csv, want) {
+			t.Fatalf("CSV missing %q:\n%s", want, csv)
+		}
+	}
+}
+
+type badAggMissingRel struct {
+	ID           int64
+	MissingCount int64 `model:"count=missing"`
+}
+
+func (badAggMissingRel) TableName() string { return "bad_agg_missing_rels" }
+
+type badAggMissingCol struct {
+	ID       int64
+	Items    []aggSortItem `model:"has_many,foreign_key=parent_id"`
+	ItemsSum int64         `model:"sum=items.no_such_column"`
+}
+
+func (badAggMissingCol) TableName() string { return "bad_agg_missing_cols" }
+
+func TestAggregateRejectsExportSummaryAndBadRelations(t *testing.T) {
+	t.Parallel()
+	allow := func(context.Context, resource.Operation, *aggSortParent) error { return nil }
+	scope := func(_ context.Context, q *model.Builder[aggSortParent]) *model.Builder[aggSortParent] { return q }
+
+	// Export rejects aggregate fields at compile time (cursor queries do not load aggregates).
+	if _, err := laravelmodel.Compile(resource.Definition[aggSortParent]{
+		Key:    "agg-export",
+		Title:  "Agg Export",
+		Fields: []resource.Field{fields.Integer("items_count", "Items")},
+	}, laravelmodel.Options[aggSortParent]{
+		Scope:     scope,
+		Authorize: allow,
+		Export: laravelmodel.Export[aggSortParent]().
+			Fields("items_count").
+			Formats(excel.CSV).
+			Limits(10, 4096).
+			Authorize(func(context.Context) error { return nil }),
+	}); err == nil {
+		t.Fatal("expected Export().Fields() to reject aggregate field")
+	}
+
+	// fields.Summarize rejects aggregate fields at compile time.
+	if _, err := laravelmodel.Compile(resource.Definition[aggSortParent]{
+		Key:   "agg-summary",
+		Title: "Agg Summary",
+		Fields: []resource.Field{
+			fields.Integer("items_count", "Items", fields.Summarize(resource.SummarySum)),
+		},
+	}, laravelmodel.Options[aggSortParent]{Scope: scope, Authorize: allow}); err == nil {
+		t.Fatal("expected fields.Summarize to reject aggregate field")
+	}
+
+	// fields.Decimal aggregate requires numeric.Decimal (rejects float64).
+	if _, err := laravelmodel.Compile(resource.Definition[aggSortParent]{
+		Key:    "agg-decimal-mismatch",
+		Title:  "Agg Decimal Mismatch",
+		Fields: []resource.Field{fields.Decimal("items_avg", "Avg")},
+	}, laravelmodel.Options[aggSortParent]{Scope: scope, Authorize: allow}); err == nil {
+		t.Fatal("expected fields.Decimal aggregate on *float64 to fail compilation")
+	}
+
+	// Misspelled relation fails at Compile() instead of panicking at runtime.
+	if _, err := laravelmodel.Compile(resource.Definition[badAggMissingRel]{
+		Key:    "bad-rel",
+		Title:  "Bad Rel",
+		Fields: []resource.Field{fields.Integer("missing_count", "Missing")},
+	}, laravelmodel.Options[badAggMissingRel]{
+		Scope:     func(_ context.Context, q *model.Builder[badAggMissingRel]) *model.Builder[badAggMissingRel] { return q },
+		Authorize: func(context.Context, resource.Operation, *badAggMissingRel) error { return nil },
+	}); err == nil {
+		t.Fatal("expected unknown aggregate relation to fail at compile time")
+	}
+
+	// Misspelled target column fails at Compile() instead of panicking at runtime.
+	if _, err := laravelmodel.Compile(resource.Definition[badAggMissingCol]{
+		Key:    "bad-col",
+		Title:  "Bad Col",
+		Fields: []resource.Field{fields.Integer("items_sum", "Sum")},
+	}, laravelmodel.Options[badAggMissingCol]{
+		Scope:     func(_ context.Context, q *model.Builder[badAggMissingCol]) *model.Builder[badAggMissingCol] { return q },
+		Authorize: func(context.Context, resource.Operation, *badAggMissingCol) error { return nil },
+	}); err == nil {
+		t.Fatal("expected unknown aggregate column to fail at compile time")
+	}
+}
+
+func TestBeforeSaveUnchangedDecimalNotMarkedDirty(t *testing.T) {
+	t.Parallel()
+	conn, err := db.Open(db.Config{
+		URL:            "sqlite:" + filepath.Join(t.TempDir(), "beforesave_decimal.sqlite"),
+		MaxConnections: 1,
+	}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ctx := accesscheck.Bind(conn.Context(t.Context()), dualAllowAllDecision{})
+	for _, stmt := range []string{
+		`CREATE TABLE decimal_update_models (
+			id INTEGER PRIMARY KEY,
+			revision INTEGER NOT NULL DEFAULT 1,
+			rate TEXT NOT NULL DEFAULT '0',
+			discount TEXT
+		)`,
+		`INSERT INTO decimal_update_models (id, revision, rate, discount) VALUES (1, 1, '0', NULL)`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	beforeSaveCalls := 0
+	compiled, err := laravelmodel.Compile(resource.Definition[decimalUpdateModel]{
+		Key:         "decimal-before-save",
+		Title:       "Decimal BeforeSave",
+		Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{
+			fields.Decimal("rate", "Rate", fields.Editable(), fields.Required()),
+			fields.Decimal("discount", "Discount", fields.Editable()),
+		},
+	}, laravelmodel.Options[decimalUpdateModel]{
+		Scope: func(_ context.Context, q *model.Builder[decimalUpdateModel]) *model.Builder[decimalUpdateModel] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *decimalUpdateModel) error { return nil },
+		BeforeSave: func(_ context.Context, _ resource.Operation, record *decimalUpdateModel) error {
+			beforeSaveCalls++
+			// Replace zero Decimal with numeric.MustParse("0") — semantically identical!
+			record.Rate = numeric.MustParse("0")
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("compile before-save decimal: %v", err)
+	}
+	outcome, err := compiled.UpdateWithOutcome(ctx, "1", resource.Mutation{
+		Revision: "1",
+		Values: map[string]json.RawMessage{
+			"rate":     json.RawMessage(`"0"`),
+			"discount": json.RawMessage(`"2.50"`),
+		},
+	})
+	if err != nil {
+		t.Fatalf("update failed: %v", err)
+	}
+	if beforeSaveCalls != 1 || !outcome.Changed || outcome.Record.Values["discount"] != "2.50" {
+		t.Fatalf("unexpected BeforeSave decimal outcome: calls=%d outcome=%+v", beforeSaveCalls, outcome)
 	}
 }

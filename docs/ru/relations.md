@@ -98,9 +98,7 @@ go run . flint:make:relation-manager OrderItems --relation items --target order-
 прикрепления, открепления и обновления pivot-полей автоматически блокируются на
 сервере.
 
-## Полиморфный селектор (`flint.MorphToSelect`)
-
-### Декларативные агрегаты связей
+## Декларативные агрегаты связей
 
 Объявляйте поля только для чтения на модели через тег `model` — Flint
 автоматически добавит подзапросы `WithCount`, `WithExists`, `WithSum`,
@@ -120,6 +118,8 @@ type Order struct {
 при постраничной и load-more пагинации (через `OrderByCount`, `OrderBySum`,
 `OrderByAvg`, `OrderByMin` и `OrderByMax` в Laravel Go); агрегат `exists` и
 курсорная пагинация `datagrid.Cursor` сортировку по агрегатам не поддерживают.
+
+## Полиморфный селектор (`flint.MorphToSelect`)
 
 Когда модель ссылается на разные типы сущностей через пару колонок
 `*_type` / `*_id` (`model:"morph_to,..."`), объявите составной селектор

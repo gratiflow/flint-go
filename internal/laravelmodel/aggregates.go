@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -132,9 +133,11 @@ func compileAggregateField(declared resource.Field, spec aggregateSpec) (binding
 		validType = signedInteger(scalar.Kind())
 	case resource.Boolean:
 		validType = scalar.Kind() == reflect.Bool
-	case resource.Float, resource.Decimal:
+	case resource.Float:
 		k := scalar.Kind()
 		validType = k == reflect.Float32 || k == reflect.Float64 || signedInteger(k)
+	case resource.Decimal:
+		validType = scalar == reflect.TypeFor[numeric.Decimal]()
 	case resource.Text:
 		validType = scalar.Kind() == reflect.String
 	}
@@ -161,6 +164,45 @@ func compileAggregateField(declared resource.Field, spec aggregateSpec) (binding
 	spec.fieldKey = declared.Key
 	spec.field = b
 	return b, spec, nil
+}
+
+func validateAggregates[T any](aggs []aggregateSpec) (err error) {
+	if len(aggs) == 0 {
+		return nil
+	}
+	for _, agg := range aggs {
+		if err = probeAggregate[T](agg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func probeAggregate[T any](agg aggregateSpec) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("aggregate field %q: %v", agg.fieldKey, recovered)
+		}
+	}()
+	query := model.Query[T]()
+	switch agg.fn {
+	case aggCount:
+		query = query.WithCount(agg.relation)
+	case aggExists:
+		query = query.WithExists(agg.relation)
+	case aggSum:
+		query = query.WithSum(agg.relation, agg.column)
+	case aggAvg:
+		query = query.WithAvg(agg.relation, agg.column)
+	case aggMin:
+		query = query.WithMin(agg.relation, agg.column)
+	case aggMax:
+		query = query.WithMax(agg.relation, agg.column)
+	}
+	if agg.field.field.Sortable {
+		_ = applyAggregateSort(query, agg, false)
+	}
+	return nil
 }
 
 func (s *store[T]) withAggregatesFor(query *model.Builder[T], fp resolvedFieldPolicy) *model.Builder[T] {

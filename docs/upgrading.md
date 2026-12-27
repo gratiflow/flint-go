@@ -183,8 +183,8 @@ the full command list and breaking-change migration notes.
    go get github.com/gratiflow/flint-go@v1.0.0-rc.1
    go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
    ```
-   Until `v1.0.0-rc.1` is tagged and published, resolve it from a local checkout
-   or staged module proxy rather than `@v1.0.0`.
+   For `v1.0.0-rc.2+`, replace `@v0.5.0` / `@v1.0.0-rc.1` with `@v0.7.0` /
+   `@v1.0.0-rc.2` (use `@v1.0.0` only after stable promotion).
 2. Update any [optional adapters](integrations.md#install-matching-versions)
    used by your application to `v0.1.0-rc.1` (including `authhub`, `notifyhub`,
    `oidc` and `locks` if migrating from older root imports).

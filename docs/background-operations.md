@@ -682,7 +682,7 @@ reconciliation still handle retries and late deliveries.
 
 ### Integration audit
 
-Initial audit baseline `1009a76b`, upgraded to Laravel Go `v0.5.0` for Flint `v1.0.0`
+Initial audit baseline `1009a76b`, upgraded through Laravel Go `v0.7.0` for Flint `v1.0.0-rc.2`
 (including native `go.laravel.com/lang` JSON translations and `go.laravel.com/ai`
 prompt/agent adapters while keeping the boundaries below). Plain module names in the first
 column refer to `internal/modules/`. Full-stack E2E tests live under `e2etest/`; unit and contract tests remain in the root package. Code paths and test files are relative
