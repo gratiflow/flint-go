@@ -649,8 +649,12 @@ func (reg *Registry) validateRoutes() error {
 }
 
 func (reg *Registry) Requirements() clientbundle.Requirements {
+	hasTableWidget := slices.ContainsFunc(reg.Widgets, func(w panelweb.DashboardWidget) bool {
+		return w.Kind == panelweb.TableWidget
+	})
 	return clientbundle.Requirements{
 		Pages: reg.Pages, Slots: reg.SlotOwners, Settings: reg.SettingSlots, Widgets: reg.WidgetComponents,
+		DashboardTables: hasTableWidget,
 	}
 }
 

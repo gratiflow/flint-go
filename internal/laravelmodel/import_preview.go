@@ -216,7 +216,14 @@ func (o *ImportOptions[T]) decodeLineFor(line *importLine, relations map[string]
 	line.values = make(db.Values)
 	line.keys = make(map[string]string, len(allowed))
 	for _, key := range allowed {
-		o.columns[key].decodeValue(line, line.Values[key], relations[key])
+		if !o.columns[key].decimalMoney {
+			o.columns[key].decodeValue(line, line.Values[key], relations[key])
+		}
+	}
+	for _, key := range allowed {
+		if o.columns[key].decimalMoney {
+			o.columns[key].decodeValue(line, line.Values[key], relations[key])
+		}
 	}
 }
 
@@ -275,7 +282,15 @@ func (o *ImportOptions[T]) trackDuplicates(line *importLine, seen importSeen) {
 
 func (c *importColumn) decodeImport(line *importLine, raw string) {
 	if c.decimalMoney && c.field.Kind == resource.Integer {
-		exp := currencyExponent(c.field.Currency)
+		code := c.field.Currency
+		if c.field.CurrencyColumn != "" {
+			code = line.keys[c.field.CurrencyColumn]
+			if !validCurrencyCode(code) {
+				line.problem(c.key, "invalid_value", "Provide a valid currency code for this decimal amount.")
+				return
+			}
+		}
+		exp := currencyExponent(code)
 		minor, ok := parseDecimalMinorUnits(raw, exp)
 		if !ok {
 			line.problem(c.key, "invalid_value", "Provide a valid decimal amount.")

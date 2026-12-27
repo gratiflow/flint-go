@@ -59,6 +59,57 @@ test('Wave 3: tusController exposes pause/resume/cancel/reset lifecycle cleanly'
   assert.equal(controller.getState().receipt, null)
 })
 
+test('Wave 3: tusController ignores superseded upload abort when switching from File A to File B', async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window
+  const prevDocument = (globalThis as { document?: unknown }).document
+  ;(globalThis as { window?: unknown }).window = { location: { href: 'https://panel.example.test/admin/lessons' } }
+  ;(globalThis as { document?: unknown }).document = { cookie: '' }
+  try {
+    let releaseA!: () => void
+    let releaseB!: () => void
+    const fileA = {
+      name: 'recording-a.mp4',
+      size: 1024,
+      type: 'video/mp4',
+      slice: () => ({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { releaseA = () => resolve(new ArrayBuffer(8)) }) }),
+    } as unknown as File
+    const fileB = {
+      name: 'recording-b.mp4',
+      size: 2048,
+      type: 'video/mp4',
+      slice: () => ({ arrayBuffer: () => new Promise<ArrayBuffer>(resolve => { releaseB = () => resolve(new ArrayBuffer(8)) }) }),
+    } as unknown as File
+
+    const controller = createTusUploadController({ endpoint: '/uploads/tus', resumable: false })
+    const promiseA = controller.start(fileA)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    assert.equal(controller.getState().uploading, true)
+    assert.equal(controller.getState().status?.name, 'recording-a.mp4')
+
+    // Switch immediately to File B while File A is still hashing/reading.
+    const promiseB = controller.start(fileB)
+    // Release File A so its superseded catch/finally block settles while File B is running.
+    releaseA()
+    assert.equal(await promiseA, null)
+
+    // File B MUST still report uploading=true and pause() MUST work on File B.
+    assert.equal(controller.getState().uploading, true)
+    assert.equal(controller.getState().status?.name, 'recording-b.mp4')
+
+    controller.pause()
+    assert.equal(controller.getState().uploading, false)
+    assert.equal(controller.getState().paused, true)
+
+    releaseB()
+    assert.equal(await promiseB, null)
+    assert.equal(controller.getState().paused, true)
+    controller.dispose()
+  } finally {
+    ;(globalThis as { window?: unknown }).window = prevWindow
+    ;(globalThis as { document?: unknown }).document = prevDocument
+  }
+})
+
 test('Wave 3: React and Vue SDK entrypoints export useTusUpload and MediaPreview', () => {
   const reactIndex = readFileSync(new URL('../src/react/index.tsx', import.meta.url), 'utf8')
   const vueIndex = readFileSync(new URL('../src/vue/index.ts', import.meta.url), 'utf8')
@@ -66,4 +117,15 @@ test('Wave 3: React and Vue SDK entrypoints export useTusUpload and MediaPreview
     assert.ok(reactIndex.includes(symbol), `React SDK missing export ${symbol}`)
     assert.ok(vueIndex.includes(symbol), `Vue SDK missing export ${symbol}`)
   }
+})
+
+test('Wave 3: React and Vue monitor renderers expose expandable cell.history attempt log', () => {
+  const reactMonitor = readFileSync(new URL('../src/react/MonitorPage.tsx', import.meta.url), 'utf8')
+  const vueCell = readFileSync(new URL('../src/vue/MonitorCell.vue', import.meta.url), 'utf8')
+  const ruLocale = readFileSync(new URL('../src/shared/locales/ru.ts', import.meta.url), 'utf8')
+  for (const snippet of ['flint-monitor-history', 'cell.history', 'Attempt history', 'item.failedAt', 'item.error']) {
+    assert.ok(reactMonitor.includes(snippet), `React MonitorPage missing ${snippet}`)
+    assert.ok(vueCell.includes(snippet), `Vue MonitorCell missing ${snippet}`)
+  }
+  assert.ok(ruLocale.includes("'Attempt history': 'История попыток'"), 'Russian locale missing Attempt history translation')
 })

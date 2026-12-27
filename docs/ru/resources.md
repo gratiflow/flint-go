@@ -86,8 +86,13 @@ panel := flint.New(cfg, flint.Shell(
    `flint.ValidatePatchForm` / `flint.ValidatePatchRules` в
    `ValidateUpdateWith` для независимых секций и пакетных правок (проверяются
    только изменённые поля при сохранении доступа к нетронутым полям).
-3. **Отказ удаления:** возвращайте `flint.DeleteDenied("причина")` из
-   `ValidateDelete` или хука `Deleting(ctx)` для понятного ответа HTTP 422.
+3. **Отказ удаления и хуки жизненного цикла:** возвращайте
+   `flint.DeleteDenied("причина")` из `ValidateDelete` для единого запрета
+   HTTP 422 на обычное удаление, перенос в корзину, восстановление и
+   окончательное удаление. Перенос в корзину и восстановление меняют
+   `deleted_at` через `model.Update` (вызываются модельный хук `Updating(ctx)`
+   и ресурсный `AfterCommit` с операцией `resource.Delete` / `resource.Restore`),
+   а модельный хук `Deleting(ctx)` вызывается только при физическом удалении.
 4. **Флаги операций:** `fields.CreateOnly()` и `fields.UpdateOnly()` плюс
    встраиваемые структуры `db:",embed"`.
 

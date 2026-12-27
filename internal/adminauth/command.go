@@ -24,6 +24,7 @@ const (
 type createCommand struct {
 	prefix    string
 	provision func(context.Context, string, string) error
+	hasher    PasswordHasher
 }
 
 // CreateCommand returns the provisioning command for this Flint installation.
@@ -33,7 +34,14 @@ func CreateCommand(prefix string) laravel.Command {
 
 // FirstAdminCommand accepts the host's atomic account and owner provisioning operation.
 func FirstAdminCommand(prefix string, provision func(context.Context, string, string) error) laravel.Command {
-	return &createCommand{prefix: prefix, provision: provision}
+	return FirstAdminCommandWithHasher(prefix, provision, nil)
+}
+
+// FirstAdminCommandWithHasher accepts a provisioning callback and optional PasswordHasher.
+func FirstAdminCommandWithHasher(
+	prefix string, provision func(context.Context, string, string) error, hasher PasswordHasher,
+) laravel.Command {
+	return &createCommand{prefix: prefix, provision: provision, hasher: hasher}
 }
 
 func (*createCommand) Name() string { return "flint:admin:create" }
@@ -45,6 +53,7 @@ func (*createCommand) Arguments() []laravel.Argument {
 }
 
 func (cmd *createCommand) Run(ctx context.Context, output *console.Console) error {
+	ctx = WithPasswordHasher(ctx, cmd.hasher)
 	email, valid := canonicalEmail(output.Args[0])
 	if !valid {
 		return errors.New("enter a valid administrator email address")

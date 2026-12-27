@@ -66,8 +66,8 @@ func TestInstallCommandScaffoldsPanelAndOptionalUI(t *testing.T) {
 	if !strings.Contains(string(adminGo), `flintassets "github.com/gratiflow/flint-go-assets/react"`) {
 		t.Fatalf("expected flint-assets import in panel.go:\n%s", adminGo)
 	}
-	if !strings.Contains(out2, "flint-go-assets@v1.0.0") {
-		t.Fatalf("expected pinned v1.0.0 guidance, got:\n%s", out2)
+	if !strings.Contains(out2, "flint-go-assets@<flint-tag>") {
+		t.Fatalf("expected untagged flint-go-assets guidance, got:\n%s", out2)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "flint-ui/vue/.gitignore")); err != nil {
 		t.Fatalf("expected .gitignore in prepared UI dir: %v", err)
@@ -289,7 +289,7 @@ func TestInstallCommandChannelVersions(t *testing.T) {
 		{
 			name:          "dev",
 			version:       "",
-			wantAssetsCmd: "go get github.com/gratiflow/flint-go-assets@v1.0.0",
+			wantAssetsCmd: "go get github.com/gratiflow/flint-go-assets@<flint-tag>",
 			wantSDKDep:    "^1.0.0",
 		},
 	}

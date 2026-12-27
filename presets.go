@@ -30,8 +30,6 @@ type sqlInspectorFeature struct {
 	config inspector.Config
 }
 
-type hostAppearanceFeature struct{}
-
 // SQLInspectorOption customizes [WithSQLInspector].
 type SQLInspectorOption func(*inspector.Config)
 
@@ -319,11 +317,7 @@ func buildPresetModules(cfg presetConfig, full bool) []Module {
 	}
 
 	if !cfg.withoutAppearance {
-		appearanceMod := ProjectAppearance(cfg.appearanceAuth)
-		if !hasAccess && cfg.appearanceAuth == nil {
-			panelweb.SetModuleFeature(&appearanceMod, hostAppearanceFeature{})
-		}
-		modules = append(modules, appearanceMod)
+		modules = append(modules, ProjectAppearance(cfg.appearanceAuth))
 	}
 
 	if cfg.enableSQLInspector {

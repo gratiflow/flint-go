@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -43,6 +44,12 @@ func compileIndependentAfter(ctx *compileContext) error {
 				return fmt.Errorf("independent authentication requires page %q in the selected client", page)
 			}
 		}
+		if ctx.panel.config.adminLogoutMode == adminauth.LogoutChoice && !ctx.bundle.LogoutChoice {
+			return errors.New(
+				"flint: adminauth.LogoutChoice requires logoutChoice capability in the selected client. " +
+					"Rebuild the client with the bundled SDK",
+			)
+		}
 	}
 	for _, route := range ctx.registry.Routes {
 		if modadminauth.IsAdminAuthRoute(route.Path) || (ctx.invitation != nil && route.Path == modadminauth.InvitationAcceptRoute) {
@@ -57,7 +64,7 @@ func adminConfig(c panelConfig) modadminauth.Config {
 		Enabled: c.independentAuth, BasePath: c.BasePath, LoginURL: c.LoginURL, TablePrefix: c.TablePrefix,
 		Providers: c.adminSSO, Locales: c.locales,
 		Options: modadminauth.Options{
-			Security: c.adminSecurity, FirstAdminSetupToken: c.firstAdminSetupToken,
+			Security: c.adminSecurity, PasswordHasher: c.adminPasswordHasher, FirstAdminSetupToken: c.firstAdminSetupToken,
 			SignInMode: c.adminSignInMode, LogoutMode: c.adminLogoutMode,
 			AuthorizeSSO: c.adminAuthorizeSSO, OwnerSSO: c.adminOwnerSSO,
 			Profile: c.adminProfile, Invitations: c.adminInvitations,

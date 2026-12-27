@@ -41,7 +41,7 @@ AllowOperationWhen narrows op so it is permitted only when predicate returns tru
 
 ### AuditLogDefaults
 
-`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L343)
+`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L344)
 
 AuditLogDefaults applies read-only defaults suitable for immutable log and audit tables.
 
@@ -77,7 +77,7 @@ AuthorizeRBAC builds a fail-closed &#91;Resource&#93;.Authorize callback backed 
 
 ### BaseModules
 
-`func BaseModules(opts ...PresetOption) []Module` · [Source](../../presets.go#L261)
+`func BaseModules(opts ...PresetOption) []Module` · [Source](../../presets.go#L259)
 
 BaseModules builds a ready-to-use panel that runs immediately after database migrations without requiring an outbound mail provider or queue worker: Shell, CRUD, Settings, PersonalTheme, Locale, Workspace, ProjectAppearance, Version and Inbox. When WithIndependentAuth is supplied, it also installs adminauth (defaulting to MFAOptional), Access with Administrators directory, and RolePreview.
 
@@ -233,13 +233,13 @@ FormEffectAction declares a record side-effect action with a typed input modal.
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L442)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L443)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
 ### FullModules
 
-`func FullModules(opts ...PresetOption) []Module` · [Source](../../presets.go#L275)
+`func FullModules(opts ...PresetOption) []Module` · [Source](../../presets.go#L273)
 
 FullModules extends BaseModules with the operational background suite: Access, administrator invitations (when independent auth + mail are configured), operations.Module, monitor.Queues and monitor.Workflows (pre-populated with monitor.AdminInvitationScenario() under a shared Monitoring navigation group).
 
@@ -317,7 +317,7 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L358)
+`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L359)
 
 Model compiles a unified &#91;Resource&#93; declaration into a panel registration. Flint validates the registration when Laravel boots the panel; the host owns the model and its migrations.
 
@@ -353,7 +353,7 @@ NavigationBadges asks the host for decorations on authorized, visible destinatio
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L450)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L451)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
@@ -545,25 +545,25 @@ RolePreview installs read-only views of the ordinary panel without changing the 
 
 ### SQLInspectorAuthorize
 
-`func SQLInspectorAuthorize(authorize func(*web.Request, inspector.Scope) inspector.Access) SQLInspectorOption` · [Source](../../presets.go#L54)
+`func SQLInspectorAuthorize(authorize func(*web.Request, inspector.Scope) inspector.Access) SQLInspectorOption` · [Source](../../presets.go#L52)
 
 SQLInspectorAuthorize replaces the default RBAC policy (flint.inspector.view / flint.inspector.debug).
 
 ### SQLInspectorDevelopment
 
-`func SQLInspectorDevelopment(dev bool) SQLInspectorOption` · [Source](../../presets.go#L49)
+`func SQLInspectorDevelopment(dev bool) SQLInspectorOption` · [Source](../../presets.go#L47)
 
 SQLInspectorDevelopment marks the environment as development (enabling Debug without ProductionDebug).
 
 ### SQLInspectorModule
 
-`func SQLInspectorModule(opts ...SQLInspectorOption) Module` · [Source](../../presets.go#L62)
+`func SQLInspectorModule(opts ...SQLInspectorOption) Module` · [Source](../../presets.go#L60)
 
 SQLInspectorModule creates a standalone opt-in SQL Inspector module that registers standard permissions (flint.inspector.view, flint.inspector.debug) and binds the panel's Inspector automatically. Call panel.Run(options) or panel.InstallOptions(&#38;options) to attach the SQL QueryListener to Laravel.
 
 ### SQLInspectorSlowThreshold
 
-`func SQLInspectorSlowThreshold(d time.Duration) SQLInspectorOption` · [Source](../../presets.go#L39)
+`func SQLInspectorSlowThreshold(d time.Duration) SQLInspectorOption` · [Source](../../presets.go#L37)
 
 SQLInspectorSlowThreshold sets the slow query highlight threshold (defaults to 100ms).
 
@@ -659,49 +659,49 @@ Version displays the version of the installed Flint module.
 
 ### WithAccess
 
-`func WithAccess(cfg access.Config) PresetOption` · [Source](../../presets.go#L139)
+`func WithAccess(cfg access.Config) PresetOption` · [Source](../../presets.go#L137)
 
 WithAccess configures the built-in RBAC module explicitly inside a preset.
 
 ### WithAppearancePolicy
 
-`func WithAppearancePolicy(authorize func(context.Context, Principal) error) PresetOption` · [Source](../../presets.go#L147)
+`func WithAppearancePolicy(authorize func(context.Context, Principal) error) PresetOption` · [Source](../../presets.go#L145)
 
 WithAppearancePolicy supplies an explicit authorization callback for ProjectAppearance.
 
 ### WithEmbeddedBackground
 
-`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L53)
+`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L59)
 
 WithEmbeddedBackground installs an opt-in module that runs configured Laravel queue workers and periodic recovery ticks inside the HTTP server process (laravel.HostServer via RunServerRuntime). Ordinary CLI commands (such as migrate or flint:doctor) never start these workers.
 
 ### WithInbox
 
-`func WithInbox(opts ...inbox.Options) PresetOption` · [Source](../../presets.go#L162)
+`func WithInbox(opts ...inbox.Options) PresetOption` · [Source](../../presets.go#L160)
 
 WithInbox customizes the installed Inbox module inside a preset.
 
 ### WithIndependentAuth
 
-`func WithIndependentAuth(cfg ...adminauth.Config) PresetOption` · [Source](../../presets.go#L125)
+`func WithIndependentAuth(cfg ...adminauth.Config) PresetOption` · [Source](../../presets.go#L123)
 
 WithIndependentAuth enables Flint's independent administrator accounts, MFAOptional (unless explicitly overridden), built-in Access with Administrators directory, and RolePreview.
 
 ### WithLocale
 
-`func WithLocale(opts ...LocaleOptions) PresetOption` · [Source](../../presets.go#L152)
+`func WithLocale(opts ...LocaleOptions) PresetOption` · [Source](../../presets.go#L150)
 
 WithLocale customizes the installed Locale module inside a preset.
 
 ### WithModules
 
-`func WithModules(modules ...Module) PresetOption` · [Source](../../presets.go#L200)
+`func WithModules(modules ...Module) PresetOption` · [Source](../../presets.go#L198)
 
 WithModules appends application-specific modules to a preset.
 
 ### WithOperationsConfig
 
-`func WithOperationsConfig(cfg operations.Config) PresetOption` · [Source](../../presets.go#L167)
+`func WithOperationsConfig(cfg operations.Config) PresetOption` · [Source](../../presets.go#L165)
 
 WithOperationsConfig customizes the operations.Module configuration inside FullModules.
 
@@ -713,109 +713,109 @@ WithPrincipal associates an already verified account with ctx. It carries identi
 
 ### WithQueueMonitor
 
-`func WithQueueMonitor(opts monitor.QueueOptions) PresetOption` · [Source](../../presets.go#L175)
+`func WithQueueMonitor(opts monitor.QueueOptions) PresetOption` · [Source](../../presets.go#L173)
 
 WithQueueMonitor customizes monitor.Queues targets and external sources inside FullModules.
 
 ### WithSQLInspector
 
-`func WithSQLInspector(opts ...SQLInspectorOption) PresetOption` · [Source](../../presets.go#L192)
+`func WithSQLInspector(opts ...SQLInspectorOption) PresetOption` · [Source](../../presets.go#L190)
 
 WithSQLInspector enables the built-in SQL Inspector with flint.inspector.view and flint.inspector.debug permissions.
 
 ### WithWorkflowMonitor
 
-`func WithWorkflowMonitor(cfg monitor.WorkflowConfig) PresetOption` · [Source](../../presets.go#L183)
+`func WithWorkflowMonitor(cfg monitor.WorkflowConfig) PresetOption` · [Source](../../presets.go#L181)
 
 WithWorkflowMonitor customizes monitor.Workflows scenarios inside FullModules.
 
 ### WithWorkspace
 
-`func WithWorkspace(opts ...WorkspaceOptions) PresetOption` · [Source](../../presets.go#L157)
+`func WithWorkspace(opts ...WorkspaceOptions) PresetOption` · [Source](../../presets.go#L155)
 
 WithWorkspace customizes the installed Workspace module inside a preset.
 
 ### WithoutAppearance
 
-`func WithoutAppearance() PresetOption` · [Source](../../presets.go#L222)
+`func WithoutAppearance() PresetOption` · [Source](../../presets.go#L220)
 
 WithoutAppearance omits shared ProjectAppearance branding settings from the preset.
 
 ### WithoutCRUD
 
-`func WithoutCRUD() PresetOption` · [Source](../../presets.go#L205)
+`func WithoutCRUD() PresetOption` · [Source](../../presets.go#L203)
 
 WithoutCRUD omits the model CRUD module from the preset.
 
 ### WithoutInbox
 
-`func WithoutInbox() PresetOption` · [Source](../../presets.go#L228)
+`func WithoutInbox() PresetOption` · [Source](../../presets.go#L226)
 
 WithoutInbox omits the personal notification center from the preset.
 
 ### WithoutInvitations
 
-`func WithoutInvitations() PresetOption` · [Source](../../presets.go#L247)
+`func WithoutInvitations() PresetOption` · [Source](../../presets.go#L245)
 
 WithoutInvitations disables automatic administrator invitations in FullModules.
 
 ### WithoutLocale
 
-`func WithoutLocale() PresetOption` · [Source](../../presets.go#L216)
+`func WithoutLocale() PresetOption` · [Source](../../presets.go#L214)
 
 WithoutLocale omits the language switcher from the preset.
 
 ### WithoutOperations
 
-`func WithoutOperations() PresetOption` · [Source](../../presets.go#L234)
+`func WithoutOperations() PresetOption` · [Source](../../presets.go#L232)
 
 WithoutOperations omits background operations (import/export center) from FullModules.
 
 ### WithoutPersonalTheme
 
-`func WithoutPersonalTheme() PresetOption` · [Source](../../presets.go#L211)
+`func WithoutPersonalTheme() PresetOption` · [Source](../../presets.go#L209)
 
 WithoutPersonalTheme omits per-account theme persistence from the preset.
 
 ### WithoutQueueMonitor
 
-`func WithoutQueueMonitor() PresetOption` · [Source](../../presets.go#L237)
+`func WithoutQueueMonitor() PresetOption` · [Source](../../presets.go#L235)
 
 WithoutQueueMonitor omits queue monitoring from FullModules.
 
 ### WithoutRolePreview
 
-`func WithoutRolePreview() PresetOption` · [Source](../../presets.go#L231)
+`func WithoutRolePreview() PresetOption` · [Source](../../presets.go#L229)
 
 WithoutRolePreview omits read-only role preview from the preset.
 
 ### WithoutSettings
 
-`func WithoutSettings() PresetOption` · [Source](../../presets.go#L208)
+`func WithoutSettings() PresetOption` · [Source](../../presets.go#L206)
 
 WithoutSettings omits the Settings hub from the preset.
 
 ### WithoutStarterRoles
 
-`func WithoutStarterRoles() PresetOption` · [Source](../../presets.go#L251)
+`func WithoutStarterRoles() PresetOption` · [Source](../../presets.go#L249)
 
 WithoutStarterRoles disables seeding initial starter roles (administrator, editor, viewer) on bootstrap in BaseModules and FullModules.
 
 ### WithoutVersion
 
-`func WithoutVersion() PresetOption` · [Source](../../presets.go#L225)
+`func WithoutVersion() PresetOption` · [Source](../../presets.go#L223)
 
 WithoutVersion omits the Flint version info section from the preset.
 
 ### WithoutWorkflowMonitor
 
-`func WithoutWorkflowMonitor() PresetOption` · [Source](../../presets.go#L242)
+`func WithoutWorkflowMonitor() PresetOption` · [Source](../../presets.go#L240)
 
 WithoutWorkflowMonitor omits workflow monitoring from FullModules.
 
 ### WithoutWorkspace
 
-`func WithoutWorkspace() PresetOption` · [Source](../../presets.go#L219)
+`func WithoutWorkspace() PresetOption` · [Source](../../presets.go#L217)
 
 WithoutWorkspace omits personal workspace views and display preferences from the preset.
 
@@ -937,11 +937,11 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L451) | `string` |
-| [`Key`](../../resource/resource.go#L452) | `string` |
-| [`Label`](../../resource/resource.go#L453) | `string` |
-| [`Labels`](../../resource/resource.go#L454) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L455) | `map[string]any` |
+| [`Tooltip`](../../resource/resource.go#L452) | `string` |
+| [`Key`](../../resource/resource.go#L453) | `string` |
+| [`Label`](../../resource/resource.go#L454) | `string` |
+| [`Labels`](../../resource/resource.go#L455) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L456) | `map[string]any` |
 
 ### Calculation
 
@@ -960,8 +960,8 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/resource.go#L516) | `string` |
-| [`Label`](../../resource/resource.go#L517) | `string` |
+| [`Value`](../../resource/resource.go#L517) | `string` |
+| [`Label`](../../resource/resource.go#L518) | `string` |
 
 ### Client
 
@@ -989,7 +989,7 @@ Collection configures a typed relationship between a parent and its related mode
 
 ### CollectionAction
 
-`type CollectionAction struct` · [Source](../../flint.go#L337)
+`type CollectionAction struct` · [Source](../../flint.go#L338)
 
 CollectionAction declares a resource-level command rendered in the list header.
 
@@ -1127,7 +1127,8 @@ EmbeddedBackgroundConfig configures opt-in single-binary background workers and 
 | [`RecoveryInterval`](../../background.go#L36) | `time.Duration` RecoveryInterval controls how often invitation and workflow recovery ticks run. Zero defaults to 1 minute. |
 | [`InviteRecovery`](../../background.go#L39) | `*bool` InviteRecovery enables periodic invitation workflow recovery. Nil defaults to true whenever administrator invitations are enabled on the panel. |
 | [`WorkflowRecovery`](../../background.go#L42) | `*bool` WorkflowRecovery enables periodic native workflow.Recover ticks. Nil defaults to true whenever a Laravel database workflow store is configured. |
-| [`DrainTimeout`](../../background.go#L46) | `time.Duration` DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may finish after the HTTP server begins shutting down, before app.Close runs. Zero defaults to 15 seconds. |
+| [`OperationsMaintenance`](../../background.go#L48) | `bool` OperationsMaintenance explicitly enables periodic operations maintenance ticks (recovery of interrupted operations, expiration, file/receipt cleanup, acknowledgement retries, and notice dispatch) inside the HTTP process. When true, operations.Module must be enabled and Queues must include a worker polling the operations connection and queue. |
+| [`DrainTimeout`](../../background.go#L52) | `time.Duration` DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may finish after the HTTP server begins shutting down, before app.Close runs. Zero defaults to 15 seconds. |
 
 ### EmbeddedQueueWorker
 
@@ -1427,7 +1428,7 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 ### IconSpec
 
-`type IconSpec struct` · [Source](../../flint.go#L330)
+`type IconSpec struct` · [Source](../../flint.go#L331)
 
 IconSpec defines a custom SVG path icon registered via &#91;Config.Icons&#93;.
 
@@ -1650,7 +1651,7 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L427)
+`type Panel struct` · [Source](../../flint.go#L428)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
@@ -1658,13 +1659,13 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | --- | --- |
 | [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
 | [`Appearance`](../../operations.go#L165) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
-| [`Auth`](../../independent_auth.go#L218) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
+| [`Auth`](../../independent_auth.go#L225) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
-| [`Operations`](../../background.go#L148) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
+| [`Operations`](../../background.go#L164) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L199) | `Records() RecordService` Records returns the resource record operations for this panel. |
-| [`Register`](../../flint.go#L578) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Register`](../../flint.go#L576) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
@@ -1672,7 +1673,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 
 ### PanelAction
 
-`type PanelAction struct` · [Source](../../flint.go#L340)
+`type PanelAction struct` · [Source](../../flint.go#L341)
 
 PanelAction declares a module- or panel-level command without a CRUD resource.
 
@@ -1745,7 +1746,7 @@ PanelState contains authorized request-local context and page properties.
 
 ### PresetOption
 
-`type PresetOption func(*presetConfig)` · [Source](../../presets.go#L120)
+`type PresetOption func(*presetConfig)` · [Source](../../presets.go#L118)
 
 PresetOption customizes &#91;BaseModules&#93; and &#91;FullModules&#93;.
 
@@ -1846,7 +1847,7 @@ RecordService exposes authorized CRUD, action, export and import operations on r
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L334)
+`type Registration struct` · [Source](../../flint.go#L335)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 
@@ -2127,7 +2128,7 @@ Routes is a slice of panel routes. Group methods return copies so a base declara
 
 ### SQLInspectorOption
 
-`type SQLInspectorOption func(*inspector.Config)` · [Source](../../presets.go#L36)
+`type SQLInspectorOption func(*inspector.Config)` · [Source](../../presets.go#L34)
 
 SQLInspectorOption customizes &#91;WithSQLInspector&#93;.
 

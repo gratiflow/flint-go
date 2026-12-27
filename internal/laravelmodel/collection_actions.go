@@ -103,6 +103,7 @@ func (s *store[T]) bindCollectionActions() error {
 			info: info,
 		})
 	}
+	s.descriptor.HasCollectionActions = len(s.collectionActions) > 0
 	return nil
 }
 

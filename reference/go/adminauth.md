@@ -11,60 +11,114 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### GuestView
 
-`func GuestView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../adminauth/adminauth.go#L113)
+`func GuestView(r *web.Request, tablePrefix string, name string, data any) *web.Response` · [Source](../../adminauth/adminauth.go#L142)
 
 GuestView applies Flint's public brand and guest preferences to a host-owned form.
 
 ### Module
 
-`func Module(cfg ...Config) flint.Module` · [Source](../../adminauth/adminauth.go#L92)
+`func Module(cfg ...Config) flint.Module` · [Source](../../adminauth/adminauth.go#L121)
 
 Module enables Flint's own administrator accounts and a separate browser session scoped under the panel's BasePath.
+
+### NewPasswordHasher
+
+`func NewPasswordHasher(cfg PasswordHasherConfig) (PasswordHasher, error)` · [Source](../../adminauth/adminauth.go#L103)
+
+NewPasswordHasher validates cfg and constructs an opt-in multi-algorithm hasher supporting bcrypt ($2a$/$2b$/$2y$) and PHC Argon2id ($argon2id$v=19$...) with automatic algorithm detection and transparent rehash upgrades on login.
+
+### PasswordHasherFromEnv
+
+`func PasswordHasherFromEnv() (PasswordHasher, error)` · [Source](../../adminauth/adminauth.go#L110)
+
+PasswordHasherFromEnv constructs an opt-in multi-algorithm PasswordHasher from process environment variables (FLINT&#95;PASSWORD&#95;HASH=bcrypt&#124;argon2id and optional FLINT&#95;BCRYPT&#95;ROUNDS / FLINT&#95;ARGON2&#95;&#42; tuning variables).
+
+### PasswordHasherFromLookup
+
+`func PasswordHasherFromLookup(getenv func(string) string) (PasswordHasher, error)` · [Source](../../adminauth/adminauth.go#L115)
+
+PasswordHasherFromLookup constructs an opt-in multi-algorithm PasswordHasher using getenv.
 
 ## Types
 
 ### Config
 
-`type Config struct` · [Source](../../adminauth/adminauth.go#L61)
+`type Config struct` · [Source](../../adminauth/adminauth.go#L65)
 
 Config configures Flint's separate administrator accounts, browser sessions, MFA, optional SSO, invitations and default profile.
 
 | Field | Type and behavior |
 | --- | --- |
 | [`Security`](../../internal/modules/adminauth/module.go#L52) | `SecurityConfig` Security configures independent login, MFA, recovery and optional mail. |
-| [`SignInMode`](../../internal/modules/adminauth/module.go#L54) | `SignInMode` SignInMode controls whether local password sign-in is enabled alongside SSO. |
-| [`LogoutMode`](../../internal/modules/adminauth/module.go#L56) | `LogoutMode` LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session. |
-| [`AuthorizeSSO`](../../internal/modules/adminauth/module.go#L59) | `func(context.Context, SSOProof) error` AuthorizeSSO optionally enforces a host-defined policy (such as issuer/subject or group allowlists) on every SSO sign-in, link, setup, invitation acceptance, and session check. |
-| [`OwnerSSO`](../../internal/modules/adminauth/module.go#L62) | `*SSOIdentity` OwnerSSO optionally pins an exact external identity (provider, issuer, subject) that can claim the first owner account on an empty SSO-only installation without email matching. |
-| [`Providers`](../../internal/modules/adminauth/module.go#L65) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
-| [`SocialProviders`](../../internal/modules/adminauth/module.go#L67) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
-| [`Invitations`](../../internal/modules/adminauth/module.go#L69) | `bool` Invitations enables owner-issued invitations for independent accounts. |
-| [`InvitationConnection`](../../internal/modules/adminauth/module.go#L71) | `string` InvitationConnection optionally routes invitation workflow advance jobs to a named Laravel queue connection. |
-| [`InvitationQueue`](../../internal/modules/adminauth/module.go#L73) | `string` InvitationQueue optionally routes invitation workflow advance jobs to a named queue. |
-| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L75) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
-| [`Profile`](../../internal/modules/adminauth/module.go#L78) | `*profile.Editor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
+| [`PasswordHasher`](../../internal/modules/adminauth/module.go#L56) | `PasswordHasher` PasswordHasher optionally overrides go.laravel.com/hash for independent admin password hashing, verification, and transparent rehash on login. Nil preserves Laravel Go's native hash.From(ctx) driver. |
+| [`SignInMode`](../../internal/modules/adminauth/module.go#L58) | `SignInMode` SignInMode controls whether local password sign-in is enabled alongside SSO. |
+| [`LogoutMode`](../../internal/modules/adminauth/module.go#L60) | `LogoutMode` LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session. |
+| [`AuthorizeSSO`](../../internal/modules/adminauth/module.go#L63) | `func(context.Context, SSOProof) error` AuthorizeSSO optionally enforces a host-defined policy (such as issuer/subject or group allowlists) on every SSO sign-in, link, setup, invitation acceptance, and session check. |
+| [`OwnerSSO`](../../internal/modules/adminauth/module.go#L66) | `*SSOIdentity` OwnerSSO optionally pins an exact external identity (provider, issuer, subject) that can claim the first owner account on an empty SSO-only installation without email matching. |
+| [`Providers`](../../internal/modules/adminauth/module.go#L69) | `[]SSOProvider` Providers registers independent SSO methods in display order. Use key "default" for the /auth/sso/callback route. |
+| [`SocialProviders`](../../internal/modules/adminauth/module.go#L71) | `[]sociallogin.Provider` SocialProviders explicitly enables Laravel Social drivers for the panel. |
+| [`Invitations`](../../internal/modules/adminauth/module.go#L73) | `bool` Invitations enables owner-issued invitations for independent accounts. |
+| [`InvitationConnection`](../../internal/modules/adminauth/module.go#L75) | `string` InvitationConnection optionally routes invitation workflow advance jobs to a named Laravel queue connection. |
+| [`InvitationQueue`](../../internal/modules/adminauth/module.go#L77) | `string` InvitationQueue optionally routes invitation workflow advance jobs to a named queue. |
+| [`FirstAdminSetupToken`](../../internal/modules/adminauth/module.go#L79) | `string` FirstAdminSetupToken enables one-time browser setup for an empty installation. |
+| [`Profile`](../../internal/modules/adminauth/module.go#L82) | `*profile.Editor` Profile adds host-owned fields to the built-in independent profile. For a host-owned profile, install flint.Profile instead. |
 
 ### EmailVerificationPolicy
 
-`type EmailVerificationPolicy string` · [Source](../../adminauth/adminauth.go#L67)
+`type EmailVerificationPolicy string` · [Source](../../adminauth/adminauth.go#L71)
 
 EmailVerificationPolicy controls email verification requirements for independent accounts.
 
+### HashAlgorithm
+
+`type HashAlgorithm string` · [Source](../../adminauth/adminauth.go#L93)
+
+HashAlgorithm selects the target password hashing algorithm for NewPasswordHasher.
+
 ### LogoutMode
 
-`type LogoutMode string` · [Source](../../adminauth/adminauth.go#L79)
+`type LogoutMode string` · [Source](../../adminauth/adminauth.go#L83)
 
 LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session.
 
 ### MFAPolicy
 
-`type MFAPolicy string` · [Source](../../adminauth/adminauth.go#L65)
+`type MFAPolicy string` · [Source](../../adminauth/adminauth.go#L69)
 
 MFAPolicy defines when independent password sign-in needs a second factor.
 
+### PasswordHasher
+
+`type PasswordHasher interface` · [Source](../../adminauth/adminauth.go#L95)
+
+PasswordHasher hashes, verifies, and checks rehash eligibility for independent admin accounts.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`CheckLogin`](../../internal/adminauth/hasher.go#L55) | `CheckLogin(ctx context.Context, password string, hashed string) bool` |
+| [`Make`](../../internal/adminauth/hasher.go#L54) | `Make(ctx context.Context, password string) (string, error)` |
+| [`MaxPasswordBytes`](../../internal/adminauth/hasher.go#L57) | `MaxPasswordBytes() int` |
+| [`NeedsRehash`](../../internal/adminauth/hasher.go#L56) | `NeedsRehash(ctx context.Context, hashed string) bool` |
+
+### PasswordHasherConfig
+
+`type PasswordHasherConfig struct` · [Source](../../adminauth/adminauth.go#L97)
+
+PasswordHasherConfig configures Flint's optional multi-algorithm bcrypt/Argon2id hasher.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Algorithm`](../../internal/adminauth/hasher.go#L65) | `HashAlgorithm` Algorithm selects the target algorithm for Make and NeedsRehash. Empty defaults to HashBcrypt. Both bcrypt and Argon2id hashes are always verified. |
+| [`BcryptRounds`](../../internal/adminauth/hasher.go#L67) | `int` BcryptRounds overrides Laravel's configured BCRYPT&#95;ROUNDS when non-zero. |
+| [`Argon2MemoryKB`](../../internal/adminauth/hasher.go#L69) | `uint32` Argon2MemoryKB sets Argon2id memory usage in KiB. Zero defaults to 65536 (64 MiB). |
+| [`Argon2Time`](../../internal/adminauth/hasher.go#L71) | `uint32` Argon2Time sets the Argon2id iteration count. Zero defaults to 3. |
+| [`Argon2Threads`](../../internal/adminauth/hasher.go#L73) | `uint8` Argon2Threads sets Argon2id parallelism. Zero defaults to 4. |
+| [`Argon2KeyLen`](../../internal/adminauth/hasher.go#L75) | `uint32` Argon2KeyLen sets the derived Argon2id key length in bytes. Zero defaults to 32. |
+| [`MaxBytes`](../../internal/adminauth/hasher.go#L78) | `int` MaxBytes caps accepted plaintext password bytes for Make and password validation. Zero defaults to 72 for bcrypt and 256 for Argon2id. |
+
 ### RealtimeSession
 
-`type RealtimeSession struct` · [Source](../../adminauth/adminauth.go#L87)
+`type RealtimeSession struct` · [Source](../../adminauth/adminauth.go#L91)
 
 RealtimeSession is an observation of a server-side Flint session.
 
@@ -77,7 +131,7 @@ RealtimeSession is an observation of a server-side Flint session.
 
 ### SSO
 
-`type SSO interface` · [Source](../../adminauth/adminauth.go#L69)
+`type SSO interface` · [Source](../../adminauth/adminauth.go#L73)
 
 SSO is the explicit browser identity integration for independent authentication.
 
@@ -96,7 +150,7 @@ SSO is the explicit browser identity integration for independent authentication.
 
 ### SSOIdentity
 
-`type SSOIdentity struct` · [Source](../../adminauth/adminauth.go#L81)
+`type SSOIdentity struct` · [Source](../../adminauth/adminauth.go#L85)
 
 SSOIdentity pins an exact external identity (provider, issuer, subject) for initial owner setup.
 
@@ -109,7 +163,7 @@ SSOIdentity pins an exact external identity (provider, issuer, subject) for init
 
 ### SSOProof
 
-`type SSOProof struct` · [Source](../../adminauth/adminauth.go#L83)
+`type SSOProof struct` · [Source](../../adminauth/adminauth.go#L87)
 
 SSOProof contains verified identity and the provider session ownership fence.
 
@@ -126,7 +180,7 @@ SSOProof contains verified identity and the provider session ownership fence.
 
 ### SSOProvider
 
-`type SSOProvider struct` · [Source](../../adminauth/adminauth.go#L71)
+`type SSOProvider struct` · [Source](../../adminauth/adminauth.go#L75)
 
 SSOProvider names one adapter in Config.Providers.
 
@@ -138,7 +192,7 @@ SSOProvider names one adapter in Config.Providers.
 
 ### SSOWithCallback
 
-`type SSOWithCallback interface` · [Source](../../adminauth/adminauth.go#L73)
+`type SSOWithCallback interface` · [Source](../../adminauth/adminauth.go#L77)
 
 SSOWithCallback is supported by providers that can move their browser callback route.
 
@@ -158,7 +212,7 @@ SSOWithCallback is supported by providers that can move their browser callback r
 
 ### SSOWithLogout
 
-`type SSOWithLogout interface` · [Source](../../adminauth/adminauth.go#L75)
+`type SSOWithLogout interface` · [Source](../../adminauth/adminauth.go#L79)
 
 SSOWithLogout is supported by providers that clear cookies or revoke provider sessions on sign-out.
 
@@ -179,7 +233,7 @@ SSOWithLogout is supported by providers that clear cookies or revoke provider se
 
 ### SecurityConfig
 
-`type SecurityConfig struct` · [Source](../../adminauth/adminauth.go#L63)
+`type SecurityConfig struct` · [Source](../../adminauth/adminauth.go#L67)
 
 SecurityConfig configures optional security features of independent authentication.
 
@@ -208,7 +262,7 @@ SecurityConfig configures optional security features of independent authenticati
 
 ### Service
 
-`type Service struct` · [Source](../../adminauth/adminauth.go#L58)
+`type Service struct` · [Source](../../adminauth/adminauth.go#L62)
 
 Service exposes independent authentication lifecycle, mail outbox, SSO and realtime session helpers.
 
@@ -227,13 +281,13 @@ Service exposes independent authentication lifecycle, mail outbox, SSO and realt
 
 ### SignInMode
 
-`type SignInMode string` · [Source](../../adminauth/adminauth.go#L77)
+`type SignInMode string` · [Source](../../adminauth/adminauth.go#L81)
 
 SignInMode controls whether local password sign-in is enabled alongside SSO.
 
 ### SocialProvider
 
-`type SocialProvider struct` · [Source](../../adminauth/adminauth.go#L85)
+`type SocialProvider struct` · [Source](../../adminauth/adminauth.go#L89)
 
 SocialProvider selects a Laravel Social driver for independent sign-in.
 
@@ -271,6 +325,18 @@ EmailVerificationOff disables email verification for independent accounts.
 `const EmailVerificationRequired EmailVerificationPolicy = "required"` · [Source](../../adminauth/adminauth.go#L26)
 
 EmailVerificationRequired requires email verification for all independent accounts.
+
+### HashArgon2id
+
+`const HashArgon2id HashAlgorithm = "argon2id"` · [Source](../../adminauth/adminauth.go#L50)
+
+HashArgon2id produces standard PHC $argon2id$v=19$... password hashes.
+
+### HashBcrypt
+
+`const HashBcrypt HashAlgorithm = "bcrypt"` · [Source](../../adminauth/adminauth.go#L48)
+
+HashBcrypt produces standard $2y$ bcrypt password hashes.
 
 ### InvitationsRecover
 
@@ -342,12 +408,12 @@ SignInSSOOnly disables local password sign-in, password recovery, and non-SSO se
 
 ### ErrSSOMFA
 
-`var ErrSSOMFA error` · [Source](../../adminauth/adminauth.go#L51)
+`var ErrSSOMFA error` · [Source](../../adminauth/adminauth.go#L55)
 
 ErrSSOMFA indicates the SSO provider response lacked required MFA assurance.
 
 ### ErrSSOUnavailable
 
-`var ErrSSOUnavailable error` · [Source](../../adminauth/adminauth.go#L53)
+`var ErrSSOUnavailable error` · [Source](../../adminauth/adminauth.go#L57)
 
 ErrSSOUnavailable indicates the SSO identity provider is temporarily unavailable.

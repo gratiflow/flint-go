@@ -41,50 +41,53 @@ type ClientMetadata struct {
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	ClientMetadata
-	models                map[string]laravelmodel.Compiled
-	capabilityErrors      []string
-	ssoReady              map[string]func(context.Context) error
-	ssoCallbacks          map[string]string
-	moduleChecks          []func(context.Context, bool) []panelweb.DoctorCheck
-	uploadCheckers        []resource.UploadDoctorChecker
-	unguardedWidgets      []string
-	inspectorInstalled    func() bool
-	tables                map[string][]string
-	histories             []auditTarget
-	imports               []importTarget
-	Client                string
-	BundleError           string
-	Contract              int
-	BundleVersion         string
-	VerifiedAssets        int
-	CustomClient          bool
-	BasePath              string
-	TablePrefix           string
-	IndependentAuth       bool
-	HasAccess             bool
-	HasAuthMail           bool
-	InvitationsEnabled    bool
-	OriginError           string
-	InspectorQueries      bool
-	RequiresServerRuntime bool
-	AppEnv                string
-	AppURL                string
-	QueueDefault          string
-	WorkflowStore         string
-	ViteConfigured        bool
-	ViteHotFile           string
-	Modules               []string
-	RouteCount            int
-	NavigationCount       int
-	MigrationNames        []string
-	ManifestPages         []string
-	ManifestSlots         []string
-	ManifestComponents    []string
-	RequiredPages         map[string]string
-	RequiredSlots         map[string]string
-	RequiredSettings      map[string]string
-	RequiredWidgets       map[string]string
-	Resources             []DoctorResource
+	models                 map[string]laravelmodel.Compiled
+	capabilityErrors       []string
+	ssoReady               map[string]func(context.Context) error
+	ssoCallbacks           map[string]string
+	moduleChecks           []func(context.Context, bool) []panelweb.DoctorCheck
+	uploadCheckers         []resource.UploadDoctorChecker
+	unguardedWidgets       []string
+	inspectorInstalled     func() bool
+	tables                 map[string][]string
+	histories              []auditTarget
+	imports                []importTarget
+	Client                 string
+	BundleError            string
+	Contract               int
+	BundleVersion          string
+	VerifiedAssets         int
+	CustomClient           bool
+	BasePath               string
+	TablePrefix            string
+	IndependentAuth        bool
+	HasAccess              bool
+	HasAuthMail            bool
+	InvitationsEnabled     bool
+	OriginError            string
+	InspectorQueries       bool
+	RequiresServerRuntime  bool
+	AppEnv                 string
+	AppURL                 string
+	QueueDefault           string
+	WorkflowStore          string
+	OperationsTarget       string
+	EmbeddedOpsMaintenance bool
+	EmbeddedOpsError       string
+	ViteConfigured         bool
+	ViteHotFile            string
+	Modules                []string
+	RouteCount             int
+	NavigationCount        int
+	MigrationNames         []string
+	ManifestPages          []string
+	ManifestSlots          []string
+	ManifestComponents     []string
+	RequiredPages          map[string]string
+	RequiredSlots          map[string]string
+	RequiredSettings       map[string]string
+	RequiredWidgets        map[string]string
+	Resources              []DoctorResource
 }
 
 // DoctorCheck is a single diagnostic check result.
@@ -601,6 +604,26 @@ func checkFeatureWiring(s DoctorSnapshot) (DoctorCheck, bool) {
 			details = append(details, "Admin invitations disabled (missing dependency: adminauth Security.Mail)")
 		default:
 			details = append(details, "Admin invitations disabled (disabled by application config)")
+		}
+	}
+	if s.EmbeddedOpsError != "" {
+		return DoctorCheck{
+			ID:      "config.features",
+			Status:  statusFail,
+			Message: s.EmbeddedOpsError,
+			Details: details,
+		}, true
+	}
+	if s.OperationsTarget != "" {
+		if s.EmbeddedOpsMaintenance {
+			details = append(details, fmt.Sprintf(
+				"flint.operations (%s) maintenance enabled via WithEmbeddedBackground", s.OperationsTarget,
+			))
+		} else {
+			details = append(details, fmt.Sprintf(
+				"flint.operations (%s) requires an external queue:work process (or WithEmbeddedBackground with OperationsMaintenance: true)",
+				s.OperationsTarget,
+			))
 		}
 	}
 	if s.QueueDefault != "" && s.QueueDefault != "sync" && !slices.Contains(s.Modules, "flint.queues") {

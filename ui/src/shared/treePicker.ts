@@ -53,6 +53,9 @@ export interface TreePickerState {
   loadingParents: Record<string, boolean>
   error?: string
   truncated: boolean
+  rootTruncated?: boolean
+  searchTruncated?: boolean
+  truncatedParents?: Record<string, boolean>
   roots: TreeNode[]
   childrenByParent: Record<string, TreeNode[]>
   searchResults: TreeNode[]
@@ -192,6 +195,9 @@ export function createTreePicker(onChange?: () => void) {
     searching: false,
     loadingParents: {},
     truncated: false,
+    rootTruncated: false,
+    searchTruncated: false,
+    truncatedParents: {},
     roots: [],
     childrenByParent: {},
     searchResults: [],
@@ -204,8 +210,22 @@ export function createTreePicker(onChange?: () => void) {
   const parentAborts = new Map<string, AbortController>()
   const listeners = new Set<() => void>()
 
+  function computeTruncated(next: TreePickerState): boolean {
+    if (next.term.trim() !== '') {
+      return Boolean(next.searchTruncated)
+    }
+    if (next.rootTruncated) return true
+    const truncatedParents = next.truncatedParents ?? {}
+    for (const [id, isOpen] of Object.entries(next.expanded)) {
+      if (isOpen && truncatedParents[id]) return true
+    }
+    return false
+  }
+
   function publish(patch: Partial<TreePickerState>) {
-    state = { ...state, ...patch }
+    const merged = { ...state, ...patch }
+    merged.truncated = computeTruncated(merged)
+    state = merged
     onChange?.()
     listeners.forEach(fn => fn())
   }
@@ -249,6 +269,9 @@ export function createTreePicker(onChange?: () => void) {
         loadingParents: {},
         error: undefined,
         truncated: false,
+        rootTruncated: false,
+        searchTruncated: false,
+        truncatedParents: {},
         roots: [],
         childrenByParent: {},
         searchResults: [],
@@ -284,7 +307,7 @@ export function createTreePicker(onChange?: () => void) {
       publish({
         loadingRoots: false,
         roots: page.nodes,
-        truncated: !!page.truncated,
+        rootTruncated: !!page.truncated,
         labels: rememberNodes(page.nodes),
         activeId: state.activeId ?? page.nodes[0]?.id,
       })
@@ -327,6 +350,7 @@ export function createTreePicker(onChange?: () => void) {
       publish({
         loadingParents: nextLoading,
         childrenByParent: { ...state.childrenByParent, [nodeId]: page.nodes },
+        truncatedParents: { ...(state.truncatedParents ?? {}), [nodeId]: !!page.truncated },
         labels: rememberNodes(page.nodes),
       })
     } catch {
@@ -352,7 +376,7 @@ export function createTreePicker(onChange?: () => void) {
       publish({
         searching: false,
         searchResults: page.nodes,
-        truncated: !!page.truncated,
+        searchTruncated: !!page.truncated,
         labels: rememberNodes(page.nodes),
         activeId: page.nodes[0]?.id,
       })
@@ -375,7 +399,7 @@ export function createTreePicker(onChange?: () => void) {
     if (trimmed === '') {
       searchAbort?.abort()
       searchAbort = undefined
-      publish({ searching: false, searchResults: [], activeId: state.roots[0]?.id })
+      publish({ searching: false, searchResults: [], searchTruncated: false, activeId: state.roots[0]?.id })
       return
     }
     if (debounceMs <= 0) {

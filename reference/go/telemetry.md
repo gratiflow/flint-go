@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) *Monitor` · [Source](../../telemetry/telemetry.go#L121)
+`func New(cfg Config) *Monitor` · [Source](../../telemetry/telemetry.go#L127)
 
 New creates a monitor. Call Install once before Laravel boots.
 
 ### NormalizeObserver
 
-`func NormalizeObserver(o Observer) Observer` · [Source](../../telemetry/telemetry.go#L100)
+`func NormalizeObserver(o Observer) Observer` · [Source](../../telemetry/telemetry.go#L105)
 
 NormalizeObserver returns o when non-nil or a NoopObserver otherwise.
 
@@ -57,16 +57,16 @@ Config selects one named database pool and optional module counters. L2 and ARC 
 
 ### Event
 
-`type Event struct` · [Source](../../telemetry/telemetry.go#L76)
+`type Event struct` · [Source](../../telemetry/telemetry.go#L81)
 
 Event describes one bounded, non-sensitive runtime metric observation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Kind`](../../telemetry/telemetry.go#L77) | `string` |
-| [`Name`](../../telemetry/telemetry.go#L78) | `string` |
-| [`Outcome`](../../telemetry/telemetry.go#L79) | `string` |
-| [`Duration`](../../telemetry/telemetry.go#L80) | `time.Duration` |
+| [`Kind`](../../telemetry/telemetry.go#L82) | `string` |
+| [`Name`](../../telemetry/telemetry.go#L83) | `string` |
+| [`Outcome`](../../telemetry/telemetry.go#L84) | `string` |
+| [`Duration`](../../telemetry/telemetry.go#L85) | `time.Duration` |
 
 ### ImportObserver
 
@@ -102,38 +102,38 @@ Mode selects which observers the host installs.
 
 ### Monitor
 
-`type Monitor struct` · [Source](../../telemetry/telemetry.go#L109)
+`type Monitor struct` · [Source](../../telemetry/telemetry.go#L114)
 
 Monitor contains only local counters and a reference to the selected pool. The zero value is off.
 
 | Method | Signature and behavior |
 | --- | --- |
 | [`Imports`](../../telemetry/imports.go#L31) | `Imports() ImportObserver` Imports returns the observer to give to selected import declarations. |
-| [`Install`](../../telemetry/telemetry.go#L144) | `Install(options *go.laravel.com.Options)` Install preserves host listeners and middleware. Off leaves the options untouched. The single JobProcessed event includes final failures as well as intermediate attempts, so no JobFailed listener is needed. |
-| [`Observe`](../../telemetry/telemetry.go#L124) | `Observe(ctx context.Context, event Event)` Observe records a runtime or background event when monitoring is enabled. |
-| [`Snapshot`](../../telemetry/telemetry.go#L215) | `Snapshot() Snapshot` Snapshot reads the pool's native wait counts and duration at scrape time. It issues no queries and exposes no URLs, job names, IDs or SQL. |
+| [`Install`](../../telemetry/telemetry.go#L181) | `Install(options *go.laravel.com.Options)` Install preserves host listeners and middleware. Off leaves the options untouched. The single JobProcessed event includes final failures as well as intermediate attempts, so no JobFailed listener is needed. |
+| [`Observe`](../../telemetry/telemetry.go#L132) | `Observe(ctx context.Context, event Event)` Observe records a bounded runtime or background maintenance event when monitoring is enabled. Queue job execution metrics are recorded separately through Laravel's queue.JobProcessed listener so runtime ticks and embedded workers never inflate or double-count Snapshot.Jobs. |
+| [`Snapshot`](../../telemetry/telemetry.go#L253) | `Snapshot() Snapshot` Snapshot reads the pool's native wait counts and duration at scrape time. It issues no queries and exposes no URLs, job names, IDs or SQL. |
 
 ### NoopObserver
 
-`type NoopObserver struct` · [Source](../../telemetry/telemetry.go#L91)
+`type NoopObserver struct` · [Source](../../telemetry/telemetry.go#L96)
 
 NoopObserver is the default Null Object observer that discards all events.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Install`](../../telemetry/telemetry.go#L94) | `Install(*go.laravel.com.Options)` Install leaves Laravel options untouched. |
-| [`Observe`](../../telemetry/telemetry.go#L97) | `Observe(context.Context, Event)` Observe discards the event. |
+| [`Install`](../../telemetry/telemetry.go#L99) | `Install(*go.laravel.com.Options)` Install leaves Laravel options untouched. |
+| [`Observe`](../../telemetry/telemetry.go#L102) | `Observe(context.Context, Event)` Observe discards the event. |
 
 ### Observer
 
-`type Observer interface` · [Source](../../telemetry/telemetry.go#L85)
+`type Observer interface` · [Source](../../telemetry/telemetry.go#L90)
 
 Observer records runtime and background activity using the Null Object pattern. Implementations must be safe for concurrent use without nil checks at call sites.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Install`](../../telemetry/telemetry.go#L86) | `Install(options *go.laravel.com.Options)` |
-| [`Observe`](../../telemetry/telemetry.go#L87) | `Observe(ctx context.Context, event Event)` |
+| [`Install`](../../telemetry/telemetry.go#L91) | `Install(options *go.laravel.com.Options)` |
+| [`Observe`](../../telemetry/telemetry.go#L92) | `Observe(ctx context.Context, event Event)` |
 
 ### Phase
 
@@ -155,10 +155,11 @@ Snapshot contains bounded, process-local measurements. An unavailable pool or ca
 | --- | --- |
 | [`HTTP`](../../telemetry/telemetry.go#L52) | `map[string]Timing` |
 | [`Jobs`](../../telemetry/telemetry.go#L53) | `map[string]Timing` |
-| [`Pool`](../../telemetry/telemetry.go#L54) | `*sql.DBStats` |
-| [`Imports`](../../telemetry/telemetry.go#L55) | `*ImportStats` |
-| [`L2`](../../telemetry/telemetry.go#L56) | `*CacheStats` |
-| [`ARC`](../../telemetry/telemetry.go#L56) | `*CacheStats` |
+| [`Runtime`](../../telemetry/telemetry.go#L54) | `map[string]map[string]Timing` |
+| [`Pool`](../../telemetry/telemetry.go#L55) | `*sql.DBStats` |
+| [`Imports`](../../telemetry/telemetry.go#L56) | `*ImportStats` |
+| [`L2`](../../telemetry/telemetry.go#L57) | `*CacheStats` |
+| [`ARC`](../../telemetry/telemetry.go#L57) | `*CacheStats` |
 
 ### Timing
 

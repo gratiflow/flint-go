@@ -12,7 +12,23 @@ function Value({ cell }: { cell: MonitorCell }) {
   return <>
     {cell.remove ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void removeWake(cell, t, () => router.reload())}>{label}</button> : cell.action ? <button type="button" className="flint-button flint-button-secondary" onClick={() => void runMonitorAction(cell, t, () => router.reload())}>{label}</button> : cell.url ? <Link href={cell.url}>{label}</Link> : cell.time ? <>{label && label + ': '}<time dateTime={cell.time} title={cell.time}>{monitorTime(cell.time, true, language)}</time></> :
       <span className={cell.tone ? 'flint-monitor-status' : undefined} data-tone={cell.tone}>{label || '–'}</span>}
-    {cell.note && <small className="flint-monitor-note">{cellLabel(cell.note, t)}</small>}
+    {cell.note && !cell.history?.length && <small className="flint-monitor-note">{cellLabel(cell.note, t)}</small>}
+    {cell.history?.length ? (
+      <details className="flint-monitor-history">
+        <summary className="flint-monitor-note">
+          {cell.note ? cellLabel(cell.note, t) : t('Attempt history')}
+        </summary>
+        <ul>
+          {cell.history.map((item, idx) => (
+            <li key={`${item.attempt}-${idx}`}>
+              <strong>#{item.attempt}</strong>
+              {item.failedAt && <> · <time dateTime={item.failedAt} title={item.failedAt}>{monitorTime(item.failedAt, true, language)}</time></>}
+              {item.error && <> — {item.error}</>}
+            </li>
+          ))}
+        </ul>
+      </details>
+    ) : null}
   </>
 }
 

@@ -89,6 +89,7 @@ linters:
           allow:
             - $gostd
             - go/build$
+            - golang.org/x/crypto/argon2$
             - golang.org/x/mod
             - golang.org/x/image
             - golang.org/x/text/currency$

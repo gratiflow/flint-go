@@ -14,8 +14,8 @@ Flint предоставляет набор встроенных read-only мо�
 ```go
 queues := monitor.Queues(monitor.QueueOptions{
     Targets: []monitor.QueueTarget{
-        {Connection: "default", Queue: "default", Title: "Основная очередь"},
-        {Connection: "default", Queue: "flint-operations", Title: "Операции панели"},
+        {Connection: "database", Queue: "default", Title: "Основная очередь"},
+        {Connection: "database", Queue: "flint-operations", Title: "Операции панели"},
     },
 })
 ```
@@ -25,9 +25,12 @@ queues := monitor.Queues(monitor.QueueOptions{
 `monitor.Queues` также работает **без** очередей Laravel (`len(Targets) == 0`),
 если передать `Snapshots` или `Adapters` (`monitor.ExternalQueueAdapter`) —
 например, для PostgreSQL Outbox. Адаптер поддерживает сводку, безопасный список
-заданий (статус, попытки, санитизированный `LastError` без сырого payload) и
-идемпотентный `Retry` под отдельным правом `monitor.QueuesRetry`
-(`queues:retry`) с записью в `Config.Journal`.
+заданий (статус, попытки, санитизированный `LastError` без сырого payload,
+раскрываемую историю попыток `History`) и идемпотентный `Retry` под отдельным
+правом `monitor.QueuesRetry` (`queues:retry`) с записью в `Config.Journal`.
+Идемпотентность повторного запуска задачи обеспечивает сам адаптер; ошибки
+пользовательского callback `Audit` логируются предупреждением и фиксируются
+в журнале.
 
 ## Мониторинг состояния служб (`monitor.Health`)
 
@@ -35,7 +38,10 @@ queues := monitor.Queues(monitor.QueueOptions{
 `/health` (`Flint/Monitor/Health`) и опциональный виджет на дашборде под правом
 `monitor.HealthView` (`health:view`) без сторонних зависимостей в корневом
 `go.mod`. Подключайте проверки PostgreSQL, Redis, heartbeat воркеров,
-планировщика и внешних интеграций через `monitor.HealthSource`.
+планировщика и внешних интеграций через `monitor.HealthSource`, а контроль
+задержки и простоя воркеров очередей — через готовый
+`monitor.QueueHealthSource(monitor.QueueHealthConfig{...})` (отслеживает
+возраст старейшей ожидающей задачи относительно `WarnLag` / `FailLag`).
 
 ## Мониторинг воркфлоу (`monitor.Workflows`)
 
@@ -82,10 +88,13 @@ wf := monitor.Workflows(monitor.WorkflowConfig{
 ## Метрики Prometheus (`github.com/gratiflow/flint-go/telemetry`)
 
 Подключите `telemetry.New(telemetry.Config{Mode: telemetry.Basic})` (или
-`telemetry.Extended`), чтобы собирать тайминги запросов, попадания в кэш и
-статистику импорта. Отдавайте метрики на защищённом внутреннем маршруте
-хоста через `telemetry.WritePrometheus(w, monitor, false)` (третий аргумент
-указывает, экспортируются ли метрики воркера очередей).
+`telemetry.Extended`), чтобы собирать тайминги HTTP-запросов, попытки заданий
+очереди (`flint_queue_attempts_*` строго из событий `queue.JobProcessed`),
+раздельные служебные события рантайма и восстановления
+(`flint_runtime_events_*` по `kind` и `outcome`), попадания в кэш и статистику
+импорта. Отдавайте метрики на защищённом внутреннем маршруте хоста через
+`telemetry.WritePrometheus(w, monitor, false)` (третий аргумент указывает,
+экспортируются ли метрики воркера очередей).
 
 Дополнительные детали — в [Queue monitor (EN)](../monitoring-and-observability.md),
 [Workflow monitor (EN)](../monitoring-and-observability.md),

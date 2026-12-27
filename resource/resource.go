@@ -425,24 +425,25 @@ type Definition[T any] struct {
 
 // Descriptor is the renderer-independent metadata exposed by a resource.
 type Descriptor struct {
-	Snapshot        bool              `json:"-"`
-	DirectView      bool              `json:"-"`
-	Navigation      Navigation        `json:"-"`
-	Key             string            `json:"key"`
-	Title           string            `json:"title"`
-	Fields          []Field           `json:"fields"`
-	Filters         []Filter          `json:"filters"`
-	SoftDelete      bool              `json:"softDelete,omitempty"`
-	ForceDelete     bool              `json:"forceDelete,omitempty"`
-	BulkRestore     bool              `json:"-"`
-	BulkTrash       bool              `json:"-"`
-	BulkForceDelete bool              `json:"-"`
-	BatchEdit       []string          `json:"batchEdit,omitempty"`
-	CompactActions  bool              `json:"compactActions,omitempty"`
-	OverflowActions *[]RowAction      `json:"overflowActions,omitempty"`
-	Presentation    *Presentation     `json:"presentation,omitempty"`
-	Versioned       bool              `json:"versioned"`
-	Titles          map[string]string `json:"titles,omitempty"`
+	Snapshot             bool              `json:"-"`
+	DirectView           bool              `json:"-"`
+	Navigation           Navigation        `json:"-"`
+	Key                  string            `json:"key"`
+	Title                string            `json:"title"`
+	Fields               []Field           `json:"fields"`
+	Filters              []Filter          `json:"filters"`
+	SoftDelete           bool              `json:"softDelete,omitempty"`
+	ForceDelete          bool              `json:"forceDelete,omitempty"`
+	BulkRestore          bool              `json:"-"`
+	BulkTrash            bool              `json:"-"`
+	BulkForceDelete      bool              `json:"-"`
+	HasCollectionActions bool              `json:"-"`
+	BatchEdit            []string          `json:"batchEdit,omitempty"`
+	CompactActions       bool              `json:"compactActions,omitempty"`
+	OverflowActions      *[]RowAction      `json:"overflowActions,omitempty"`
+	Presentation         *Presentation     `json:"presentation,omitempty"`
+	Versioned            bool              `json:"versioned"`
+	Titles               map[string]string `json:"titles,omitempty"`
 }
 
 // BulkUpdate applies fixed values through the ordinary Resource update policy

@@ -116,6 +116,42 @@ func TestHTTPQueueAndSelectedPool(t *testing.T) {
 	}
 }
 
+func TestMonitorSeparatesQueueJobsFromRuntimeEvents(t *testing.T) {
+	t.Parallel()
+	m := telemetry.New(telemetry.Config{Mode: telemetry.Basic})
+	ctx := t.Context()
+
+	// Non-queue runtime events must never inflate Snapshot.Jobs.
+	m.Observe(ctx, telemetry.Event{Kind: "embedded_recovery", Name: "workflows", Outcome: "ok", Duration: 10 * time.Millisecond})
+	m.Observe(ctx, telemetry.Event{Kind: "mail_outbox", Name: "maintain", Outcome: "ok", Duration: 20 * time.Millisecond})
+	m.Observe(ctx, telemetry.Event{Kind: "runtime", Name: "server", Outcome: "ok", Duration: 30 * time.Millisecond})
+	m.Observe(ctx, telemetry.Event{Kind: "embedded_worker", Name: "database", Outcome: "ok", Duration: 5 * time.Millisecond})
+	m.Observe(ctx, telemetry.Event{
+		Kind: "embedded_worker_reserve", Name: "database", Outcome: "error", Duration: 2 * time.Millisecond,
+	})
+
+	s := m.Snapshot()
+	if s.Jobs["succeeded"].Count != 0 || s.Jobs["failed"].Count != 0 || s.Jobs["retrying"].Count != 0 {
+		t.Fatalf("runtime observations polluted queue job counters: %+v", s.Jobs)
+	}
+	if s.Runtime["embedded_recovery"]["ok"].Count != 1 ||
+		s.Runtime["mail_outbox"]["ok"].Count != 1 ||
+		s.Runtime["runtime"]["ok"].Count != 1 ||
+		s.Runtime["embedded_worker_reserve"]["failed"].Count != 1 {
+		t.Fatalf("unexpected runtime counters: %+v", s.Runtime)
+	}
+	body := export(t, m)
+	if !strings.Contains(body, `flint_queue_attempts_total{process="worker",outcome="succeeded"} 0`) {
+		t.Fatalf("expected zero queue attempts in Prometheus export:\n%s", body)
+	}
+	if !strings.Contains(body, `flint_runtime_events_total{process="worker",kind="embedded_recovery",outcome="ok"} 1`) ||
+		!strings.Contains(body, `flint_runtime_events_total{process="worker",kind="mail_outbox",outcome="ok"} 1`) ||
+		!strings.Contains(body, `flint_runtime_events_total{process="worker",kind="runtime",outcome="ok"} 1`) ||
+		!strings.Contains(body, `flint_runtime_events_total{process="worker",kind="embedded_worker_reserve",outcome="failed"} 1`) {
+		t.Fatalf("missing runtime event metrics in Prometheus export:\n%s", body)
+	}
+}
+
 func TestNativeCacheCounters(t *testing.T) {
 	calls := 0
 	m := telemetry.New(telemetry.Config{Mode: telemetry.Extended, L2: func() telemetry.CacheStats {

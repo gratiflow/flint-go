@@ -66,20 +66,27 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
     for (const listener of listeners) listener()
   }
 
-  async function runCustomEndpoint(file: File, signal: AbortSignal): Promise<string> {
+  function isCurrent(controller: AbortController) {
+    return activeAbort === controller
+  }
+
+  async function runCustomEndpoint(file: File, controller: AbortController): Promise<string> {
+    const { signal } = controller
     const endpointRaw = options.endpoint ?? options.client?.endpoint
     if (!endpointRaw) throw new Error('TUS upload requires an endpoint or client configuration.')
     const base = new URL(window.location.href)
     const endpoint = tusPath(base, endpointRaw, endpointRaw, true)
     const target = options.target || endpoint.pathname
     const digest = await uploadFingerprint(file, signal)
+    signal.throwIfAborted()
     const fp = JSON.stringify(['flint-tus-custom-v1', target, endpoint.href, file.name, file.size, digest])
-    lastFingerprint = fp
+    if (isCurrent(controller)) lastFingerprint = fp
 
     const urlStorage = defaultOptions.urlStorage
     let previousUpload: Awaited<ReturnType<typeof urlStorage.findUploadsByFingerprint>>[number] | undefined
     if (options.resumable !== false) {
       const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
+      signal.throwIfAborted()
       previousUpload = stored.find(item => {
         if (!item.uploadUrl) return false
         try { tusPath(base, item.uploadUrl, endpointRaw); return true } catch { return false }
@@ -93,7 +100,7 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
       metadata: { ...options.metadata, filename: file.name, filetype: file.type },
       fingerprint: async () => fp,
       onProgress(bytesUploaded, bytesTotal) {
-        if (!signal.aborted) {
+        if (!signal.aborted && isCurrent(controller)) {
           const percent = bytesTotal > 0 ? Math.floor((100 * bytesUploaded) / bytesTotal) : 0
           emit({ status: { name: file.name, step: 'uploading', percent } })
         }
@@ -113,13 +120,17 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
         return !signal.aborted && (!code || code === 409 || code === 423 || code === 429 || code >= 500)
       },
     })
-    activeUpload = upload
+    if (isCurrent(controller)) activeUpload = upload
     if (previousUpload) upload.resumeFromPreviousUpload(previousUpload)
 
     await new Promise<void>((resolve, reject) => {
       function onAbort() {
         void upload.abort().catch(() => {})
         reject(signal.reason)
+      }
+      if (signal.aborted) {
+        onAbort()
+        return
       }
       upload.options.onSuccess = () => {
         signal.removeEventListener('abort', onAbort)
@@ -133,31 +144,35 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
       upload.start()
     })
 
-    activeUpload = null
+    if (activeUpload === upload) activeUpload = null
     if (!upload.url) throw new Error('Missing upload location.')
     const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
     await Promise.all(stored.filter(item => item.uploadUrl === upload.url)
       .map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
-    emit({ status: { name: file.name, step: 'ready', percent: 100 } })
+    if (isCurrent(controller)) {
+      emit({ status: { name: file.name, step: 'ready', percent: 100 } })
+    }
     return upload.url
   }
 
   async function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
-    if (activeAbort) {
-      pauseRequested = false
-      activeAbort.abort(new DOMException('Superseded', 'AbortError'))
-    }
+    const previousAbort = activeAbort
+    const resumingSameFile = state.paused && currentFile === file
+    const controller = new AbortController()
+    activeAbort = controller
+    activeUpload = null
     currentFile = file
     currentProcessing = Boolean(runOptions?.processing)
     pauseRequested = false
-    const controller = new AbortController()
-    activeAbort = controller
+    if (previousAbort) {
+      previousAbort.abort(new DOMException('Superseded', 'AbortError'))
+    }
     emit({
       uploading: true,
       paused: false,
       error: null,
       receipt: null,
-      status: { name: file.name, step: 'uploading', percent: state.paused && state.status ? state.status.percent : 0 },
+      status: { name: file.name, step: 'uploading', percent: resumingSameFile && state.status ? state.status.percent : 0 },
     })
 
     try {
@@ -168,21 +183,27 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
           options.target || options.client.endpoint,
           options.client,
           controller.signal,
-          nextStatus => emit({ status: nextStatus }),
+          nextStatus => {
+            if (isCurrent(controller)) emit({ status: nextStatus })
+          },
           currentProcessing,
         )
+        if (!isCurrent(controller)) return null
         receipt = result.receipt
         emit({ status: { name: file.name, step: 'ready', percent: 100, receipt }, receipt, uploading: false, paused: false })
         void watchMediaProcessing(options.client, controller.signal, processing => {
+          if (!isCurrent(controller)) return
           emit({ status: state.status ? { ...state.status, processing } : { name: file.name, step: 'ready', percent: 100, receipt, processing } })
         }, receipt)
       } else {
-        receipt = await runCustomEndpoint(file, controller.signal)
+        receipt = await runCustomEndpoint(file, controller)
+        if (!isCurrent(controller)) return null
         emit({ receipt, uploading: false, paused: false })
       }
       options.onComplete?.(receipt)
       return receipt
     } catch (err) {
+      if (!isCurrent(controller)) return null
       if (pauseRequested) {
         emit({ uploading: false, paused: true, error: null })
         return null
@@ -201,8 +222,10 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
       options.onError?.(error)
       return null
     } finally {
-      if (activeAbort === controller) activeAbort = null
-      activeUpload = null
+      if (activeAbort === controller) {
+        activeAbort = null
+        activeUpload = null
+      }
     }
   }
 

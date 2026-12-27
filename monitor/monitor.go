@@ -75,6 +75,8 @@ type (
 	HealthSource = monitormod.HealthSource
 	// HealthConfig configures the built-in read-only service health module.
 	HealthConfig = monitormod.HealthConfig
+	// QueueHealthConfig configures a QueueHealthSource that monitors queue depth and lag.
+	QueueHealthConfig = monitormod.QueueHealthConfig
 	// WorkflowConfig controls which native runs a panel may show.
 	WorkflowConfig = workflowmonitor.Config
 	// WorkflowScenario describes an explicitly visible workflow type.
@@ -91,6 +93,12 @@ func Queues(options QueueOptions) panelweb.Module {
 // widget backed by host-provided health sources.
 func Health(cfg HealthConfig) panelweb.Module {
 	return monitormod.HealthModule(cfg)
+}
+
+// QueueHealthSource returns a read-only HealthSource that checks native Laravel
+// queue targets and optional host queue snapshots for worker lag and stalls.
+func QueueHealthSource(cfg QueueHealthConfig) HealthSource {
+	return monitormod.QueueHealthSource(cfg)
 }
 
 // Workflows adds optional read-only views of the native Laravel journal.

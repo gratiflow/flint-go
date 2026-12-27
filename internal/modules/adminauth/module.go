@@ -50,6 +50,10 @@ type SSOIdentity struct {
 type Options struct {
 	// Security configures independent login, MFA, recovery and optional mail.
 	Security AdminSecurityConfig
+	// PasswordHasher optionally overrides go.laravel.com/hash for independent admin
+	// password hashing, verification, and transparent rehash on login.
+	// Nil preserves Laravel Go's native hash.From(ctx) driver.
+	PasswordHasher adminauth.PasswordHasher
 	// SignInMode controls whether local password sign-in is enabled alongside SSO.
 	SignInMode SignInMode
 	// LogoutMode controls whether sign-out ends only the Flint session or also the SSO provider session.
@@ -139,8 +143,19 @@ func (p *Service) Handler(
 	}
 }
 
+func (h *Handler) bindPasswordHasher(r *web.Request, next web.Next) *web.Response {
+	if h.config.PasswordHasher == nil {
+		return next(r)
+	}
+	return next(r.WithContext(adminauth.WithPasswordHasher(r.Context(), h.config.PasswordHasher)))
+}
+
 func (h *Handler) RegisterRoutes(group *routing.Router, initialize, sessionsForPanel web.MiddlewareFunc) *routing.Router {
-	group = group.Middleware(web.MiddlewareFunc(privateAdminResponse), web.MiddlewareFunc(h.PresentAdminAuth))
+	group = group.Middleware(
+		web.MiddlewareFunc(privateAdminResponse),
+		web.MiddlewareFunc(h.bindPasswordHasher),
+		web.MiddlewareFunc(h.PresentAdminAuth),
+	)
 	sessions := web.MiddlewareFunc(adminauth.Sessions)
 	csrf := web.MiddlewareFunc(adminauth.CSRF)
 	guestCSRF := web.MiddlewareFunc(h.guestAuthCSRF)

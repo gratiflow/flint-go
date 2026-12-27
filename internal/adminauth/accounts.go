@@ -10,7 +10,6 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/hash"
 	"go.laravel.com/schema"
 
 	"github.com/gratiflow/flint-go/internal/panelstore"
@@ -59,8 +58,13 @@ func Find(ctx context.Context, id int64) (Account, error) {
 
 // Authenticate verifies a valid email and password against Flint's own catalog.
 func Authenticate(ctx context.Context, email, password string) (Account, bool, error) {
+	hasher := PasswordHasherFrom(ctx)
+	maxVerify := hasher.MaxPasswordBytes()
+	if hasCustomPasswordHasher(ctx) && maxVerify < maxAuthPasswordBytes {
+		maxVerify = maxAuthPasswordBytes
+	}
 	email, valid := canonicalEmail(email)
-	if !valid || password == "" || len(password) > hash.MaxBytes {
+	if !valid || password == "" || len(password) > maxVerify {
 		return Account{}, false, nil
 	}
 
@@ -78,13 +82,12 @@ func Authenticate(ctx context.Context, email, password string) (Account, bool, e
 	if record.Email != email || record.PasswordHash == "" {
 		record = credentials{}
 	}
-	hasher := hash.From(ctx)
-	if !hasher.CheckLogin(password, record.PasswordHash) {
+	if !hasher.CheckLogin(ctx, password, record.PasswordHash) {
 		return Account{}, false, nil
 	}
 
-	if hasher.NeedsRehash(record.PasswordHash) {
-		digest, err := hasher.Make(password)
+	if hasher.NeedsRehash(ctx, record.PasswordHash) && len(password) <= hasher.MaxPasswordBytes() {
+		digest, err := hasher.Make(ctx, password)
 		if err != nil {
 			return Account{}, false, err
 		}

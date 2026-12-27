@@ -42,6 +42,33 @@ supported access mutations. With a custom `Access.Source`, the host supplies
 grants and owner status for `flint-admin` identities through that source.
 [Access policies](access.md)
 
+## Optional password hashing (bcrypt and Argon2id)
+
+By default (`adminauth.Config.PasswordHasher == nil`), independent accounts use
+Laravel Go's native `go.laravel.com/hash` (`$2y$` bcrypt with `BCRYPT_ROUNDS`).
+
+When migrating existing `$argon2id$` or bcrypt password hashes without forcing
+password resets, or when selecting Argon2id for new accounts (`v1.0.0-rc.2+`),
+attach an explicit `PasswordHasher`:
+
+```go
+hasher, err := adminauth.PasswordHasherFromEnv() // FLINT_PASSWORD_HASH=bcrypt|argon2id
+if err != nil {
+    return err
+}
+login := adminauth.Module(adminauth.Config{
+    PasswordHasher: hasher,
+})
+```
+
+- Both `$2a$`/`$2b$`/`$2y$` bcrypt and PHC `$argon2id$v=19$m=...,t=...,p=...`
+  hashes are auto-detected and verified on sign-in.
+- After a successful sign-in, Flint transparently rehashes the stored digest
+  to the configured target algorithm (`bcrypt` or `argon2id`) and parameters
+  without bumping `security_version` or dropping active sessions.
+- Removing `PasswordHasher` switches cleanly back to Laravel Go's native
+  `go.laravel.com/hash` driver.
+
 ## Protect and recover an account
 
 Choose the second-factor policy for panel accounts, then decide how a

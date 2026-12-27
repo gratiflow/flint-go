@@ -40,6 +40,12 @@ type EmbeddedBackgroundConfig struct {
 	// WorkflowRecovery enables periodic native workflow.Recover ticks.
 	// Nil defaults to true whenever a Laravel database workflow store is configured.
 	WorkflowRecovery *bool
+	// OperationsMaintenance explicitly enables periodic operations maintenance
+	// ticks (recovery of interrupted operations, expiration, file/receipt cleanup,
+	// acknowledgement retries, and notice dispatch) inside the HTTP process.
+	// When true, operations.Module must be enabled and Queues must include a worker
+	// polling the operations connection and queue.
+	OperationsMaintenance bool
 	// DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may
 	// finish after the HTTP server begins shutting down, before app.Close runs.
 	// Zero defaults to 15 seconds.
@@ -61,11 +67,12 @@ func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module {
 		}
 	}
 	return embeddedbg.Module(embeddedbg.Config{
-		Queues:           workers,
-		RecoveryInterval: cfg.RecoveryInterval,
-		InviteRecovery:   cfg.InviteRecovery,
-		WorkflowRecovery: cfg.WorkflowRecovery,
-		DrainTimeout:     cfg.DrainTimeout,
+		Queues:                workers,
+		RecoveryInterval:      cfg.RecoveryInterval,
+		InviteRecovery:        cfg.InviteRecovery,
+		WorkflowRecovery:      cfg.WorkflowRecovery,
+		OperationsMaintenance: cfg.OperationsMaintenance,
+		DrainTimeout:          cfg.DrainTimeout,
 	}, embeddedbg.Host{
 		Observer: func(ctx context.Context) telemetry.Observer {
 			if p, ok := PanelFromContext(ctx); ok && p != nil {
@@ -80,6 +87,15 @@ func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module {
 				}
 			}
 			return nil
+		},
+		OperationsMaintenance: func(ctx context.Context) (string, string, func(context.Context) error, bool) {
+			if p, ok := PanelFromContext(ctx); ok && p != nil {
+				if ops := p.operations.Load(); ops != nil && ops.background != nil {
+					conn, q := ops.background.ResolvedQueue()
+					return conn, q, ops.background.Maintain, true
+				}
+			}
+			return "", "", nil, false
 		},
 	})
 }

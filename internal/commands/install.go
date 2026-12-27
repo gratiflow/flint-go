@@ -58,12 +58,13 @@ var installGoTemplate = template.Must(template.New("install-go").Parse(`package 
 
 import (
 {{if not .Independent}}	"context"
-{{end}}{{if .CustomUI}}	"os"
+{{if eq .Preset "full"}}	"errors"
+{{end}}{{end}}{{if .CustomUI}}	"os"
 
 	"go.laravel.com/vite"
 {{end}}
-	"github.com/gratiflow/flint-go"{{if and .Independent (eq .Preset "minimal")}}
-	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go"{{if or (and .Independent (eq .Preset "minimal")) (and (not .Independent) (eq .Preset "full"))}}
+	"github.com/gratiflow/flint-go/access"{{end}}{{if and .Independent (eq .Preset "minimal")}}
 	"github.com/gratiflow/flint-go/adminauth"{{end}}{{if not .CustomUI}}
 	flintassets "github.com/gratiflow/flint-go-assets/{{.Client}}"{{end}}
 )
@@ -96,15 +97,56 @@ func NewPanel(modules ...flint.Module) *flint.Panel {
 {{else}}		ClientFS: flintassets.FS(),
 {{end}}	}, base...)
 }
+{{else if eq .Preset "full" -}}
+// NewPanel assembles the Flint administrative panel with built-in Access RBAC
+// and operational modules on top of your existing Laravel Go host login.
+// Start HTTP servers with panel.Run(options) (or panel.InstallOptions +
+// panel.RunServerRuntime) so Access and operational runtimes boot.
+func NewPanel(
+	authorize func(context.Context, flint.Principal) error,
+	verifyBootstrapTarget func(context.Context, flint.Principal) error,
+	modules ...flint.Module,
+) *flint.Panel {
+	base := flint.FullModules(
+		flint.WithAccess(access.Config{
+			Policies: &access.Policies{
+				Admission: func(
+					ctx context.Context, req access.AdmissionRequest, view access.SnapshotView,
+				) (access.AdmissionDecision, error) {
+					if authorize == nil {
+						return access.AdmissionDecision{}, nil
+					}
+					if err := authorize(ctx, req.Principal); err != nil {
+						if errors.Is(err, flint.ErrForbidden) {
+							return access.AdmissionDecision{}, nil
+						}
+						return access.AdmissionDecision{}, err
+					}
+					member, err := view.Member()
+					return access.AdmissionDecision{Allowed: member}, err
+				},
+			},
+			VerifyBootstrapTarget: verifyBootstrapTarget,
+		}),
+		flint.WithModules(modules...),
+	)
+	return flint.New(flint.Config{
+		Client:   flint.{{.ClientConst}},
+		BasePath: {{printf "%q" .BasePath}},
+{{if .CustomUI}}		ClientFS: os.DirFS({{printf "%q" (printf "%s/dist" .UIDir)}}),
+		Vite:     vite.New({{printf "%q" .UIDir}}),
+{{else}}		ClientFS: flintassets.FS(),
+{{end}}	}, base...)
+}
 {{else -}}
 // NewPanel assembles the Flint administrative panel for this Laravel Go application.
+{{if eq .Preset "base" -}}
+// Global branding (ProjectAppearance) stays read-only until you explicitly pass
+// flint.WithAppearancePolicy(canManageBrand).
+{{end -}}
 func NewPanel(authorize func(context.Context, flint.Principal) error, modules ...flint.Module) *flint.Panel {
 {{if eq .Preset "minimal" -}}
 	base := append(flint.Shell(), modules...)
-{{else if eq .Preset "full" -}}
-	base := flint.FullModules(
-		flint.WithModules(modules...),
-	)
 {{else -}}
 	base := flint.BaseModules(
 		flint.WithModules(modules...),
@@ -246,42 +288,45 @@ func RunInstall(ctx context.Context, cfg InstallConfig, scaffoldFiles fs.FS) ([]
 			"Next steps:",
 			"  1. cd "+uiDir+" && npm install",
 		)
-		if independent {
-			lines = append(lines,
-				"  2. Start the app with "+pkg+".NewPanel().Run(options) so Access and IndependentAuth runtimes boot",
-				"  3. Bootstrap DB & first owner: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && "+
-					"go run . flint:admin:create owner@example.com",
-				"  4. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
-				"  5. Production build: npm --prefix "+uiDir+" run build",
-				"  6. Verify wiring: go run . flint:doctor",
-			)
-		} else {
-			lines = append(lines,
-				"  2. Register "+pkg+".NewPanel(authorize) in laravel.Options.Packages",
-				"  3. Local HMR: APP_ENV=local go run . serve  &  npm --prefix "+uiDir+" run dev",
-				"  4. Production build: npm --prefix "+uiDir+" run build",
-				"  5. Verify wiring: go run . flint:doctor",
-			)
-		}
+		lines = append(lines, installNextSteps(pkg, preset, independent, uiDir, true)...)
 		return lines, nil
 	}
 
 	lines = append(lines,
 		"Next steps:",
-		"  1. go get github.com/gratiflow/flint-go-assets@"+assetsModuleTag(currentFlintVersion()),
+		"  1. "+assetsInstallCommand(currentFlintVersion()),
 	)
-	if independent {
-		lines = append(lines,
-			"  2. Start the app with "+pkg+".NewPanel().Run(options) so Access and IndependentAuth runtimes boot",
-			"  3. Quick SQLite start: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && "+
-				"go run . flint:admin:create owner@example.com && go run . serve",
-		)
-	} else {
-		lines = append(lines,
-			"  2. Register "+pkg+".NewPanel(authorize) in laravel.Options.Packages",
-			"  3. Quick SQLite start: DATABASE_URL=sqlite:./panel.sqlite go run . migrate && go run . serve",
-		)
-	}
-	lines = append(lines, "  4. Verify wiring: go run . flint:doctor")
+	lines = append(lines, installNextSteps(pkg, preset, independent, "", false)...)
 	return lines, nil
+}
+
+func installNextSteps(pkg, preset string, independent bool, uiDir string, customUI bool) []string {
+	var steps []string
+	step := 2
+	add := func(text string) {
+		steps = append(steps, fmt.Sprintf("  %d. %s", step, text))
+		step++
+	}
+	switch {
+	case independent:
+		add("Start the app with " + pkg + ".NewPanel().Run(options) so Access and IndependentAuth runtimes boot")
+		add("export DATABASE_URL=sqlite:./panel.sqlite && go run . migrate && go run . flint:admin:create owner@example.com")
+	case preset == presetFull:
+		add("Start the app with " + pkg + ".NewPanel(authorize, verifyManager).Run(options) so Access and operational runtimes boot")
+		add("export DATABASE_URL=sqlite:./panel.sqlite && go run . migrate && " +
+			"go run . flint:admin:access:bootstrap laravel <staff-user-id>")
+	case preset == presetBase:
+		add("Start the app with " + pkg + ".NewPanel(authorize).Run(options) (or panel.InstallOptions + panel.RunServerRuntime)")
+		add("export DATABASE_URL=sqlite:./panel.sqlite && go run . migrate")
+	default:
+		add("Start the app with " + pkg + ".NewPanel(authorize).Run(options) (or register it in laravel.Options.Packages)")
+	}
+	if customUI {
+		add("Local HMR: APP_ENV=local go run . serve  &  npm --prefix " + uiDir + " run dev")
+		add("Production build: npm --prefix " + uiDir + " run build")
+	} else {
+		add("Start HTTP server: go run . serve")
+	}
+	add("Verify wiring: go run . flint:doctor")
+	return steps
 }

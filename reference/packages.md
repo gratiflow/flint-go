@@ -7,9 +7,9 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 318 | 188 | 501 |
+| [`flint`](go/flint.md) | 318 | 188 | 502 |
 | [`flint/access`](go/access.md) | 59 | 33 | 75 |
-| [`flint/adminauth`](go/adminauth.md) | 33 | 54 | 46 |
+| [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authmail`](go/authmail.md) | 16 | 8 | 20 |
@@ -23,16 +23,16 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/inbox`](go/inbox.md) | 19 | 13 | 26 |
 | [`flint/inspector`](go/inspector.md) | 12 | 6 | 19 |
 | [`flint/mcp`](go/mcp.md) | 44 | 29 | 190 |
-| [`flint/monitor`](go/monitor.md) | 29 | 0 | 52 |
+| [`flint/monitor`](go/monitor.md) | 31 | 0 | 58 |
 | [`flint/operations`](go/operations.md) | 46 | 45 | 105 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/profile`](go/profile.md) | 29 | 7 | 80 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
-| [`flint/resource`](go/resource.md) | 233 | 41 | 618 |
+| [`flint/resource`](go/resource.md) | 233 | 41 | 619 |
 | [`flint/resource/fields`](go/resource-fields.md) | 115 | 0 | 0 |
 | [`flint/sociallogin`](go/sociallogin.md) | 4 | 4 | 8 |
 | [`flint/tags`](go/tags.md) | 13 | 11 | 14 |
-| [`flint/telemetry`](go/telemetry.md) | 18 | 13 | 24 |
+| [`flint/telemetry`](go/telemetry.md) | 18 | 13 | 25 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 19 | 3 | 6 |
 | [`flint/integrations/analytics`](go/integrations-analytics.md) | 12 | 1 | 50 |
 | [`flint/integrations/authhub`](go/integrations-authhub.md) | 3 | 13 | 9 |

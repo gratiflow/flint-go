@@ -3,6 +3,7 @@ package adminauth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -361,7 +362,7 @@ func (h *Handler) dispatchAccountAction(
 		if ssoOnly {
 			return web.Abort(http.StatusForbidden), true, nil
 		}
-		if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
+		if issue := passwordIssueFor(ctx, form.Password, form.Confirm); issue != "" {
 			return h.renderAccount(r, a, issue, http.StatusUnprocessableEntity), true, nil
 		}
 		return nil, false, adminauth.ChangePassword(ctx, s, a, form.Current, form.Password, form.Code, false)
@@ -440,10 +441,17 @@ func (h *Handler) dispatchSetupFactorAction(
 }
 
 func passwordIssue(password, confirm string) string {
+	return passwordIssueFor(context.Background(), password, confirm)
+}
+
+func passwordIssueFor(ctx context.Context, password, confirm string) string {
 	if password != confirm {
 		return "Passwords do not match."
 	}
-	if !adminauth.ValidPassword(password) {
+	if !adminauth.ValidPasswordFor(ctx, password) {
+		if maxBytes := adminauth.PasswordHasherFrom(ctx).MaxPasswordBytes(); maxBytes != 72 {
+			return fmt.Sprintf("Use at least 12 characters and at most %d bytes.", maxBytes)
+		}
 		return lengthRequirementHint
 	}
 	return ""
@@ -516,7 +524,7 @@ func (h *Handler) resetSubmit(r *web.Request) *web.Response {
 	if len(token) != 52 {
 		return h.renderReset(r, action, false, "Enter the reset code from your email.", http.StatusUnprocessableEntity)
 	}
-	if issue := passwordIssue(form.Password, form.Confirm); issue != "" {
+	if issue := passwordIssueFor(r.Context(), form.Password, form.Confirm); issue != "" {
 		r.Session().Put(resetTokenKey, token)
 		return h.renderReset(r, h.authPath("reset"), true, issue, http.StatusUnprocessableEntity)
 	}

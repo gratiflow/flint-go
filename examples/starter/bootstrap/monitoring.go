@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"strings"
+	"time"
 
 	"go.laravel.com/config"
 
@@ -16,9 +17,10 @@ func monitoringModules(
 ) (configured []flint.Module, demo bool) {
 	monitorWorkflows := independent && hasAccess && env.Bool("FLINT_WORKFLOW_MONITOR", true)
 	monitorQueues := independent && hasAccess && env.Bool("FLINT_QUEUE_MONITOR", true)
+	monitorHealth := independent && hasAccess && env.Bool("FLINT_HEALTH_MONITOR", false)
 	monitorDemo := monitorWorkflows && monitorQueues && monitoringDemoEnabled(env)
 	const group = "starter.monitoring"
-	if monitorWorkflows || monitorQueues {
+	if monitorWorkflows || monitorQueues || monitorHealth {
 		modules = append(modules, flint.Module{
 			ID: group, Navigation: []flint.Navigation{{
 				ID: group, Group: true, Title: "Monitoring", Titles: map[string]string{"ru": "Мониторинг"},
@@ -55,8 +57,9 @@ func monitoringModules(
 		policy = &monitor.WorkflowConfig{Scenarios: scenarios, DefaultJournalSummary: true}
 		add(monitor.Workflows(*policy))
 	}
-	if monitorQueues {
-		targets := []monitor.QueueTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
+	var targets []monitor.QueueTarget
+	if monitorQueues || monitorHealth {
+		targets = []monitor.QueueTarget{{Title: "Default queue", DatabaseJobs: true, Workflows: policy}}
 		if monitorDemo {
 			targets = append(targets, monitor.QueueTarget{
 				Title: "Demo jobs", DatabaseJobs: true, Workflows: policy, Connection: databaseDriver, Queue: seeders.MonitorQueue,
@@ -65,7 +68,23 @@ func monitoringModules(
 		if monitorDemo && len(sources) == 0 {
 			sources = monitoringDemoSnapshots()
 		}
+	}
+	if monitorQueues {
 		add(monitor.Queues(monitor.QueueOptions{Targets: targets, Snapshots: sources}))
+	}
+	if monitorHealth {
+		add(monitor.Health(monitor.HealthConfig{
+			Sources: []monitor.HealthSource{
+				monitor.QueueHealthSource(monitor.QueueHealthConfig{
+					ID:        "starter-queues",
+					Title:     "Queues",
+					WarnLag:   2 * time.Minute,
+					FailLag:   10 * time.Minute,
+					Targets:   targets,
+					Snapshots: sources,
+				}),
+			},
+		}))
 	}
 	return modules, monitorDemo
 }

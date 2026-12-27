@@ -187,9 +187,9 @@ func auditAdminProvision(action string, settings adminauth.Settings) func(contex
 
 func (p *Service) ProvisionCommands(prefix string) []laravel.Command {
 	return []laravel.Command{
-		adminauth.FirstAdminCommand(prefix, func(ctx context.Context, email, digest string) error {
+		adminauth.FirstAdminCommandWithHasher(prefix, func(ctx context.Context, email, digest string) error {
 			return p.provisionCLIAdmin(ctx, prefix, email, digest)
-		}),
+		}, p.config.PasswordHasher),
 		&adminOwnerCommand{panel: p, prefix: prefix},
 	}
 }
@@ -273,6 +273,11 @@ func (cmd *adminOwnerCommand) Run(ctx context.Context, output *console.Console) 
 		return err
 	}
 	adminauth.LogSecurity(ctx, action, "succeeded")
+	if cmd.panel.host.UsesBuiltInAccess() && cmd.panel.host.SeedStarterRoles != nil {
+		if seededGen := cmd.panel.host.SeedStarterRoles(context.WithoutCancel(ctx), cmd.prefix); seededGen > generation {
+			generation = seededGen
+		}
+	}
 	cmd.panel.host.PublishOwnerChange(context.WithoutCancel(ctx), cmd.prefix, generation)
 	output.Line("Granted the Flint superuser role.")
 	return nil

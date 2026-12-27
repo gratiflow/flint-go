@@ -1181,6 +1181,10 @@ html:has(.flint-menu[open]) { overflow: hidden; }
 .flint-monitor .flint-table td time { white-space: normal; display: inline-block; min-inline-size: 10rem; }
 .flint-monitor time { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .flint-monitor-note { display: block; color: var(--flint-muted); }
+.flint-monitor-history { margin-top: 0.25rem; }
+.flint-monitor-history > summary { cursor: pointer; font-size: 0.8125rem; }
+.flint-monitor-history ul { margin: 0.35rem 0 0; padding-left: 1.1rem; font-size: 0.8125rem; color: var(--flint-muted); }
+.flint-monitor-history li + li { margin-top: 0.2rem; }
 .flint-monitor-status { display: inline-block; border-radius: 1rem; padding: .1rem .55rem; background: var(--flint-surface-muted); white-space: nowrap; }
 .flint-monitor-status[data-tone="active"] { color: var(--flint-link); }
 .flint-monitor-status[data-tone="danger"] { color: var(--flint-danger); background: var(--flint-danger-surface); }

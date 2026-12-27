@@ -135,10 +135,8 @@ test('applying another condition keeps an explicit false toggle from a direct li
 });
 
 test('a single removal keeps the applied search and other filters across history and keyboard navigation', async ({ page }, info) => {
-  if (info.project.name === 'vue') {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.emulateMedia({ colorScheme: 'dark' });
-  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
   await signIn(page);
   const params = { 'filter.search': 'p', 'filter.stores.name': 'Riverside', sort: '-name' };
   await page.goto(products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
@@ -152,14 +150,12 @@ test('a single removal keeps the applied search and other filters across history
   await expect(seller).toHaveText('Seller · Portside');
   await expect(stores).toHaveText('Stores · Riverside');
   await page.mouse.move(1, 1);
-  if (info.project.name === 'vue') {
-    await expect(page.locator('.flint-list-toolbar')).toBeVisible();
-    expect(await page.locator('.flint-list-toolbar').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(122);
-    await expect(page.locator('.flint-list .datagrid-empty')).toBeInViewport();
-    for (const control of [seller, stores, button(page, 'Reset filters')]) {
-      const { width, height } = await control.boundingBox();
-      expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
-    }
+  await expect(page.locator('.flint-list-toolbar')).toBeVisible();
+  expect(await page.locator('.flint-list-toolbar').evaluate(el => el.clientHeight)).toBeLessThanOrEqual(122);
+  await expect(page.locator('.flint-list .datagrid-empty')).toBeInViewport();
+  for (const control of [seller, stores, button(page, 'Reset filters')]) {
+    const { width, height } = await control.boundingBox();
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
   }
   const path = info.outputPath('active-filters.png');
   await page.screenshot({ path, animations: 'disabled' });

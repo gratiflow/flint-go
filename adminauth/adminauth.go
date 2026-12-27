@@ -44,6 +44,10 @@ const (
 	LogoutProvider = modadminauth.LogoutProvider
 	// LogoutChoice lets the administrator choose between local-only and provider-wide sign-out.
 	LogoutChoice = modadminauth.LogoutChoice
+	// HashBcrypt produces standard $2y$ bcrypt password hashes.
+	HashBcrypt = intadminauth.HashBcrypt
+	// HashArgon2id produces standard PHC $argon2id$v=19$... password hashes.
+	HashArgon2id = intadminauth.HashArgon2id
 )
 
 var (
@@ -85,7 +89,32 @@ type (
 	SocialProvider = sociallogin.Provider
 	// RealtimeSession is an observation of a server-side Flint session.
 	RealtimeSession = modadminauth.RealtimeSession
+	// HashAlgorithm selects the target password hashing algorithm for NewPasswordHasher.
+	HashAlgorithm = intadminauth.HashAlgorithm
+	// PasswordHasher hashes, verifies, and checks rehash eligibility for independent admin accounts.
+	PasswordHasher = intadminauth.PasswordHasher
+	// PasswordHasherConfig configures Flint's optional multi-algorithm bcrypt/Argon2id hasher.
+	PasswordHasherConfig = intadminauth.PasswordHasherConfig
 )
+
+// NewPasswordHasher validates cfg and constructs an opt-in multi-algorithm hasher
+// supporting bcrypt ($2a$/$2b$/$2y$) and PHC Argon2id ($argon2id$v=19$...) with
+// automatic algorithm detection and transparent rehash upgrades on login.
+func NewPasswordHasher(cfg PasswordHasherConfig) (PasswordHasher, error) {
+	return intadminauth.NewPasswordHasher(cfg)
+}
+
+// PasswordHasherFromEnv constructs an opt-in multi-algorithm PasswordHasher from
+// process environment variables (FLINT_PASSWORD_HASH=bcrypt|argon2id and optional
+// FLINT_BCRYPT_ROUNDS / FLINT_ARGON2_* tuning variables).
+func PasswordHasherFromEnv() (PasswordHasher, error) {
+	return intadminauth.PasswordHasherFromEnv()
+}
+
+// PasswordHasherFromLookup constructs an opt-in multi-algorithm PasswordHasher using getenv.
+func PasswordHasherFromLookup(getenv func(string) string) (PasswordHasher, error) {
+	return intadminauth.PasswordHasherFromLookup(getenv)
+}
 
 // Module enables Flint's own administrator accounts and a separate browser session
 // scoped under the panel's BasePath.

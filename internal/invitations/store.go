@@ -277,7 +277,7 @@ func (s *Service) Accept(ctx context.Context, id, proof, password string) (uint6
 	if err != nil {
 		return 0, err
 	}
-	if err := adminauth.CheckProvisioningPassword(password); err != nil {
+	if err := adminauth.CheckProvisioningPasswordFor(ctx, password); err != nil {
 		return 0, ErrPassword
 	}
 	_, digest, err := adminauth.PrepareAdminCredentials(ctx, row.Email, password)
