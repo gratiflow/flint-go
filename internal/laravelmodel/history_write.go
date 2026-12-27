@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"reflect"
 	"strconv"
 
@@ -115,7 +116,11 @@ func (h *modelHistory[T]) actionPlanMeta(ctx context.Context, key string, bulk b
 }
 
 func (h *modelHistory[T]) historyHeader(ctx context.Context, raw any, kind string) (audit.Entry, error) {
-	return h.historyHeaderTyped(ctx, raw.(T), kind)
+	row, ok := raw.(T)
+	if !ok {
+		return audit.Entry{}, errors.New("unexpected history record type")
+	}
+	return h.historyHeaderTyped(ctx, row, kind)
 }
 
 func (h *modelHistory[T]) historyHeaderTyped(ctx context.Context, row T, kind string) (audit.Entry, error) {
@@ -135,7 +140,11 @@ func (h *modelHistory[T]) historyHeaderTyped(ctx context.Context, row T, kind st
 }
 
 func (h *modelHistory[T]) historyBefore(ctx context.Context, raw any, kind string) (audit.Entry, error) {
-	return h.historyBeforeTyped(ctx, raw.(T), kind)
+	row, ok := raw.(T)
+	if !ok {
+		return audit.Entry{}, errors.New("unexpected history record type")
+	}
+	return h.historyBeforeTyped(ctx, row, kind)
 }
 
 func (h *modelHistory[T]) historyBeforeTyped(ctx context.Context, row T, kind string) (audit.Entry, error) {
@@ -151,7 +160,10 @@ func (h *modelHistory[T]) historyBeforeTyped(ctx context.Context, row T, kind st
 }
 
 func (h *modelHistory[T]) historyAfter(ctx context.Context, raw any, before audit.Entry, batch *historyBatch) error {
-	row := raw.(T)
+	row, ok := raw.(T)
+	if !ok {
+		return errors.New("unexpected history record type")
+	}
 	if !h.historyEnabled(ctx) {
 		return nil
 	}
@@ -189,7 +201,10 @@ func (h *modelHistory[T]) historyAfter(ctx context.Context, raw any, before audi
 }
 
 func (h *modelHistory[T]) updateHistory(ctx context.Context, raw any, meta historyUpdateMeta) (audit.Entry, error) {
-	row := raw.(T)
+	row, ok := raw.(T)
+	if !ok {
+		return audit.Entry{}, errors.New("unexpected history record type")
+	}
 	if !h.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
@@ -244,11 +259,17 @@ func (m *manager[T, R]) logPivotUpdate(ctx context.Context, parent *T, id string
 	return m.parent.appendHistory(ctx, entry)
 }
 
-func (h *modelHistory[T]) verifyHistoryRestore(ctx context.Context, raw any, input resource.Mutation, restore *restoreVersion) error {
+func (h *modelHistory[T]) verifyHistoryRestore(
+	ctx context.Context, raw any, input resource.Mutation, restore *restoreVersion,
+) error {
 	if restore == nil {
 		return nil
 	}
-	return h.checkHistoryRestore(ctx, raw.(T), input, *restore)
+	row, ok := raw.(T)
+	if !ok {
+		return errors.New("unexpected history record type")
+	}
+	return h.checkHistoryRestore(ctx, row, input, *restore)
 }
 
 func (h *modelHistory[T]) LogView(ctx context.Context, id string) error {

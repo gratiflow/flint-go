@@ -56,12 +56,12 @@ func compileEditSections(
 	deps []string,
 	bindRelations func(editSection) error,
 ) (map[string]editSection, error) {
+	var sections map[string]editSection
 	p := descriptor.Presentation
 	if p == nil {
-		return nil, nil
+		return sections, nil
 	}
 	seen := make(map[string]bool)
-	var sections map[string]editSection
 	for _, layout := range []*resource.FormLayout{{Tabs: p.Tabs}, p.CreateLayout, p.ViewLayout, p.EditLayout} {
 		if layout == nil {
 			continue
@@ -107,7 +107,9 @@ func buildEditSection(
 		return editSection{}, false, nil
 	}
 	if !edit || !descriptor.Versioned && !descriptor.Snapshot {
-		return editSection{}, false, fmt.Errorf("independent section %q requires EditLayout and a revision column or snapshot", section.Key)
+		return editSection{}, false, fmt.Errorf(
+			"independent section %q requires EditLayout and a revision column or snapshot", section.Key,
+		)
 	}
 	byKey := make(map[string]binding, len(fields))
 	for _, b := range fields {
@@ -123,7 +125,9 @@ func buildEditSection(
 			}
 			group.relations[key] = []string{}
 		} else if !sectionScalar(f) || slices.Contains(deps, key) {
-			return editSection{}, false, fmt.Errorf("section %q requires an independent, readable, editable scalar field: %q", section.Key, key)
+			return editSection{}, false, fmt.Errorf(
+				"section %q requires an independent, readable, editable scalar field: %q", section.Key, key,
+			)
 		}
 		group.fields = append(group.fields, f)
 		if err := group.addDrivers(descriptor.Presentation.Rules[key], byKey); err != nil {

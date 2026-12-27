@@ -50,7 +50,7 @@ type RepeaterSpec[T, R any] struct {
 
 // Repeater starts a one-level group. The host must declare its row policy.
 func Repeater[T, R any](key, label string) RepeaterSpec[T, R] {
-	return RepeaterSpec[T, R]{key: key, label: label, revision: "revision", max: 100}
+	return RepeaterSpec[T, R]{key: key, label: label, revision: revisionName, max: 100}
 }
 
 func (g RepeaterSpec[T, R]) groupKey() string { return g.key }

@@ -191,7 +191,7 @@ func (s *store[T]) fieldMappings() []FieldMapping {
 		value binding
 		role  string
 	}{
-		{s.key, "identity"}, {s.revision, "revision"}, {s.deletedAt, "soft-delete"},
+		{s.key, "identity"}, {s.revision, revisionName}, {s.deletedAt, "soft-delete"},
 	} {
 		column := extra.value.field.Column
 		if column != "" && !slices.ContainsFunc(fields, func(f FieldMapping) bool {

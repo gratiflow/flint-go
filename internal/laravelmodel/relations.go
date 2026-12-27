@@ -418,10 +418,6 @@ func compileRelations[T any](declared []Relation[T], fields []binding, bulk []re
 	return relations, nil
 }
 
-func (s *store[T]) withRelations(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
-	return s.withRelationsFor(ctx, query, resolvedFieldPolicy{})
-}
-
 func (s *store[T]) withRelationsFor(
 	ctx context.Context, query *model.Builder[T], fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {
@@ -552,11 +548,11 @@ func (s *store[T]) applyRelationFormChoice(
 	if s.descriptor.Presentation != nil {
 		duplicate = s.descriptor.Presentation.Duplicate
 	}
-	return applyRelationChoice(duplicate, ctx, conn, relation, op, row, filters, record)
+	return applyRelationChoice(ctx, duplicate, conn, relation, op, row, filters, record)
 }
 
 func applyRelationChoice[T any](
-	duplicate []string, ctx context.Context, conn *db.DB, relation relationBinding[T], op resource.Operation,
+	ctx context.Context, duplicate []string, conn *db.DB, relation relationBinding[T], op resource.Operation,
 	row reflect.Value, filters map[string]string, record *resource.Record,
 ) error {
 	var current reflect.Value

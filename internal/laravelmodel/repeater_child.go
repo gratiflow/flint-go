@@ -129,7 +129,7 @@ func validateRepeaterForeignKey[T, R any](
 	for option := range strings.SplitSeq(options, ",") {
 		k, val, _ := strings.Cut(option, "=")
 		switch k {
-		case "foreign_key":
+		case foreignKeyOption:
 			column = val
 		case localKeyOption:
 			if val != parent.key.field.Column {
@@ -234,7 +234,10 @@ func (c *repeaterChild[R]) formatDisplayValuesFor(
 	row R, values map[string]any, fp resolvedFieldPolicy,
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
-	formatDisplayValues(c.fields, c.relations, c.morphs, nil, row, values, fp, morphLabels, include)
+	formatDisplayValues(
+		displayValueBindings[R]{fields: c.fields, relations: c.relations, morphs: c.morphs},
+		row, values, fp, morphLabels, include,
+	)
 }
 
 func (c *repeaterChild[R]) previewInputFor(
@@ -309,7 +312,8 @@ func (c *repeaterChild[R]) react(
 	ctx context.Context, draft Draft[R], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
 ) (R, resource.FormPreview, error) {
 	return evaluateReactivePlan(
-		c.reactive, c.fields, c.descriptor, c.ruleValues, ctx, draft, changes, expected, search, resolvedFieldPolicy{},
+		ctx, c.reactive, c.descriptor, c.ruleValues,
+		reactiveEvalInput[R]{draft: draft, changes: changes, expected: expected, search: search},
 	)
 }
 
@@ -322,7 +326,7 @@ func (c *repeaterChild[R]) formChoicesFor(
 	}
 	conn := c.conn(ctx)
 	for _, relation := range c.relations {
-		if err := applyRelationChoice(nil, ctx, conn, relation, op, row, nil, &record); err != nil {
+		if err := applyRelationChoice(ctx, nil, conn, relation, op, row, nil, &record); err != nil {
 			return resource.Record{}, err
 		}
 	}
@@ -425,7 +429,7 @@ func (c *repeaterChild[R]) fieldMappings() []FieldMapping {
 		value binding
 		role  string
 	}{
-		{c.key, "identity"}, {c.revision, "revision"},
+		{c.key, "identity"}, {c.revision, revisionName},
 	} {
 		column := extra.value.field.Column
 		if column != "" && !slices.ContainsFunc(fields, func(f FieldMapping) bool {

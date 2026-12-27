@@ -107,7 +107,9 @@ func (o *importConfig) storedDigestValue(v reflect.Value) [32]byte {
 	return [32]byte(h.Sum(nil))
 }
 
-func (m *modelImporter[T]) PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error) {
+func (m *modelImporter[T]) PrepareImportApply(
+	ctx context.Context,
+) (func(importing.ApplyRequest) (importing.Report, error), error) {
 	if !m.CanApplyImport() || !m.s.historyEnabled(ctx) {
 		return nil, resource.ErrForbidden
 	}

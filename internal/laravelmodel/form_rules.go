@@ -206,7 +206,8 @@ func checkFieldRulesValue(
 }
 
 func checkFieldRulesWithValues(
-	p *resource.Presentation, op resource.Operation, model reflect.Value, values map[string]any, changes map[string]any, fields []binding,
+	p *resource.Presentation, op resource.Operation, model reflect.Value,
+	values, changes map[string]any, fields []binding,
 ) error {
 	problems := make(map[string]fieldProblem)
 	for _, f := range fields {

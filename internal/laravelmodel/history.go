@@ -255,10 +255,20 @@ func (s *store[T]) HistoryAccess(ctx context.Context, id string) (HistoryAccess,
 	return s.history.HistoryAccess(ctx, id)
 }
 
-func (h *historyConfig) validateAndBind(
-	versioned, hasView, hasRestorePolicy, hasScope, hasAccessScopes, hasCustomWriters bool,
-	fields []binding, groupKeys []string, reserved map[string]bool, actionWrites func(string) bool,
-) error {
+type historyBindSpec struct {
+	versioned        bool
+	hasView          bool
+	hasRestorePolicy bool
+	hasScope         bool
+	hasAccessScopes  bool
+	hasCustomWriters bool
+	fields           []binding
+	groupKeys        []string
+	reserved         map[string]bool
+	actionWrites     func(string) bool
+}
+
+func (h *historyConfig) validateAndBind(spec historyBindSpec) error {
 	if h.connectionName != "" && !historyConnectionKey.MatchString(h.connectionName) {
 		return errors.New("history connection name must be a simple key")
 	}
@@ -268,16 +278,16 @@ func (h *historyConfig) validateAndBind(
 	if h.external != nil && h.batchVersions {
 		return errors.New("external history does not support BatchVersions")
 	}
-	if err := h.validateExternal(hasView); err != nil {
+	if err := h.validateExternal(spec.hasView); err != nil {
 		return err
 	}
-	if h.restore && (!versioned || !hasRestorePolicy || !hasView) {
+	if h.restore && (!spec.versioned || !spec.hasRestorePolicy || !spec.hasView) {
 		return errors.New("history restore requires a revision and view and restore policies")
 	}
-	if hasScope && hasAccessScopes {
+	if spec.hasScope && spec.hasAccessScopes {
 		return errors.New("history uses the existing access scope resolver")
 	}
-	if h.external == nil && !h.transactional && hasCustomWriters {
+	if h.external == nil && !h.transactional && spec.hasCustomWriters {
 		return errors.New("automatic history requires native model writers or TransactionalWriters")
 	}
 	for _, k := range h.mask {
@@ -286,11 +296,11 @@ func (h *historyConfig) validateAndBind(
 		}
 	}
 	for i, k := range h.groups {
-		if slices.Contains(h.groups[:i], k) || !slices.Contains(groupKeys, k) {
+		if slices.Contains(h.groups[:i], k) || !slices.Contains(spec.groupKeys, k) {
 			return fmt.Errorf("invalid or duplicate history repeater %q", k)
 		}
 	}
-	return h.bindFields(fields, reserved, actionWrites)
+	return h.bindFields(spec.fields, spec.reserved, spec.actionWrites)
 }
 
 func (h *historyConfig) bindFields(fields []binding, reserved map[string]bool, actionWrites func(string) bool) error {
@@ -434,18 +444,18 @@ func bindModelHistory[T any](s *store[T]) (historyEngine, error) {
 		groupKeys[i] = g.groupKey()
 	}
 	hasCustomWriters := s.options.Create != nil || s.options.Update != nil || s.options.Delete != nil
-	if err := cfg.validateAndBind(
-		s.descriptor.Versioned,
-		opt.view != nil,
-		opt.restorePolicy != nil,
-		opt.scope != nil,
-		s.options.AccessScopes != nil,
-		hasCustomWriters,
-		s.fields,
-		groupKeys,
-		s.reservedActionColumns(),
-		s.actionWritesColumn,
-	); err != nil {
+	if err := cfg.validateAndBind(historyBindSpec{
+		versioned:        s.descriptor.Versioned,
+		hasView:          opt.view != nil,
+		hasRestorePolicy: opt.restorePolicy != nil,
+		hasScope:         opt.scope != nil,
+		hasAccessScopes:  s.options.AccessScopes != nil,
+		hasCustomWriters: hasCustomWriters,
+		fields:           s.fields,
+		groupKeys:        groupKeys,
+		reserved:         s.reservedActionColumns(),
+		actionWrites:     s.actionWritesColumn,
+	}); err != nil {
 		return nil, err
 	}
 	return &modelHistory[T]{
@@ -462,7 +472,11 @@ func (h *modelHistory[T]) config() *historyConfig { return &h.cfg }
 func (h *modelHistory[T]) TracksViews() bool      { return h.cfg.views }
 
 func (h *modelHistory[T]) historyScope(ctx context.Context, raw any) (string, error) {
-	return h.historyScopeTyped(ctx, raw.(T))
+	row, ok := raw.(T)
+	if !ok {
+		return "", errors.New("unexpected history record type")
+	}
+	return h.historyScopeTyped(ctx, row)
 }
 
 func (h *modelHistory[T]) historyScopeTyped(ctx context.Context, row T) (string, error) {
@@ -480,7 +494,11 @@ func (h *modelHistory[T]) historyScopeTyped(ctx context.Context, row T) (string,
 }
 
 func (h *modelHistory[T]) authorizeHistory(ctx context.Context, raw any) error {
-	return h.authorizeHistoryTyped(ctx, raw.(T))
+	row, ok := raw.(T)
+	if !ok {
+		return errors.New("unexpected history record type")
+	}
+	return h.authorizeHistoryTyped(ctx, row)
 }
 
 func (h *modelHistory[T]) authorizeHistoryTyped(ctx context.Context, row T) error {
@@ -571,7 +589,10 @@ func (h *modelHistory[T]) historyGroups(ctx context.Context, row T, result *Hist
 }
 
 func (h *modelHistory[T]) canRestoreHistory(ctx context.Context, rawPtr any) error {
-	row := rawPtr.(*T)
+	row, ok := rawPtr.(*T)
+	if !ok {
+		return errors.New("unexpected history record pointer type")
+	}
 	if err := h.s.authorize(ctx, resource.Update, row); err != nil {
 		return err
 	}
@@ -626,7 +647,9 @@ func (h *modelHistory[T]) checkHistoryRestore(ctx context.Context, row T, input 
 	return h.verifyRestoreVersion(ctx, row, input, restore)
 }
 
-func (h *modelHistory[T]) verifyRestoreVersion(ctx context.Context, row T, input resource.Mutation, restore restoreVersion) error {
+func (h *modelHistory[T]) verifyRestoreVersion(
+	ctx context.Context, row T, input resource.Mutation, restore restoreVersion,
+) error {
 	id, err := h.s.id(reflect.ValueOf(row))
 	if err != nil {
 		return err

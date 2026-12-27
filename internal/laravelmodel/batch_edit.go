@@ -153,10 +153,6 @@ func (s *store[T]) BatchEditColumnsFor(ctx context.Context) ([]resource.BatchEdi
 	return s.batchEditColumnsFor(fp), nil
 }
 
-func (s *store[T]) batchEditFieldsFor(fp resolvedFieldPolicy) []binding {
-	return filterBatchEditFields(s.batchEdit, fp)
-}
-
 func filterBatchEditFields(batchEdit []binding, fp resolvedFieldPolicy) []binding {
 	if len(batchEdit) == 0 || !fp.restricted {
 		return batchEdit

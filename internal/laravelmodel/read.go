@@ -329,30 +329,40 @@ func (s *store[T]) listRecordWithMorphs(
 	return record, nil
 }
 
+type displayValueBindings[T any] struct {
+	fields    []binding
+	relations []relationBinding[T]
+	morphs    []morphBinding[T]
+	listText  []listFormatter[T]
+}
+
 func (s *store[T]) formatDisplayValuesFor(
 	row T, values map[string]any, fp resolvedFieldPolicy,
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
-	formatDisplayValues(s.fields, s.relations, s.morphs, s.listText, row, values, fp, morphLabels, include)
+	formatDisplayValues(
+		displayValueBindings[T]{fields: s.fields, relations: s.relations, morphs: s.morphs, listText: s.listText},
+		row, values, fp, morphLabels, include,
+	)
 }
 
 func formatDisplayValues[T any](
-	fields []binding, relations []relationBinding[T], morphs []morphBinding[T], listText []listFormatter[T],
+	b displayValueBindings[T],
 	row T, values map[string]any, fp resolvedFieldPolicy,
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
-	for i := range relations {
-		related := &relations[i]
+	for i := range b.relations {
+		related := &b.relations[i]
 		if fp.canRead(related.field.field) && include(&related.field.field) {
 			values[related.field.field.Key] = related.label(row)
 		} else {
 			delete(values, related.field.field.Key)
 		}
 	}
-	formatMorphDisplayValuesFor(morphs, row, values, fp, morphLabels, include)
+	formatMorphDisplayValuesFor(b.morphs, row, values, fp, morphLabels, include)
 	rv := reflect.ValueOf(row)
-	for i := range fields {
-		field := &fields[i]
+	for i := range b.fields {
+		field := &b.fields[i]
 		key := field.field.Key
 		if !fp.canRead(field.field) || !include(&field.field) {
 			delete(values, key)
@@ -370,7 +380,7 @@ func formatDisplayValues[T any](
 			values[key] = field.choiceDisplay(values[key])
 		}
 	}
-	for _, formatter := range listText {
+	for _, formatter := range b.listText {
 		if _, visible := values[formatter.key]; visible {
 			values[formatter.key] = formatter.format(row)
 		}
@@ -675,10 +685,6 @@ func (s *store[T]) projectFor(ctx context.Context, row T, fp resolvedFieldPolicy
 	}
 
 	return record, nil
-}
-
-func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
-	return s.visibleValuesFor(row, resolvedFieldPolicy{})
 }
 
 func (s *store[T]) visibleValuesFor(row reflect.Value, fp resolvedFieldPolicy) map[string]any {

@@ -21,27 +21,32 @@ type reactionRun[T any] struct {
 	problems map[string]fieldProblem
 }
 
-func (s *store[T]) react(
-	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
-) (T, resource.FormPreview, error) {
-	return s.reactFor(ctx, draft, changes, expected, search, resolvedFieldPolicy{})
+type reactiveEvalInput[T any] struct {
+	draft    Draft[T]
+	changes  map[string]any
+	expected map[string]json.RawMessage
+	search   *resource.FormSearch
+	fp       resolvedFieldPolicy
 }
 
 func (s *store[T]) reactFor(
 	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
 	fp resolvedFieldPolicy,
 ) (T, resource.FormPreview, error) {
-	return evaluateReactivePlan(s.reactive, s.fields, s.descriptor, s.ruleValues, ctx, draft, changes, expected, search, fp)
+	return evaluateReactivePlan(
+		ctx, s.reactive, s.descriptor, s.ruleValues,
+		reactiveEvalInput[T]{draft: draft, changes: changes, expected: expected, search: search, fp: fp},
+	)
 }
 
 func evaluateReactivePlan[T any](
+	ctx context.Context,
 	plan *reactivePlan[T],
-	fields []binding,
 	descriptor resource.Descriptor,
 	ruleValues func(T) map[string]any,
-	ctx context.Context, draft Draft[T], changes map[string]any, expected map[string]json.RawMessage, search *resource.FormSearch,
-	fp resolvedFieldPolicy,
+	in reactiveEvalInput[T],
 ) (T, resource.FormPreview, error) {
+	draft, changes, expected, search, fp := in.draft, in.changes, in.expected, in.search, in.fp
 	op := resource.Create
 	if draft.Original != nil {
 		op = resource.Update

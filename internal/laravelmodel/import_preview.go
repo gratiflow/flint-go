@@ -386,7 +386,9 @@ func (m *modelImporter[T]) checkImportCandidateFor(
 	return nil
 }
 
-func (m *modelImporter[T]) checkImportFieldWrite(op resource.Operation, original *T, changes db.Values, fp resolvedFieldPolicy) error {
+func (m *modelImporter[T]) checkImportFieldWrite(
+	op resource.Operation, original *T, changes db.Values, fp resolvedFieldPolicy,
+) error {
 	if !fp.restricted {
 		return nil
 	}

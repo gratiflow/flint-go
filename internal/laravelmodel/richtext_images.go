@@ -231,7 +231,8 @@ func validateRichTextImagesFor(
 				return err
 			}
 		}
-		if err := validateRichTextVideoVariants(ctx, fields, inlineVideos, richTextMediaTarget(resourceKey, b.field, recordID), refs, items); err != nil {
+		slot := richTextMediaTarget(resourceKey, b.field, recordID)
+		if err := validateRichTextVideoVariants(ctx, fields, inlineVideos, slot, refs, items); err != nil {
 			return err
 		}
 		if !allowedRichTextMedia(refs, items) {

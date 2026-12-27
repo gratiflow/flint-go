@@ -610,23 +610,12 @@ func compileFieldsWithAggregates(
 			return nil, nil, fmt.Errorf("field %q must have a unique public key", declared.Key)
 		}
 		seen[declared.Key] = true
-		colKey := declared.Column
-		if colKey == "" {
-			colKey = declared.Key
-		}
-		if _, isPhysical := columns[colKey]; !isPhysical {
-			if aggErr, hasErr := aggErrs[colKey]; hasErr {
-				return nil, nil, fmt.Errorf("field %q: %w", declared.Key, aggErr)
-			}
-			if spec, isAgg := aggMap[colKey]; isAgg {
-				field, bound, err := compileAggregateField(declared, spec)
-				if err != nil {
-					return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
-				}
-				result = append(result, field)
-				aggregates = append(aggregates, bound)
-				continue
-			}
+		if aggField, aggSpec, matched, err := tryCompileAggregateField(declared, columns, aggMap, aggErrs); err != nil {
+			return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
+		} else if matched {
+			result = append(result, aggField)
+			aggregates = append(aggregates, aggSpec)
+			continue
 		}
 		field, err := compileResourceField(typ, declared, columns, key, revision, validateRelation)
 		if err != nil {
@@ -650,6 +639,30 @@ func compileFieldsWithAggregates(
 		return nil, nil, err
 	}
 	return result, aggregates, nil
+}
+
+func tryCompileAggregateField(
+	declared resource.Field,
+	columns map[string]binding,
+	aggMap map[string]aggregateSpec,
+	aggErrs map[string]error,
+) (binding, aggregateSpec, bool, error) {
+	colKey := declared.Column
+	if colKey == "" {
+		colKey = declared.Key
+	}
+	if _, isPhysical := columns[colKey]; isPhysical {
+		return binding{}, aggregateSpec{}, false, nil
+	}
+	if aggErr, hasErr := aggErrs[colKey]; hasErr {
+		return binding{}, aggregateSpec{}, false, aggErr
+	}
+	spec, isAgg := aggMap[colKey]
+	if !isAgg {
+		return binding{}, aggregateSpec{}, false, nil
+	}
+	field, bound, err := compileAggregateField(declared, spec)
+	return field, bound, err == nil, err
 }
 
 func compileField(declared resource.Field, columns map[string]binding, key, revision binding) (binding, error) {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -281,8 +282,16 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 	}
 
 	active, archived := compileDualCategoryPair(t)
+	activeExp, archivedExp := assertDualStaticIsolation(t, active, archived)
+	activePlan, archivedPlan := compileDualReadPlans(t, active, archived)
+	runDualConcurrentReads(t, ctx, active, archived, activeExp, archivedExp, activePlan, archivedPlan)
+	assertDualMutationIsolation(t, ctx, active, archived)
+}
 
-	// Static metadata, Export, Import, BatchEdit, and ReadPlan isolation.
+func assertDualStaticIsolation(
+	t *testing.T, active, archived laravelmodel.Compiled,
+) (activeExp, archivedExp laravelmodel.Exportable) {
+	t.Helper()
 	if active.Definition().Key != "active-categories" || archived.Definition().Key != "archived-categories" {
 		t.Fatalf("unexpected keys: %q vs %q", active.Definition().Key, archived.Definition().Key)
 	}
@@ -292,8 +301,8 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 			active.Definition().BatchEdit, archived.Definition().BatchEdit)
 	}
 
-	activeExp := asCap[laravelmodel.Exportable](t, active)
-	archivedExp := asCap[laravelmodel.Exportable](t, archived)
+	activeExp = asCap[laravelmodel.Exportable](t, active)
+	archivedExp = asCap[laravelmodel.Exportable](t, archived)
 	if !slices.Equal(activeExp.ExportFields(), []string{"id", "name", "priority"}) ||
 		!slices.Equal(archivedExp.ExportFields(), []string{"id", "code", "internal_note"}) {
 		t.Fatalf("export fields leaked: %v vs %v", activeExp.ExportFields(), archivedExp.ExportFields())
@@ -312,8 +321,15 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 	if activeImp.ImportMaxBytes() != 8192 || archivedImp.ImportMaxBytes() != 2048 {
 		t.Fatalf("import max bytes leaked: %d vs %d", activeImp.ImportMaxBytes(), archivedImp.ImportMaxBytes())
 	}
+	return activeExp, archivedExp
+}
 
-	activePlan, err := laravelmodel.CompileRead(active, laravelmodel.ReadSpec{
+func compileDualReadPlans(
+	t *testing.T, active, archived laravelmodel.Compiled,
+) (activePlan, archivedPlan laravelmodel.ReadPlan) {
+	t.Helper()
+	var err error
+	activePlan, err = laravelmodel.CompileRead(active, laravelmodel.ReadSpec{
 		Key:    "active-categories",
 		List:   []string{"id", "name", "priority", "internal_note"},
 		Detail: []string{"id", "name", "priority", "internal_note"},
@@ -321,7 +337,7 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile active read plan: %v", err)
 	}
-	archivedPlan, err := laravelmodel.CompileRead(archived, laravelmodel.ReadSpec{
+	archivedPlan, err = laravelmodel.CompileRead(archived, laravelmodel.ReadSpec{
 		Key:    "archived-categories",
 		List:   []string{"id", "code", "priority", "internal_note"},
 		Detail: []string{"id", "code", "priority", "internal_note"},
@@ -329,109 +345,48 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compile archived read plan: %v", err)
 	}
+	return activePlan, archivedPlan
+}
 
-	// Concurrent reads, exports, collection actions, and MCP ReadPlans across both same-type stores.
+func runDualConcurrentReads(
+	t *testing.T,
+	ctx context.Context,
+	active, archived laravelmodel.Compiled,
+	activeExp, archivedExp laravelmodel.Exportable,
+	activePlan, archivedPlan laravelmodel.ReadPlan,
+) {
+	t.Helper()
+	activeCA := asCap[laravelmodel.CollectionActionExecutable](t, active)
+	archivedCA := asCap[laravelmodel.CollectionActionExecutable](t, archived)
+
 	var wg sync.WaitGroup
 	errCh := make(chan error, 32)
 	for range 4 {
 		wg.Add(2)
 		go func() {
 			defer wg.Done()
-			page, err := active.List(ctx, resource.Query{})
-			if err != nil {
-				errCh <- fmt.Errorf("active list: %w", err)
-				return
-			}
-			if len(page.Records) != 2 {
-				errCh <- fmt.Errorf("active list count = %d, want 2", len(page.Records))
-				return
-			}
-			for _, rec := range page.Records {
-				if _, leaked := rec.Values["internal_note"]; leaked {
-					errCh <- fmt.Errorf("active list leaked hidden internal_note: %+v", rec.Values)
-					return
-				}
-				if _, hasPriority := rec.Values["priority"]; !hasPriority {
-					errCh <- fmt.Errorf("active list missing priority: %+v", rec.Values)
-					return
-				}
-			}
-			var csvBuf bytes.Buffer
-			if _, err := activeExp.Export(ctx, resource.Query{}, laravelmodel.ExportSelection{}, excel.CSV, "", &csvBuf, 20); err != nil {
-				errCh <- fmt.Errorf("active export: %w", err)
-				return
-			}
-			if strings.Contains(csvBuf.String(), "Old Toys") || !strings.Contains(csvBuf.String(), "Electronics") {
-				errCh <- fmt.Errorf("active export leaked rows: %q", csvBuf.String())
-				return
-			}
-			readPage, err := activePlan.List(ctx, resource.Query{})
-			if err != nil {
-				errCh <- fmt.Errorf("active read plan: %w", err)
-				return
-			}
-			if len(readPage.Items) != 2 {
-				errCh <- fmt.Errorf("active read plan count = %d, want 2", len(readPage.Items))
-				return
-			}
-			if _, leaked := readPage.Items[0]["internal_note"]; leaked {
-				errCh <- fmt.Errorf("active read plan leaked hidden internal_note")
-				return
-			}
-			cacts, err := asCap[laravelmodel.CollectionActionExecutable](t, active).AuthorizedCollectionActions(ctx)
-			if err != nil || len(cacts) != 1 || cacts[0].Key != "ping_active" {
-				errCh <- fmt.Errorf("active collection actions = %+v, %v", cacts, err)
-				return
+			if err := checkDualReadSide(
+				ctx, active, activeExp, activePlan, activeCA,
+				dualReadExpectation{
+					hiddenKey: "internal_note", visibleKey: "priority",
+					wantCSV: "Electronics", forbidCSV: "Old Toys",
+					maxRows: 20, actionKey: "ping_active",
+				},
+			); err != nil {
+				errCh <- err
 			}
 		}()
-
 		go func() {
 			defer wg.Done()
-			page, err := archived.List(ctx, resource.Query{})
-			if err != nil {
-				errCh <- fmt.Errorf("archived list: %w", err)
-				return
-			}
-			if len(page.Records) != 2 {
-				errCh <- fmt.Errorf("archived list count = %d, want 2", len(page.Records))
-				return
-			}
-			for _, rec := range page.Records {
-				if _, leaked := rec.Values["priority"]; leaked {
-					errCh <- fmt.Errorf("archived list leaked hidden priority: %+v", rec.Values)
-					return
-				}
-				if _, hasNote := rec.Values["internal_note"]; !hasNote {
-					errCh <- fmt.Errorf("archived list missing internal_note: %+v", rec.Values)
-					return
-				}
-			}
-			var csvBuf bytes.Buffer
-			if _, err := archivedExp.Export(ctx, resource.Query{}, laravelmodel.ExportSelection{}, excel.CSV, "", &csvBuf, 50); err != nil {
-				errCh <- fmt.Errorf("archived export: %w", err)
-				return
-			}
-			if strings.Contains(csvBuf.String(), "Electronics") || !strings.Contains(csvBuf.String(), "arch-note") {
-				errCh <- fmt.Errorf("archived export leaked rows: %q", csvBuf.String())
-				return
-			}
-			readPage, err := archivedPlan.List(ctx, resource.Query{})
-			if err != nil {
-				errCh <- fmt.Errorf("archived read plan: %w", err)
-				return
-			}
-			if len(readPage.Items) != 2 {
-				errCh <- fmt.Errorf("archived read plan count = %d, want 2", len(readPage.Items))
-				return
-			}
-			if _, leaked := readPage.Items[0]["priority"]; leaked {
-				errCh <- fmt.Errorf("archived read plan leaked hidden priority")
-				return
-			}
-			cacts, err := asCap[laravelmodel.CollectionActionExecutable](t, archived).AuthorizedCollectionActions(ctx)
-			if err != nil || len(cacts) != 1 || cacts[0].Key != "ping_archived" {
-				errCh <- fmt.Errorf("archived collection actions = %+v, %v", cacts, err)
-				return
+			if err := checkDualReadSide(
+				ctx, archived, archivedExp, archivedPlan, archivedCA,
+				dualReadExpectation{
+					hiddenKey: "priority", visibleKey: "internal_note",
+					wantCSV: "arch-note", forbidCSV: "Electronics",
+					maxRows: 50, actionKey: "ping_archived",
+				},
+			); err != nil {
+				errCh <- err
 			}
 		}()
 	}
@@ -440,8 +395,71 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 	for err := range errCh {
 		t.Fatal(err)
 	}
+}
 
-	// Record-level field policy + Action isolation across same-type stores.
+type dualReadExpectation struct {
+	hiddenKey  string
+	visibleKey string
+	wantCSV    string
+	forbidCSV  string
+	maxRows    int
+	actionKey  string
+}
+
+func checkDualReadSide(
+	ctx context.Context,
+	compiled laravelmodel.Compiled,
+	exp laravelmodel.Exportable,
+	plan laravelmodel.ReadPlan,
+	coll laravelmodel.CollectionActionExecutable,
+	want dualReadExpectation,
+) error {
+	page, err := compiled.List(ctx, resource.Query{})
+	if err != nil {
+		return fmt.Errorf("list: %w", err)
+	}
+	if len(page.Records) != 2 {
+		return fmt.Errorf("list count = %d, want 2", len(page.Records))
+	}
+	for _, rec := range page.Records {
+		if _, leaked := rec.Values[want.hiddenKey]; leaked {
+			return fmt.Errorf("list leaked hidden %s: %+v", want.hiddenKey, rec.Values)
+		}
+		if _, ok := rec.Values[want.visibleKey]; !ok {
+			return fmt.Errorf("list missing %s: %+v", want.visibleKey, rec.Values)
+		}
+	}
+	var csvBuf bytes.Buffer
+	sel := laravelmodel.ExportSelection{}
+	if _, err := exp.Export(ctx, resource.Query{}, sel, excel.CSV, "", &csvBuf, want.maxRows); err != nil {
+		return fmt.Errorf("export: %w", err)
+	}
+	csv := csvBuf.String()
+	if strings.Contains(csv, want.forbidCSV) || !strings.Contains(csv, want.wantCSV) {
+		return fmt.Errorf("export leaked rows: %q", csv)
+	}
+	readPage, err := plan.List(ctx, resource.Query{})
+	if err != nil {
+		return fmt.Errorf("read plan: %w", err)
+	}
+	if len(readPage.Items) != 2 {
+		return fmt.Errorf("read plan count = %d, want 2", len(readPage.Items))
+	}
+	if _, leaked := readPage.Items[0][want.hiddenKey]; leaked {
+		return errors.New("read plan leaked hidden field")
+	}
+	cacts, err := coll.AuthorizedCollectionActions(ctx)
+	if err != nil {
+		return fmt.Errorf("collection actions: %w", err)
+	}
+	if len(cacts) != 1 || cacts[0].Key != want.actionKey {
+		return fmt.Errorf("collection actions = %+v, want %q", cacts, want.actionKey)
+	}
+	return nil
+}
+
+func assertDualMutationIsolation(t *testing.T, ctx context.Context, active, archived laravelmodel.Compiled) {
+	t.Helper()
 	activeAct := asCap[laravelmodel.ActionExecutable](t, active)
 	archivedAct := asCap[laravelmodel.ActionExecutable](t, archived)
 
@@ -479,7 +497,7 @@ func TestSameTypeDualRegistrationIsolation(t *testing.T) {
 
 	// Record-specific field policy isolation: locked active row blocks priority edit,
 	// while sealed archived row blocks internal_note edit (both fail with field_readonly).
-	_, err = active.Update(ctx, "2", resource.Mutation{
+	_, err := active.Update(ctx, "2", resource.Mutation{
 		Revision: "1",
 		Values:   map[string]json.RawMessage{"priority": json.RawMessage(`99`)},
 	})
@@ -582,8 +600,8 @@ func BenchmarkCRUDListReadUpdate(b *testing.B) {
 		b.ResetTimer()
 		for b.Loop() {
 			rec, err := compiled.Update(ctx, "1", resource.Mutation{
-				Revision: fmt.Sprintf("%d", rev),
-				Values:   map[string]json.RawMessage{"priority": json.RawMessage(fmt.Sprintf("%d", rev+100))},
+				Revision: strconv.FormatInt(rev, 10),
+				Values:   map[string]json.RawMessage{"priority": json.RawMessage(strconv.FormatInt(rev+100, 10))},
 			})
 			if err != nil {
 				b.Fatal(err)

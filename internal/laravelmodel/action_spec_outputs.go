@@ -113,7 +113,7 @@ func reserveActionRelationKeys(reserved map[string]bool, f reflect.StructField) 
 	belongsTo := kind == "belongs_to"
 	for option := range strings.SplitSeq(options, ",") {
 		key, column, _ := strings.Cut(option, "=")
-		if key == localKeyOption || belongsTo && key == "foreign_key" {
+		if key == localKeyOption || belongsTo && key == foreignKeyOption {
 			reserved[column] = true
 			return
 		}

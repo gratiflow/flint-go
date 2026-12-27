@@ -300,9 +300,12 @@ func (s *store[T]) descriptorFor(fp resolvedFieldPolicy, op resource.Operation, 
 			}
 		}
 	}
-	return narrowDescriptor(desc, s.fields, fp, op, ruleVals, func(filters []resource.Filter, allowed map[string]resource.Field) []resource.Filter {
-		return s.filtersFor(filters, allowed, fp)
-	})
+	return narrowDescriptor(
+		desc, s.fields, fp, op, ruleVals,
+		func(filters []resource.Filter, allowed map[string]resource.Field) []resource.Filter {
+			return s.filtersFor(filters, allowed, fp)
+		},
+	)
 }
 
 func narrowDescriptor(
