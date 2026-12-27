@@ -112,11 +112,15 @@ func (s *store[T]) compileProposals(spec ReadSpec, resources map[string]Compiled
 }
 
 func (s *store[T]) proposalTitle(spec ReadSpec) *binding {
-	d := s.descriptor.Presentation
+	return proposalTitleFor(s.descriptor, s.fields, s.reservedActionColumns(), spec)
+}
+
+func proposalTitleFor(desc resource.Descriptor, fields []binding, reserved map[string]bool, spec ReadSpec) *binding {
+	d := desc.Presentation
 	if d != nil && slices.Contains(spec.Detail, d.TitleField) {
-		for _, b := range s.fields {
+		for _, b := range fields {
 			if b.field.Key == d.TitleField && b.field.Kind == resource.Text && b.historyField() && len(b.index) == 1 &&
-				!s.reservedActionColumns()[b.field.Column] {
+				!reserved[b.field.Column] {
 				return &b
 			}
 		}
@@ -134,7 +138,7 @@ func (s *store[T]) proposalField(
 		if b.relation && op == resource.Create {
 			return s.proposalRelation(b, resources, specs)
 		}
-		if !s.proposalScalar(b, spec) {
+		if !proposalScalarAllowed(b, spec, s.historyConfig(), s.reservedActionColumns(), s.actionWritesColumn) {
 			break
 		}
 		return proposalField{binding: b}, nil
@@ -142,8 +146,10 @@ func (s *store[T]) proposalField(
 	return proposalField{}, fmt.Errorf("unsupported %s proposal field %q", op, key)
 }
 
-func (s *store[T]) proposalScalar(b binding, spec ReadSpec) bool {
-	f, h := b.field, s.historyConfig()
+func proposalScalarAllowed(
+	b binding, spec ReadSpec, h *historyConfig, reserved map[string]bool, actionWrites func(string) bool,
+) bool {
+	f := b.field
 	switch f.Kind {
 	case resource.Integer, resource.Text, resource.Textarea, resource.Boolean:
 	default:
@@ -152,7 +158,7 @@ func (s *store[T]) proposalScalar(b binding, spec ReadSpec) bool {
 	if f.Currency != "" && b.readField().FractionDigits == nil {
 		return false
 	}
-	return b.historyField() && !s.reservedActionColumns()[f.Column] && !s.actionWritesColumn(f.Column) &&
+	return h != nil && b.historyField() && !reserved[f.Column] && !actionWrites(f.Column) &&
 		slices.Contains(spec.Detail, f.Key) && slices.Contains(h.fields, f.Key) && !slices.Contains(h.mask, f.Key)
 }
 
@@ -191,7 +197,12 @@ func proposalReadFields(fields []proposalField) []ReadField {
 }
 
 func (p *proposalPlan[T]) allowedFieldsFor(op resource.Operation, fp resolvedFieldPolicy) []proposalField {
-	fields := p.fields[op]
+	return allowedProposalFieldsFor(p.fields[op], p.store.fields, op, fp)
+}
+
+func allowedProposalFieldsFor(
+	fields []proposalField, storeFields []binding, op resource.Operation, fp resolvedFieldPolicy,
+) []proposalField {
 	if !fp.restricted {
 		return fields
 	}
@@ -206,7 +217,7 @@ func (p *proposalPlan[T]) allowedFieldsFor(op resource.Operation, fp resolvedFie
 		out = append(out, f)
 	}
 	if op == resource.Create {
-		for _, b := range p.store.fields {
+		for _, b := range storeFields {
 			if b.field.Create && b.field.Required && !slices.ContainsFunc(out, func(f proposalField) bool {
 				return f.field.Key == b.field.Key
 			}) {

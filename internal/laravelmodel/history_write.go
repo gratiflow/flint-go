@@ -36,10 +36,11 @@ func (s *store[T]) historyEnabled(ctx context.Context) bool {
 }
 
 func (s *store[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
-	if s.history == nil {
-		return writePlan[T]{scenario: key}
+	plan := writePlan[T]{scenario: key}
+	if s.history != nil {
+		plan.action, plan.group = s.history.actionPlanMeta(ctx, key, bulk)
 	}
-	return s.history.actionPlan(ctx, key, bulk)
+	return plan
 }
 
 func (s *store[T]) historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error) {
@@ -67,7 +68,14 @@ func (s *store[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) 
 	if s.history == nil {
 		return audit.Entry{}, nil
 	}
-	return s.history.updateHistory(ctx, row, plan)
+	return s.history.updateHistory(ctx, row, historyUpdateMeta{
+		action:         plan.action,
+		group:          plan.group,
+		scenario:       plan.scenario,
+		requireHistory: plan.requireHistory,
+		metadata:       plan.metadata,
+		restore:        plan.restore,
+	})
 }
 
 func (s *store[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
@@ -77,7 +85,7 @@ func (s *store[T]) verifyHistoryRestore(ctx context.Context, row T, input resour
 	if s.history == nil {
 		return resource.ErrForbidden
 	}
-	return s.history.verifyHistoryRestore(ctx, row, input, plan)
+	return s.history.verifyHistoryRestore(ctx, row, input, plan.restore)
 }
 
 // LogView records a detail open without granting or requiring journal read
@@ -94,26 +102,29 @@ func (h *modelHistory[T]) historyEnabled(ctx context.Context) bool {
 	return h.HasJournalHistory() && Journal(ctx) != nil
 }
 
-func (h *modelHistory[T]) actionPlan(ctx context.Context, key string, bulk bool) writePlan[T] {
-	plan := writePlan[T]{scenario: key}
+func (h *modelHistory[T]) actionPlanMeta(ctx context.Context, key string, bulk bool) (action, group string) {
 	if h.historyEnabled(ctx) {
 		if h.cfg.actions {
-			plan.action = key
+			action = key
 		}
 		if bulk {
-			plan.group = rand.Text()
+			group = rand.Text()
 		}
 	}
-	return plan
+	return action, group
 }
 
-func (h *modelHistory[T]) historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error) {
+func (h *modelHistory[T]) historyHeader(ctx context.Context, raw any, kind string) (audit.Entry, error) {
+	return h.historyHeaderTyped(ctx, raw.(T), kind)
+}
+
+func (h *modelHistory[T]) historyHeaderTyped(ctx context.Context, row T, kind string) (audit.Entry, error) {
 	_, actor, source := historyJournal(ctx)
 	id, err := h.s.id(reflect.ValueOf(row))
 	if err != nil {
 		return audit.Entry{}, err
 	}
-	scope, err := h.historyScope(ctx, row)
+	scope, err := h.historyScopeTyped(ctx, row)
 	if err != nil {
 		return audit.Entry{}, err
 	}
@@ -123,11 +134,15 @@ func (h *modelHistory[T]) historyHeader(ctx context.Context, row T, kind string)
 	}, nil
 }
 
-func (h *modelHistory[T]) historyBefore(ctx context.Context, row T, kind string) (audit.Entry, error) {
+func (h *modelHistory[T]) historyBefore(ctx context.Context, raw any, kind string) (audit.Entry, error) {
+	return h.historyBeforeTyped(ctx, raw.(T), kind)
+}
+
+func (h *modelHistory[T]) historyBeforeTyped(ctx context.Context, row T, kind string) (audit.Entry, error) {
 	if !h.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
-	entry, err := h.historyHeader(ctx, row, kind)
+	entry, err := h.historyHeaderTyped(ctx, row, kind)
 	if err != nil {
 		return audit.Entry{}, err
 	}
@@ -135,19 +150,20 @@ func (h *modelHistory[T]) historyBefore(ctx context.Context, row T, kind string)
 	return entry, err
 }
 
-func (h *modelHistory[T]) historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error {
+func (h *modelHistory[T]) historyAfter(ctx context.Context, raw any, before audit.Entry, batch *historyBatch) error {
+	row := raw.(T)
 	if !h.historyEnabled(ctx) {
 		return nil
 	}
 	if before.Kind == "" {
-		entry, err := h.historyHeader(ctx, row, audit.Created)
+		entry, err := h.historyHeaderTyped(ctx, row, audit.Created)
 		if err != nil {
 			return err
 		}
 		entry.Action, entry.GroupID, entry.Metadata = before.Action, before.GroupID, before.Metadata
 		before = entry
 	}
-	scope, err := h.historyScope(ctx, row)
+	scope, err := h.historyScopeTyped(ctx, row)
 	if err != nil {
 		return err
 	}
@@ -172,22 +188,23 @@ func (h *modelHistory[T]) historyAfter(ctx context.Context, row T, before audit.
 	return h.appendHistory(ctx, before)
 }
 
-func (h *modelHistory[T]) updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error) {
+func (h *modelHistory[T]) updateHistory(ctx context.Context, raw any, meta historyUpdateMeta) (audit.Entry, error) {
+	row := raw.(T)
 	if !h.historyEnabled(ctx) {
 		return audit.Entry{}, nil
 	}
-	if plan.restore == nil && !plan.requireHistory && !h.includeHistory(ctx, audit.Updated, plan.scenario) {
+	if meta.restore == nil && !meta.requireHistory && !h.includeHistory(ctx, audit.Updated, meta.scenario) {
 		return audit.Entry{}, nil
 	}
-	entry, err := h.historyBefore(ctx, row, audit.Updated)
+	entry, err := h.historyBeforeTyped(ctx, row, audit.Updated)
 	if err != nil {
 		return audit.Entry{}, err
 	}
-	entry.Action, entry.GroupID, entry.Metadata = plan.action, plan.group, plan.metadata
-	if plan.restore != nil {
+	entry.Action, entry.GroupID, entry.Metadata = meta.action, meta.group, meta.metadata
+	if meta.restore != nil {
 		entry.Kind = versionRestored
 		entry.Action = "restore_version"
-		entry.Metadata = map[string]any{"source_event_id": strconv.FormatInt(plan.restore.id, 10)}
+		entry.Metadata = map[string]any{"source_event_id": strconv.FormatInt(meta.restore.id, 10)}
 	}
 	return entry, nil
 }
@@ -227,11 +244,11 @@ func (m *manager[T, R]) logPivotUpdate(ctx context.Context, parent *T, id string
 	return m.parent.appendHistory(ctx, entry)
 }
 
-func (h *modelHistory[T]) verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error {
-	if plan.restore == nil {
+func (h *modelHistory[T]) verifyHistoryRestore(ctx context.Context, raw any, input resource.Mutation, restore *restoreVersion) error {
+	if restore == nil {
 		return nil
 	}
-	return h.checkHistoryRestore(ctx, row, input, *plan.restore)
+	return h.checkHistoryRestore(ctx, raw.(T), input, *restore)
 }
 
 func (h *modelHistory[T]) LogView(ctx context.Context, id string) error {
@@ -256,7 +273,7 @@ func (h *modelHistory[T]) LogView(ctx context.Context, id string) error {
 		if !h.includeHistory(tx, audit.Viewed, "") {
 			return nil
 		}
-		entry, err := h.historyHeader(tx, *row, audit.Viewed)
+		entry, err := h.historyHeaderTyped(tx, *row, audit.Viewed)
 		if err != nil {
 			return err
 		}

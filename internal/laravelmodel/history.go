@@ -30,7 +30,16 @@ type historyConfig struct {
 	restorable                             []string
 }
 
-type historyEngine[T any] interface {
+type historyUpdateMeta struct {
+	action         string
+	group          string
+	scenario       string
+	requireHistory bool
+	metadata       map[string]any
+	restore        *restoreVersion
+}
+
+type historyEngine interface {
 	config() *historyConfig
 	HasExternalHistory() bool
 	HasJournalHistory() bool
@@ -41,18 +50,18 @@ type historyEngine[T any] interface {
 	historyEnabled(ctx context.Context) bool
 	historyReadable(ctx context.Context) bool
 	includeHistory(ctx context.Context, kind, action string) bool
-	historyScope(ctx context.Context, row T) (string, error)
-	authorizeHistory(ctx context.Context, row T) error
-	canRestoreHistory(ctx context.Context, row *T) error
-	historyHeader(ctx context.Context, row T, kind string) (audit.Entry, error)
+	historyScope(ctx context.Context, row any) (string, error)
+	authorizeHistory(ctx context.Context, row any) error
+	canRestoreHistory(ctx context.Context, rowPtr any) error
+	historyHeader(ctx context.Context, row any, kind string) (audit.Entry, error)
 	appendHistory(ctx context.Context, entry audit.Entry) error
-	historyBefore(ctx context.Context, row T, kind string) (audit.Entry, error)
-	historyAfter(ctx context.Context, row T, before audit.Entry, batch *historyBatch) error
-	actionPlan(ctx context.Context, key string, bulk bool) writePlan[T]
-	batchPlan(tx context.Context, key string) writePlan[T]
+	historyBefore(ctx context.Context, row any, kind string) (audit.Entry, error)
+	historyAfter(ctx context.Context, row any, before audit.Entry, batch *historyBatch) error
+	actionPlanMeta(ctx context.Context, key string, bulk bool) (action, group string)
+	batchVersionsEnabled(ctx context.Context) bool
 	flushHistory(tx context.Context, batch *historyBatch) error
-	updateHistory(ctx context.Context, row T, plan writePlan[T]) (audit.Entry, error)
-	verifyHistoryRestore(ctx context.Context, row T, input resource.Mutation, plan writePlan[T]) error
+	updateHistory(ctx context.Context, row any, meta historyUpdateMeta) (audit.Entry, error)
+	verifyHistoryRestore(ctx context.Context, row any, input resource.Mutation, restore *restoreVersion) error
 	HistoryScope(ctx context.Context, id string) (string, error)
 	HistoryAccess(ctx context.Context, id string) (HistoryAccess, error)
 	LogView(ctx context.Context, id string) error
@@ -66,7 +75,7 @@ type HistoryOptions[T any] struct {
 	view          func(context.Context, T) error
 	restorePolicy func(context.Context, T) error
 	scope         func(context.Context, T) (string, error)
-	bind          func(*store[T]) (historyEngine[T], error)
+	bind          func(*store[T]) (historyEngine, error)
 }
 
 // History starts with event metadata only.
@@ -415,7 +424,7 @@ type modelHistory[T any] struct {
 	scope         func(context.Context, T) (string, error)
 }
 
-func bindModelHistory[T any](s *store[T]) (historyEngine[T], error) {
+func bindModelHistory[T any](s *store[T]) (historyEngine, error) {
 	opt := s.options.History
 	cfg := opt.cfg
 	cfg.columns = nil
@@ -452,7 +461,11 @@ func bindModelHistory[T any](s *store[T]) (historyEngine[T], error) {
 func (h *modelHistory[T]) config() *historyConfig { return &h.cfg }
 func (h *modelHistory[T]) TracksViews() bool      { return h.cfg.views }
 
-func (h *modelHistory[T]) historyScope(ctx context.Context, row T) (string, error) {
+func (h *modelHistory[T]) historyScope(ctx context.Context, raw any) (string, error) {
+	return h.historyScopeTyped(ctx, raw.(T))
+}
+
+func (h *modelHistory[T]) historyScopeTyped(ctx context.Context, row T) (string, error) {
 	if h.s.options.AccessScopes != nil {
 		return h.s.exactScope(ctx, row)
 	}
@@ -466,7 +479,11 @@ func (h *modelHistory[T]) historyScope(ctx context.Context, row T) (string, erro
 	return "", nil
 }
 
-func (h *modelHistory[T]) authorizeHistory(ctx context.Context, row T) error {
+func (h *modelHistory[T]) authorizeHistory(ctx context.Context, raw any) error {
+	return h.authorizeHistoryTyped(ctx, raw.(T))
+}
+
+func (h *modelHistory[T]) authorizeHistoryTyped(ctx context.Context, row T) error {
 	if h.view == nil {
 		return resource.ErrForbidden
 	}
@@ -483,10 +500,10 @@ func (h *modelHistory[T]) historyRow(ctx context.Context, id string) (*T, string
 	if err != nil {
 		return nil, "", err
 	}
-	if err = h.authorizeHistory(ctx, *row); err != nil {
+	if err = h.authorizeHistoryTyped(ctx, *row); err != nil {
 		return nil, "", err
 	}
-	scope, err := h.historyScope(ctx, *row)
+	scope, err := h.historyScopeTyped(ctx, *row)
 	return row, scope, err
 }
 
@@ -553,7 +570,8 @@ func (h *modelHistory[T]) historyGroups(ctx context.Context, row T, result *Hist
 	return nil
 }
 
-func (h *modelHistory[T]) canRestoreHistory(ctx context.Context, row *T) error {
+func (h *modelHistory[T]) canRestoreHistory(ctx context.Context, rawPtr any) error {
+	row := rawPtr.(*T)
 	if err := h.s.authorize(ctx, resource.Update, row); err != nil {
 		return err
 	}

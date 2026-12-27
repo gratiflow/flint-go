@@ -191,7 +191,7 @@ type store[T any] struct {
 	options            Options[T]
 	exporter           exportEngine
 	importer           importEngine
-	history            historyEngine[T]
+	history            historyEngine
 	bulkUpdates        []resource.BulkUpdate
 	batchEdit          []binding
 	galleries          map[string]*boundGallery

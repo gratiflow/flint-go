@@ -163,34 +163,41 @@ func extractGalleryFields(declared []resource.Field, versioned bool) ([]resource
 func (s *store[T]) galleryConnection() *db.DB { return s.options.Connection }
 
 func (s *store[T]) bindGalleries(resources map[string]Compiled) error {
-	for _, g := range s.galleries {
+	return bindResourceGalleries(s.descriptor.Key, reflect.TypeFor[T](), s.options.Connection, s.galleries, resources)
+}
+
+func bindResourceGalleries(
+	resourceKey string, parentType reflect.Type, parentConn *db.DB,
+	galleries map[string]*boundGallery, resources map[string]Compiled,
+) error {
+	for _, g := range galleries {
 		raw, ok := resources[g.cfg.Resource]
 		if !ok {
 			return fmt.Errorf(
 				"resource %q field %q: unknown gallery attachment resource %q",
-				s.descriptor.Key, g.field.Key, g.cfg.Resource,
+				resourceKey, g.field.Key, g.cfg.Resource,
 			)
 		}
-		if raw.Definition().Key == s.descriptor.Key {
-			return fmt.Errorf("resource %q field %q: gallery cannot reference itself", s.descriptor.Key, g.field.Key)
+		if raw.Definition().Key == resourceKey {
+			return fmt.Errorf("resource %q field %q: gallery cannot reference itself", resourceKey, g.field.Key)
 		}
 		target, ok := raw.(galleryTarget)
 		if !ok {
 			return fmt.Errorf(
 				"resource %q field %q: gallery target %q is not a Laravel model resource",
-				s.descriptor.Key, g.field.Key, g.cfg.Resource,
+				resourceKey, g.field.Key, g.cfg.Resource,
 			)
 		}
-		parent, child := s.galleryConnection(), target.galleryConnection()
-		if (parent == nil) != (child == nil) || (parent != nil && parent.Pool() != child.Pool()) {
+		child := target.galleryConnection()
+		if (parentConn == nil) != (child == nil) || (parentConn != nil && parentConn.Pool() != child.Pool()) {
 			return fmt.Errorf(
 				"resource %q field %q: gallery and attachment %q must use the same database pool",
-				s.descriptor.Key, g.field.Key, g.cfg.Resource,
+				resourceKey, g.field.Key, g.cfg.Resource,
 			)
 		}
-		bind, err := target.validateGalleryTarget(reflect.TypeFor[T](), g.cfg)
+		bind, err := target.validateGalleryTarget(parentType, g.cfg)
 		if err != nil {
-			return fmt.Errorf("resource %q field %q: %w", s.descriptor.Key, g.field.Key, err)
+			return fmt.Errorf("resource %q field %q: %w", resourceKey, g.field.Key, err)
 		}
 		g.target = target
 		g.bind = bind
@@ -199,9 +206,6 @@ func (s *store[T]) bindGalleries(resources map[string]Compiled) error {
 }
 
 func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.GalleryUpload) (*galleryTargetBinding, error) {
-	if !s.descriptor.Versioned {
-		return nil, fmt.Errorf("attachment resource %q must declare a RevisionColumn", s.descriptor.Key)
-	}
 	var parentRel *binding
 	for _, rel := range s.relations {
 		if rel.field.field.Key == cfg.ParentField && rel.target == parentType {
@@ -210,14 +214,23 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 			break
 		}
 	}
+	return buildGalleryTargetBinding(s.descriptor, reflect.TypeFor[T](), s.fields, parentRel, cfg)
+}
+
+func buildGalleryTargetBinding(
+	descriptor resource.Descriptor, childType reflect.Type, fields []binding, parentRel *binding, cfg resource.GalleryUpload,
+) (*galleryTargetBinding, error) {
+	if !descriptor.Versioned {
+		return nil, fmt.Errorf("attachment resource %q must declare a RevisionColumn", descriptor.Key)
+	}
 	if parentRel == nil {
 		return nil, fmt.Errorf(
 			"attachment resource %q requires a belongs_to relation %q targeting parent model",
-			s.descriptor.Key, cfg.ParentField,
+			descriptor.Key, cfg.ParentField,
 		)
 	}
 	var fileBinding *binding
-	for _, f := range s.fields {
+	for _, f := range fields {
 		if f.field.Key == cfg.FileField && f.field.Read && f.field.Upload != nil {
 			fb := f
 			fileBinding = &fb
@@ -225,11 +238,11 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 		}
 	}
 	if fileBinding == nil {
-		return nil, fmt.Errorf("attachment resource %q requires a readable File field %q", s.descriptor.Key, cfg.FileField)
+		return nil, fmt.Errorf("attachment resource %q requires a readable File field %q", descriptor.Key, cfg.FileField)
 	}
 	var filenameBinding *binding
 	if fileBinding.field.Upload.FilenameField != "" {
-		for _, f := range s.fields {
+		for _, f := range fields {
 			if f.field.Key == fileBinding.field.Upload.FilenameField {
 				fn := f
 				filenameBinding = &fn
@@ -237,7 +250,7 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 			}
 		}
 	}
-	cols, err := mappedColumns(reflect.TypeFor[T]())
+	cols, err := mappedColumns(childType)
 	if err != nil {
 		return nil, err
 	}
@@ -245,14 +258,14 @@ func (s *store[T]) validateGalleryTarget(parentType reflect.Type, cfg resource.G
 	if !ok || !signedInteger(sortCol.scalarType().Kind()) || sortCol.typ.Kind() == reflect.Pointer {
 		return nil, fmt.Errorf(
 			"attachment resource %q requires a non-null integer column %q for sort order",
-			s.descriptor.Key, cfg.SortColumn,
+			descriptor.Key, cfg.SortColumn,
 		)
 	}
 	var coverCol *binding
 	if col := strings.TrimSpace(cfg.CoverColumn); col != "" {
 		found, ok := cols[col]
 		if !ok || found.typ.Kind() != reflect.Bool {
-			return nil, fmt.Errorf("attachment resource %q requires a bool column %q for cover selection", s.descriptor.Key, col)
+			return nil, fmt.Errorf("attachment resource %q requires a bool column %q for cover selection", descriptor.Key, col)
 		}
 		c := found
 		coverCol = &c

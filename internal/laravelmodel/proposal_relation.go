@@ -90,8 +90,8 @@ func (s *store[T]) proposalChoice(
 	return ref, importValue(reflect.ValueOf(row), title), err
 }
 
-func (p *proposalPlan[T]) choices(ctx context.Context, c *ProposalCandidate, lock bool) error {
-	for _, f := range p.fields[c.Operation] {
+func resolveProposalChoices(ctx context.Context, opFields []proposalField, c *ProposalCandidate, lock bool) error {
+	for _, f := range opFields {
 		if f.lookup == nil {
 			continue
 		}

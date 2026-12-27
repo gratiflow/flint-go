@@ -31,7 +31,7 @@ func Summarize(ctx context.Context, plan ReadPlan, filters map[string]string) (R
 }
 
 func (p *readProjection[T]) summarize(ctx context.Context, filters map[string]string) (ReadSummary, error) {
-	if len(p.sums) == 0 {
+	if len(p.meta.sums) == 0 {
 		return ReadSummary{}, resource.ErrForbidden
 	}
 	if err := p.Authorize(ctx); err != nil {
@@ -41,11 +41,11 @@ func (p *readProjection[T]) summarize(ctx context.Context, filters map[string]st
 	if err != nil {
 		return ReadSummary{}, err
 	}
-	sums := filterReadableBindings(p.sums, schemaFP)
+	sums := filterReadableBindings(p.meta.sums, schemaFP)
 	if len(sums) == 0 {
 		return ReadSummary{}, resource.ErrForbidden
 	}
-	if !p.acceptsFor(resource.Query{Filters: filters}, p.sortsFor(schemaFP), p.filtersFor(schemaFP)) {
+	if !p.meta.acceptsFor(resource.Query{Filters: filters}, p.meta.sortsFor(schemaFP), p.meta.filtersFor(schemaFP)) {
 		return ReadSummary{}, resource.ErrInvalidQuery
 	}
 	q, err := p.store.listQueryFor(ctx, filters, false, schemaFP)
@@ -120,8 +120,12 @@ func (p *readProjection[T]) accumulateSummaryRow(
 			}
 		}
 	}
+	return accumulateSummaryValues(reflect.ValueOf(row), sums, totals)
+}
+
+func accumulateSummaryValues(row reflect.Value, sums []binding, totals []big.Int) error {
 	for i, b := range sums {
-		v, fieldErr := reflect.ValueOf(row).FieldByIndexErr(b.index)
+		v, fieldErr := row.FieldByIndexErr(b.index)
 		if fieldErr != nil {
 			return resource.ErrInvalidQuery
 		}
@@ -139,14 +143,14 @@ func (p *readProjection[T]) accumulateSummaryRow(
 	return nil
 }
 
-func (p *readProjection[T]) compileSummary(spec ReadSpec, available map[string]binding) error {
+func (m *readProjectionMeta) compileSummary(spec ReadSpec, available map[string]binding) error {
 	for i, k := range spec.Summary {
 		b, ok := available[k]
 		if !ok || !slices.Contains(spec.List, k) || slices.Contains(spec.Summary[:i], k) || b.field.Kind != resource.Integer ||
-			b.field.Nullable || b.field.Column == p.store.key.field.Column || b.typ.Kind() == reflect.Pointer {
+			b.field.Nullable || b.field.Column == m.key.field.Column || b.typ.Kind() == reflect.Pointer {
 			return resource.ErrInvalidQuery
 		}
-		p.sums = append(p.sums, b)
+		m.sums = append(m.sums, b)
 	}
 	return nil
 }

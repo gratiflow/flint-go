@@ -118,6 +118,13 @@ func (s *store[T]) StageGalleryTUS(
 func (s *store[T]) stageGalleryFile(
 	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
 ) (resource.StagedGalleryUpload, error) {
+	return stageGalleryFileWithDisk(ctx, resourceKey, parentID, fieldKey, b, upload, s.galleryDisk)
+}
+
+func stageGalleryFileWithDisk(
+	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, upload *web.Upload,
+	resolveDisk func(context.Context, binding) (string, error),
+) (resource.StagedGalleryUpload, error) {
 	if upload == nil {
 		return resource.StagedGalleryUpload{}, &resource.ValidationError{
 			Fields: map[string]string{fieldKey: "Select a file to upload."},
@@ -128,7 +135,7 @@ func (s *store[T]) stageGalleryFile(
 			Fields: map[string]string{fieldKey: err.Error()},
 		}
 	}
-	disk, err := s.galleryDisk(ctx, b.file)
+	disk, err := resolveDisk(ctx, b.file)
 	if err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}
@@ -170,11 +177,18 @@ func (s *store[T]) stageGalleryFile(
 func (s *store[T]) stageGalleryTUS(
 	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, receipt string,
 ) (resource.StagedGalleryUpload, error) {
+	return stageGalleryTUSWithDisk(ctx, resourceKey, parentID, fieldKey, b, receipt, s.galleryDisk)
+}
+
+func stageGalleryTUSWithDisk(
+	ctx context.Context, resourceKey, parentID, fieldKey string, b *galleryTargetBinding, receipt string,
+	resolveDisk func(context.Context, binding) (string, error),
+) (resource.StagedGalleryUpload, error) {
 	u := b.file.field.Upload
 	if receipt == "" || u == nil || u.Mode != resource.TUS || u.Resumable == nil {
 		return resource.StagedGalleryUpload{}, resource.ErrNotFound
 	}
-	disk, err := s.galleryDisk(ctx, b.file)
+	disk, err := resolveDisk(ctx, b.file)
 	if err != nil {
 		return resource.StagedGalleryUpload{}, err
 	}

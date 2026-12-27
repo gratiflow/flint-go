@@ -300,6 +300,19 @@ func (s *store[T]) descriptorFor(fp resolvedFieldPolicy, op resource.Operation, 
 			}
 		}
 	}
+	return narrowDescriptor(desc, s.fields, fp, op, ruleVals, func(filters []resource.Filter, allowed map[string]resource.Field) []resource.Filter {
+		return s.filtersFor(filters, allowed, fp)
+	})
+}
+
+func narrowDescriptor(
+	desc resource.Descriptor,
+	bindings []binding,
+	fp resolvedFieldPolicy,
+	op resource.Operation,
+	ruleVals map[string]any,
+	filterFilters func([]resource.Filter, map[string]resource.Field) []resource.Filter,
+) resource.Descriptor {
 	allowed := make(map[string]resource.Field, len(desc.Fields))
 	fields := make([]resource.Field, 0, len(desc.Fields))
 	hiddenRuleKeys := make(map[string]bool)
@@ -309,7 +322,7 @@ func (s *store[T]) descriptorFor(fp resolvedFieldPolicy, op resource.Operation, 
 			continue
 		}
 		if desc.Presentation != nil {
-			if rule, hasRule := desc.Presentation.Rules[nf.Key]; hasRule && !s.ruleDriversReadable(rule, fp) {
+			if rule, hasRule := desc.Presentation.Rules[nf.Key]; hasRule && !ruleDriversReadableFor(bindings, rule, fp) {
 				hiddenRuleKeys[nf.Key] = true
 				nf, keep = resolveHiddenDriverRule(nf, rule, ruleVals, op)
 				if !keep {
@@ -321,7 +334,7 @@ func (s *store[T]) descriptorFor(fp resolvedFieldPolicy, op resource.Operation, 
 		allowed[nf.Key] = nf
 	}
 	desc.Fields = fields
-	desc.Filters = s.filtersFor(desc.Filters, allowed, fp)
+	desc.Filters = filterFilters(desc.Filters, allowed)
 	if len(desc.BatchEdit) > 0 {
 		desc.BatchEdit = slices.DeleteFunc(desc.BatchEdit, func(key string) bool {
 			f, ok := allowed[key]
@@ -334,14 +347,14 @@ func (s *store[T]) descriptorFor(fp resolvedFieldPolicy, op resource.Operation, 
 	return desc
 }
 
-func (s *store[T]) ruleDriversReadable(rule resource.FieldRules, fp resolvedFieldPolicy) bool {
+func ruleDriversReadableFor(fields []binding, rule resource.FieldRules, fp resolvedFieldPolicy) bool {
 	for _, cond := range []*resource.When{rule.VisibleWhen, rule.EditableWhen, rule.RequiredWhen} {
 		if cond == nil {
 			continue
 		}
 		readable := true
 		_ = walkCondition(cond, make(map[*resource.When]bool), func(name string) error {
-			if !fp.canReadKey(s.fields, name) {
+			if !fp.canReadKey(fields, name) {
 				readable = false
 			}
 			return nil

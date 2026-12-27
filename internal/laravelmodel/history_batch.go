@@ -19,10 +19,11 @@ type historyBatch struct {
 }
 
 func (s *store[T]) batchPlan(tx context.Context, key string) writePlan[T] {
-	if s.history == nil {
-		return writePlan[T]{scenario: key}
+	plan := s.actionPlan(tx, key, true)
+	if s.history != nil && s.history.batchVersionsEnabled(tx) {
+		plan.history = &historyBatch{}
 	}
-	return s.history.batchPlan(tx, key)
+	return plan
 }
 
 func (s *store[T]) flushHistory(tx context.Context, batch *historyBatch) error {
@@ -32,12 +33,8 @@ func (s *store[T]) flushHistory(tx context.Context, batch *historyBatch) error {
 	return s.history.flushHistory(tx, batch)
 }
 
-func (h *modelHistory[T]) batchPlan(tx context.Context, key string) writePlan[T] {
-	plan := h.actionPlan(tx, key, true)
-	if h.historyEnabled(tx) && h.cfg.batchVersions {
-		plan.history = &historyBatch{}
-	}
-	return plan
+func (h *modelHistory[T]) batchVersionsEnabled(tx context.Context) bool {
+	return h.historyEnabled(tx) && h.cfg.batchVersions
 }
 
 // historySnapshot already owns fresh maps of projected primitives and
