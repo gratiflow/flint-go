@@ -32,12 +32,10 @@ func TestFormValidationReceivesPanelLocale(t *testing.T) {
 	for _, tc := range []struct{ header, want string }{
 		{"ru", "ru"}, {"pt-BR", "pt-BR"}, {"not_a_locale", "en"}, {"", "en"},
 	} {
-		t.Run(tc.want+"/"+tc.header, func(t *testing.T) {
-			browser := client.WithHeader("X-Flint-Locale", tc.header)
-			browser.PostJSON(path, map[string]any{"values": values}).
-				AssertUnprocessable().AssertJSONPath("errors.name", "invalid in "+tc.want)
-			browser.PatchJSON(path+"/1", map[string]any{"revision": "1", "values": values}).
-				AssertUnprocessable().AssertJSONPath("errors.name", "invalid in "+tc.want)
-		})
+		browser := client.WithHeader("X-Flint-Locale", tc.header)
+		browser.PostJSON(path, map[string]any{"values": values}).
+			AssertUnprocessable().AssertJSONPath("errors.name", "invalid in "+tc.want)
+		browser.PatchJSON(path+"/1", map[string]any{"revision": "1", "values": values}).
+			AssertUnprocessable().AssertJSONPath("errors.name", "invalid in "+tc.want)
 	}
 }
