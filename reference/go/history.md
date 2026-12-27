@@ -114,20 +114,20 @@ ExternalEntry represents one event returned by a host-owned HistorySource.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/laravelmodel/history_external.go#L28) | `string` |
-| [`Kind`](../../internal/laravelmodel/history_external.go#L29) | `string` |
-| [`Action`](../../internal/laravelmodel/history_external.go#L30) | `string` |
-| [`Actor`](../../internal/laravelmodel/history_external.go#L31) | `string` |
-| [`Source`](../../internal/laravelmodel/history_external.go#L32) | `string` |
-| [`Outcome`](../../internal/laravelmodel/history_external.go#L33) | `string` |
-| [`Revision`](../../internal/laravelmodel/history_external.go#L34) | `string` |
-| [`GroupID`](../../internal/laravelmodel/history_external.go#L35) | `string` |
-| [`Scope`](../../internal/laravelmodel/history_external.go#L36) | `string` |
-| [`CreatedAt`](../../internal/laravelmodel/history_external.go#L37) | `time.Time` |
-| [`Before`](../../internal/laravelmodel/history_external.go#L38) | `map[string]any` |
-| [`After`](../../internal/laravelmodel/history_external.go#L39) | `map[string]any` |
-| [`Masked`](../../internal/laravelmodel/history_external.go#L40) | `[]string` |
-| [`CompleteSnapshot`](../../internal/laravelmodel/history_external.go#L41) | `bool` |
+| [`ID`](../../internal/laravelmodel/history_external.go#L25) | `string` |
+| [`Kind`](../../internal/laravelmodel/history_external.go#L26) | `string` |
+| [`Action`](../../internal/laravelmodel/history_external.go#L27) | `string` |
+| [`Actor`](../../internal/laravelmodel/history_external.go#L28) | `string` |
+| [`Source`](../../internal/laravelmodel/history_external.go#L29) | `string` |
+| [`Outcome`](../../internal/laravelmodel/history_external.go#L30) | `string` |
+| [`Revision`](../../internal/laravelmodel/history_external.go#L31) | `string` |
+| [`GroupID`](../../internal/laravelmodel/history_external.go#L32) | `string` |
+| [`Scope`](../../internal/laravelmodel/history_external.go#L33) | `string` |
+| [`CreatedAt`](../../internal/laravelmodel/history_external.go#L34) | `time.Time` |
+| [`Before`](../../internal/laravelmodel/history_external.go#L35) | `map[string]any` |
+| [`After`](../../internal/laravelmodel/history_external.go#L36) | `map[string]any` |
+| [`Masked`](../../internal/laravelmodel/history_external.go#L37) | `[]string` |
+| [`CompleteSnapshot`](../../internal/laravelmodel/history_external.go#L38) | `bool` |
 
 ### ExternalPage
 
@@ -137,8 +137,8 @@ ExternalPage represents one paginated response from a host-owned HistorySource.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Entries`](../../internal/laravelmodel/history_external.go#L46) | `[]ExternalEntry` |
-| [`Next`](../../internal/laravelmodel/history_external.go#L47) | `string` |
+| [`Entries`](../../internal/laravelmodel/history_external.go#L43) | `[]ExternalEntry` |
+| [`Next`](../../internal/laravelmodel/history_external.go#L44) | `string` |
 
 ### Options
 
@@ -148,21 +148,21 @@ Options controls the history projection and policies of one resource.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowRestore`](../../internal/laravelmodel/history.go#L106) | `AllowRestore() *Options[T]` AllowRestore enables restoration of eligible fields on a versioned model. |
-| [`AuthorizeArchivedRow`](../../internal/laravelmodel/history.go#L60) | `AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *Options[T]` AuthorizeArchivedRow lets the host approve historical values of removed child rows. Active rows always require the repeater's current list policy. |
-| [`AuthorizeRestore`](../../internal/laravelmodel/history.go#L112) | `AuthorizeRestore(fn func(context.Context, T) error) *Options[T]` AuthorizeRestore supplies the additional policy for version restoration. |
-| [`AuthorizeView`](../../internal/laravelmodel/history.go#L100) | `AuthorizeView(fn func(context.Context, T) error) *Options[T]` AuthorizeView adds the history permission to the existing detail checks. |
-| [`BatchVersions`](../../internal/laravelmodel/history.go#L82) | `BatchVersions() *Options[T]` BatchVersions buffers projected entries during import, batch edit and fixed-value bulk updates. All entries are persisted in the same transaction as the mutations. Leave this disabled when hooks or policies need to read previous rows' history before the operation has finished. |
+| [`AllowRestore`](../../internal/laravelmodel/history.go#L152) | `AllowRestore() *Options[T]` AllowRestore enables restoration of eligible fields on a versioned model. |
+| [`AuthorizeArchivedRow`](../../internal/laravelmodel/history.go#L106) | `AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *Options[T]` AuthorizeArchivedRow lets the host approve historical values of removed child rows. Active rows always require the repeater's current list policy. |
+| [`AuthorizeRestore`](../../internal/laravelmodel/history.go#L158) | `AuthorizeRestore(fn func(context.Context, T) error) *Options[T]` AuthorizeRestore supplies the additional policy for version restoration. |
+| [`AuthorizeView`](../../internal/laravelmodel/history.go#L146) | `AuthorizeView(fn func(context.Context, T) error) *Options[T]` AuthorizeView adds the history permission to the existing detail checks. |
+| [`BatchVersions`](../../internal/laravelmodel/history.go#L128) | `BatchVersions() *Options[T]` BatchVersions buffers projected entries during import, batch edit and fixed-value bulk updates. All entries are persisted in the same transaction as the mutations. Leave this disabled when hooks or policies need to read previous rows' history before the operation has finished. |
 | [`ConnectionName`](../../internal/laravelmodel/history_connection.go#L21) | `ConnectionName(name string) *Options[T]` ConnectionName assigns a diagnostic label. It never selects a database. |
-| [`ExternalSource`](../../internal/laravelmodel/history_external.go#L65) | `ExternalSource(source Source) *Options[T]` ExternalSource binds a read-only external history source to this resource. Flint does not write mutations to an external source and does not require Config.Journal. |
-| [`Fields`](../../internal/laravelmodel/history.go#L41) | `Fields(keys ...string) *Options[T]` Fields permits snapshots of the named readable public scalar fields. |
-| [`IsExternal`](../../internal/laravelmodel/history_external.go#L71) | `IsExternal() bool` IsExternal reports whether history is served from a host-owned ExternalSource. |
-| [`Mask`](../../internal/laravelmodel/history.go#L47) | `Mask(keys ...string) *Options[T]` Mask replaces the specified tracked fields before they reach storage. |
-| [`Repeaters`](../../internal/laravelmodel/history.go#L53) | `Repeaters(keys ...string) *Options[T]` Repeaters includes the declared detail fields of named owned collections. |
-| [`Scope`](../../internal/laravelmodel/history.go#L94) | `Scope(fn func(context.Context, T) (string, error)) *Options[T]` Scope binds events to a stable host partition when Flint Access is absent. |
-| [`TrackActions`](../../internal/laravelmodel/history.go#L73) | `TrackActions() *Options[T]` TrackActions includes the registered action key, never its submitted form. |
-| [`TrackViews`](../../internal/laravelmodel/history.go#L88) | `TrackViews() *Options[T]` TrackViews opts into explicit detail-open events, without logging list reads. |
-| [`TransactionalWriters`](../../internal/laravelmodel/history.go#L67) | `TransactionalWriters() *Options[T]` TransactionalWriters confirms that every custom writer uses the current transaction, returns database errors and updates the supplied model. |
+| [`ExternalSource`](../../internal/laravelmodel/history_external.go#L62) | `ExternalSource(source Source) *Options[T]` ExternalSource binds a read-only external history source to this resource. Flint does not write mutations to an external source and does not require Config.Journal. |
+| [`Fields`](../../internal/laravelmodel/history.go#L87) | `Fields(keys ...string) *Options[T]` Fields permits snapshots of the named readable public scalar fields. |
+| [`IsExternal`](../../internal/laravelmodel/history_external.go#L68) | `IsExternal() bool` IsExternal reports whether history is served from a host-owned ExternalSource. |
+| [`Mask`](../../internal/laravelmodel/history.go#L93) | `Mask(keys ...string) *Options[T]` Mask replaces the specified tracked fields before they reach storage. |
+| [`Repeaters`](../../internal/laravelmodel/history.go#L99) | `Repeaters(keys ...string) *Options[T]` Repeaters includes the declared detail fields of named owned collections. |
+| [`Scope`](../../internal/laravelmodel/history.go#L140) | `Scope(fn func(context.Context, T) (string, error)) *Options[T]` Scope binds events to a stable host partition when Flint Access is absent. |
+| [`TrackActions`](../../internal/laravelmodel/history.go#L119) | `TrackActions() *Options[T]` TrackActions includes the registered action key, never its submitted form. |
+| [`TrackViews`](../../internal/laravelmodel/history.go#L134) | `TrackViews() *Options[T]` TrackViews opts into explicit detail-open events, without logging list reads. |
+| [`TransactionalWriters`](../../internal/laravelmodel/history.go#L113) | `TransactionalWriters() *Options[T]` TransactionalWriters confirms that every custom writer uses the current transaction, returns database errors and updates the supplied model. |
 | [`When`](../../internal/laravelmodel/history_connection.go#L28) | `When(include func(context.Context, string, string) bool) *Options[T]` When filters ordinary updates, link events and views. Lifecycle events and version restores always remain in the journal. |
 
 ### Page
@@ -188,11 +188,11 @@ Query selects a page of history events from an external source.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Resource`](../../internal/laravelmodel/history_external.go#L17) | `string` |
-| [`RecordID`](../../internal/laravelmodel/history_external.go#L18) | `string` |
-| [`Scope`](../../internal/laravelmodel/history_external.go#L19) | `string` |
-| [`Cursor`](../../internal/laravelmodel/history_external.go#L20) | `string` |
-| [`Limit`](../../internal/laravelmodel/history_external.go#L21) | `int` |
+| [`Resource`](../../internal/laravelmodel/history_external.go#L14) | `string` |
+| [`RecordID`](../../internal/laravelmodel/history_external.go#L15) | `string` |
+| [`Scope`](../../internal/laravelmodel/history_external.go#L16) | `string` |
+| [`Cursor`](../../internal/laravelmodel/history_external.go#L17) | `string` |
+| [`Limit`](../../internal/laravelmodel/history_external.go#L18) | `int` |
 
 ### RestoreCommand
 
@@ -239,7 +239,7 @@ Source allows reading record history from a host-owned store.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`List`](../../internal/laravelmodel/history_external.go#L53) | `List(ctx context.Context, query Query) (ExternalPage, error)` |
+| [`List`](../../internal/laravelmodel/history_external.go#L50) | `List(ctx context.Context, query Query) (ExternalPage, error)` |
 
 ### VersionFinder
 
@@ -249,7 +249,7 @@ VersionFinder resolves a specific version from an external history store.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Find`](../../internal/laravelmodel/history_external.go#L60) | `Find(ctx context.Context, resourceKey string, recordID string, versionID string) (ExternalEntry, error)` |
+| [`Find`](../../internal/laravelmodel/history_external.go#L57) | `Find(ctx context.Context, resourceKey string, recordID string, versionID string) (ExternalEntry, error)` |
 
 ## Constants
 

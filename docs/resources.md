@@ -603,3 +603,57 @@ list and receives 403 on update. Out-of-scope rows return 404. The editor's
 first PATCH succeeds and the second with the stale revision returns 409.
 Removing the module closes its routes. Restoring it exposes the saved
 value with the incremented revision.
+
+## Scaling large resource panels
+
+Each distinct model type `T` registered through `flint.Model(flint.Resource[T]{...})`
+is instantiated by the Go compiler inside the package that calls `flint.Model`.
+When an application registers 20–100+ distinct models in a single `bootstrap`
+package, one `compile` process must hold the instantiated IR for every model at
+once, so peak compile RAM grows roughly linearly with the number of distinct
+models in that package.
+
+To keep compile memory predictable and incremental rebuilds fast as your panel
+grows:
+
+1. **Split registrations into domain Go packages** of roughly 5–8 models each
+   (for example `internal/admin/catalog`, `internal/admin/orders`,
+   `internal/admin/crm`), where each package exports a function returning
+   `[]flint.Registration` or a `flint.Module`:
+
+   ```go
+   // internal/admin/catalog/resources.go
+   package catalog
+
+   import "github.com/gratiflow/flint-go"
+
+   func Registrations() []flint.Registration {
+       return []flint.Registration{
+           categories(),
+           products(),
+           collections(),
+       }
+   }
+   ```
+
+   Compose the slices in your application bootstrap package and pass them to
+   `flint.CRUD(...)`. Re-registering the same Go model type twice (for example
+   active and archived views over the same struct) reuses the compiler
+   instantiation for that type.
+2. **Pair domain packages with `go build -p=1` (or `-p=2`) on 2–4 GiB builders.**
+   Splitting packages reduces per-process memory, but by default `go build`
+   compiles multiple packages in parallel, stacking their RAM peaks. Limiting
+   package concurrency keeps peak RSS bounded to one (or two) domain packages
+   at a time. On Go 1.27.5 (`make bench-compile-memory`), registering 22
+   distinct models drops from **~3.29 GiB** peak compile RSS in a single package
+   to **~885 MiB** across 5 domain packages with `go build -p=1`.
+3. **Keep Docker builds lean on small hosts.**
+   - Prefer `github.com/gratiflow/flint-go-assets/{react,vue}` when you do not
+     need custom frontend components so your Docker build needs no Node.js stage
+     at all.
+   - If you do build a custom frontend in Docker, serialize the Node/Vite stage
+     before `go build` so both compilers never overlap in RAM, and pass
+     `GOMAXPROCS=2`, `GOMEMLIMIT=1500MiB` (above your largest package's live
+     compiler heap), `-p=1`, and `-ldflags="-s -w"`. See
+     [Low-memory Docker and Dokploy builds](../examples/starter/README.md#low-memory-docker-and-dokploy-builds)
+     for a complete working example.
