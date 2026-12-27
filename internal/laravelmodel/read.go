@@ -50,13 +50,16 @@ func (s *store[T]) validateListQueryFor(query resource.Query, fp resolvedFieldPo
 	if _, _, err := s.pagination.Resolve(query.Page, query.PageSize, query.Cursor); err != nil {
 		return resource.ErrInvalidQuery
 	}
-	column, err := s.sortColumnFor(query.Sort, fp)
+	target, err := s.sortTargetFor(query.Sort, fp)
 	if err != nil {
 		return err
 	}
 	if query.Cursor != "" {
+		if target.agg != nil {
+			return resource.ErrInvalidQuery
+		}
 		cursor, err := pagination.ParseCursor(query.Cursor)
-		if err != nil || !matchesCursorOrder(cursor, s.key.field.Column, column) {
+		if err != nil || !matchesCursorOrder(cursor, s.key.field.Column, target.column) {
 			return resource.ErrInvalidQuery
 		}
 	}
@@ -191,11 +194,16 @@ func (s *store[T]) readPageFor(
 	return result, nil
 }
 
+type sortTarget struct {
+	column string
+	agg    *aggregateSpec
+}
+
 // orderedFor keeps list, collection and export ordering stable before any paging.
 func (s *store[T]) orderedFor(
 	sort resource.Sort, fp resolvedFieldPolicy, source func() (*model.Builder[T], error),
 ) (*model.Builder[T], error) {
-	column, err := s.sortColumnFor(sort, fp)
+	target, err := s.sortTargetFor(sort, fp)
 	if err != nil {
 		return nil, err
 	}
@@ -203,35 +211,44 @@ func (s *store[T]) orderedFor(
 	if err != nil {
 		return nil, err
 	}
-	if column != "" || s.pagination.Strategy == datagrid.Cursor {
+	if target.column != "" || target.agg != nil || s.pagination.Strategy == datagrid.Cursor {
 		builder = builder.Reorder()
 	}
-	if column != "" {
+	if target.agg != nil {
+		builder = applyAggregateSort(builder, *target.agg, sort.Direction == resource.Descending)
+	} else if target.column != "" {
 		if sort.Direction == resource.Descending {
-			builder = builder.OrderByDesc(column)
+			builder = builder.OrderByDesc(target.column)
 		} else {
-			builder = builder.OrderBy(column)
+			builder = builder.OrderBy(target.column)
 		}
 	}
-	if column != s.key.field.Column {
+	if target.agg != nil || target.column != s.key.field.Column {
 		builder = builder.OrderBy(s.key.field.Column)
 	}
 	return builder, nil
 }
 
-func (s *store[T]) sortColumnFor(sort resource.Sort, fp resolvedFieldPolicy) (string, error) {
+func (s *store[T]) sortTargetFor(sort resource.Sort, fp resolvedFieldPolicy) (sortTarget, error) {
 	if sort == (resource.Sort{}) {
-		return "", nil
+		return sortTarget{}, nil
 	}
 	if sort.Direction != resource.Ascending && sort.Direction != resource.Descending {
-		return "", resource.ErrInvalidQuery
+		return sortTarget{}, resource.ErrInvalidQuery
 	}
-	for _, binding := range s.fields {
-		if binding.field.Key == sort.Key && binding.field.Sortable && fp.canRead(binding.field) {
-			return binding.field.Column, nil
+	for _, b := range s.fields {
+		if b.field.Key == sort.Key && b.field.Sortable && fp.canRead(b.field) {
+			if b.aggregate {
+				agg, ok := s.aggregateBinding(b.field.Key)
+				if !ok || agg.fn == aggExists {
+					return sortTarget{}, resource.ErrInvalidQuery
+				}
+				return sortTarget{agg: &agg}, nil
+			}
+			return sortTarget{column: b.field.Column}, nil
 		}
 	}
-	return "", resource.ErrInvalidQuery
+	return sortTarget{}, resource.ErrInvalidQuery
 }
 
 func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, error) {

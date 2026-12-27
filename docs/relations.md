@@ -32,9 +32,12 @@ type Order struct {
 }
 ```
 
-Aggregate fields are strictly read-only (cannot set `Editable`, `Sortable`,
-`Filterable` or `Searchable`) and honor `AuthorizeFields` /
-`AuthorizeRecordFields`.
+Aggregate fields are strictly read-only (cannot set `Editable`, `Filterable` or
+`Searchable`) and honor `AuthorizeFields` / `AuthorizeRecordFields`. `count`,
+`sum`, `avg`, `min` and `max` aggregates support `fields.Sortable()` on
+offset/load-more pagination (backed by Laravel Go's `OrderByCount`, `OrderBySum`,
+`OrderByAvg`, `OrderByMin` and `OrderByMax`); `exists` aggregates and
+`datagrid.Cursor` pagination do not support aggregate sorting.
 
 ### Native belongs-to fields
 

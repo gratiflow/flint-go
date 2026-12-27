@@ -1,4 +1,4 @@
-// Copy this entry point to a fresh laravel/go v0.5.0 application.
+// Copy this entry point to a fresh laravel/go v0.7.0 application.
 package main
 
 import (

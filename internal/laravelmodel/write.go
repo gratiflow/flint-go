@@ -11,6 +11,7 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/numeric"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/internal/recordupdate"
@@ -411,7 +412,7 @@ func dropUnchangedBindings(fields, morphCols []binding, current reflect.Value, v
 			continue
 		}
 		stored, err := current.FieldByIndexErr(field.index)
-		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+		if err == nil && fieldValuesEqual(stored.Interface(), value) {
 			delete(values, field.field.Column)
 		}
 	}
@@ -421,9 +422,28 @@ func dropUnchangedBindings(fields, morphCols []binding, current reflect.Value, v
 			continue
 		}
 		stored, err := current.FieldByIndexErr(col.index)
-		if err == nil && reflect.DeepEqual(stored.Interface(), value) {
+		if err == nil && fieldValuesEqual(stored.Interface(), value) {
 			delete(values, col.field.Column)
 		}
+	}
+}
+
+func fieldValuesEqual(a, b any) bool {
+	switch left := a.(type) {
+	case numeric.Decimal:
+		right, ok := b.(numeric.Decimal)
+		return ok && left.Equal(right) && left.Scale() == right.Scale()
+	case *numeric.Decimal:
+		right, ok := b.(*numeric.Decimal)
+		if !ok {
+			return false
+		}
+		if left == nil || right == nil {
+			return left == right
+		}
+		return left.Equal(*right) && left.Scale() == right.Scale()
+	default:
+		return reflect.DeepEqual(a, b)
 	}
 }
 

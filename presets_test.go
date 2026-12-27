@@ -171,26 +171,44 @@ func TestConfigureTrustedProxiesModes(t *testing.T) {
 	if err := flint.ConfigureTrustedProxies(&m, flint.ProxyConfigFromEnv("", false)); err != nil {
 		t.Fatalf("ProxyOff error: %v", err)
 	}
-	if len(m.Proxies) != 0 {
-		t.Fatalf("expected empty proxies in ProxyOff, got %v", m.Proxies)
+	if len(m.TrustedProxies) != 0 || len(m.TrustedHeaders) != 0 {
+		t.Fatalf("expected empty proxies and headers in ProxyOff, got %v / %v", m.TrustedProxies, m.TrustedHeaders)
 	}
 
-	if err := flint.ConfigureTrustedProxies(&m, flint.ProxyConfigFromEnv("10.0.0.1, 10.0.0.2", false)); err != nil {
+	explicitCfg := flint.ProxyConfigFromEnv("10.0.0.1, 10.0.0.2", false)
+	headers := []string{"X-Forwarded-For", "X-Forwarded-Proto"}
+	explicitCfg.TrustedHeaders = headers
+	if err := flint.ConfigureTrustedProxies(&m, explicitCfg); err != nil {
 		t.Fatalf("ProxyExplicit error: %v", err)
 	}
-	if !slices.Equal(m.Proxies, []string{"10.0.0.1", "10.0.0.2"}) {
-		t.Fatalf("unexpected explicit proxies %v", m.Proxies)
+	headers[0] = "mutated"
+	if !slices.Equal(m.TrustedProxies, []string{"10.0.0.1", "10.0.0.2"}) {
+		t.Fatalf("unexpected explicit proxies %v", m.TrustedProxies)
+	}
+	if !slices.Equal(m.TrustedHeaders, []string{"X-Forwarded-For", "X-Forwarded-Proto"}) {
+		t.Fatalf("unexpected trusted headers %v", m.TrustedHeaders)
 	}
 
 	cfg := flint.ProxyConfigFromEnv("dokploy-traefik", true)
+	cfg.TrustedHeaders = []string{"X-Forwarded-For", "X-Forwarded-Proto"}
 	cfg.Lookup = func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("172.18.0.5")}, nil
 	}
 	if err := flint.ConfigureTrustedProxies(&m, cfg); err != nil {
 		t.Fatalf("ProxyDokploy success error: %v", err)
 	}
-	if !slices.Equal(m.Proxies, []string{"172.18.0.5"}) {
-		t.Fatalf("unexpected Dokploy proxy %v", m.Proxies)
+	if !slices.Equal(m.TrustedProxies, []string{"172.18.0.5"}) {
+		t.Fatalf("unexpected Dokploy proxy %v", m.TrustedProxies)
+	}
+	if !slices.Equal(m.TrustedHeaders, []string{"X-Forwarded-For", "X-Forwarded-Proto"}) {
+		t.Fatalf("unexpected Dokploy trusted headers %v", m.TrustedHeaders)
+	}
+
+	if err := flint.ConfigureTrustedProxies(&m, flint.ProxyConfig{Mode: flint.ProxyOff}); err != nil {
+		t.Fatalf("ProxyOff reset error: %v", err)
+	}
+	if len(m.TrustedProxies) != 0 || len(m.TrustedHeaders) != 0 {
+		t.Fatalf("ProxyOff did not clear proxies/headers: %v / %v", m.TrustedProxies, m.TrustedHeaders)
 	}
 
 	// Non-fatal Dokploy DNS failure logs a warning and returns nil.

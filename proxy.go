@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,9 @@ type ProxyConfig struct {
 	Mode ProxyMode
 	// Addresses lists explicit proxy IPs or CIDRs when Mode is ProxyExplicit.
 	Addresses []string
+	// TrustedHeaders optionally restricts which forwarded headers Laravel accepts
+	// from trusted proxies (for example, X-Forwarded-For and X-Forwarded-Proto).
+	TrustedHeaders []string
 	// Alias overrides the DNS alias resolved in ProxyDokploy mode (defaults to dokploy-traefik).
 	Alias string
 	// LookupTimeout bounds DNS lookup in ProxyDokploy mode (defaults to 2s).
@@ -78,7 +82,8 @@ func ConfigureTrustedProxiesContext(ctx context.Context, m *laravel.Middleware, 
 	}
 	switch cfg.Mode {
 	case ProxyOff:
-		m.Proxies = nil
+		m.TrustedProxies = nil
+		m.TrustedHeaders = nil
 		return nil
 	case ProxyExplicit:
 		addresses := make([]string, 0, len(cfg.Addresses))
@@ -87,7 +92,8 @@ func ConfigureTrustedProxiesContext(ctx context.Context, m *laravel.Middleware, 
 				addresses = append(addresses, part)
 			}
 		}
-		m.Proxies = addresses
+		m.TrustedProxies = addresses
+		m.TrustedHeaders = slices.Clone(cfg.TrustedHeaders)
 		return nil
 	case ProxyDokploy:
 		alias := strings.TrimSpace(cfg.Alias)
@@ -113,7 +119,8 @@ func ConfigureTrustedProxiesContext(ctx context.Context, m *laravel.Middleware, 
 				"proxy", alias, "error", err)
 			return nil
 		}
-		m.Proxies = resolved
+		m.TrustedProxies = resolved
+		m.TrustedHeaders = slices.Clone(cfg.TrustedHeaders)
 		slog.Info("Trusting the detected Dokploy proxy", "proxy", resolved[0])
 		return nil
 	default:

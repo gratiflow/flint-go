@@ -72,7 +72,9 @@ if err := flint.ConfigureTrustedProxies(&options.Middleware, cfg); err != nil {
 `flint.ProxyDokploy` for `"dokploy-traefik"` (resolving the container alias to
 a single private IP, failing startup when `FailOnLookupError` is true or
 logging a warning when false), and `flint.ProxyExplicit` for comma- or
-whitespace-separated IPs/CIDRs. Run `go run . flint:doctor --json` to verify
+whitespace-separated IPs/CIDRs. Set `cfg.TrustedHeaders` to restrict which
+forwarded headers Laravel trusts (`Middleware.TrustedHeaders`), or leave it
+empty to use Laravel Go's defaults. Run `go run . flint:doctor --json` to verify
 `APP_URL`, HTTPS scheme alignment and expected SSO callback URLs.
 
 ### Typed project settings pages

@@ -16,7 +16,7 @@ authentication, validation, database transactions and business logic.
 
 ## Start here
 
-Requires Go 1.27.5 and Laravel Go v0.5.0. React 19 and Vue 3.5 clients share
+Requires Go 1.27.5 and Laravel Go v0.7.0. React 19 and Vue 3.5 clients share
 full feature and SDK parity. Prebuilt client bundles live in the
 zero-dependency `github.com/gratiflow/flint-go-assets` module so Go-only apps need
 no Node.js build.

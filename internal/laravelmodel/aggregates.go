@@ -116,8 +116,11 @@ func compileAggregateField(declared resource.Field, spec aggregateSpec) (binding
 	if declared.Create || declared.Update {
 		return binding{}, aggregateSpec{}, fmt.Errorf("aggregate field %q is read-only", declared.Key)
 	}
-	if declared.Sortable || declared.Filter || declared.Searchable {
-		return binding{}, aggregateSpec{}, fmt.Errorf("aggregate field %q cannot be sorted, filtered, or searched", declared.Key)
+	if declared.Filter || declared.Searchable {
+		return binding{}, aggregateSpec{}, fmt.Errorf("aggregate field %q cannot be filtered or searched", declared.Key)
+	}
+	if declared.Sortable && spec.fn == aggExists {
+		return binding{}, aggregateSpec{}, fmt.Errorf("exists aggregate field %q cannot be sorted", declared.Key)
 	}
 	scalar := spec.field.typ
 	if scalar.Kind() == reflect.Pointer {
@@ -194,4 +197,36 @@ func (s *store[T]) aggregateBinding(key string) (aggregateSpec, bool) {
 		}
 	}
 	return aggregateSpec{}, false
+}
+
+func applyAggregateSort[T any](builder *model.Builder[T], agg aggregateSpec, desc bool) *model.Builder[T] {
+	switch agg.fn {
+	case aggCount:
+		if desc {
+			return builder.OrderByCountDesc(agg.relation)
+		}
+		return builder.OrderByCount(agg.relation)
+	case aggSum:
+		if desc {
+			return builder.OrderBySumDesc(agg.relation, agg.column)
+		}
+		return builder.OrderBySum(agg.relation, agg.column)
+	case aggAvg:
+		if desc {
+			return builder.OrderByAvgDesc(agg.relation, agg.column)
+		}
+		return builder.OrderByAvg(agg.relation, agg.column)
+	case aggMin:
+		if desc {
+			return builder.OrderByMinDesc(agg.relation, agg.column)
+		}
+		return builder.OrderByMin(agg.relation, agg.column)
+	case aggMax:
+		if desc {
+			return builder.OrderByMaxDesc(agg.relation, agg.column)
+		}
+		return builder.OrderByMax(agg.relation, agg.column)
+	default:
+		return builder
+	}
 }

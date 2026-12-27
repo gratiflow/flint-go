@@ -1,12 +1,12 @@
 # Установка и быстрый старт
 
 Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.1`, Go `1.27.5` и
-Laravel Go `v0.5.0`. Выберите подходящий сценарий старта:
+Laravel Go `v0.7.0` (актуальная ветка `main` / `v1.0.0-rc.2`). Выберите подходящий сценарий старта:
 
 | Компонент | Проверенная версия |
 | --- | --- |
 | Go | `1.27.5` |
-| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Laravel Go (`go.laravel.com`) | `v0.7.0` |
 | Node.js (для кастомного клиента) | `24` |
 | Vite (для кастомного клиента) | `8` (`^8.0.0`) |
 
@@ -52,10 +52,10 @@ make minimal-vue
 ## Новый проект без логина на сайте
 
 За пять минут вы запустите панель с независимым входом на локальной базе SQLite.
-В примере используются Go 1.27.5 и шаблон Laravel Go `v0.5.0`.
+В примере используются Go 1.27.5 и шаблон Laravel Go `v0.7.0`.
 
 ```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
+git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git shop
 cd shop
 cp .env.example .env
 ```
@@ -99,7 +99,7 @@ go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
 Ожидаемые версии: `github.com/gratiflow/flint-go v1.0.0-rc.1` и
-`go.laravel.com v0.5.0`. Опциональные адаптеры (GoUploads, MediaResizer, MCP,
+`go.laravel.com v0.7.0` (на шаблоне `v0.5.0` — `v0.5.0`). Опциональные адаптеры (GoUploads, MediaResizer, MCP,
 Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
 `v0.1.0-rc.1` ([подробнее об интеграциях](integrations.md)).
 

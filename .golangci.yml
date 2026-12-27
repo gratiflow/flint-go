@@ -103,7 +103,7 @@ linters:
             - github.com/coreos/go-oidc/v3/oidc$
             - golang.org/x/oauth2$
             - github.com/redis/go-redis/v9
-            - github.com/boombuler/barcode
+            - github.com/skip2/go-qrcode$
             - github.com/assurrussa/gouploads
             - github.com/assurrussa/laravel-go-audit
             - github.com/assurrussa/laravel-go-excel

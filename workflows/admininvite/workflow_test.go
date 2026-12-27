@@ -174,8 +174,8 @@ func exerciseInvitation(t *testing.T, dsn string, driver db.Driver) {
 
 	checkMissingWakeRecovery(t, second, now)
 
-	_, lowerRun := start(t, ctx, "fixture_case_a_1", now.Add(time.Hour))
-	_, upperRun := start(t, ctx, "fixture_case_A_1", now.Add(time.Hour))
+	_, lowerRun := start(t, ctx, "fixture_case_a_1", now.Add(2*time.Hour))
+	_, upperRun := start(t, ctx, "fixture_case_A_1", now.Add(2*time.Hour))
 	if lowerRun == upperRun {
 		t.Fatal("case-distinct invitation IDs shared a native workflow run")
 	}
@@ -197,7 +197,9 @@ func checkMissingWakeRecovery(t *testing.T, client *laraveltest.Client, now time
 	if err != nil || info.Status != workflow.Waiting || !info.WakeAt.Equal(invite.ExpiresAt) {
 		t.Fatalf("pre-deadline recovery changed the wait: %+v, %v", info, err)
 	}
-	client.TravelTo(now.Add(51 * time.Minute)).Command("workflow:recover").AssertSuccessful()
+	// Laravel Go v0.7.0 waits 15 minutes after a due wake-up on a delay-capable
+	// queue before workflow:recover treats the delayed job as lost.
+	client.TravelTo(now.Add(66 * time.Minute)).Command("workflow:recover").AssertSuccessful()
 	client.Command(worker).AssertSuccessful()
 	requireRun(t, ctx, id, workflow.Completed, admininvite.Expired)
 	requireDeliveries(t, ctx, invite.ID, 1)

@@ -4,7 +4,7 @@ All notable changes to Flint are documented in this file.
 
 ## [v1.0.0-rc.2]
 
-Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.5.0`, zero breaking Go or npm SDK API changes).
+Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.7.0`, zero breaking Go or npm SDK API changes).
 
 ### Highlights
 
@@ -15,13 +15,14 @@ Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.5.0
 - **Single-binary workers, external queue adapters, Health monitor, SMTP & strict `SSOOnly`.** Added opt-in `flint.WithEmbeddedBackground` (`HostServer`-only with graceful `DrainTimeout` and explicit `OperationsMaintenance: true`), custom connection/queue routing for `admininvite` and `inbox.Options`, `monitor.Queues` without Laravel targets via `monitor.ExternalQueueAdapter` (`queues:retry`, expandable attempt history, and audit logging), lightweight `monitor.Health` (`monitor.HealthSource` and `monitor.QueueHealthSource`), built-in `authmail.SMTPTransport` / `authmail.Laravel("smtp")` with retry classification, `CAFile` and `PostgresSchema` in `authhub`, `CAFile` / `RootCAs` in `oidc`, strict `adminauth.SignInSSOOnly` (no email auto-linking, `FirstAdminSetupToken` / `OwnerSSO`, `AcceptSSO`, SSO re-auth for MCP keys and secondary links, immediate password-session revocation), `LogoutMode` (`LogoutLocal` / `LogoutProvider` / `LogoutChoice`), and `AuthorizeSSO`.
 - **DataGrid row click, `dashboard.Table`, public `useTusUpload` & `<MediaPreview />`.** Added `RowClickOff` / `RowClickNavigate` / `RowClickDrawer` on DataGrid and CRUD lists, `dashboard.Table(key, title)` widgets, and exported `useTusUpload` and `<MediaPreview />` (`image`, `audio`, `video`, `pdf`, retry/refresh) across `@gratiflow/flint-react` and `@gratiflow/flint-vue` (also wired into stock CRUD detail previews with `Preview: "pdf" | "audio"`).
 - **Reduced Go generic compile footprint & low-memory Docker builds.** Eliminated redundant `store[X]` instantiations in `internal/laravelmodel` for action inputs and repeaters, moved optional Export/Import/History engines to lazy constructor-bound bindings, extracted non-generic compilation and metadata helpers (`-26.5%` Starter compile RSS, `-42.7%` on 22-model actions+repeaters with zero public API changes), added the opt-in `FLINT_LOW_MEMORY_BUILD=true` / `GOMEMLIMIT` Docker & Dokploy build profile (verified on 2–4 GiB zero-swap Linux containers), and documented multi-package scaling for large host panels.
+- **Laravel Go `v0.7.0` upgrade & native framework adoption.** Upgraded all modules and release pins from `go.laravel.com v0.5.0` to `v0.7.0`, migrated `Middleware.Proxies` to `Middleware.TrustedProxies` and added `ProxyConfig.TrustedHeaders`, added safe non-comparable `numeric.Decimal` comparison in write and reactive pipelines, rejected `crypt.Encrypted[T]` model columns fail-closed in public CRUD fields, enabled native relationship aggregate sorting (`OrderByCount`, `OrderBySum`, `OrderByAvg`, `OrderByMin`, `OrderByMax`) on offset/load-more pagination (keeping `exists` and `datagrid.Cursor` unsortable and honoring `AuthorizeFields`), adopted `storage.DeleteMany` batch cleanup in `integrations/mediaresizer`, and replaced `github.com/boombuler/barcode` with `github.com/skip2/go-qrcode` shared with Laravel Go `v0.7.0`.
 
 ### Fixed
 
 - Fixed dynamic `CurrencyColumn` resolution during `DecimalMoney` CSV/XLSX imports via two-pass row decoding and explicit `Import.Fields` validation.
 - Fixed file-replacement race conditions in `createTusUploadController` (`useTusUpload`) and preserved root/branch truncation indicators across expand/collapse and search reset in `TreePicker`.
 - Separated non-queue runtime/maintenance telemetry observations (`Snapshot.Runtime`, `flint_runtime_events_*`) from queue job attempt metrics (`Snapshot.Jobs`, `flint_queue_attempts_*`) and prevented double-counting of embedded queue workers.
-- Deferred strictly server-only checks out of `Panel.Register()` into `RunServerRuntime` / `flint:doctor` so host CLI commands run cleanly under any `APP_URL`, and accepted Laravel Go `v0.5.0`'s default empty `WORKFLOW_STORE` outside `testing`.
+- Deferred strictly server-only checks out of `Panel.Register()` into `RunServerRuntime` / `flint:doctor` so host CLI commands run cleanly under any `APP_URL`, and accepted Laravel Go `v0.5.0+`'s default empty `WORKFLOW_STORE` outside `testing`.
 - Hardened `RunServerRuntime` to return an error when a module `ServerRuntime` returns `nil` without calling `next(ctx)`.
 - Normalized MCP batch retry attempts per committed batch and classified transient vs terminal `Scope.Restore` failures in `internal/modules/operations/mcp.go`.
 - Enforced `VerifiedPrincipal` inside `dashboard` widget builders and preserved `ErrRetry` on pre-`DATA` SMTP/network failures in `authmail`.

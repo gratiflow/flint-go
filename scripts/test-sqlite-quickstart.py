@@ -154,7 +154,7 @@ def stage_assets_repo(work, env):
 
 
 def install_local_modules(work, app, env):
-    """Archive laravel/go v0.5.0 and install local Flint + flint-assets without replace."""
+    """Archive laravel/go v0.7.0 and install local Flint + flint-assets without replace."""
     source = os.environ.get('FLINT_FIRST_LOGIN_TEMPLATE')
     if not source:
         source = work / 'laravel'

@@ -18,7 +18,7 @@ backup before modifying dependencies.
 | Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
 | Published RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.5.0` |
+| Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
 ## Record the running version
 
@@ -38,6 +38,21 @@ prefix, enabled optional adapters and custom UI workspace directory.
 
 Always use keyed struct literals (`flint.Config{BasePath: ...}`) rather than
 positional literals so newly added optional fields never break compilation.
+
+### Laravel Go `v0.7.0` (`v1.0.0-rc.2+`)
+
+`v1.0.0-rc.2` upgrades `go.laravel.com` from `v0.5.0` to `v0.7.0`. When moving
+to `v1.0.0-rc.2+`:
+
+- Update `go.laravel.com` to `v0.7.0` (`go get go.laravel.com@v0.7.0`).
+- Replace direct `options.Middleware.Proxies` assignments in host bootstrap code
+  with `options.Middleware.TrustedProxies` (or use
+  `flint.ConfigureTrustedProxies`, which sets both `TrustedProxies` and optional
+  `TrustedHeaders`).
+- Compare `numeric.Decimal` values with `.Equal(...)` or `.Cmp(...)` rather than
+  `==` (`numeric.Decimal` is non-comparable in `v0.7.0`).
+- `crypt.Encrypted[T]` model columns are rejected fail-closed if declared as
+  ordinary CRUD fields on `flint.Resource[T]`.
 
 ### Modular subpackage layout (`v1.0.0-rc.1+`)
 

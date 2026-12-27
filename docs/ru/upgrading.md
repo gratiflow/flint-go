@@ -18,7 +18,7 @@
 | Канал | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
 | Опубликованный RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Готовящийся RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.5.0` |
+| Готовящийся RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
 ## 1. Зафиксируйте текущее состояние
 
@@ -49,6 +49,21 @@ go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
 go mod tidy
 go mod verify
 ```
+
+### Обновление Laravel Go до `v0.7.0` (`v1.0.0-rc.2+`)
+
+В `v1.0.0-rc.2` базовая зависимость `go.laravel.com` обновлена с `v0.5.0` до
+`v0.7.0`. При переходе на `v1.0.0-rc.2+`:
+
+- Обновите `go.laravel.com` до `v0.7.0` (`go get go.laravel.com@v0.7.0`).
+- Замените прямую запись в `options.Middleware.Proxies` на
+  `options.Middleware.TrustedProxies` (или используйте
+  `flint.ConfigureTrustedProxies`, который заполняет `TrustedProxies` и
+  опциональный `TrustedHeaders`).
+- Сравнивайте значения `numeric.Decimal` через `.Equal(...)` или `.Cmp(...)`, а
+  не через `==` (в `v0.7.0` тип `numeric.Decimal` стал несравнимым).
+- Колонки модели типа `crypt.Encrypted[T]` отклоняются по принципу fail-closed
+  при объявлении обычных полей CRUD в `flint.Resource[T]`.
 
 ### Основные изменения Go API в v1.0.0-rc.1
 

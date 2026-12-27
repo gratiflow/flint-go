@@ -24,5 +24,5 @@ func trustedProxyAddresses(
 	if err := flint.ConfigureTrustedProxiesContext(ctx, &m, cfg); err != nil {
 		return nil, err
 	}
-	return m.Proxies, nil
+	return m.TrustedProxies, nil
 }
