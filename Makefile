@@ -317,6 +317,10 @@ profile:
 profile-orders:
 	GO="$(GO)" python3 -B scripts/profile_orders.py
 
+.PHONY: bench-compile-memory
+bench-compile-memory:
+	GO="$(GO)" python3 -B scripts/bench-compile-memory.py
+
 .PHONY: test-client-compatibility
 test-client-compatibility:
 	$(BROWSER_ASSETS)
