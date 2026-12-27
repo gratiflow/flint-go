@@ -176,19 +176,27 @@ func build(
 	}
 	// The implicit local app default must not enable inspection without an explicit APP_ENV.
 	modules, inspectorErr := developerModules(raw, &panel, accessCfg != nil, modules)
+	apiTokens := env.Bool("FLINT_DEMO_API_TOKENS", true)
 	appPanel := flint.New(panel, compose(modules)...)
-	options := laravel.Options{
-		Env:      env,
-		Packages: []laravel.Package{appPanel},
-		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+	routes := laravel.Routes{
+		Web: func(route *routing.Router, _ *config.Config) {
 			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""), appPanel, site, signIn, signOut)
-		}, Bare: func(route *routing.Router, _ *config.Config) {
+		},
+		Bare: func(route *routing.Router, _ *config.Config) {
 			route.Get("/healthz", func(r *web.Request) *web.Response {
 				return starterReadiness(r, appPanel).WithHeader("Cache-Control", "no-store")
 			})
-		}},
+		},
+	}
+	if apiTokens {
+		routes.API = starterAPIRoutes
+	}
+	options := laravel.Options{
+		Env:      env,
+		Packages: []laravel.Package{appPanel},
+		Routes:   routes,
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
-			middleware(m, appPanel, demoMessages)
+			middleware(m, appPanel, demoMessages, apiTokens)
 			configureTrustedProxies(m, env.String("TRUSTED_PROXIES", ""))
 		},
 		Views:        resources.Views(),
@@ -356,6 +364,9 @@ func independentModules(
 			modules = append(modules, flint.RolePreview())
 		}
 	}
+	if env.Bool("FLINT_DEMO_API_TOKENS", true) {
+		modules = append(modules, starterAPITokenAdminModule(accessCfg != nil))
+	}
 	return modules
 }
 
@@ -381,13 +392,18 @@ func hostModules(env *config.Env, accessCfg *flintaccess.Config, pilot *category
 		flint.Module{ID: "starter.host-resources", Resources: registrations},
 		flint.ProjectAppearance(policies.AppearancePrincipal),
 		flint.Locale(), flint.PersonalTheme(), flintprofile.Module(profile),
-		flint.TwoFactor[models.User](flint.TwoFactorConfig{
-			Required: env.Bool("FLINT_HOST_2FA_REQUIRED", false),
-		}),
 		flint.Version(), flint.Settings(),
 	)
+	if env.Bool("FLINT_HOST_2FA", true) {
+		modules = append(modules, flint.TwoFactor[models.User](flint.TwoFactorConfig{
+			Required: env.Bool("FLINT_HOST_2FA_REQUIRED", false),
+		}))
+	}
 	if accessCfg != nil {
 		modules = append(modules, flintaccess.Module(*accessCfg))
+	}
+	if env.Bool("FLINT_DEMO_API_TOKENS", true) {
+		modules = append(modules, starterAPITokensModule(accessCfg != nil))
 	}
 	return modules
 }
@@ -443,7 +459,7 @@ func applyExampleDefaults(env *config.Env) *config.Env {
 	return env.With(defaults)
 }
 
-func middleware(m *laravel.Middleware, panel *flint.Panel, demoMessages bool) {
+func middleware(m *laravel.Middleware, panel *flint.Panel, demoMessages, apiTokens bool) {
 	if demoMessages {
 		m.Global.Append(legacyAttachmentLink(panel.URL("/" + demoAttachmentKey + "/create")))
 	}
@@ -451,6 +467,10 @@ func middleware(m *laravel.Middleware, panel *flint.Panel, demoMessages bool) {
 		RootView: "app",
 		Version:  func(_ *web.Request) string { return "starter:host-react" },
 	})
+	if apiTokens {
+		m.Tokens = true
+		m.TokenPrefix = "flint_"
+	}
 }
 
 func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, signIn, signOut string) {

@@ -103,7 +103,7 @@ shutil.copyfile(source / "go.mod", versions / (version + ".mod"))
 # Pack only what the v1.0.0 Go module ships (never untracked ui/dist or ui/sdk).
 release_directories = (
     "telemetry", "inspector", "workflows",
-    "access", "adminauth", "appearance", "authmail", "cmd", "crud", "dashboard", "ext", "history", "inbox",
+    "access", "adminauth", "apitokens", "appearance", "authmail", "cmd", "crud", "dashboard", "ext", "history", "inbox",
     "mcp", "monitor", "operations", "otp", "profile", "realtime", "resource", "sociallogin",
     "internal", "views", "ui/scaffold", "ui/src/native",
     "ai", "datagrid", "form", "tags",
@@ -1102,7 +1102,7 @@ PYTHON
         cat "$temporary/no-guest-$client.log" >&2
         return 1
     fi
-    FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/no-guest-$client" \
+    FLINT_INDEPENDENT_AUTH=false FLINT_HOST_2FA=false FLINT_CLIENT="$client" FLINT_CLIENT_DIR="$temporary/no-guest-$client" \
         "$temporary/starter" route:list >"$temporary/host-no-guest-$client.log" 2>&1 || {
         cat "$temporary/host-no-guest-$client.log" >&2
         wait_catalog || true

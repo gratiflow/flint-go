@@ -41,7 +41,7 @@ AllowOperationWhen narrows op so it is permitted only when predicate returns tru
 
 ### AuditLogDefaults
 
-`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L345)
+`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L346)
 
 AuditLogDefaults applies read-only defaults suitable for immutable log and audit tables.
 
@@ -83,13 +83,13 @@ BaseModules builds a ready-to-use panel that runs immediately after database mig
 
 ### BelongsTo
 
-`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L166)
+`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L167)
 
 BelongsTo declares a labelled list column backed by a Laravel belongs&#95;to association. Use fields.Editable to enable the scoped form selector. The foreign key defaults to &#60;association&#62;&#95;id; override it with fields.Column. Scope must add only WHERE predicates.
 
 ### BelongsToMany
 
-`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L180)
+`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L181)
 
 BelongsToMany edits links to existing records together with the parent form. Declare the pivot on the native model, then grant each kind of change explicitly.
 
@@ -215,7 +215,7 @@ ExtendResource creates a patch for the registered resource key. By default start
 
 ### FeatureScopeFor
 
-`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L250)
+`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L251)
 
 FeatureScopeFor binds a typed scope resolver (such as auth.User&#91;User&#93;) to evaluate non-global Laravel feature flags across routes, navigation, dashboard widgets and record actions.
 
@@ -233,7 +233,7 @@ FormEffectAction declares a record side-effect action with a typed input modal.
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L444)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L445)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
@@ -263,7 +263,7 @@ GetGrid declares a GET handler that renders the built-in grid page.
 
 ### HasOne
 
-`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L190)
+`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L191)
 
 HasOne declares a read-only display column backed by a Laravel has&#95;one association. Scope must add only WHERE predicates; label formats each loaded related record.
 
@@ -317,7 +317,7 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L360)
+`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L361)
 
 Model compiles a unified &#91;Resource&#93; declaration into a panel registration. Flint validates the registration when Laravel boots the panel; the host owns the model and its migrations.
 
@@ -329,19 +329,19 @@ ModelScope adapts a native Laravel model scope to Resource.Scope.
 
 ### MorphOption
 
-`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L214)
+`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L215)
 
 MorphOption declares one allowed polymorphic target model for &#91;MorphToSelect&#93;. If morphType is empty, it defaults to model.MorphName&#91;R&#93;().
 
 ### MorphTo
 
-`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L201)
+`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L202)
 
 MorphTo declares a read-only display column backed by a Laravel polymorphic morph&#95;to interface field. Label formats each loaded target; nil renders as empty.
 
 ### MorphToSelect
 
-`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L224)
+`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L225)
 
 MorphToSelect declares an editable polymorphic selector backed by a Laravel model:"morph&#95;to" association and its &#60;name&#62;&#95;type and &#60;name&#62;&#95;id columns.
 
@@ -353,7 +353,7 @@ NavigationBadges asks the host for decorations on authorized, visible destinatio
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L452)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L453)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
@@ -461,7 +461,7 @@ RecordNavigation adds server-side search and direct record previews. Only explic
 
 ### Related
 
-`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L158)
+`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L159)
 
 Related displays a native has&#95;many or belongs&#95;to&#95;many association in a tab. The target resource supplies columns, filters, forms and access rules. Each write operation must be enabled explicitly.
 
@@ -668,6 +668,18 @@ ValidateRules validates rule.Field declarations directly against the model value
 `func Version() Module` · [Source](../../builtin.go#L39)
 
 Version displays the version of the installed Flint module.
+
+### WithAPITokenManagement
+
+`func WithAPITokenManagement(cfg apitokens.ManagementConfig) PresetOption` · [Source](../../apitokens.go#L28)
+
+WithAPITokenManagement enables admin management of personal&#95;access&#95;tokens inside &#91;BaseModules&#93; or &#91;FullModules&#93;. Works in both host-auth and independent-auth panels.
+
+### WithAPITokens
+
+`func WithAPITokens[U auth.Authenticatable](cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L19)
+
+WithAPITokens enables personal self-service API tokens (and optional admin token management) inside &#91;BaseModules&#93; or &#91;FullModules&#93;.
 
 ### WithAccess
 
@@ -951,7 +963,7 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 ### BulkUpdate
 
-`type BulkUpdate struct` · [Source](../../flint.go#L140)
+`type BulkUpdate struct` · [Source](../../flint.go#L141)
 
 | Field | Type and behavior |
 | --- | --- |
@@ -983,13 +995,13 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 
 ### Client
 
-`type Client string` · [Source](../../flint.go#L233)
+`type Client string` · [Source](../../flint.go#L234)
 
 Client selects the embedded browser client.
 
 ### Collection
 
-`type Collection[T any, R any] struct` · [Source](../../flint.go#L153)
+`type Collection[T any, R any] struct` · [Source](../../flint.go#L154)
 
 Collection configures a typed relationship between a parent and its related model.
 
@@ -1007,7 +1019,7 @@ Collection configures a typed relationship between a parent and its related mode
 
 ### CollectionAction
 
-`type CollectionAction struct` · [Source](../../flint.go#L339)
+`type CollectionAction struct` · [Source](../../flint.go#L340)
 
 CollectionAction declares a resource-level command rendered in the list header.
 
@@ -1030,7 +1042,7 @@ CollectionAction declares a resource-level command rendered in the list header.
 
 ### Concurrency
 
-`type Concurrency struct` · [Source](../../flint.go#L143)
+`type Concurrency struct` · [Source](../../flint.go#L144)
 
 Concurrency configures how a resource handles concurrent edits.
 
@@ -1042,30 +1054,30 @@ Concurrency configures how a resource handles concurrent edits.
 
 ### Config
 
-`type Config struct` · [Source](../../flint.go#L262)
+`type Config struct` · [Source](../../flint.go#L263)
 
 Config describes the core panel settings installed by the host application. Optional subsystems such as IndependentAuth, Access, NotificationPreferences and CRUD are configured through their respective modules passed to &#91;New&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`BasePath`](../../flint.go#L264) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
-| [`Client`](../../flint.go#L265) | `Client` |
-| [`ClientFS`](../../flint.go#L266) | `fs.FS` |
-| [`LoginURL`](../../flint.go#L267) | `string` |
-| [`HomeURL`](../../flint.go#L268) | `string` |
-| [`DisableHomeLink`](../../flint.go#L271) | `bool` DisableHomeLink hides the "Back to application" navigation link instead of defaulting an empty HomeURL to "/". |
-| [`TablePrefix`](../../flint.go#L273) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
-| [`UploadProfiles`](../../flint.go#L276) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
-| [`ResolvePrincipal`](../../flint.go#L278) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
-| [`Authorize`](../../flint.go#L281) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
-| [`DiagnoseError`](../../flint.go#L286) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
-| [`Inspector`](../../flint.go#L289) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
-| [`Observer`](../../flint.go#L292) | `telemetry.Observer` Observer records panel and background worker telemetry using the Null Object pattern. A nil Observer defaults to telemetry.NoopObserver{}. |
-| [`Journal`](../../flint.go#L295) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
-| [`FeatureScope`](../../flint.go#L298) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
-| [`Icons`](../../flint.go#L301) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
-| [`Vite`](../../flint.go#L305) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
-| [`ViteEntries`](../../flint.go#L308) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
+| [`BasePath`](../../flint.go#L265) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
+| [`Client`](../../flint.go#L266) | `Client` |
+| [`ClientFS`](../../flint.go#L267) | `fs.FS` |
+| [`LoginURL`](../../flint.go#L268) | `string` |
+| [`HomeURL`](../../flint.go#L269) | `string` |
+| [`DisableHomeLink`](../../flint.go#L272) | `bool` DisableHomeLink hides the "Back to application" navigation link instead of defaulting an empty HomeURL to "/". |
+| [`TablePrefix`](../../flint.go#L274) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
+| [`UploadProfiles`](../../flint.go#L277) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
+| [`ResolvePrincipal`](../../flint.go#L279) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
+| [`Authorize`](../../flint.go#L282) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
+| [`DiagnoseError`](../../flint.go#L287) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
+| [`Inspector`](../../flint.go#L290) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
+| [`Observer`](../../flint.go#L293) | `telemetry.Observer` Observer records panel and background worker telemetry using the Null Object pattern. A nil Observer defaults to telemetry.NoopObserver{}. |
+| [`Journal`](../../flint.go#L296) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
+| [`FeatureScope`](../../flint.go#L299) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
+| [`Icons`](../../flint.go#L302) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
+| [`Vite`](../../flint.go#L306) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
+| [`ViteEntries`](../../flint.go#L309) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
 
 ### Diagnostic
 
@@ -1174,13 +1186,13 @@ Failure describes the server error offered to Config.DiagnoseError. Operation us
 
 ### FeatureScope
 
-`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L245)
+`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L246)
 
 FeatureScope resolves the active scope for non-global go.laravel.com/feature flags. Construct one with &#91;FeatureScopeFor&#93;. Global flags work automatically without configuring FeatureScope.
 
 ### Field
 
-`type Field struct` · [Source](../../flint.go#L138)
+`type Field struct` · [Source](../../flint.go#L139)
 
 Field declares a model field exposed to the panel.
 
@@ -1446,7 +1458,7 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 ### IconSpec
 
-`type IconSpec struct` · [Source](../../flint.go#L332)
+`type IconSpec struct` · [Source](../../flint.go#L333)
 
 IconSpec defines a custom SVG path icon registered via &#91;Config.Icons&#93;.
 
@@ -1488,7 +1500,7 @@ LocaleSpec describes one selectable panel language.
 
 ### ManyRelation
 
-`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L176)
+`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L177)
 
 ManyRelation configures a many-to-many selector before Build adds it to Relations.
 
@@ -1560,7 +1572,7 @@ Module contributes resources, routes, navigation, settings, migrations and clien
 
 ### MorphTarget
 
-`type MorphTarget interface` · [Source](../../flint.go#L210)
+`type MorphTarget interface` · [Source](../../flint.go#L211)
 
 MorphTarget configures one allowed polymorphic model target for &#91;MorphToSelect&#93;.
 
@@ -1669,7 +1681,7 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L429)
+`type Panel struct` · [Source](../../flint.go#L430)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
@@ -1683,7 +1695,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
 | [`Operations`](../../background.go#L164) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L201) | `Records() RecordService` Records returns the resource record operations for this panel. |
-| [`Register`](../../flint.go#L577) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Register`](../../flint.go#L578) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
@@ -1691,7 +1703,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 
 ### PanelAction
 
-`type PanelAction struct` · [Source](../../flint.go#L342)
+`type PanelAction struct` · [Source](../../flint.go#L343)
 
 PanelAction declares a module- or panel-level command without a CRUD resource.
 
@@ -1866,13 +1878,13 @@ RecordService exposes authorized CRUD, action, export and import operations on r
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L336)
+`type Registration struct` · [Source](../../flint.go#L337)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 
 ### Relation
 
-`type Relation[T any] struct` · [Source](../../flint.go#L146)
+`type Relation[T any] struct` · [Source](../../flint.go#L147)
 
 Relation connects a resource field to a Laravel model relationship.
 
@@ -1882,7 +1894,7 @@ Relation connects a resource field to a Laravel model relationship.
 
 ### RelationManager
 
-`type RelationManager[T any] interface` · [Source](../../flint.go#L150)
+`type RelationManager[T any] interface` · [Source](../../flint.go#L151)
 
 RelationManager adds a native collection to a saved record's viewer and editor. Use &#91;Related&#93; to bind the collection to a registered resource.
 
@@ -1907,70 +1919,70 @@ RepeaterSpec configures an inline group before registration.
 
 ### Resource
 
-`type Resource[T any] struct` · [Source](../../flint.go#L65)
+`type Resource[T any] struct` · [Source](../../flint.go#L66)
 
 Resource declares a model-backed Flint CRUD resource in one cohesive struct. Key determines the resource URL under the panel. Fields, Relations and Repeaters declare exposed data; Scope and Authorize are required and fail closed.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../flint.go#L67) | `string` Identity, navigation and presentation. |
-| [`Title`](../../flint.go#L68) | `string` |
-| [`Titles`](../../flint.go#L69) | `map[string]string` |
-| [`PrimaryKeyColumn`](../../flint.go#L70) | `string` |
-| [`Navigation`](../../flint.go#L71) | `resource.Navigation` |
-| [`Presentation`](../../flint.go#L72) | `resource.Presentation` |
-| [`Pagination`](../../flint.go#L73) | `datagrid.Pagination` |
-| [`UploadDirectory`](../../flint.go#L74) | `string` |
-| [`DirectView`](../../flint.go#L75) | `bool` |
-| [`CompactActions`](../../flint.go#L76) | `bool` |
-| [`OverflowActions`](../../flint.go#L77) | `[]resource.RowAction` |
-| [`Fields`](../../flint.go#L80) | `[]Field` Fields, relationships, repeaters and reactivity. |
-| [`Relations`](../../flint.go#L81) | `[]Relation[T]` |
-| [`RelationManagers`](../../flint.go#L82) | `[]RelationManager[T]` |
-| [`Repeaters`](../../flint.go#L83) | `[]Group[T]` |
-| [`Reactive`](../../flint.go#L84) | `[]Reaction[T]` |
-| [`Translations`](../../flint.go#L85) | `*resource.TranslationColumns` |
-| [`Wizard`](../../flint.go#L86) | `*Wizard[T]` |
-| [`Concurrency`](../../flint.go#L89) | `Concurrency` Concurrency, trash, bulk/batch operations and actions. |
-| [`SoftDelete`](../../flint.go#L90) | `bool` |
-| [`BulkRestore`](../../flint.go#L91) | `bool` |
-| [`BulkTrash`](../../flint.go#L92) | `bool` |
-| [`ForceDelete`](../../flint.go#L93) | `bool` |
-| [`BulkForceDelete`](../../flint.go#L94) | `bool` |
-| [`BulkUpdates`](../../flint.go#L95) | `[]BulkUpdate` |
-| [`BatchEdit`](../../flint.go#L96) | `[]string` |
-| [`Actions`](../../flint.go#L97) | `[]RecordAction[T]` |
-| [`CollectionActions`](../../flint.go#L98) | `[]CollectionAction` |
-| [`TitleAction`](../../flint.go#L99) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
-| [`ReadOnly`](../../flint.go#L102) | `bool` Declarative CRUD write guards. |
-| [`DisableCreate`](../../flint.go#L103) | `bool` |
-| [`DisableUpdate`](../../flint.go#L104) | `bool` |
-| [`DisableDelete`](../../flint.go#L105) | `bool` |
-| [`Connection`](../../flint.go#L108) | `*db.DB` Filtering, scoping and authorization. |
-| [`Scope`](../../flint.go#L109) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
-| [`MediaScope`](../../flint.go#L110) | `func(*model.Builder[T]) *model.Builder[T]` |
-| [`Authorize`](../../flint.go#L111) | `func(context.Context, resource.Operation, *T) error` |
-| [`AuthorizeEdit`](../../flint.go#L112) | `func(context.Context, T) error` |
-| [`AuthorizeFields`](../../flint.go#L113) | `func(context.Context) (resource.FieldPolicy, error)` |
-| [`AuthorizeRecordFields`](../../flint.go#L114) | `func(context.Context, T) (resource.FieldPolicy, error)` |
-| [`AccessScopes`](../../flint.go#L115) | `func(ctx context.Context, row T) ([]access.ScopeRef, error)` |
-| [`AccessScopeQuery`](../../flint.go#L116) | `func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)` |
-| [`Filters`](../../flint.go#L117) | `[]crud.Option[T]` |
-| [`DefaultFilters`](../../flint.go#L118) | `map[string]string` |
-| [`ListScope`](../../flint.go#L119) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
-| [`ValidateCreate`](../../flint.go#L122) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
-| [`ValidateUpdate`](../../flint.go#L123) | `func(context.Context, T) (validation.Errors, error)` |
-| [`ValidateUpdateWith`](../../flint.go#L124) | `func(context.Context, UpdateCheck[T]) (validation.Errors, error)` |
-| [`ValidateDelete`](../../flint.go#L125) | `func(context.Context, resource.Operation, T) error` |
-| [`Create`](../../flint.go#L126) | `func(context.Context, *T) error` |
-| [`Update`](../../flint.go#L127) | `func(context.Context, *T, db.Values) error` |
-| [`Delete`](../../flint.go#L128) | `func(context.Context, *T) error` |
-| [`BeforeSave`](../../flint.go#L129) | `func(context.Context, resource.Operation, *T) error` |
-| [`AfterWrite`](../../flint.go#L130) | `func(context.Context, resource.Operation, T) error` |
-| [`AfterCommit`](../../flint.go#L131) | `func(context.Context, resource.Operation, T) error` |
-| [`History`](../../flint.go#L132) | `*history.Options[T]` |
-| [`Export`](../../flint.go#L133) | `*operations.ExportOptions[T]` |
-| [`Import`](../../flint.go#L134) | `*operations.ImportOptions[T]` |
+| [`Key`](../../flint.go#L68) | `string` Identity, navigation and presentation. |
+| [`Title`](../../flint.go#L69) | `string` |
+| [`Titles`](../../flint.go#L70) | `map[string]string` |
+| [`PrimaryKeyColumn`](../../flint.go#L71) | `string` |
+| [`Navigation`](../../flint.go#L72) | `resource.Navigation` |
+| [`Presentation`](../../flint.go#L73) | `resource.Presentation` |
+| [`Pagination`](../../flint.go#L74) | `datagrid.Pagination` |
+| [`UploadDirectory`](../../flint.go#L75) | `string` |
+| [`DirectView`](../../flint.go#L76) | `bool` |
+| [`CompactActions`](../../flint.go#L77) | `bool` |
+| [`OverflowActions`](../../flint.go#L78) | `[]resource.RowAction` |
+| [`Fields`](../../flint.go#L81) | `[]Field` Fields, relationships, repeaters and reactivity. |
+| [`Relations`](../../flint.go#L82) | `[]Relation[T]` |
+| [`RelationManagers`](../../flint.go#L83) | `[]RelationManager[T]` |
+| [`Repeaters`](../../flint.go#L84) | `[]Group[T]` |
+| [`Reactive`](../../flint.go#L85) | `[]Reaction[T]` |
+| [`Translations`](../../flint.go#L86) | `*resource.TranslationColumns` |
+| [`Wizard`](../../flint.go#L87) | `*Wizard[T]` |
+| [`Concurrency`](../../flint.go#L90) | `Concurrency` Concurrency, trash, bulk/batch operations and actions. |
+| [`SoftDelete`](../../flint.go#L91) | `bool` |
+| [`BulkRestore`](../../flint.go#L92) | `bool` |
+| [`BulkTrash`](../../flint.go#L93) | `bool` |
+| [`ForceDelete`](../../flint.go#L94) | `bool` |
+| [`BulkForceDelete`](../../flint.go#L95) | `bool` |
+| [`BulkUpdates`](../../flint.go#L96) | `[]BulkUpdate` |
+| [`BatchEdit`](../../flint.go#L97) | `[]string` |
+| [`Actions`](../../flint.go#L98) | `[]RecordAction[T]` |
+| [`CollectionActions`](../../flint.go#L99) | `[]CollectionAction` |
+| [`TitleAction`](../../flint.go#L100) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
+| [`ReadOnly`](../../flint.go#L103) | `bool` Declarative CRUD write guards. |
+| [`DisableCreate`](../../flint.go#L104) | `bool` |
+| [`DisableUpdate`](../../flint.go#L105) | `bool` |
+| [`DisableDelete`](../../flint.go#L106) | `bool` |
+| [`Connection`](../../flint.go#L109) | `*db.DB` Filtering, scoping and authorization. |
+| [`Scope`](../../flint.go#L110) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
+| [`MediaScope`](../../flint.go#L111) | `func(*model.Builder[T]) *model.Builder[T]` |
+| [`Authorize`](../../flint.go#L112) | `func(context.Context, resource.Operation, *T) error` |
+| [`AuthorizeEdit`](../../flint.go#L113) | `func(context.Context, T) error` |
+| [`AuthorizeFields`](../../flint.go#L114) | `func(context.Context) (resource.FieldPolicy, error)` |
+| [`AuthorizeRecordFields`](../../flint.go#L115) | `func(context.Context, T) (resource.FieldPolicy, error)` |
+| [`AccessScopes`](../../flint.go#L116) | `func(ctx context.Context, row T) ([]access.ScopeRef, error)` |
+| [`AccessScopeQuery`](../../flint.go#L117) | `func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)` |
+| [`Filters`](../../flint.go#L118) | `[]crud.Option[T]` |
+| [`DefaultFilters`](../../flint.go#L119) | `map[string]string` |
+| [`ListScope`](../../flint.go#L120) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
+| [`ValidateCreate`](../../flint.go#L123) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
+| [`ValidateUpdate`](../../flint.go#L124) | `func(context.Context, T) (validation.Errors, error)` |
+| [`ValidateUpdateWith`](../../flint.go#L125) | `func(context.Context, UpdateCheck[T]) (validation.Errors, error)` |
+| [`ValidateDelete`](../../flint.go#L126) | `func(context.Context, resource.Operation, T) error` |
+| [`Create`](../../flint.go#L127) | `func(context.Context, *T) error` |
+| [`Update`](../../flint.go#L128) | `func(context.Context, *T, db.Values) error` |
+| [`Delete`](../../flint.go#L129) | `func(context.Context, *T) error` |
+| [`BeforeSave`](../../flint.go#L130) | `func(context.Context, resource.Operation, *T) error` |
+| [`AfterWrite`](../../flint.go#L131) | `func(context.Context, resource.Operation, T) error` |
+| [`AfterCommit`](../../flint.go#L132) | `func(context.Context, resource.Operation, T) error` |
+| [`History`](../../flint.go#L133) | `*history.Options[T]` |
+| [`Export`](../../flint.go#L134) | `*operations.ExportOptions[T]` |
+| [`Import`](../../flint.go#L135) | `*operations.ImportOptions[T]` |
 
 ### ResourceAuthRule
 
@@ -2616,7 +2628,7 @@ ProxyOff disables trusting forwarded headers (direct connection).
 
 ### React
 
-`const React Client = "react"` · [Source](../../flint.go#L237)
+`const React Client = "react"` · [Source](../../flint.go#L238)
 
 React is the default client.
 
@@ -2690,7 +2702,7 @@ React is the default client.
 
 ### Vue
 
-`const Vue Client = "vue"` · [Source](../../flint.go#L239)
+`const Vue Client = "vue"` · [Source](../../flint.go#L240)
 
 Vue is the Vue client.
 

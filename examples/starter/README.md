@@ -896,3 +896,25 @@ and run `make test-starter-uploads` from the repository root. It starts only
 loopback test services and does not need the starter's database, accounts,
 .env, or production workers. Configure the documented disposable SQL and S3
 fixtures to cover the full matrix.
+
+### Demo API and Personal Access Tokens
+
+By default (`FLINT_DEMO_API_TOKENS=true`), the starter enables Laravel Go's
+personal access tokens (`m.Tokens = true`, prefix `flint_`) and mounts demo API
+endpoints alongside Flint's `apitokens` UI:
+
+- **Independent auth mode (default)**: open **Settings → Project settings → User API tokens**
+  to inspect, filter, revoke, and prune user tokens.
+- **Host auth mode (`FLINT_INDEPENDENT_AUTH=false`)**: also open
+  **Settings → Personal settings → API tokens** to issue scoped personal tokens
+  and **Settings → Two-factor authentication** to manage host 2FA (`FLINT_HOST_2FA=false`
+  disables host 2FA; `FLINT_HOST_2FA_REQUIRED=true` requires enrollment).
+
+Demo API routes (set `FLINT_DEMO_API_TOKENS=false` to disable):
+
+- `POST /api/tokens` — exchange host email/password (and optional 2FA `code`) for a scoped Bearer token (`profile:read`, `catalog:read`, `catalog:write`).
+- `GET /api/me` — returns the authenticated user and current token metadata (`profile:read`).
+- `GET /api/categories` — lists categories for the authenticated user's team (`catalog:read`).
+- `GET /api/products` — lists active demo catalog products (`catalog:read`).
+- `POST /api/products` — creates a demo catalog product (`catalog:write`).
+- `DELETE /api/tokens/current` — revokes the active Bearer token.

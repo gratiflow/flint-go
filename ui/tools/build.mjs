@@ -33,6 +33,8 @@ const pages = {
   'Flint/Settings/Index': { react: ['SettingsPage.tsx', 'SettingsPage'], vue: ['SettingsPage.vue', 'default'] },
   'Flint/Settings/Typed': { react: ['TypedSettingsPage.tsx', 'TypedSettingsPage'], vue: ['TypedSettingsPage.vue', 'default'] },
   'Flint/Settings/AdminInvitations': { react: ['InvitationSettingsPage.tsx', 'InvitationSettingsPage'], vue: ['InvitationSettingsPage.vue', 'default'] },
+  'Flint/Settings/APITokens': { react: ['APITokensPage.tsx', 'APITokensPage'], vue: ['APITokensPage.vue', 'default'] },
+  'Flint/Settings/APITokensAdmin': { react: ['APITokensAdminPage.tsx', 'APITokensAdminPage'], vue: ['APITokensAdminPage.vue', 'default'] },
   'Flint/Settings/MCPClients': { react: ['MCPClientsPage.tsx', 'MCPClientsPage'], vue: ['MCPClientsPage.vue', 'default'] },
   'Flint/Settings/MCPKeys': { react: ['MCPKeysPage.tsx', 'MCPKeysPage'], vue: ['MCPKeysPage.vue', 'default'] },
   'Flint/MCP/Proposals': { react: ['MCPProposalsPage.tsx', 'MCPProposalsPage'], vue: ['MCPProposalsPage.vue', 'default'] },
@@ -506,7 +508,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'access-security',
-                test: /\/(?:AccessPage|AdministratorsPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|invitationSettings|staffProfiles)\.(?:ts|js)$/,
+                test: /\/(?:AccessPage|AdministratorsPage|APITokensPage|APITokensAdminPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|apiTokens|invitationSettings|staffProfiles)\.(?:ts|js)$/,
                 priority: 30,
               },
               {

@@ -152,6 +152,46 @@ route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Route
   подключение с `adminauth.Module` отклоняется fail-closed на старте (у
   независимой аутентификации есть собственный MFA).
 
+## Персональные API-токены (`apitokens`)
+
+Когда хост-приложение Laravel Go включает `m.Tokens = true` и применяет
+миграцию `auth.CreateTokensTable` (`personal_access_tokens`), подключите
+опциональный пакет `github.com/gratiflow/flint-go/apitokens`:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithAPITokens[models.User](apitokens.Config{
+        Scopes: []apitokens.Scope{
+            {Key: "profile:read", Label: "Чтение профиля"},
+            {Key: "catalog:read", Label: "Чтение каталога"},
+            {Key: "catalog:write", Label: "Изменение каталога"},
+        },
+        Management: &apitokens.ManagementConfig{
+            PruneAfterHours: 24,
+            ResolveOwners:   resolveOwners, // опциональная батчевая подгрузка владельцев
+        },
+    }),
+)...)
+```
+
+- **Личный экран (host-auth)**: **Настройки → Личные настройки → API-токены**
+  (`/settings/api-tokens`). Выпуск токена требует подтверждения текущего пароля
+  через `auth.ConfirmPassword`; открытый текст токена отдаётся только один раз
+  в JSON-ответе (`Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`)
+  и никогда не попадает в Inertia props или историю браузера.
+- **Fail-closed allowlist разрешений**: если список `Scopes` пуст и не указано
+  `AllowWildcard: true`, запуск панели отклоняется с ошибкой.
+- **Админское управление (оба режима — `host-auth` и `adminauth`)**:
+  **Настройки → Настройки проекта → API-токены пользователей**
+  (`/settings/user-api-tokens`, с опцией `ShowInNavigation: true` для выноса в
+  сайдбар). Поддерживает просмотр метаданных, поиск/фильтрацию, отзыв одного
+  токена, отзыв всех токенов пользователя и очистку просроченных (`prune`) под
+  правами `apitokens.View`, `apitokens.Revoke`, `apitokens.Prune` (или через
+  `ManagementConfig.Authorize` без `access.Module`). Секреты не читаются и
+  токены от чужого имени не выпускаются.
+- В независимой панели (`adminauth.Module`) используйте `apitokens.AdminModule`
+  (или `flint.WithAPITokenManagement`).
+
 ## Когда добавлять роли (`access.Module`)
 
 На старте достаточно собственной политики `Authorize` и `.Policy(...)`. Когда

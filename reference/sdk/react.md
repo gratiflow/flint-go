@@ -1343,6 +1343,8 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 - `Flint/Resources/Index`
 - `Flint/Resources/Show`
 - `Flint/Root`
+- `Flint/Settings/APITokens`
+- `Flint/Settings/APITokensAdmin`
 - `Flint/Settings/AdminInvitations`
 - `Flint/Settings/Appearance`
 - `Flint/Settings/Index`
