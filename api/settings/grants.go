@@ -89,6 +89,7 @@ func (m *Manager) authorizeGrant(ctx context.Context, name string, identity api.
 	if !accesscheck.AllowsMutation(ctx) {
 		return "", resource.ErrForbidden
 	}
+	// Check both RBAC grants independently of the host's policy callback.
 	for _, op := range []resource.Operation{resource.List, resource.Update} {
 		if err := m.compiled.Authorize(ctx, op); err != nil {
 			return "", err

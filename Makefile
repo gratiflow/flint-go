@@ -398,6 +398,7 @@ test-api-grid:
 	node ui/tools/check-api.mjs --grid
 
 test-api-consumers:
+	python3 -B scripts/test-starter-token-upgrade.py
 	node ui/tools/check-api.mjs --consumers
 
 .PHONY: test-upgrade test-upgrade-matrix test-integrations test-real-media rehearse-rc test-import-restart release-check

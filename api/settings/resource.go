@@ -74,7 +74,12 @@ func registration[P interface{ TablePrefix() string }](
 			if r != nil && !m.matches(r.ID, r.Publication, r.Resource) {
 				return resource.ErrForbidden
 			}
-			return authorize(ctx, op)
+			// A direct form or PATCH can arrive without a preceding index request.
+			// The operator must still be able to see the publication being edited.
+			if err := authorize(ctx, resource.List); err != nil || op == resource.List {
+				return err
+			}
+			return authorize(ctx, resource.Update)
 		},
 		AuthorizeRecordFields: func(_ context.Context, r row[P]) (resource.FieldPolicy, error) {
 			if !m.matches(r.ID, r.Publication, r.Resource) {

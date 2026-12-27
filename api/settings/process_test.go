@@ -20,6 +20,7 @@ import (
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/api"
 	"github.com/gratiflow/flint-go/api/settings"
+	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -37,7 +38,8 @@ func apiApp(t *testing.T, dsn string, cfg settings.Config) (*laraveltest.Client,
 	m := manager(t, cfg)
 	articles := flint.Model(flint.Resource[article]{
 		Key: "articles", Title: "Articles", ReadOnly: true,
-		Scope: flint.AllRows[article], Authorize: func(context.Context, resource.Operation, *article) error { return nil },
+		Pagination: datagrid.Pagination{DefaultSize: 5},
+		Scope:      flint.AllRows[article], Authorize: func(context.Context, resource.Operation, *article) error { return nil },
 		Fields: []flint.Field{
 			fields.Integer("id", "ID"), fields.Text("name", "Name", fields.Filterable(), fields.Sortable()), fields.Text("note", "Note"),
 		},
@@ -67,6 +69,25 @@ func seedAPI(t *testing.T, ctx context.Context, m *settings.Manager) {
 	if _, err := db.Exec(ctx, "INSERT INTO articles VALUES (1, 'Atlas', 'Internal')"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestPublicationDefaultCeilingMatchesStoredGrant(t *testing.T) {
+	cfg := declarations()
+	cfg.Publications[0].PageSize = 0
+	app, m := apiApp(t, "sqlite::memory:", cfg)
+	ctx := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "staff", Subject: "owner"})
+	seedAPI(t, ctx, m)
+	id := api.Identity{Principal: flint.Principal{Namespace: "clients", Subject: "2"}, CredentialID: "read"}
+	if err := m.Enroll(ctx, "catalog", id); err != nil {
+		t.Fatal(err)
+	}
+	grant, err := m.Grant(ctx, "catalog", id)
+	if err != nil || grant.PageSize != datagrid.DefaultPageSize {
+		t.Fatalf("stored ceiling: %+v, %v", grant, err)
+	}
+	app.GetJSON("/api/catalog").AssertOK().AssertJSONPath("pageSize", grant.PageSize)
+	app.GetJSON("/api/catalog?pageSize=10").AssertOK()
+	app.GetJSON("/api/catalog?pageSize=26").AssertBadRequest()
 }
 
 func TestRunningAPISeesPanelChanges(t *testing.T) {
@@ -122,13 +143,8 @@ func newDeclarations() settings.Config {
 	return cfg
 }
 
-func editInPanel(t *testing.T, dsn string, updated bool) {
+func settingsPanel(t *testing.T, dsn string, m *settings.Manager) *laraveltest.Client {
 	t.Helper()
-	cfg := declarations()
-	if updated {
-		cfg = newDeclarations()
-	}
-	m := manager(t, cfg)
 	manifest := `{"client":"react","contract":9,"pages":["Flint/Root","Flint/Error","Flint/Resources/Index","Flint/Resources/Form"]}`
 	panel := flint.New(flint.Config{
 		TablePrefix: "office_",
@@ -145,6 +161,46 @@ func editInPanel(t *testing.T, dsn string, updated bool) {
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": dsn, "SESSION_DRIVER": "memory"}))
 	app.Command("migrate --force").AssertSuccessful()
+	return app
+}
+
+func TestSettingsEditRequiresListAndUpdate(t *testing.T) {
+	for _, allowed := range []resource.Operation{resource.List, resource.Update} {
+		t.Run(string(allowed), func(t *testing.T) {
+			cfg := declarations()
+			cfg.Authorize = func(_ context.Context, op resource.Operation) error {
+				if op == allowed {
+					return nil
+				}
+				return resource.ErrForbidden
+			}
+			dsn := "sqlite://" + filepath.Join(t.TempDir(), "split.sqlite")
+			server, m := apiApp(t, dsn, cfg)
+			ctx := server.Context()
+			seedAPI(t, ctx, m)
+			panel := settingsPanel(t, dsn, m).WithHeader("X-Test-Staff", "editor")
+			const path = "/admin/api-publications/catalog"
+			cmd := resource.UpdateCommand{Revision: "1", Values: map[string]any{settings.Disabled: true}}
+			panel.Get(path + "/edit").AssertForbidden()
+			panel.PatchJSON(path, map[string]any{"revision": cmd.Revision, "values": cmd.Values}).AssertForbidden()
+			if _, err := m.ReadForUpdate(ctx, "catalog"); !errors.Is(err, resource.ErrForbidden) {
+				t.Fatalf("Go form with only %s: %v", allowed, err)
+			}
+			if _, err := m.Update(ctx, "catalog", cmd); !errors.Is(err, resource.ErrForbidden) {
+				t.Fatalf("Go update with only %s: %v", allowed, err)
+			}
+			server.GetJSON("/api/catalog").AssertOK()
+		})
+	}
+}
+
+func editInPanel(t *testing.T, dsn string, updated bool) {
+	t.Helper()
+	cfg := declarations()
+	if updated {
+		cfg = newDeclarations()
+	}
+	app := settingsPanel(t, dsn, manager(t, cfg))
 	const path = "/admin/api-publications/catalog"
 	disable := map[string]any{"revision": "1", "values": map[string]any{settings.Disabled: true}}
 	app.WithHeader("X-Test-Staff", "viewer").PatchJSON(path, disable).AssertForbidden()

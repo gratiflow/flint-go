@@ -53,6 +53,8 @@ Pass the options to the usual Laravel Go application. This server registers no a
 
 Paths are relative to Laravel's API prefix. Update and delete require a revision column. A response formatter in `Respond` receives only the projected success result. Search and sorting stop at the declared list fields. When read permissions vary per record the compiler rejects filters and sorting, since the database would otherwise evaluate hidden values. Use a SQL scope to exclude unavailable rows before pagination. A rejected row policy fails the page.
 
+The API and its settings manager both default to 25 rows per page. Set `Publication.PageSize` for each audience. Changing the page size in the panel does not change the limit for an existing API credential.
+
 ## Personal API tokens for independent administrators and Laravel Go users
 
 For host accounts, configure `auth.Session[models.User]{}`, `m.Tokens = true` and Laravel's `personal_access_tokens` migration. `api.LaravelToken` requires a token verified by the native guard. Browser cookies cannot replace one. Existing tokens, expiration, scopes and revocation remain with Laravel Go. Keep the current account and object checks in your own policies.

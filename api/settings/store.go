@@ -62,6 +62,10 @@ func (m *Manager) Migration() db.Migration {
 				return err
 			}
 		}
+		// MySQL may persist both tables before Laravel records the migration.
+		if exists, err := schema.HasTable(ctx, m.grantTable); err != nil || exists {
+			return err
+		}
 		return schema.Create(ctx, m.grantTable, func(t *schema.Blueprint) {
 			t.String("id").Length(64).Primary()
 			t.Boolean("revoked")

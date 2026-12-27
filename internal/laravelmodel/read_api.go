@@ -43,7 +43,8 @@ func (s *store[T]) compileAPIRead(spec ReadSpec) (ReadPlan, error) {
 	scoped := *s
 	if spec.List != nil {
 		if spec.PageSize == 0 {
-			spec.PageSize = min(datagrid.DefaultPageSize, s.pagination.DefaultSize)
+			// A panel preference must not change the limit recorded at API enrollment.
+			spec.PageSize = datagrid.DefaultPageSize
 		}
 		scoped.pagination.DefaultSize = spec.PageSize
 	}

@@ -10,6 +10,11 @@ upgrade and revoke it through `DELETE /api/tokens/current`. Keep the
 and rebuild any custom clients with `independentApiTokens` before enabling it.
 An older manifest is still valid for a panel without this module.
 
+After `make ui-build`, run `python3 -B scripts/test-starter-token-upgrade.py`
+or the full `make test-api-consumers` target. Keep commit `49a7d9cb` in
+local Git history. This is the Starter baseline with native host tokens
+before independent credentials. The test uses a temporary SQLite database.
+
 In Starter, keep `FLINT_DEMO_API_TOKENS` and `FLINT_DEMO_CATALOG` enabled
 to try `GET /api/catalog/sellers` with a personal token scoped to `catalog:read`.
 Use both values of `FLINT_INDEPENDENT_AUTH`. The two directories must reject

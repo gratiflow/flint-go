@@ -58,6 +58,38 @@ func TestGrantRequiresOperatorAndExactVerifiedIdentity(t *testing.T) {
 	}
 }
 
+func TestMigrationRetryPreservesEditsAndRevocations(t *testing.T) {
+	t.Parallel()
+	m := manager(t, declarations())
+	ctx := setup(t, m)
+	id := api.Identity{Principal: flint.Principal{Namespace: "client", Subject: "1"}, CredentialID: "issued"}
+	if err := m.Enroll(ctx, "catalog", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RevokeGrant(ctx, "catalog", id); err != nil {
+		t.Fatal(err)
+	}
+	cmd := resource.UpdateCommand{Revision: "1", Values: map[string]any{"page_size": 4}}
+	if _, err := m.Update(ctx, "catalog", cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Migration().Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Seed(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rules, err := m.Settings(ctx, "catalog"); err != nil || rules.PageSize != 4 {
+		t.Fatalf("migration lost settings: %+v, %v", rules, err)
+	}
+	if _, err := m.Grant(ctx, "catalog", id); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("migration restored grant: %v", err)
+	}
+	if err := m.Enroll(ctx, "catalog", id); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("migration removed revocation: %v", err)
+	}
+}
+
 func TestIncompleteCredentialGrantFailsClosed(t *testing.T) {
 	t.Parallel()
 	m := manager(t, declarations())
@@ -79,6 +111,46 @@ func TestIncompleteCredentialGrantFailsClosed(t *testing.T) {
 		if _, err := m.Grant(ctx, "catalog", id); !errors.Is(err, resource.ErrForbidden) {
 			t.Fatalf("incomplete grant %s: %v", invalid, err)
 		}
+	}
+}
+
+type singlePermission string
+
+func (s singlePermission) Grants(_ context.Context, key string) ([]access.ScopeRef, error) {
+	if key == string(s) {
+		return []access.ScopeRef{{}}, nil
+	}
+	return nil, nil
+}
+
+func (s singlePermission) Check(_ context.Context, key string, _ ...access.ScopeRef) error {
+	if key == string(s) {
+		return nil
+	}
+	return resource.ErrForbidden
+}
+
+func TestGrantRequiresBothResourcePermissions(t *testing.T) {
+	t.Parallel()
+	m := manager(t, declarations())
+	ctx := setup(t, m)
+	active := api.Identity{Principal: flint.Principal{Namespace: "clients", Subject: "4"}, CredentialID: "active"}
+	if err := m.Enroll(ctx, "catalog", active); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []resource.Operation{resource.List, resource.Update} {
+		restricted := api.WithAccess(ctx, singlePermission(flint.ResourcePermission("api-publications", op)))
+		fresh := active
+		fresh.CredentialID = "new-" + string(op)
+		if err := m.Enroll(restricted, "catalog", fresh); !errors.Is(err, resource.ErrForbidden) {
+			t.Errorf("enrollment with only %s: %v", op, err)
+		}
+		if err := m.RevokeGrant(restricted, "catalog", active); !errors.Is(err, resource.ErrForbidden) {
+			t.Errorf("revocation with only %s: %v", op, err)
+		}
+	}
+	if _, err := m.Grant(ctx, "catalog", active); err != nil {
+		t.Fatal(err)
 	}
 }
 
