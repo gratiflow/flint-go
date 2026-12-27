@@ -600,6 +600,30 @@ Use `FLINT_SOURCE_REVISION` only for builds whose source context lacks ordinary 
 
 The container embeds the source revision and detects the branch from a symbolic Git checkout. Set the optional `FLINT_SOURCE_BRANCH` build argument when building from a detached checkout or a source archive. Release builds with a Flint version tag display that version.
 
+### Low-memory Docker and Dokploy builds
+
+On 2–4 GiB hosts where PostgreSQL, Traefik and running containers share RAM with Docker builds, enable the opt-in low-memory build profile in Dokploy or Compose:
+
+```dotenv
+FLINT_LOW_MEMORY_BUILD=true
+# Optional override (defaults to 1500MiB when FLINT_LOW_MEMORY_BUILD=true):
+# GOMEMLIMIT=1400MiB
+```
+
+`compose.dokploy.yaml` forwards `FLINT_LOW_MEMORY_BUILD` and `GOMEMLIMIT` exclusively as Docker build arguments (`admin.build.args`). They are never added to the runtime container environment, and `worker` continues to reuse the single built image.
+
+When `FLINT_LOW_MEMORY_BUILD=true`, [Dockerfile](Dockerfile) changes the build in four ways while keeping default builds (`FLINT_LOW_MEMORY_BUILD=false`) unchanged:
+
+- **Stage serialization:** BuildKit finishes the Node/Vite `frontend` stage and releases its memory before starting the Go compiler (`go build`) instead of running both stages concurrently.
+- **Bounded Node heap:** Sets `NODE_OPTIONS="--max-old-space-size=768"` during `npm run build`.
+- **Single-package Go compilation:** Sets `GOMAXPROCS=2`, passes `-p=1`, and sets `GOMEMLIMIT` (default `1500MiB`) to limit peak compiler RSS without excessive GC thrashing.
+- **Smaller binary and linker peak:** Adds `-s -w` to `-ldflags` alongside the existing source revision and branch flags. Go runtime stack traces (function names, files and line numbers) remain intact; only DWARF debug tables for external debuggers are omitted.
+
+In a cold multi-stage Linux BuildKit container with **zero swap**, the Starter image builds cleanly under both a hard 4 GiB limit (default mode: ~3.29 GiB cgroup peak including page cache in ~244s; low-memory mode: ~3.01 GiB cgroup peak in ~392s, 80.3 MiB binary vs 117.8 MiB) and a hard 2 GiB limit with `FLINT_LOW_MEMORY_BUILD=true` and `GOMEMLIMIT=1400MiB` (~2.05 GiB peak, zero OOM kills).
+
+> [!NOTE]
+> `examples/starter/Dockerfile` applies only to the Starter image. Host applications that maintain their own `Dockerfile` should apply the same stage serialization and Go build flags, and organize large resource sets into domain packages as described in [Scaling large resource panels](../../docs/resources.md#scaling-large-resource-panels).
+
 ## Watch a category live
 
 Enable realtime with `FLINT_REALTIME=true`. With the regular host login (`FLINT_INDEPENDENT_AUTH=false`), the category pilot uses the host's database sessions and the embedded WebSocket gateway. The embedded gateway uses the application's origin from `APP_URL` and derives its signing key from `APP_KEY` unless `REVERB_APP_SECRET` is set. Build the host assets and run `go run . migrate` before starting the application. Independent Flint sign-in uses realtime for [upload status](VIDEO.md#receive-upload-status-over-websocket) and can opt into [a standalone gateway](VIDEO.md#use-a-separate-gowebsockets-process).

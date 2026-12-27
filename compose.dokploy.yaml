@@ -6,6 +6,8 @@ x-starter-build: &starter-build
   args:
     FLINT_SOURCE_REVISION: ${FLINT_SOURCE_REVISION:-}
     FLINT_SOURCE_BRANCH: ${FLINT_SOURCE_BRANCH:-}
+    FLINT_LOW_MEMORY_BUILD: ${FLINT_LOW_MEMORY_BUILD:-false}
+    GOMEMLIMIT: ${GOMEMLIMIT:-}
 
 x-starter-env: &starter-env
   APP_ENV: production

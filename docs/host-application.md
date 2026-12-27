@@ -126,6 +126,10 @@ and any tenant that affects the read. Share directory reads within the
 current HTTP request and check each row independently.
 See [Measure list policies](access.md#measure-list-policies).
 
+When your host application grows past 20 model resources, split resource
+registrations into domain Go packages and bound Go build parallelism on
+small build hosts; see [Scaling large resource panels](resources.md#scaling-large-resource-panels).
+
 ## Add roles only when needed
 
 Keep the host policy, or [install Access](access.md#move-an-existing-site-to-access)

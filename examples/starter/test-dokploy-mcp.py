@@ -73,3 +73,24 @@ for flags in ({}, remote, {**remote, "FLINT_MCP": "true"},
             raise SystemExit(f"admin does not forward {key} correctly")
         if any(key in services[name]["environment"] for name in ("worker", "postgres")):
             raise SystemExit(f"{key} must be confined to the HTTP service")
+
+
+for build_flags, expected_low_mem, expected_limit in (
+    ({}, "false", ""),
+    ({"FLINT_LOW_MEMORY_BUILD": "true"}, "true", ""),
+    ({"FLINT_LOW_MEMORY_BUILD": "true", "GOMEMLIMIT": "1600MiB"}, "true", "1600MiB"),
+    ({"GOMEMLIMIT": "2048MiB"}, "false", "2048MiB"),
+):
+    services = render(build_flags)
+    args = services["admin"].get("build", {}).get("args", {})
+    if args.get("FLINT_LOW_MEMORY_BUILD") != expected_low_mem:
+        raise SystemExit(f"admin build args FLINT_LOW_MEMORY_BUILD={args.get('FLINT_LOW_MEMORY_BUILD')!r}, want {expected_low_mem!r}")
+    if args.get("GOMEMLIMIT") != expected_limit:
+        raise SystemExit(f"admin build args GOMEMLIMIT={args.get('GOMEMLIMIT')!r}, want {expected_limit!r}")
+    if "build" in services["worker"]:
+        raise SystemExit("worker must reuse the admin image instead of defining a second build")
+    for name, service in services.items():
+        env_values = service.get("environment", {})
+        for key in ("FLINT_LOW_MEMORY_BUILD", "GOMEMLIMIT"):
+            if key in env_values:
+                raise SystemExit(f"{name} runtime environment must not receive build arg {key}")
