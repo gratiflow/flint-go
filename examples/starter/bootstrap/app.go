@@ -380,7 +380,11 @@ func hostModules(env *config.Env, accessCfg *flintaccess.Config, pilot *category
 	modules := append(flint.StandardModules(),
 		flint.Module{ID: "starter.host-resources", Resources: registrations},
 		flint.ProjectAppearance(policies.AppearancePrincipal),
-		flint.Locale(), flint.PersonalTheme(), flintprofile.Module(profile), flint.Version(), flint.Settings(),
+		flint.Locale(), flint.PersonalTheme(), flintprofile.Module(profile),
+		flint.TwoFactor[models.User](flint.TwoFactorConfig{
+			Required: env.Bool("FLINT_HOST_2FA_REQUIRED", false),
+		}),
+		flint.Version(), flint.Settings(),
 	)
 	if accessCfg != nil {
 		modules = append(modules, flintaccess.Module(*accessCfg))
@@ -458,6 +462,19 @@ func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, s
 	route.Get(signIn, sessions.Create(prefix, signIn, panel.URL("/"))).Name("login")
 	route.Post(signIn, func(r *web.Request) *web.Response { return sessions.Store(r, site) })
 	route.Post(signOut, func(r *web.Request) *web.Response { return sessions.Destroy(r, signIn) })
+
+	challenge := flint.TwoFactorChallenge[models.User](panel, flint.TwoFactorChallengeOptions{
+		RedirectTo: site,
+		LoginURL:   signIn,
+	})
+	challengePath := "/two-factor-challenge"
+	if site == "/site" {
+		challengePath = "/site/two-factor-challenge"
+	}
+	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
+		guest.Get(challengePath, challenge.Show).Name("two-factor.challenge")
+		guest.Post(challengePath, challenge.Submit)
+	})
 }
 
 func profileIdentity(r *web.Request) (flintprofile.Identity, error) {

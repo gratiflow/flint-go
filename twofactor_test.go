@@ -1,0 +1,575 @@
+package flint_test
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha1" // #nosec G505 -- RFC 6238 TOTP uses HMAC-SHA1.
+	"encoding/base32"
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/auth"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/hash"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/routing"
+	"go.laravel.com/schema"
+	"go.laravel.com/session"
+	"go.laravel.com/web"
+
+	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/resource"
+)
+
+type twoFactorUser struct {
+	ID            int64
+	Email         string
+	Password      string
+	RememberToken *string
+	TwoFactor     *crypt.Encrypted[auth.TwoFactorCredentials] `json:"-"`
+	Admin         bool
+}
+
+func (twoFactorUser) TableName() string          { return "users" }
+func (u twoFactorUser) AuthIdentifier() string   { return strconv.FormatInt(u.ID, 10) }
+func (u twoFactorUser) AuthPassword() string     { return u.Password }
+func (u twoFactorUser) TwoFactorAccount() string { return u.Email }
+func (u twoFactorUser) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+	return *u.RememberToken
+}
+
+func (u twoFactorUser) TwoFactorCredentials() *auth.TwoFactorCredentials {
+	if u.TwoFactor == nil {
+		return nil
+	}
+	return &u.TwoFactor.Value
+}
+
+func twoFactorClientFS(t *testing.T, extraPages ...string) fstest.MapFS {
+	t.Helper()
+	basePages := []string{
+		"Flint/Root", "Flint/Error", "Flint/Dashboard", "Flint/Settings/Index",
+		"Flint/Settings/Appearance", "Flint/Settings/Security", "Flint/Guest",
+		"Flint/Resources/Index", "Flint/Resources/Form",
+	}
+	pages := make([]string, 0, len(basePages)+len(extraPages))
+	pages = append(pages, basePages...)
+	pages = append(pages, extraPages...)
+	encodedPages, err := json.Marshal(pages)
+	if err != nil {
+		t.Fatalf("marshal manifest pages: %v", err)
+	}
+	manifest := fmt.Sprintf(`{
+		"client": "react", "contract": 9, "components": [],
+		"pages": %s,
+		"slots": ["flint.breadcrumbs", "flint.inbox", "flint.operations", "flint.search", "flint.sidebar",
+			"flint.theme", "flint.locale", "flint.profile", "flint.settings.appearance", "flint.settings.locale",
+			"flint.settings.theme"]
+	}`, string(encodedPages))
+	return fstest.MapFS{
+		"app.js":              {Data: []byte("// stub\n")},
+		"style.css":           {Data: []byte("/* stub */\n")},
+		"flint-manifest.json": {Data: []byte(manifest)},
+	}
+}
+
+func totpCodeForSecret(t *testing.T, secret string, at time.Time) string {
+	t.Helper()
+	raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatalf("decode totp secret: %v", err)
+	}
+	var counter [8]byte
+	binary.BigEndian.PutUint64(counter[:], uint64(at.Unix()/30))
+	mac := hmac.New(sha1.New, raw)
+	_, _ = mac.Write(counter[:])
+	sum := mac.Sum(nil)
+	offset := sum[len(sum)-1] & 0x0f
+	value := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
+	return fmt.Sprintf("%06d", value%1_000_000)
+}
+
+type parsedGuestDocument struct {
+	Screen   string `json:"screen"`
+	Language string `json:"language"`
+	View     struct {
+		Title   string   `json:"title"`
+		Message string   `json:"message"`
+		Info    string   `json:"info"`
+		QR      string   `json:"qr"`
+		Key     string   `json:"key"`
+		Codes   []string `json:"codes"`
+		Forms   []struct {
+			Action    string `json:"action"`
+			Operation string `json:"operation"`
+			Submit    string `json:"submit"`
+		} `json:"forms"`
+		Links []struct {
+			URL    string `json:"url"`
+			Label  string `json:"label"`
+			Button bool   `json:"button"`
+		} `json:"links"`
+	} `json:"view"`
+}
+
+var (
+	guestDocumentPattern  = regexp.MustCompile(`<script type="application/json" id="flint-document-data">(.*?)</script>`)
+	inertiaVersionPattern = regexp.MustCompile(`(?:&quot;|")version(?:&quot;|")\s*:\s*(?:&quot;|")([^"&]+)(?:&quot;|")`)
+)
+
+func extractInertiaVersion(t *testing.T, body string) string {
+	t.Helper()
+	match := inertiaVersionPattern.FindStringSubmatch(body)
+	if len(match) != 2 {
+		t.Fatalf("expected Inertia page version in response")
+	}
+	return match[1]
+}
+
+func parseGuestDocument(t *testing.T, body string) parsedGuestDocument {
+	t.Helper()
+	match := guestDocumentPattern.FindStringSubmatch(body)
+	if len(match) != 2 {
+		t.Fatalf("expected #flint-document-data script in HTML document, got body:\n%s", body)
+	}
+	var doc parsedGuestDocument
+	if err := json.Unmarshal([]byte(match[1]), &doc); err != nil {
+		t.Fatalf("unmarshal #flint-document-data: %v", err)
+	}
+	return doc
+}
+
+func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Module) (*laraveltest.Client, *flint.Panel) {
+	t.Helper()
+	admit := func(ctx context.Context, _ flint.Principal) error {
+		user := auth.User[twoFactorUser](ctx)
+		if user == nil || !user.Admin {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	modules := append(
+		flint.Shell(flint.Settings(), flint.Locale(), flint.TwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: required})),
+		extraModules...,
+	)
+	panel := flint.New(flint.Config{
+		ClientFS:  twoFactorClientFS(t),
+		LoginURL:  "/login",
+		Authorize: admit,
+	}, modules...)
+
+	opts := laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_NAME":       "Flint Test",
+			"APP_ENV":        "testing",
+			"APP_KEY":        crypt.GenerateKey(crypt.AES256CBC),
+			"APP_URL":        "http://127.0.0.1",
+			"DATABASE_URL":   "sqlite::memory:",
+			"SESSION_DRIVER": "database",
+			"BCRYPT_ROUNDS":  "4",
+		}),
+		Packages: []laravel.Package{panel},
+		Drivers:  []db.Driver{sqlite.Driver},
+		Middleware: func(m *laravel.Middleware, _ *config.Config) {
+			m.Web.Append(auth.Session[twoFactorUser]{})
+		},
+		Migrations: []db.Migration{
+			{Name: "2026_12_27_000001_create_users", Run: func(ctx context.Context) error {
+				return schema.Create(ctx, "users", func(table *schema.Blueprint) {
+					table.ID()
+					table.String("email").Unique()
+					table.String("password")
+					table.RememberToken()
+					table.Text("two_factor").Nullable()
+					table.Boolean("admin")
+				})
+			}},
+			{Name: "2026_12_27_000002_create_sessions", Run: session.CreateTable},
+		},
+		Routes: laravel.Routes{Web: func(route *routing.Router, _ *config.Config) {
+			route.Get("/login", func(*web.Request) *web.Response {
+				return web.HTML("login-page")
+			}).Name("login")
+			route.Post("/login", func(r *web.Request) *web.Response {
+				var form struct {
+					Email    string `json:"email"`
+					Password string `json:"password"`
+				}
+				if err := r.BindInto(&form); err != nil {
+					return web.Fail(err)
+				}
+				if err := auth.Attempt(r, form.Email, form.Password, false); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/admin")
+			})
+			route.Post("/logout", func(r *web.Request) *web.Response {
+				if err := auth.Logout(r); err != nil {
+					return web.Fail(err)
+				}
+				return web.Redirect("/login")
+			})
+			challenge := flint.TwoFactorChallenge[twoFactorUser](panel, flint.TwoFactorChallengeOptions{
+				RedirectTo: "/admin",
+				LoginURL:   "/login",
+			})
+			route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
+				guest.Get("/two-factor-challenge", challenge.Show).Name("two-factor.challenge")
+				guest.Post("/two-factor-challenge", challenge.Submit)
+			})
+		}},
+	}
+	app := laraveltest.New(t, opts)
+	app.Command("migrate --force").AssertSuccessful()
+	return app, panel
+}
+
+func seedTwoFactorUser(t *testing.T, ctx context.Context, email, password string, admin bool) twoFactorUser {
+	t.Helper()
+	var hashed string
+	if password != "" {
+		var err error
+		hashed, err = hash.Make(ctx, password)
+		if err != nil {
+			t.Fatalf("hash password: %v", err)
+		}
+	}
+	u := twoFactorUser{Email: email, Password: hashed, Admin: admin}
+	if err := model.Create(ctx, &u); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	return u
+}
+
+func TestTwoFactorConflictsWithIndependentAuthAndPresets(t *testing.T) {
+	t.Parallel()
+
+	// Preset option includes the host two-factor module.
+	preset := flint.BaseModules(flint.WithTwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: true}))
+	if !slices.Contains(moduleIDs(preset), "flint.two-factor") {
+		t.Fatalf("BaseModules(WithTwoFactor) missing flint.two-factor: %v", moduleIDs(preset))
+	}
+
+	// Combining adminauth.Module with flint.TwoFactor[U] must fail closed on startup.
+	panel := flint.New(flint.Config{
+		ClientFS: twoFactorClientFS(t),
+	}, flint.Shell(adminauth.Module(), flint.TwoFactor[twoFactorUser]())...)
+
+	_, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
+			"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "database",
+		}),
+		Packages: []laravel.Package{panel},
+		Drivers:  []db.Driver{sqlite.Driver},
+	})
+	if err == nil || !strings.Contains(err.Error(), "TwoFactor cannot be combined with adminauth.Module") {
+		t.Fatalf("expected mutual-exclusion error, got %v", err)
+	}
+
+	// Missing required Flint/Guest page in client bundle must fail closed.
+	incompleteFS := fstest.MapFS{
+		"app.js":    {Data: []byte("// stub\n")},
+		"style.css": {Data: []byte("/* stub */\n")},
+		"flint-manifest.json": {Data: []byte(`{
+			"client": "react", "contract": 9, "components": [],
+			"pages": ["Flint/Root", "Flint/Error", "Flint/Dashboard", "Flint/Settings/Index", "Flint/Settings/Security"],
+			"slots": ["flint.breadcrumbs", "flint.search", "flint.sidebar"]
+		}`)},
+	}
+	missingPagePanel := flint.New(flint.Config{
+		ClientFS:  incompleteFS,
+		LoginURL:  "/login",
+		Authorize: func(context.Context, flint.Principal) error { return nil },
+	}, flint.Shell(flint.Settings(), flint.TwoFactor[twoFactorUser]())...)
+
+	_, err = laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
+			"DATABASE_URL": "sqlite::memory:", "SESSION_DRIVER": "database",
+		}),
+		Packages: []laravel.Package{missingPagePanel},
+		Drivers:  []db.Driver{sqlite.Driver},
+	})
+	if err == nil || !strings.Contains(err.Error(), "Flint/Guest") {
+		t.Fatalf("expected missing Flint/Guest page error, got %v", err)
+	}
+}
+
+func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
+	t.Parallel()
+
+	app, _ := newTwoFactorTestApp(t, false)
+	seedTwoFactorUser(t, app.Context(), "staff@example.test", "secret-pass-123", true)
+
+	client := app.WithoutRedirects()
+	loginPage := client.Get("/login").AssertOK()
+	csrf := loginPage.Request.Session().Token()
+	client.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"staff@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/admin")
+
+	// 1. Disabled settings screen exposes no secrets.
+	settingsPage := client.Get("/admin/settings/two-factor").AssertOK()
+	settingsPage.AssertInertia("Flint/Settings/Security")
+	settingsPage.AssertProp("accountSecurity.title", "Two-factor authentication")
+	settingsPage.AssertProp("accountSecurity.activeSettingsUrl", "/admin/settings/two-factor")
+	csrf = settingsPage.Request.Session().Token()
+
+	// 2. Wrong password is rejected with 422.
+	wrongPwd := client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"wrong-password"},
+	})
+	wrongPwd.AssertStatus(http.StatusUnprocessableEntity)
+	wrongPwd.AssertProp("accountSecurity.message", "The provided password is incorrect.")
+
+	// 3. Correct password starts setup and redirects to document-boundary setup page.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"secret-pass-123"},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+
+	// 4. X-Inertia visit to /setup (even with matching asset version) forces full document reload via inertia.Location (409).
+	inertiaVersion := extractInertiaVersion(t, settingsPage.Body)
+	inertiaSetup := client.WithHeader("X-Inertia", "true").
+		WithHeader("X-Inertia-Version", inertiaVersion).
+		Get("/admin/settings/two-factor/setup")
+	inertiaSetup.AssertStatus(http.StatusConflict)
+	if loc := inertiaSetup.Header.Get("X-Inertia-Location"); loc != "/admin/settings/two-factor/setup" {
+		t.Fatalf("expected X-Inertia-Location to setup path, got %q", loc)
+	}
+
+	// 5. Full document GET /setup renders private Flint/Guest with PNG QR + Base32 key (no SVG, no csrf-native.js).
+	setupRes := client.Get("/admin/settings/two-factor/setup").AssertOK()
+	if cc := setupRes.Header.Get("Cache-Control"); !strings.Contains(cc, "no-store") {
+		t.Fatalf("expected private no-store cache control, got %q", cc)
+	}
+	if ref := setupRes.Header.Get("Referrer-Policy"); ref != "no-referrer" {
+		t.Fatalf("expected no-referrer policy, got %q", ref)
+	}
+	body := setupRes.Body
+	if strings.Contains(body, "csrf-native.js") {
+		t.Fatalf("host-auth document must not reference independent csrf-native.js")
+	}
+	if strings.Contains(body, "<svg") {
+		t.Fatalf("setup QR must be PNG data URL, not inline SVG")
+	}
+	setupDoc := parseGuestDocument(t, body)
+	if !strings.HasPrefix(setupDoc.View.QR, "data:image/png;base64,") {
+		t.Fatalf("expected PNG data URL QR, got %q", setupDoc.View.QR)
+	}
+	if len(setupDoc.View.Key) < 16 {
+		t.Fatalf("expected Base32 setup key, got %q", setupDoc.View.Key)
+	}
+	csrf = setupRes.Request.Session().Token()
+
+	// 6. Invalid verification code returns 422 while preserving QR + key.
+	badCode := client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"confirm"}, "code": {"000000"},
+	})
+	badCode.AssertStatus(http.StatusUnprocessableEntity)
+	badDoc := parseGuestDocument(t, badCode.Body)
+	if badDoc.View.Key != setupDoc.View.Key {
+		t.Fatalf("expected setup key preserved on invalid code retry")
+	}
+
+	// 7. Valid 6-digit TOTP confirms setup and returns document-boundary recovery codes.
+	validCode := totpCodeForSecret(t, setupDoc.View.Key, time.Now())
+	confirmRes := client.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"confirm"}, "code": {validCode},
+	}).AssertOK()
+	if ref := confirmRes.Header.Get("Referrer-Policy"); ref != "no-referrer" {
+		t.Fatalf("expected no-referrer on recovery codes document, got %q", ref)
+	}
+	confirmDoc := parseGuestDocument(t, confirmRes.Body)
+	if len(confirmDoc.View.Codes) != 8 {
+		t.Fatalf("expected 8 recovery codes, got %d", len(confirmDoc.View.Codes))
+	}
+
+	// 8. Settings page shows enabled status + count, NEVER any recovery code in props.
+	enabledPage := client.Get("/admin/settings/two-factor").AssertOK()
+	enabledBody := enabledPage.Body
+	for _, code := range confirmDoc.View.Codes {
+		if strings.Contains(enabledBody, code) {
+			t.Fatalf("recovery code %q leaked into Inertia settings page", code)
+		}
+	}
+	csrf = enabledPage.Request.Session().Token()
+
+	// 9. X-Inertia POST to view_codes is rejected fail-closed (400).
+	client.WithHeader("X-Inertia", "true").Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"view_codes"}, "current": {"secret-pass-123"},
+	}).AssertStatus(http.StatusBadRequest)
+
+	// 10. Native POST view_codes renders all 8 codes at document boundary.
+	viewRes := client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"view_codes"}, "current": {"secret-pass-123"},
+	}).AssertOK()
+	viewDoc := parseGuestDocument(t, viewRes.Body)
+	if !slices.Equal(viewDoc.View.Codes, confirmDoc.View.Codes) {
+		t.Fatalf("view_codes mismatch: got %v, want %v", viewDoc.View.Codes, confirmDoc.View.Codes)
+	}
+
+	// 11. Regenerate recovery codes replaces all 8 codes.
+	regenRes := client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"regenerate_codes"}, "current": {"secret-pass-123"},
+	}).AssertOK()
+	regenDoc := parseGuestDocument(t, regenRes.Body)
+	if len(regenDoc.View.Codes) != 8 || slices.Equal(regenDoc.View.Codes, confirmDoc.View.Codes) {
+		t.Fatalf("expected 8 fresh recovery codes, got %v", regenDoc.View.Codes)
+	}
+	recoveryCode := regenDoc.View.Codes[0]
+
+	// 12. Logout and sign in again -> redirected to branded /two-factor-challenge.
+	client.Post("/logout", url.Values{"_token": {csrf}}).AssertRedirect("/login")
+	loginPage = client.Get("/login").AssertOK()
+	csrf = loginPage.Request.Session().Token()
+	client.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"staff@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/two-factor-challenge")
+
+	challengePage := client.Get("/two-factor-challenge").AssertOK()
+	challengeDoc := parseGuestDocument(t, challengePage.Body)
+	if challengeDoc.View.Title != "Two-step verification" {
+		t.Fatalf("unexpected challenge title: %q", challengeDoc.View.Title)
+	}
+	csrf = challengePage.Request.Session().Token()
+
+	// Invalid challenge code returns 422.
+	client.Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {"invalid-code"},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+
+	// Valid recovery code completes challenge and logs user into /admin.
+	client.Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {recoveryCode},
+	}).AssertRedirect("/admin")
+
+	// Remaining recovery codes should now be 7.
+	afterChallenge := client.Get("/admin/settings/two-factor").AssertOK()
+	if !strings.Contains(afterChallenge.Body, "Unused recovery codes remaining: 7.") {
+		t.Fatalf("expected 7 remaining recovery codes after spending one")
+	}
+	csrf = afterChallenge.Request.Session().Token()
+
+	// 13. Disable 2FA with current password succeeds when Required is false.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"disable"}, "current": {"secret-pass-123"},
+	}).AssertRedirect("/admin/settings/two-factor")
+
+	disabledPage := client.Get("/admin/settings/two-factor").AssertOK()
+	if !strings.Contains(disabledPage.Body, "Two-factor authentication is not enabled.") {
+		t.Fatalf("expected disabled status after disabling 2FA")
+	}
+}
+
+func TestTwoFactorRequiredGateAndSSOOnlyAndRolePreview(t *testing.T) {
+	t.Parallel()
+
+	// Non-staff user still gets 403, never redirected to 2FA setup.
+	regularApp, _ := newTwoFactorTestApp(t, true)
+	seedTwoFactorUser(t, regularApp.Context(), "regular@example.test", "secret-pass-123", false)
+	regular := regularApp.WithoutRedirects()
+	csrf := regular.Get("/login").AssertOK().Request.Session().Token()
+	regular.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"regular@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/admin")
+	regular.Get("/admin").AssertStatus(http.StatusForbidden)
+
+	// Staff without local password sees clear guidance and POST enable fails closed.
+	ssoApp, _ := newTwoFactorTestApp(t, true)
+	ssoUser := seedTwoFactorUser(t, ssoApp.Context(), "sso@example.test", "", true)
+	ssoClient := ssoApp.ActingAs(&ssoUser).WithoutRedirects()
+	ssoPage := ssoClient.Get("/admin/settings/two-factor").AssertOK()
+	if !strings.Contains(ssoPage.Body, "Set a local account password before managing two-factor authentication here.") {
+		t.Fatalf("expected SSO-only password guidance")
+	}
+	csrf = ssoPage.Request.Session().Token()
+	ssoClient.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"anything"},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+
+	// Staff user with password but no 2FA is redirected on GET and rejected with 403 on JSON/non-GET.
+	staffApp, _ := newTwoFactorTestApp(t, true)
+	seedTwoFactorUser(t, staffApp.Context(), "staff@example.test", "secret-pass-123", true)
+	staff := staffApp.WithoutRedirects()
+	csrf = staff.Get("/login").AssertOK().Request.Session().Token()
+	staff.Post("/login", url.Values{
+		"_token": {csrf}, "email": {"staff@example.test"}, "password": {"secret-pass-123"},
+	}).AssertRedirect("/admin")
+
+	staff.Get("/admin").AssertRedirect("/admin/settings/two-factor")
+	staff.WithHeader("X-Inertia", "true").Get("/admin").AssertStatus(http.StatusConflict)
+	staff.WithHeader("Accept", "application/json").Get("/admin").AssertStatus(http.StatusForbidden)
+
+	// Enable pending setup -> gate redirects directly to /settings/two-factor/setup.
+	csrf = staff.Get("/admin/settings/two-factor").AssertOK().Request.Session().Token()
+	staff.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"enable"}, "current": {"secret-pass-123"},
+	}).AssertRedirect("/admin/settings/two-factor/setup")
+	staff.Get("/admin").AssertRedirect("/admin/settings/two-factor/setup")
+
+	// Confirm setup -> panel root opens cleanly and disabling is forbidden.
+	setupRes := staff.Get("/admin/settings/two-factor/setup").AssertOK()
+	setupDoc := parseGuestDocument(t, setupRes.Body)
+	csrf = setupRes.Request.Session().Token()
+	code := totpCodeForSecret(t, setupDoc.View.Key, time.Now())
+	staff.Post("/admin/settings/two-factor/setup", url.Values{
+		"_token": {csrf}, "action": {"confirm"}, "code": {code},
+	}).AssertOK()
+
+	staff.Get("/admin").AssertOK()
+
+	settingsPage := staff.Get("/admin/settings/two-factor").AssertOK()
+	csrf = settingsPage.Request.Session().Token()
+	staff.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"disable"}, "current": {"secret-pass-123"},
+	}).AssertStatus(http.StatusForbidden)
+
+	// Role Preview (read-only) must block host two-factor settings and mutations.
+	ownerPrincipal := flint.Principal{Namespace: "laravel", Subject: "1"}
+	accessCfg := access.Config{
+		Headless:        true,
+		RefreshInterval: time.Hour,
+		Source: &accessFixtureSource{snapshot: access.Snapshot{
+			Generation: 1,
+			Members:    []flint.Principal{ownerPrincipal},
+			Superusers: []flint.Principal{ownerPrincipal},
+			Roles: []access.Role{
+				{ID: "viewer", Name: "Viewer"},
+			},
+		}},
+	}
+	roleApp, rolePanel := newTwoFactorTestApp(t, false, access.Module(accessCfg), flint.RolePreview())
+	if err := rolePanel.Access().Start(roleApp.Context()); err != nil {
+		t.Fatalf("start access: %v", err)
+	}
+	t.Cleanup(rolePanel.Access().Stop)
+	waitForAccess(t, rolePanel)
+
+	admin := seedTwoFactorUser(t, roleApp.Context(), "rp@example.test", "secret-pass-123", true)
+	previewClient := roleApp.ActingAs(&admin).WithoutRedirects()
+	previewRedirect := previewClient.Get("/admin/access/preview?role=viewer").AssertStatus(http.StatusFound)
+	previewBase := previewRedirect.Header.Get("Location")
+	previewClient.Get(previewBase + "/settings/two-factor").AssertNotFound()
+	previewClient.Get(previewBase + "/settings/two-factor/setup").AssertNotFound()
+}

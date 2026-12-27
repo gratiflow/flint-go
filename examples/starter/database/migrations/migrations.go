@@ -45,6 +45,17 @@ var All = []db.Migration{
 			table.String("name_english").Length(255).Default("")
 		})
 	}},
+	{Name: "2026_12_27_100000_add_users_two_factor", Run: addUsersTwoFactor},
+}
+
+func addUsersTwoFactor(ctx context.Context) error {
+	exists, err := schema.HasColumn(ctx, "users", "two_factor")
+	if err != nil || exists {
+		return err
+	}
+	return schema.Alter(ctx, "users", func(table *schema.Blueprint) {
+		table.Text("two_factor").Nullable()
+	})
 }
 
 func createUsers(ctx context.Context) error {

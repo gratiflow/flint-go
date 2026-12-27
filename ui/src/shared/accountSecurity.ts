@@ -1,5 +1,7 @@
 export interface AccountSecurityView {
   action: string
+  title?: string
+  activeSettingsUrl?: string
   message?: string
   lockedMessage?: string
   loginUrl?: string
@@ -8,6 +10,7 @@ export interface AccountSecurityView {
     id: string
     title: string
     text?: string[]
+    links?: Array<{ url: string; label: string; secondary?: boolean }>
     inputs?: Array<{
       name: string
       label: string

@@ -101,26 +101,30 @@ func (p *Panel) loadClientBundle(env config.Environment) (clientBundle, error) {
 // the application environment is config.Local, and the dev server hot file is active.
 // Outside APP_ENV=local it always returns empty HTML (fail-closed).
 func (h *panelHandler) viteDevTags(ctx context.Context) (template.HTML, error) {
-	if h.config.Vite == nil {
+	return h.panel.viteDevTags(ctx)
+}
+
+func (p *Panel) viteDevTags(ctx context.Context) (template.HTML, error) {
+	if p.config.Vite == nil {
 		return "", nil
 	}
 	cfg, ok := safeAppConfig(ctx)
 	if !ok || cfg.App.Env != config.Local {
 		return "", nil
 	}
-	if _, running := h.config.Vite.HotURL(); !running {
+	if _, running := p.config.Vite.HotURL(); !running {
 		return "", nil
 	}
-	entries := h.config.ViteEntries
+	entries := p.config.ViteEntries
 	if len(entries) == 0 {
 		entries = []string{"app.ts"}
 	}
-	tags, err := h.config.Vite.Tags(ctx, entries...)
+	tags, err := p.config.Vite.Tags(ctx, entries...)
 	if err != nil {
 		return "", err
 	}
-	if h.config.Client == React {
-		if refresh := h.config.Vite.ReactRefresh(ctx); refresh != "" {
+	if p.config.Client == React {
+		if refresh := p.config.Vite.ReactRefresh(ctx); refresh != "" {
 			tags = refresh + "\n" + tags
 		}
 	}

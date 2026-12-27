@@ -10,8 +10,14 @@ import (
 )
 
 func totpSetupQR(email, secret string) template.URL {
+	return RenderTOTPQR(adminauth.TOTPURL(email, secret))
+}
+
+// RenderTOTPQR encodes an otpauth URI as a base64 PNG data URL suitable for
+// document-boundary setup views without emitting inline SVG markup.
+func RenderTOTPQR(otpAuthURL string) template.URL {
 	const qrSize = 256
-	pngData, err := qrcode.Encode(adminauth.TOTPURL(email, secret), qrcode.Medium, qrSize)
+	pngData, err := qrcode.Encode(otpAuthURL, qrcode.Medium, qrSize)
 	if err != nil {
 		return ""
 	}

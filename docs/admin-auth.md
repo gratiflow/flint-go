@@ -122,7 +122,16 @@ panel := flint.New(cfg, flint.Shell(login)...)
 Start with the [independent application](installation.md#new-project-without-a-site-login).
 Try a password, then request a protected page before finishing TOTP
 setup. Access should remain pending. Complete the challenge and check
-the page again. A site using its own login still enforces its own MFA.
+the page again. A site using its own Laravel Go session login can
+install [`flint.TwoFactor[U]`](host-application.md#host-session-two-factor-authentication)
+and `flint.TwoFactorChallenge[U]` instead of `adminauth.Module`:
+
+| Mode | Module | Backing store | Features |
+| --- | --- | --- | --- |
+| Independent admin auth | `adminauth.Module(...)` | `flint_admin_factors` + hashed `flint_admin_codes` | TOTP + email OTP, `MFAOptional` / `MFARequired`, owner recovery, SSO |
+| Host session auth | `flint.TwoFactor[U](...)` | Encrypted `users.two_factor` (`go.laravel.com/auth`) | TOTP + 8 recovery codes, optional `Required: true` panel gate, `flint.TwoFactorChallenge[U]` |
+
+The two modes are mutually exclusive per panel; combining them fails closed at startup.
 
 The policies are `off` (default), `optional` and `required`. TOTP and saved
 one-use recovery codes work without mail. The host may explicitly allow a

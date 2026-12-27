@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/appearance"
@@ -59,6 +60,7 @@ type panelOperations struct {
 	searchProviders      []SearchProvider
 	resources            map[string]laravelmodel.Compiled
 	access               accessState
+	hostTwoFactorGate    func(r *web.Request, routePath string, isAPIOrFile bool) *web.Response
 }
 
 func (p *Panel) registerServices(registrar *laravel.Registrar, ops *panelOperations) {

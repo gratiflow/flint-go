@@ -147,12 +147,12 @@ QueueHealthConfig configures a QueueHealthSource that monitors queue depth and l
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/monitor/queue_health.go#L24) | `string` ID uniquely identifies this HealthSource (defaults to "queues"). |
-| [`Title`](../../internal/modules/monitor/queue_health.go#L26) | `string` Title labels the source on the Health page (defaults to "Queues"). |
-| [`WarnLag`](../../internal/modules/monitor/queue_health.go#L29) | `time.Duration` WarnLag marks a queue with pending work older than WarnLag as HealthWarning. Zero defaults to 2 minutes. |
-| [`FailLag`](../../internal/modules/monitor/queue_health.go#L32) | `time.Duration` FailLag marks a queue with pending work older than FailLag as HealthFailed. Zero defaults to 10 minutes (below the 15-minute import confirmation window). |
-| [`Targets`](../../internal/modules/monitor/queue_health.go#L34) | `[]QueueTarget` Targets lists native Laravel queues to inspect. |
-| [`Snapshots`](../../internal/modules/monitor/queue_health.go#L36) | `[]QueueSnapshotSource` Snapshots lists optional host-owned queue snapshot sources to inspect. |
+| [`ID`](../../internal/modules/monitor/queue_health.go#L25) | `string` ID uniquely identifies this HealthSource (defaults to "queues"). |
+| [`Title`](../../internal/modules/monitor/queue_health.go#L27) | `string` Title labels the source on the Health page (defaults to "Queues"). |
+| [`WarnLag`](../../internal/modules/monitor/queue_health.go#L30) | `time.Duration` WarnLag marks a queue with pending work older than WarnLag as HealthWarning. Zero defaults to 2 minutes. |
+| [`FailLag`](../../internal/modules/monitor/queue_health.go#L33) | `time.Duration` FailLag marks a queue with pending work older than FailLag as HealthFailed. Zero defaults to 10 minutes (below the 15-minute import confirmation window). |
+| [`Targets`](../../internal/modules/monitor/queue_health.go#L35) | `[]QueueTarget` Targets lists native Laravel queues to inspect. |
+| [`Snapshots`](../../internal/modules/monitor/queue_health.go#L37) | `[]QueueSnapshotSource` Snapshots lists optional host-owned queue snapshot sources to inspect. |
 
 ### QueueOptions
 

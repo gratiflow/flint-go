@@ -112,6 +112,46 @@ laravel.Run(options)
 доменным Go-пакетам и ограничивайте параллельность сборки на небольших VPS —
 подробнее в разделе [Масштабирование панелей с большим числом ресурсов](resources.md#масштабирование-панелей-с-большим-числом-ресурсов).
 
+## Двухфакторная аутентификация хоста (`flint.TwoFactor[U]`)
+
+Если пользовательская модель `models.User` реализует
+`auth.TwoFactorAuthenticatable` и хост использует `auth.Session[models.User]{}`,
+подключите `flint.TwoFactor[models.User](...)` (или пресетную опцию
+`flint.WithTwoFactor[models.User](...)` для `BaseModules` / `FullModules`),
+чтобы управлять 2FA прямо в разделе **Настройки → Двухфакторная аутентификация**:
+
+```go
+panel := flint.New(cfg, flint.BaseModules(
+    flint.WithTwoFactor[models.User](flint.TwoFactorConfig{
+        Required: false, // true — обязательная настройка 2FA перед входом в панель
+    }),
+)...)
+```
+
+Для хостового маршрута `"two-factor.challenge"` можно использовать готовые
+брендированные обработчики `flint.TwoFactorChallenge[U]`:
+
+```go
+challenge := flint.TwoFactorChallenge[models.User](panel, flint.TwoFactorChallengeOptions{
+    RedirectTo: panel.URL("/"),
+    LoginURL:   "/login",
+})
+route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
+    guest.Get("/two-factor-challenge", challenge.Show).Name("two-factor.challenge")
+    guest.Post("/two-factor-challenge", challenge.Submit)
+})
+```
+
+- Чувствительные действия подтверждают текущий пароль прямо в форме через
+  нативный `auth.ConfirmPassword`.
+- QR-код (PNG data URL без встроенного SVG), ручной Base32-ключ и резервные
+  коды рендерятся только на document-boundary экранах
+  (`Cache-Control: private, no-store`, `Referrer-Policy: no-referrer`) и
+  никогда не попадают в Inertia props или историю браузера.
+- `flint.TwoFactor[U]` предназначен только для host-auth; одновременное
+  подключение с `adminauth.Module` отклоняется fail-closed на старте (у
+  независимой аутентификации есть собственный MFA).
+
 ## Когда добавлять роли (`access.Module`)
 
 На старте достаточно собственной политики `Authorize` и `.Policy(...)`. Когда

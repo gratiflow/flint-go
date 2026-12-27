@@ -1091,6 +1091,7 @@ export const russianMessages: Record<string, string> = {
   'Search pages': 'Поиск страниц',
   'Security': 'Безопасность',
   'Account security': 'Безопасность аккаунта',
+  'Two-factor authentication': 'Двухфакторная аутентификация',
   'Settings': 'Настройки',
   'Sign out': 'Выйти',
   'Solid color': 'Сплошной цвет',

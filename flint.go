@@ -40,6 +40,7 @@ import (
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
 	admincrud "github.com/gratiflow/flint-go/internal/modules/crud"
 	"github.com/gratiflow/flint-go/internal/modules/dashboard"
+	"github.com/gratiflow/flint-go/internal/modules/hosttwofactor"
 	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
 	"github.com/gratiflow/flint-go/internal/modules/projectappearance"
 	"github.com/gratiflow/flint-go/internal/modules/search"
@@ -967,6 +968,8 @@ func runBuiltinBeforeCompile(ctx *compileContext) error {
 		return compileAuditBefore(ctx)
 	case "flint.model-fields":
 		return compileModelFieldsBefore(ctx)
+	case hosttwofactor.ModuleID:
+		return compileHostTwoFactorBefore(ctx)
 	default:
 		return nil
 	}
@@ -1025,6 +1028,10 @@ func runAfterCompileHooks(ctx *compileContext) error {
 			}
 		case "flint.inbox":
 			if err := compileInboxAfter(ctx); err != nil {
+				return err
+			}
+		case hosttwofactor.ModuleID:
+			if err := compileHostTwoFactorAfter(ctx); err != nil {
 				return err
 			}
 		}

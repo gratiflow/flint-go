@@ -184,6 +184,11 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		}()
 	}
 	if panelAuthorized {
+		if gate := h.operations.hostTwoFactorGate; gate != nil {
+			if blocked := gate(r, route.Path, panelweb.IsAPIRoute(route.Route) || panelweb.IsFileRoute(route.Route)); blocked != nil {
+				return blocked
+			}
+		}
 		err = checkRouteFeatureAndAccess(r, route)
 	}
 	switch {

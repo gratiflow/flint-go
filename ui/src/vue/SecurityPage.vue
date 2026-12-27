@@ -15,8 +15,9 @@ watchPostEffect(() => {
 </script>
 
 <template>
-  <SettingsFrame v-bind="props" :title="accountSection === 'account' ? 'Account' : 'Security'"
-                 :account-section="accountSection ?? 'security'">
+  <SettingsFrame v-bind="props" :title="accountSecurity.title || (accountSection === 'account' ? 'Account' : 'Security')"
+                 :account-section="accountSecurity.activeSettingsUrl ? undefined : (accountSection ?? 'security')"
+                 :active-settings-url="accountSecurity.activeSettingsUrl">
     <section class="flint-security-content" aria-labelledby="flint-settings-section">
       <div class="security-account">
         <p v-if="accountSecurity.message" class="security-message" role="status">{{ accountSecurity.message }}</p>
@@ -27,7 +28,11 @@ watchPostEffect(() => {
           <h2 :id="section.id">{{ section.title }}</h2>
           <p v-for="(paragraph, index) in section.text" :key="paragraph"
              :class="{ 'security-current-email': section.id === 'security-email-heading' && index === 0 }">{{ paragraph }}</p>
-          <form v-if="section.buttons?.length" class="security-form" method="post" :action="accountSecurity.action">
+          <div v-if="section.links?.length" class="security-links">
+            <a v-for="link in section.links" :key="link.url + link.label" class="flint-button security-action"
+               :class="{ 'flint-button-secondary': link.secondary }" :href="link.url">{{ link.label }}</a>
+          </div>
+          <form v-if="section.buttons?.length" class="security-form" method="post" :action="accountSecurity.action" :aria-labelledby="section.id">
             <input type="hidden" name="_token" :value="csrfToken()" autocomplete="off">
             <template v-for="input in section.inputs" :key="input.name">
               <label>{{ input.label }}
@@ -38,7 +43,7 @@ watchPostEffect(() => {
               <small v-if="input.hint" class="auth-field-hint" :id="`${section.id}-${input.name}-hint`">{{ input.hint }}</small>
             </template>
             <div class="security-actions">
-              <button v-for="button in section.buttons" :key="button.action" class="security-action"
+              <button v-for="button in section.buttons" :key="button.action" type="submit" class="security-action"
                       :class="{ 'security-action--secondary': button.secondary }" name="action" :value="button.action">{{ button.label }}</button>
             </div>
           </form>
