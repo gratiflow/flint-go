@@ -148,21 +148,21 @@ Options controls the history projection and policies of one resource.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowRestore`](../../internal/laravelmodel/history.go#L152) | `AllowRestore() *Options[T]` AllowRestore enables restoration of eligible fields on a versioned model. |
-| [`AuthorizeArchivedRow`](../../internal/laravelmodel/history.go#L106) | `AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *Options[T]` AuthorizeArchivedRow lets the host approve historical values of removed child rows. Active rows always require the repeater's current list policy. |
-| [`AuthorizeRestore`](../../internal/laravelmodel/history.go#L158) | `AuthorizeRestore(fn func(context.Context, T) error) *Options[T]` AuthorizeRestore supplies the additional policy for version restoration. |
-| [`AuthorizeView`](../../internal/laravelmodel/history.go#L146) | `AuthorizeView(fn func(context.Context, T) error) *Options[T]` AuthorizeView adds the history permission to the existing detail checks. |
-| [`BatchVersions`](../../internal/laravelmodel/history.go#L128) | `BatchVersions() *Options[T]` BatchVersions buffers projected entries during import, batch edit and fixed-value bulk updates. All entries are persisted in the same transaction as the mutations. Leave this disabled when hooks or policies need to read previous rows' history before the operation has finished. |
+| [`AllowRestore`](../../internal/laravelmodel/history.go#L153) | `AllowRestore() *Options[T]` AllowRestore enables restoration of eligible fields on a versioned model. |
+| [`AuthorizeArchivedRow`](../../internal/laravelmodel/history.go#L77) | `AuthorizeArchivedRow(fn func(context.Context, T, string, string) error) *Options[T]` AuthorizeArchivedRow lets the host approve historical values of removed child rows. Active rows always require the repeater's current list policy. |
+| [`AuthorizeRestore`](../../internal/laravelmodel/history.go#L159) | `AuthorizeRestore(fn func(context.Context, T) error) *Options[T]` AuthorizeRestore supplies the additional policy for version restoration. |
+| [`AuthorizeView`](../../internal/laravelmodel/history.go#L137) | `AuthorizeView(fn func(context.Context, T) error) *Options[T]` AuthorizeView adds the history permission to the existing detail checks. |
+| [`BatchVersions`](../../internal/laravelmodel/history.go#L109) | `BatchVersions() *Options[T]` BatchVersions buffers projected entries during import, batch edit and fixed-value bulk updates. All entries are persisted in the same transaction as the mutations. Leave this disabled when hooks or policies need to read previous rows' history before the operation has finished. |
 | [`ConnectionName`](../../internal/laravelmodel/history_connection.go#L21) | `ConnectionName(name string) *Options[T]` ConnectionName assigns a diagnostic label. It never selects a database. |
 | [`ExternalSource`](../../internal/laravelmodel/history_external.go#L62) | `ExternalSource(source Source) *Options[T]` ExternalSource binds a read-only external history source to this resource. Flint does not write mutations to an external source and does not require Config.Journal. |
-| [`Fields`](../../internal/laravelmodel/history.go#L87) | `Fields(keys ...string) *Options[T]` Fields permits snapshots of the named readable public scalar fields. |
+| [`Fields`](../../internal/laravelmodel/history.go#L58) | `Fields(keys ...string) *Options[T]` Fields permits snapshots of the named readable public scalar fields. |
 | [`IsExternal`](../../internal/laravelmodel/history_external.go#L68) | `IsExternal() bool` IsExternal reports whether history is served from a host-owned ExternalSource. |
-| [`Mask`](../../internal/laravelmodel/history.go#L93) | `Mask(keys ...string) *Options[T]` Mask replaces the specified tracked fields before they reach storage. |
-| [`Repeaters`](../../internal/laravelmodel/history.go#L99) | `Repeaters(keys ...string) *Options[T]` Repeaters includes the declared detail fields of named owned collections. |
-| [`Scope`](../../internal/laravelmodel/history.go#L140) | `Scope(fn func(context.Context, T) (string, error)) *Options[T]` Scope binds events to a stable host partition when Flint Access is absent. |
-| [`TrackActions`](../../internal/laravelmodel/history.go#L119) | `TrackActions() *Options[T]` TrackActions includes the registered action key, never its submitted form. |
-| [`TrackViews`](../../internal/laravelmodel/history.go#L134) | `TrackViews() *Options[T]` TrackViews opts into explicit detail-open events, without logging list reads. |
-| [`TransactionalWriters`](../../internal/laravelmodel/history.go#L113) | `TransactionalWriters() *Options[T]` TransactionalWriters confirms that every custom writer uses the current transaction, returns database errors and updates the supplied model. |
+| [`Mask`](../../internal/laravelmodel/history.go#L64) | `Mask(keys ...string) *Options[T]` Mask replaces the specified tracked fields before they reach storage. |
+| [`Repeaters`](../../internal/laravelmodel/history.go#L70) | `Repeaters(keys ...string) *Options[T]` Repeaters includes the declared detail fields of named owned collections. |
+| [`Scope`](../../internal/laravelmodel/history.go#L121) | `Scope(fn func(context.Context, T) (string, error)) *Options[T]` Scope binds events to a stable host partition when Flint Access is absent. |
+| [`TrackActions`](../../internal/laravelmodel/history.go#L100) | `TrackActions() *Options[T]` TrackActions includes the registered action key, never its submitted form. |
+| [`TrackViews`](../../internal/laravelmodel/history.go#L115) | `TrackViews() *Options[T]` TrackViews opts into explicit detail-open events, without logging list reads. |
+| [`TransactionalWriters`](../../internal/laravelmodel/history.go#L94) | `TransactionalWriters() *Options[T]` TransactionalWriters confirms that every custom writer uses the current transaction, returns database errors and updates the supplied model. |
 | [`When`](../../internal/laravelmodel/history_connection.go#L28) | `When(include func(context.Context, string, string) bool) *Options[T]` When filters ordinary updates, link events and views. Lifecycle events and version restores always remain in the journal. |
 
 ### Page

@@ -214,3 +214,96 @@ func TestQueueHealthGuardsNilReaderAndMissingQueueContext(t *testing.T) {
 		t.Fatalf("expected failed status for nil snapshot reader, got %+v", results[1])
 	}
 }
+
+func TestQueueHealthSourceDistinguishesUnknownFromZero(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	var zero int64
+	var neg int64 = -1
+	var activeTwo int64 = 2
+
+	src := monitor.QueueHealthSource(monitor.QueueHealthConfig{
+		ID:      "partial-snapshots",
+		Title:   "Partial Snapshots",
+		WarnLag: 2 * time.Minute,
+		FailLag: 10 * time.Minute,
+		Snapshots: []monitor.QueueSnapshotSource{
+			{
+				Backend: "Outbox",
+				Title:   "EmptySnapshot",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "NegativeCounts",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{Ready: &neg, Active: &neg}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "ReadyOnly",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{Ready: &zero}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "ActiveOnly",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{Active: &activeTwo}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "LagOnlyHealthy",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{OldestEligibleAt: now.Add(-30 * time.Second)}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "LagOnlyWarn",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{OldestEligibleAt: now.Add(-5 * time.Minute)}, nil
+				},
+			},
+			{
+				Backend: "Outbox",
+				Title:   "LagOnlyFail",
+				Read: func(context.Context) (monitor.QueueSnapshot, error) {
+					return monitor.QueueSnapshot{OldestEligibleAt: now.Add(-15 * time.Minute)}, nil
+				},
+			},
+		},
+	})
+
+	results, err := src.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		status  monitor.HealthStatus
+		snippet string
+	}{
+		{monitor.HealthSkipped, "no metrics"},
+		{monitor.HealthSkipped, "no metrics"},
+		{monitor.HealthOK, "0 pending, active unknown"},
+		{monitor.HealthOK, "pending unknown, 2 active"},
+		{monitor.HealthOK, "counts unknown"},
+		{monitor.HealthWarning, "Oldest job waiting"},
+		{monitor.HealthFailed, "Oldest job waiting"},
+	}
+	if len(results) != len(want) {
+		t.Fatalf("got %d results, want %d", len(results), len(want))
+	}
+	for i, w := range want {
+		if results[i].Status != w.status || !strings.Contains(results[i].Summary, w.snippet) {
+			t.Errorf("result[%d] (%s): got status=%q summary=%q, want status=%q containing %q",
+				i, results[i].Label, results[i].Status, results[i].Summary, w.status, w.snippet)
+		}
+	}
+}

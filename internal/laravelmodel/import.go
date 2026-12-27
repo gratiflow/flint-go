@@ -12,10 +12,12 @@ import (
 
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/panelstore"
+	"github.com/gratiflow/flint-go/internal/recordupdate"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/telemetry"
 )
@@ -40,11 +42,6 @@ type importColumn struct {
 	decimalMoney bool
 }
 
-type importEngine interface {
-	Importable
-	bindImportTargets(resources map[string]Compiled) error
-}
-
 type importConfig struct {
 	observer              telemetry.ImportObserver
 	derivedSlugs          []slugPlan
@@ -67,13 +64,12 @@ type importConfig struct {
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
 type ImportOptions[T any] struct {
-	cfg  importConfig
-	bind func(*store[T]) (importEngine, error)
+	cfg importConfig
 }
 
 // Import opts in to an authorized spreadsheet preview.
 func Import[T any]() *ImportOptions[T] {
-	return &ImportOptions[T]{bind: bindModelImporter[T]}
+	return &ImportOptions[T]{}
 }
 
 // Observe measures reads, batch validation and writes for this import.
@@ -182,15 +178,409 @@ func (s *store[T]) bindImport() error {
 	if s.options.Import == nil {
 		return nil
 	}
-	if s.options.Import.bind == nil {
-		return errors.New("import options must be created with operations.Import")
+	cfg := s.options.Import.cfg
+	if err := cfg.compile(
+		reflect.TypeFor[T](), s.fields, s.slugs, s.HasReactiveForm(), s.descriptor.Versioned, s.HasJournalHistory(),
+	); err != nil {
+		return err
 	}
-	importer, err := s.options.Import.bind(s)
+	relKeys := make([]string, len(s.relations))
+	relSources := make([]any, len(s.relations))
+	relNames := make([]string, len(s.relations))
+	for i, r := range s.relations {
+		relKeys[i] = r.field.field.Key
+		relSources[i] = r.source
+		if i < len(s.options.Relations) {
+			relNames[i] = s.options.Relations[i].name
+		}
+	}
+	drv := importDriver{
+		resourceKey:      s.descriptor.Key,
+		descriptorFields: s.descriptor.Fields,
+		fields:           s.fields,
+		key:              s.key,
+		revision:         s.revision,
+		versioned:        s.descriptor.Versioned,
+		connection:       s.options.Connection,
+		relationKeys:     relKeys,
+		relationSources:  relSources,
+		relationNames:    relNames,
+		authorizeOp:      s.Authorize,
+		schemaPolicy:     s.schemaFieldPolicy,
+		writeContext:     s.writeContext,
+		historyEnabled:   s.historyEnabled,
+		authorizeRow: func(ctx context.Context, op resource.Operation, raw any) error {
+			ptr, err := asRowPtr[T](raw)
+			if err != nil {
+				return err
+			}
+			return s.authorize(ctx, op, ptr)
+		},
+		checkAccess: func(ctx context.Context, op resource.Operation, raw any) error {
+			ptr, err := asRowPtr[T](raw)
+			if err != nil {
+				return err
+			}
+			return s.checkAccess(ctx, op, ptr)
+		},
+		recordPolicy: func(ctx context.Context, fp resolvedFieldPolicy, raw any) (resolvedFieldPolicy, error) {
+			row, err := asRowVal[T](raw)
+			if err != nil {
+				return resolvedFieldPolicy{}, err
+			}
+			return s.recordFieldPolicy(ctx, fp, row)
+		},
+		isTrashed: func(raw any) bool {
+			row, err := asRowVal[T](raw)
+			return err == nil && s.isTrashed(row)
+		},
+		dropUnchanged: func(raw any, values map[string]any) {
+			if row, err := asRowVal[T](raw); err == nil {
+				s.dropUnchanged(row, values)
+			}
+		},
+		checkRevision: func(ctx context.Context, raw any, expected string) error {
+			row, err := asRowVal[T](raw)
+			if err != nil {
+				return err
+			}
+			return s.checkRevision(ctx, row, expected)
+		},
+		lockBulkUpdate: func(ctx context.Context, id string) (any, error) {
+			row, err := s.lockBulkUpdate(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			return &row, nil
+		},
+		emptyCollation: func(ctx context.Context, column string) (string, []any, error) {
+			dialect := db.From(ctx).Dialect()
+			return model.Query[T]().WhereRaw("1 = 0").Select().
+				SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
+		},
+		matchBatch:     s.importMatchBatch,
+		uniqueArm:      s.importUniqueArm,
+		visitRows:      s.importVisitRows,
+		validateLine:   s.importValidateLine,
+		startWritePlan: s.startImportWritePlan,
+	}
+	s.importer = &modelImporter{drv: drv, cfg: cfg}
+	return nil
+}
+
+func asRowVal[T any](raw any) (T, error) {
+	if row, ok := raw.(T); ok {
+		return row, nil
+	}
+	if ptr, ok := raw.(*T); ok && ptr != nil {
+		return *ptr, nil
+	}
+	var zero T
+	return zero, errors.New("unexpected import record type")
+}
+
+func asRowPtr[T any](raw any) (*T, error) {
+	if ptr, ok := raw.(*T); ok && ptr != nil {
+		return ptr, nil
+	}
+	if row, ok := raw.(T); ok {
+		return &row, nil
+	}
+	return nil, errors.New("unexpected import record type")
+}
+
+func (s *store[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
+	q, err := s.mutationScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.visible(ctx, q)
+}
+
+func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch []*importLine) ([][]any, error) {
+	matches := make([][]any, len(batch))
+	wanted := make(map[string][]int, len(batch))
+	for i, l := range batch {
+		if l.Status == "" {
+			key := importKey(o.match, l.keys)
+			wanted[key] = append(wanted[key], i)
+		}
+	}
+	if len(wanted) == 0 {
+		return matches, nil
+	}
+	q, err := s.importQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, alias := range o.aliases {
+		q = q.With(o.columns[alias.key].projection.name)
+	}
+	q = q.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+		for _, l := range batch {
+			if l.Status != "" {
+				continue
+			}
+			group = group.OrWhereGroup(func(pair *model.Builder[T]) *model.Builder[T] {
+				for _, key := range o.match {
+					c := o.columns[key]
+					if p := c.projection; p != nil {
+						pair = matchProjection(pair, p, l.Values[key], l.keys[key])
+					} else {
+						pair = pair.WhereEq(c.field.Column, l.values[c.field.Column])
+					}
+				}
+				return pair
+			})
+		}
+		return group
+	})
+	rows, err := q.Limit(importQueryLimit + 1).Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > importQueryLimit {
+		return nil, importing.ErrLimit
+	}
+	for _, row := range rows {
+		for _, i := range o.matchIndices(reflect.ValueOf(row), wanted, batch) {
+			if len(matches[i]) < 2 {
+				matches[i] = append(matches[i], row)
+			}
+		}
+	}
+	return matches, nil
+}
+
+func (s *store[T]) importUniqueArm(
+	ctx context.Context, column string, value any, excludeID any, idx int,
+) (*db.Query, error) {
+	base, err := s.importQuery(ctx)
+	if err != nil {
+		return nil, err
+	}
+	q := base.WhereEq(column, value)
+	if excludeID != nil {
+		q = q.WhereNe(s.key.field.Column, excludeID)
+	}
+	return q.Select().SelectRaw("? + 0 AS input_index", idx).Distinct(), nil
+}
+
+func (s *store[T]) importVisitRows(ctx context.Context, ids []string, visit func(int, any) error) error {
+	offset := 0
+	for batch := range slices.Chunk(ids, importBatchSize) {
+		q, err := s.importQuery(ctx)
+		if err != nil {
+			return err
+		}
+		rows, err := s.trashScope(q, false).WhereIn(s.key.field.Column, batch).Get(ctx)
+		if err != nil {
+			return err
+		}
+		byID := make(map[string]*T, len(rows))
+		for i := range rows {
+			id, err := s.id(reflect.ValueOf(rows[i]))
+			if err != nil {
+				return err
+			}
+			byID[id] = &rows[i]
+		}
+		for i, id := range batch {
+			var row any
+			if found := byID[id]; found != nil {
+				row = found
+			}
+			if err := visit(offset+i, row); err != nil {
+				return err
+			}
+		}
+		offset += len(batch)
+	}
+	return nil
+}
+
+func (s *store[T]) importValidateLine(
+	ctx context.Context,
+	op resource.Operation,
+	matched any,
+	line *importLine,
+	cfg *importConfig,
+	schemaFP resolvedFieldPolicy,
+	checkFieldWrite func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+) error {
+	if op == resource.Create && !cfg.create || op == resource.Update && !cfg.update {
+		return resource.ErrForbidden
+	}
+	if op == resource.Create {
+		return s.importValidateCreate(ctx, line, cfg, schemaFP, checkFieldWrite)
+	}
+	candidate, err := asRowVal[T](matched)
 	if err != nil {
 		return err
 	}
-	s.importer = importer
-	return nil
+	if err := s.authorize(ctx, op, &candidate); err != nil {
+		return err
+	}
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
+	if err != nil {
+		return err
+	}
+	if err := checkFieldWrite(op, &candidate, line.values, rowFP); err != nil {
+		return err
+	}
+	// Mirror recordupdate.Run without dropping inputs needed later by
+	// uniqueness checks. Unchanged fields are not edits to locked controls.
+	_, err = s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), candidate, line.values, candidateOptions[T]{
+		CloneChanges:     true,
+		DiscardUnchanged: true,
+		SkipUnchanged:    true,
+		IsPatch:          true,
+		AccessOps:        []resource.Operation{resource.List, resource.Import, op},
+	})
+	return err
+}
+
+func (s *store[T]) importValidateCreate(
+	ctx context.Context,
+	line *importLine,
+	cfg *importConfig,
+	schemaFP resolvedFieldPolicy,
+	checkFieldWrite func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+) error {
+	op := resource.Create
+	if err := s.Authorize(ctx, op); err != nil {
+		return err
+	}
+	if err := checkFieldWrite(op, nil, line.values, schemaFP); err != nil {
+		return err
+	}
+	var candidate T
+	cfg.initializeMatchValue(reflect.ValueOf(&candidate).Elem(), line)
+	if s.descriptor.Versioned {
+		reflect.ValueOf(&candidate).Elem().FieldByIndex(s.revision.index).SetInt(1)
+	}
+	candidate = s.applyCandidate(candidate, nil, op, line.values)
+	if s.options.BeforeSave != nil {
+		beforeHook := candidate
+		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
+			return err
+		}
+		s.syncBeforeSave(beforeHook, candidate, line.values)
+	}
+	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
+		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
+			return err
+		}
+	}
+	if err := s.checkFormRules(op, candidate, line.values); err != nil {
+		return err
+	}
+	return s.validateModel(withResolvedFieldPolicy(ctx, schemaFP), op, candidate)
+}
+
+func (s *store[T]) startImportWritePlan(
+	ctx context.Context,
+	confirmation importing.Confirmation,
+	schemaFP resolvedFieldPolicy,
+	cfg *importConfig,
+	checkImported func(context.Context, *importLine, any) error,
+	checkSource func(context.Context, *importLine, any) error,
+	checkFieldWrite func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+) (func(context.Context, *importLine) (string, string, error), func(context.Context) error) {
+	plan := s.batchPlan(ctx, "import")
+	// Each changed import row needs an event in the same transaction as the receipt.
+	plan.requireHistory = true
+	// Unchanged rows and final validation can consume the remaining window.
+	// Only the first actual create or update must start before the deadline.
+	plan.beforeWrite = func() error {
+		if !confirmation.CanStartWrite(ctx) {
+			return importing.ErrStale
+		}
+		return nil
+	}
+	writeLine := func(tx context.Context, line *importLine) (string, string, error) {
+		plan.checkScope = func(scopeCtx context.Context, row *T) error {
+			if err := checkImported(scopeCtx, line, row); err != nil {
+				return err
+			}
+			line.stored = cfg.storedDigestValue(reflect.ValueOf(row).Elem())
+			return nil
+		}
+		if line.Status == string(resource.Create) {
+			return s.importWriteCreate(tx, line, &plan, cfg, schemaFP, checkFieldWrite)
+		}
+		return s.importWriteUpdate(tx, line, &plan, schemaFP, checkSource, checkFieldWrite)
+	}
+	flush := func(tx context.Context) error {
+		return s.flushHistory(tx, plan.history)
+	}
+	return writeLine, flush
+}
+
+func (s *store[T]) importWriteCreate(
+	tx context.Context,
+	line *importLine,
+	plan *writePlan[T],
+	cfg *importConfig,
+	schemaFP resolvedFieldPolicy,
+	checkFieldWrite func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+) (recordID, status string, err error) {
+	if err := s.Authorize(tx, resource.Create); err != nil {
+		return "", "", err
+	}
+	if err := checkFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
+		return "", "", err
+	}
+	var row T
+	target := reflect.ValueOf(&row).Elem()
+	s.assign(target, line.values, resource.Create, false)
+	cfg.initializeMatchValue(target, line)
+	target.FieldByIndex(s.revision.index).SetInt(1)
+	if err := plan.checkScope(tx, &row); err != nil {
+		return "", "", err
+	}
+	createPlan := *plan
+	createPlan.skipBeforeSave = true
+	record, err := s.createInTransaction(withResolvedFieldPolicy(tx, schemaFP), row, line.values, resource.Mutation{}, createPlan)
+	if err == nil {
+		plan.beforeWrite = nil
+	}
+	return record.ID, importCreated, err
+}
+
+func (s *store[T]) importWriteUpdate(
+	tx context.Context,
+	line *importLine,
+	plan *writePlan[T],
+	schemaFP resolvedFieldPolicy,
+	checkSource func(context.Context, *importLine, any) error,
+	checkFieldWrite func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+) (recordID, status string, err error) {
+	// Recheck the locked source after preceding hooks, before discarding
+	// unchanged values. A hook must not silently turn a write into a no-op.
+	ops := s.operationsFor(resource.Mutation{}, *plan)
+	expected := strconv.FormatInt(line.revision, 10)
+	outcome, err := recordupdate.Run(tx, ops, line.id, expected, func(row T) (map[string]any, error) {
+		if err := checkSource(tx, line, &row); err != nil {
+			return nil, err
+		}
+		rowFP, err := s.recordFieldPolicy(tx, schemaFP, row)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkFieldWrite(resource.Update, &row, line.values, rowFP); err != nil {
+			return nil, err
+		}
+		return line.values, s.validateRelations(tx, line.values)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	if !outcome.Changed {
+		return line.id, importUnchanged, nil
+	}
+	plan.beforeWrite = nil
+	return line.id, importUpdated, nil
 }
 
 func (s *store[T]) ImportFormats() []excel.Format {
@@ -556,37 +946,65 @@ func parseDecimalMinorUnits(raw string, exp int) (int64, bool) {
 	return val, true
 }
 
-type modelImporter[T any] struct {
-	s   *store[T]
+type importDriver struct {
+	resourceKey      string
+	descriptorFields []resource.Field
+	fields           []binding
+	key              binding
+	revision         binding
+	versioned        bool
+	connection       *db.DB
+	relationKeys     []string
+	relationSources  []any
+	relationNames    []string
+	authorizeOp      func(context.Context, resource.Operation) error
+	authorizeRow     func(context.Context, resource.Operation, any) error
+	checkAccess      func(context.Context, resource.Operation, any) error
+	schemaPolicy     func(context.Context) (resolvedFieldPolicy, error)
+	recordPolicy     func(context.Context, resolvedFieldPolicy, any) (resolvedFieldPolicy, error)
+	writeContext     func(context.Context) (context.Context, error)
+	historyEnabled   func(context.Context) bool
+	isTrashed        func(any) bool
+	dropUnchanged    func(any, map[string]any)
+	checkRevision    func(context.Context, any, string) error
+	lockBulkUpdate   func(context.Context, string) (any, error)
+	emptyCollation   func(context.Context, string) (string, []any, error)
+	matchBatch       func(context.Context, *importConfig, []*importLine) ([][]any, error)
+	uniqueArm        func(context.Context, string, any, any, int) (*db.Query, error)
+	visitRows        func(context.Context, []string, func(int, any) error) error
+	validateLine     func(
+		context.Context, resource.Operation, any, *importLine, *importConfig, resolvedFieldPolicy,
+		func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+	) error
+	startWritePlan func(
+		context.Context, importing.Confirmation, resolvedFieldPolicy, *importConfig,
+		func(context.Context, *importLine, any) error,
+		func(context.Context, *importLine, any) error,
+		func(resource.Operation, any, db.Values, resolvedFieldPolicy) error,
+	) (func(context.Context, *importLine) (string, string, error), func(context.Context) error)
+}
+
+type modelImporter struct {
+	drv importDriver
 	cfg importConfig
 }
 
-func bindModelImporter[T any](s *store[T]) (importEngine, error) {
-	cfg := s.options.Import.cfg
-	if err := cfg.compile(
-		reflect.TypeFor[T](), s.fields, s.slugs, s.HasReactiveForm(), s.descriptor.Versioned, s.HasJournalHistory(),
-	); err != nil {
-		return nil, err
-	}
-	return &modelImporter[T]{s: s, cfg: cfg}, nil
-}
-
-func (m *modelImporter[T]) ImportFormats() []excel.Format { return slices.Clone(m.cfg.formats) }
-func (m *modelImporter[T]) ImportMaxBytes() int64         { return m.cfg.maxBytes }
-func (m *modelImporter[T]) CanQueueImport() bool          { return m.cfg.queue }
-func (m *modelImporter[T]) CanApplyImport() bool          { return m.cfg.apply }
-func (m *modelImporter[T]) ImportConnection() *db.DB      { return m.s.options.Connection }
+func (m *modelImporter) ImportFormats() []excel.Format { return slices.Clone(m.cfg.formats) }
+func (m *modelImporter) ImportMaxBytes() int64         { return m.cfg.maxBytes }
+func (m *modelImporter) CanQueueImport() bool          { return m.cfg.queue }
+func (m *modelImporter) CanApplyImport() bool          { return m.cfg.apply }
+func (m *modelImporter) ImportConnection() *db.DB      { return m.drv.connection }
 
 // Force reads to the writer on both connections. Keeping the declared
 // handle also preserves transaction identity for scopes using On.
-func (m *modelImporter[T]) importWriter(ctx context.Context) (context.Context, error) {
-	if m.s.options.Connection == nil {
+func (m *modelImporter) importWriter(ctx context.Context) (context.Context, error) {
+	if m.drv.connection == nil {
 		return db.Writer(ctx), nil
 	}
-	return m.s.writeContext(panelstore.OperationWriter(ctx))
+	return m.drv.writeContext(panelstore.OperationWriter(ctx))
 }
 
-func (m *modelImporter[T]) PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error) {
+func (m *modelImporter) PrepareImport(ctx context.Context) (func(importing.Request) (importing.Preview, error), error) {
 	if err := m.authorizeImport(ctx); err != nil {
 		return nil, err
 	}
@@ -606,8 +1024,8 @@ func (m *modelImporter[T]) PrepareImport(ctx context.Context) (func(importing.Re
 	}, nil
 }
 
-func (m *modelImporter[T]) importSchemaFor(ctx context.Context) (resolvedFieldPolicy, []string, error) {
-	fp, err := m.s.schemaFieldPolicy(ctx)
+func (m *modelImporter) importSchemaFor(ctx context.Context) (resolvedFieldPolicy, []string, error) {
+	fp, err := m.drv.schemaPolicy(ctx)
 	if err != nil {
 		return resolvedFieldPolicy{}, nil, err
 	}
@@ -618,12 +1036,12 @@ func (m *modelImporter[T]) importSchemaFor(ctx context.Context) (resolvedFieldPo
 	return fp, allowed, nil
 }
 
-func (m *modelImporter[T]) authorizeImport(ctx context.Context) error {
+func (m *modelImporter) authorizeImport(ctx context.Context) error {
 	if !accesscheck.AllowsMutation(ctx) || accesscheck.From(ctx) == nil && m.cfg.policy == nil {
 		return resource.ErrForbidden
 	}
 	for _, op := range []resource.Operation{resource.List, resource.Import} {
-		if err := m.s.Authorize(ctx, op); err != nil {
+		if err := m.drv.authorizeOp(ctx, op); err != nil {
 			return err
 		}
 	}

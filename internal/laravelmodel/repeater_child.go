@@ -21,6 +21,8 @@ import (
 type repeaterChild[R any] struct {
 	descriptor         resource.Descriptor
 	fields             []binding
+	aggregates         []aggregateSpec
+	listText           []listFormatter[R]
 	initialValues      map[string]any
 	key                binding
 	revision           binding
@@ -49,12 +51,19 @@ func compileRepeaterChild[T, R any](
 	if err != nil {
 		return nil, err
 	}
-	fields, _, err := compileFieldsWithAggregates(
+	fields, aggregates, err := compileFieldsWithAggregates(
 		typ,
 		withRelationFields(g.fields, g.relations, columns), columns, key, revision,
 		func(name string) { model.Query[R]().With(name) },
 		compileRating[R],
 	)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateAggregates[R](aggregates); err != nil {
+		return nil, err
+	}
+	listText, err := compileListFormatters[R](fields)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +109,8 @@ func compileRepeaterChild[T, R any](
 	return &repeaterChild[R]{
 		descriptor:         descriptor,
 		fields:             fields,
+		aggregates:         aggregates,
+		listText:           listText,
 		initialValues:      initial,
 		key:                key,
 		revision:           revision,
@@ -199,6 +210,9 @@ func (c *repeaterChild[R]) withRelations(ctx context.Context, query *model.Build
 	for _, name := range c.projectedRelations {
 		query = query.With(name)
 	}
+	for _, agg := range c.aggregates {
+		query = applyAggregate(query, agg)
+	}
 	if len(c.relations) == 0 {
 		return query, nil
 	}
@@ -235,7 +249,7 @@ func (c *repeaterChild[R]) formatDisplayValuesFor(
 	morphLabels map[string]map[string]string, include func(*resource.Field) bool,
 ) {
 	formatDisplayValues(
-		displayValueBindings[R]{fields: c.fields, relations: c.relations, morphs: c.morphs},
+		displayValueBindings[R]{fields: c.fields, relations: c.relations, morphs: c.morphs, listText: c.listText},
 		row, values, fp, morphLabels, include,
 	)
 }
@@ -320,17 +334,24 @@ func (c *repeaterChild[R]) react(
 func (c *repeaterChild[R]) formChoicesFor(
 	ctx context.Context, op resource.Operation, row reflect.Value, record resource.Record,
 ) (resource.Record, error) {
-	record = staticChoicesForFields(c.fields, op, record, resolvedFieldPolicy{})
+	fp := resolvedFieldPolicy{}
+	record = staticChoicesForFields(c.fields, op, record, fp)
 	if len(c.relations) == 0 && len(c.morphs) == 0 {
 		return record, nil
 	}
 	conn := c.conn(ctx)
 	for _, relation := range c.relations {
+		if !fp.canWrite(relation.field.field, op) {
+			continue
+		}
 		if err := applyRelationChoice(ctx, nil, conn, relation, op, row, nil, &record); err != nil {
 			return resource.Record{}, err
 		}
 	}
 	for _, morph := range c.morphs {
+		if !fp.canWrite(morph.field, op) {
+			continue
+		}
 		if err := applyMorphFormChoices(ctx, conn, morph, op, row, &record); err != nil {
 			return resource.Record{}, err
 		}

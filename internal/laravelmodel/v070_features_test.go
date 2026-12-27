@@ -536,3 +536,125 @@ func TestBeforeSaveUnchangedDecimalNotMarkedDirty(t *testing.T) {
 		t.Fatalf("unexpected BeforeSave decimal outcome: calls=%d outcome=%+v", beforeSaveCalls, outcome)
 	}
 }
+
+type floatAggBadIntPtrParent struct {
+	ID       int64
+	Name     string
+	Items    []aggSortItem `model:"has_many,foreign_key=parent_id"`
+	ItemsSum *int64        `model:"sum=items.amount"`
+}
+
+func (floatAggBadIntPtrParent) TableName() string { return "agg_sort_parents" }
+
+type floatAggValidParent struct {
+	ID       int64
+	Name     string
+	Items    []aggSortItem `model:"has_many,foreign_key=parent_id"`
+	ItemsSum float64       `model:"sum=items.amount"`
+	ItemsAvg *float64      `model:"avg=items.amount"`
+}
+
+func (floatAggValidParent) TableName() string { return "agg_sort_parents" }
+
+func TestFloatAggregateTypeValidationAndExecution(t *testing.T) {
+	t.Parallel()
+
+	// 1. fields.Float on int64 must fail at Compile() instead of panicking in List.
+	_, err := laravelmodel.Compile(resource.Definition[aggSortParent]{
+		Key:   "bad-float-int64",
+		Title: "Bad Float Int64",
+		Fields: []resource.Field{
+			fields.Text("name", "Name"),
+			fields.Float("items_sum", "Items Sum", fields.Sortable()),
+		},
+	}, laravelmodel.Options[aggSortParent]{
+		Scope:     func(_ context.Context, q *model.Builder[aggSortParent]) *model.Builder[aggSortParent] { return q },
+		Authorize: func(context.Context, resource.Operation, *aggSortParent) error { return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), "items_sum") || !strings.Contains(err.Error(), "int64") {
+		t.Fatalf("expected compile error for fields.Float on int64, got %v", err)
+	}
+
+	// 2. fields.Float on *int64 must also fail at Compile().
+	_, err = laravelmodel.Compile(resource.Definition[floatAggBadIntPtrParent]{
+		Key:   "bad-float-int64-ptr",
+		Title: "Bad Float Int64 Ptr",
+		Fields: []resource.Field{
+			fields.Text("name", "Name"),
+			fields.Float("items_sum", "Items Sum"),
+		},
+	}, laravelmodel.Options[floatAggBadIntPtrParent]{
+		Scope: func(_ context.Context, q *model.Builder[floatAggBadIntPtrParent]) *model.Builder[floatAggBadIntPtrParent] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *floatAggBadIntPtrParent) error { return nil },
+	})
+	if err == nil || !strings.Contains(err.Error(), "items_sum") || !strings.Contains(err.Error(), "int64") {
+		t.Fatalf("expected compile error for fields.Float on *int64, got %v", err)
+	}
+
+	// 3. fields.Float on float64 and *float64 (including nil on empty children) works in List & Detail.
+	conn, err := db.Open(db.Config{
+		URL:            "sqlite:" + filepath.Join(t.TempDir(), "float_agg.sqlite"),
+		MaxConnections: 1,
+	}, sqlite.Driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	ctx := accesscheck.Bind(conn.Context(t.Context()), dualAllowAllDecision{})
+	for _, stmt := range []string{
+		`CREATE TABLE agg_sort_parents (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
+		`CREATE TABLE agg_sort_items (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL, amount INTEGER NOT NULL)`,
+		`INSERT INTO agg_sort_parents (id, name) VALUES (1, 'Alpha'), (2, 'Empty')`,
+		`INSERT INTO agg_sort_items (id, parent_id, amount) VALUES (1, 1, 15), (2, 1, 25)`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	compiled, err := laravelmodel.Compile(resource.Definition[floatAggValidParent]{
+		Key:        "valid-float-agg",
+		Title:      "Valid Float Agg",
+		Pagination: datagrid.Pagination{DefaultSize: 10},
+		Fields: []resource.Field{
+			fields.Text("name", "Name"),
+			fields.Float("items_sum", "Items Sum", fields.Sortable()),
+			fields.Float("items_avg", "Items Avg", fields.Sortable()),
+		},
+	}, laravelmodel.Options[floatAggValidParent]{
+		Scope: func(_ context.Context, q *model.Builder[floatAggValidParent]) *model.Builder[floatAggValidParent] {
+			return q
+		},
+		Authorize: func(context.Context, resource.Operation, *floatAggValidParent) error { return nil },
+	})
+	if err != nil {
+		t.Fatalf("compile valid float aggregates: %v", err)
+	}
+
+	page, err := compiled.List(ctx, resource.Query{
+		Page: 1,
+		Sort: resource.Sort{Key: "items_sum", Direction: resource.Descending},
+	})
+	if err != nil || len(page.Records) != 2 {
+		t.Fatalf("List float aggregates failed: records=%d err=%v", len(page.Records), err)
+	}
+	if page.Records[0].ID != "1" ||
+		page.Records[0].Values["items_sum"] != float64(40) ||
+		page.Records[0].Values["items_avg"] != float64(20) {
+		t.Fatalf("unexpected non-empty float aggregate record: %+v", page.Records[0])
+	}
+	if page.Records[1].ID != "2" || page.Records[1].Values["items_sum"] != float64(0) || page.Records[1].Values["items_avg"] != nil {
+		t.Fatalf("unexpected empty/nil float aggregate record: %+v", page.Records[1])
+	}
+
+	detail1, err := compiled.ReadRecord(ctx, "1")
+	if err != nil || detail1.Values["items_sum"] != float64(40) || detail1.Values["items_avg"] != float64(20) {
+		t.Fatalf("Detail(1) float aggregate mismatch: rec=%+v err=%v", detail1, err)
+	}
+	detail2, err := compiled.ReadRecord(ctx, "2")
+	if err != nil || detail2.Values["items_sum"] != float64(0) || detail2.Values["items_avg"] != nil {
+		t.Fatalf("Detail(2) nil float aggregate mismatch: rec=%+v err=%v", detail2, err)
+	}
+}

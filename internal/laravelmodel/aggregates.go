@@ -135,7 +135,7 @@ func compileAggregateField(declared resource.Field, spec aggregateSpec) (binding
 		validType = scalar.Kind() == reflect.Bool
 	case resource.Float:
 		k := scalar.Kind()
-		validType = k == reflect.Float32 || k == reflect.Float64 || signedInteger(k)
+		validType = k == reflect.Float32 || k == reflect.Float64
 	case resource.Decimal:
 		validType = scalar == reflect.TypeFor[numeric.Decimal]()
 	case resource.Text:
@@ -205,6 +205,25 @@ func probeAggregate[T any](agg aggregateSpec) (err error) {
 	return nil
 }
 
+func applyAggregate[T any](query *model.Builder[T], agg aggregateSpec) *model.Builder[T] {
+	switch agg.fn {
+	case aggCount:
+		return query.WithCount(agg.relation)
+	case aggExists:
+		return query.WithExists(agg.relation)
+	case aggSum:
+		return query.WithSum(agg.relation, agg.column)
+	case aggAvg:
+		return query.WithAvg(agg.relation, agg.column)
+	case aggMin:
+		return query.WithMin(agg.relation, agg.column)
+	case aggMax:
+		return query.WithMax(agg.relation, agg.column)
+	default:
+		return query
+	}
+}
+
 func (s *store[T]) withAggregatesFor(query *model.Builder[T], fp resolvedFieldPolicy) *model.Builder[T] {
 	if len(s.aggregates) == 0 {
 		return query
@@ -214,20 +233,7 @@ func (s *store[T]) withAggregatesFor(query *model.Builder[T], fp resolvedFieldPo
 		if skipHidden && !fp.canRead(agg.field.field) {
 			continue
 		}
-		switch agg.fn {
-		case aggCount:
-			query = query.WithCount(agg.relation)
-		case aggExists:
-			query = query.WithExists(agg.relation)
-		case aggSum:
-			query = query.WithSum(agg.relation, agg.column)
-		case aggAvg:
-			query = query.WithAvg(agg.relation, agg.column)
-		case aggMin:
-			query = query.WithMin(agg.relation, agg.column)
-		case aggMax:
-			query = query.WithMax(agg.relation, agg.column)
-		}
+		query = applyAggregate(query, agg)
 	}
 	return query
 }

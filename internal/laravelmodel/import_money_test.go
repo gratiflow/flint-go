@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -290,38 +291,88 @@ func verifyMoneyXLSXUpdateAndInvalidCurrency(
 	applyFn func(importing.ApplyRequest) (importing.Report, error),
 ) {
 	t.Helper()
-	// XLSX with currency BEFORE amount + update existing JPY/KWD rows.
-	xlsxBytes := buildXLSXBuffer(ctx, t, []string{"code", "currency", "amount"}, [][]string{
+	// CSV with currency BEFORE amount (second column order) updating RUB/JPY/KWD.
+	csvCurrencyFirst := "code,currency,amount\nRUB-1,RUB,2000.75\nJPY-1,JPY,1800\nKWD-1,KWD,2.500\n"
+	prevCSV2, err := previewFn(importing.Request{
+		Format: excel.CSV,
+		Reader: strings.NewReader(csvCurrencyFirst),
+		Size:   int64(len(csvCurrencyFirst)),
+	})
+	if err != nil || prevCSV2.ErrorCount != 0 || prevCSV2.Update != 3 || prevCSV2.Confirmation == "" {
+		t.Fatalf("unexpected currency-first CSV preview: prev=%+v err=%v", prevCSV2, err)
+	}
+	repCSV2, err := applyFn(importing.ApplyRequest{
+		Request: importing.Request{
+			Format: excel.CSV,
+			Reader: strings.NewReader(csvCurrencyFirst),
+			Size:   int64(len(csvCurrencyFirst)),
+		},
+		Confirmation: prevCSV2.Confirmation,
+	})
+	if err != nil || repCSV2.Updated != 3 {
+		t.Fatalf("unexpected currency-first CSV apply: report=%+v err=%v", repCSV2, err)
+	}
+	verifyLedgerAmounts(t, ctx, "CSV currency-first", map[string]int64{
+		"RUB-1": 200075, "JPY-1": 1800, "KWD-1": 2500,
+	})
+
+	// XLSX with currency BEFORE amount for RUB, JPY, KWD.
+	xlsxCurrencyFirst := buildXLSXBuffer(ctx, t, []string{"code", "currency", "amount"}, [][]string{
+		{"RUB-1", "RUB", "3100.25"},
 		{"JPY-1", "JPY", "2500"},
 		{"KWD-1", "KWD", "3.750"},
 	})
 	prevXLSX, err := previewFn(importing.Request{
 		Format: excel.XLSX,
-		Reader: bytes.NewReader(xlsxBytes),
-		Size:   int64(len(xlsxBytes)),
+		Reader: bytes.NewReader(xlsxCurrencyFirst),
+		Size:   int64(len(xlsxCurrencyFirst)),
 	})
-	if err != nil || prevXLSX.ErrorCount != 0 || prevXLSX.Update != 2 || prevXLSX.Confirmation == "" {
-		t.Fatalf("unexpected XLSX preview: prev=%+v err=%v", prevXLSX, err)
+	if err != nil || prevXLSX.ErrorCount != 0 || prevXLSX.Update != 3 || prevXLSX.Confirmation == "" {
+		t.Fatalf("unexpected currency-first XLSX preview: prev=%+v err=%v", prevXLSX, err)
 	}
 	reportXLSX, err := applyFn(importing.ApplyRequest{
 		Request: importing.Request{
 			Format: excel.XLSX,
-			Reader: bytes.NewReader(xlsxBytes),
-			Size:   int64(len(xlsxBytes)),
+			Reader: bytes.NewReader(xlsxCurrencyFirst),
+			Size:   int64(len(xlsxCurrencyFirst)),
 		},
 		Confirmation: prevXLSX.Confirmation,
 	})
-	if err != nil || reportXLSX.Updated != 2 {
-		t.Fatalf("unexpected XLSX apply: report=%+v err=%v", reportXLSX, err)
+	if err != nil || reportXLSX.Updated != 3 {
+		t.Fatalf("unexpected currency-first XLSX apply: report=%+v err=%v", reportXLSX, err)
 	}
-	jpyRow, err := model.Query[moneyLedgerEntry]().WhereEq("code", "JPY-1").First(ctx)
-	if err != nil || jpyRow.Amount != 2500 {
-		t.Fatalf("XLSX JPY update failed: row=%+v err=%v", jpyRow, err)
+	verifyLedgerAmounts(t, ctx, "XLSX currency-first", map[string]int64{
+		"RUB-1": 310025, "JPY-1": 2500, "KWD-1": 3750,
+	})
+
+	// XLSX with amount BEFORE currency (reversed order) for RUB, JPY, KWD.
+	xlsxAmountFirst := buildXLSXBuffer(ctx, t, []string{"code", "amount", "currency"}, [][]string{
+		{"RUB-1", "4250.90", "RUB"},
+		{"JPY-1", "3900", "JPY"},
+		{"KWD-1", "5.125", "KWD"},
+	})
+	prevXLSX2, err := previewFn(importing.Request{
+		Format: excel.XLSX,
+		Reader: bytes.NewReader(xlsxAmountFirst),
+		Size:   int64(len(xlsxAmountFirst)),
+	})
+	if err != nil || prevXLSX2.ErrorCount != 0 || prevXLSX2.Update != 3 || prevXLSX2.Confirmation == "" {
+		t.Fatalf("unexpected amount-first XLSX preview: prev=%+v err=%v", prevXLSX2, err)
 	}
-	kwdRow, err := model.Query[moneyLedgerEntry]().WhereEq("code", "KWD-1").First(ctx)
-	if err != nil || kwdRow.Amount != 3750 {
-		t.Fatalf("XLSX KWD update failed: row=%+v err=%v", kwdRow, err)
+	reportXLSX2, err := applyFn(importing.ApplyRequest{
+		Request: importing.Request{
+			Format: excel.XLSX,
+			Reader: bytes.NewReader(xlsxAmountFirst),
+			Size:   int64(len(xlsxAmountFirst)),
+		},
+		Confirmation: prevXLSX2.Confirmation,
+	})
+	if err != nil || reportXLSX2.Updated != 3 {
+		t.Fatalf("unexpected amount-first XLSX apply: report=%+v err=%v", reportXLSX2, err)
 	}
+	verifyLedgerAmounts(t, ctx, "XLSX amount-first", map[string]int64{
+		"RUB-1": 425090, "JPY-1": 3900, "KWD-1": 5125,
+	})
 
 	// Invalid currency code must fail cleanly instead of defaulting silently to exponent 2.
 	badCSV := "code,amount,currency\nBAD-1,1250,123\n"
@@ -332,6 +383,16 @@ func verifyMoneyXLSXUpdateAndInvalidCurrency(
 	})
 	if err != nil || badPrev.ErrorCount == 0 {
 		t.Fatalf("expected validation error for invalid currency code, got prev=%+v err=%v", badPrev, err)
+	}
+}
+
+func verifyLedgerAmounts(t *testing.T, ctx context.Context, label string, want map[string]int64) {
+	t.Helper()
+	for code, wantAmount := range want {
+		row, err := model.Query[moneyLedgerEntry]().WhereEq("code", code).First(ctx)
+		if err != nil || row.Amount != wantAmount {
+			t.Fatalf("%s %s: got amount=%d err=%v, want %d", label, code, row.Amount, err, wantAmount)
+		}
 	}
 }
 
@@ -482,5 +543,61 @@ func TestLifecycleHooksCreateUpdateRollbackBatchAndSoftDeleteMatrix(t *testing.T
 	}
 	if !slices.Equal(afterOps, []resource.Operation{resource.ForceDelete}) {
 		t.Fatalf("force-delete AfterCommit = %v, want [force_delete]", afterOps)
+	}
+
+	verifyOuterTransactionAfterCommit(t, ctx, compiled, &afterOps)
+}
+
+func verifyOuterTransactionAfterCommit(
+	t *testing.T, ctx context.Context, compiled laravelmodel.Compiled, afterOps *[]resource.Operation,
+) {
+	t.Helper()
+	// 6. Outer transaction rollback after a successful inner write MUST NOT fire AfterCommit prematurely or after rollback.
+	*afterOps = nil
+	outerRollbackErr := errors.New("outer transaction rollback")
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		if _, err := compiled.Create(tx, resource.Mutation{Values: map[string]json.RawMessage{
+			"code":     json.RawMessage(`"ord-outer-rb"`),
+			"currency": json.RawMessage(`"USD"`),
+			"amount":   json.RawMessage(`500`),
+			"note":     json.RawMessage(`"rolled-back-outer"`),
+		}}); err != nil {
+			return err
+		}
+		if len(*afterOps) != 0 {
+			return fmt.Errorf("AfterCommit fired prematurely before outer commit: %v", *afterOps)
+		}
+		return outerRollbackErr
+	})
+	if !errors.Is(err, outerRollbackErr) {
+		t.Fatalf("expected outer rollback error, got %v", err)
+	}
+	if len(*afterOps) != 0 {
+		t.Fatalf("AfterCommit must not fire when outer transaction rolls back, got %v", *afterOps)
+	}
+	if count, err := model.Query[moneyLedgerEntry]().WhereEq("code", "ORD-OUTER-RB").Count(ctx); err != nil || count != 0 {
+		t.Fatalf("rolled-back outer write persisted: count=%d err=%v", count, err)
+	}
+
+	// 7. Outer transaction commit fires AfterCommit strictly after the outer transaction finishes.
+	*afterOps = nil
+	if err := db.Transaction(ctx, func(tx context.Context) error {
+		if _, err := compiled.Create(tx, resource.Mutation{Values: map[string]json.RawMessage{
+			"code":     json.RawMessage(`"ord-outer-ok"`),
+			"currency": json.RawMessage(`"USD"`),
+			"amount":   json.RawMessage(`750`),
+			"note":     json.RawMessage(`"committed-outer"`),
+		}}); err != nil {
+			return err
+		}
+		if len(*afterOps) != 0 {
+			return fmt.Errorf("AfterCommit fired prematurely before outer commit: %v", *afterOps)
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("outer commit transaction failed: %v", err)
+	}
+	if !slices.Equal(*afterOps, []resource.Operation{resource.Create}) {
+		t.Fatalf("AfterCommit after outer commit = %v, want [create]", *afterOps)
 	}
 }

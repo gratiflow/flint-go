@@ -33,7 +33,7 @@ func (s *store[T]) flushHistory(tx context.Context, batch *historyBatch) error {
 	return s.history.flushHistory(tx, batch)
 }
 
-func (h *modelHistory[T]) batchVersionsEnabled(tx context.Context) bool {
+func (h *modelHistory) batchVersionsEnabled(tx context.Context) bool {
 	return h.historyEnabled(tx) && h.cfg.batchVersions
 }
 
@@ -61,7 +61,7 @@ func historyValueSize(value any) int {
 	return n
 }
 
-func (h *modelHistory[T]) bufferHistory(tx context.Context, batch *historyBatch, entry audit.Entry) error {
+func (h *modelHistory) bufferHistory(tx context.Context, batch *historyBatch, entry audit.Entry) error {
 	size := len(entry.RecordID) + len(entry.Scope) + historyValueSize(entry.Before) + historyValueSize(entry.After)
 	if size > historyBatchBytes-batch.size {
 		if err := h.flushHistory(tx, batch); err != nil {
@@ -79,12 +79,12 @@ func (h *modelHistory[T]) bufferHistory(tx context.Context, batch *historyBatch,
 	return nil
 }
 
-func (h *modelHistory[T]) flushHistory(tx context.Context, batch *historyBatch) error {
+func (h *modelHistory) flushHistory(tx context.Context, batch *historyBatch) error {
 	if batch == nil || len(batch.entries) == 0 {
 		return nil
 	}
 	if err := Journal(tx).AppendMany(tx, batch.entries); err != nil {
-		return HistoryError(h.s, err)
+		return HistoryError(h.drv.owner, err)
 	}
 	clear(batch.entries)
 	batch.entries = batch.entries[:0]

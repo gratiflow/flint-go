@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 )
 
 const duplicateValueMessage = "The file repeats this unique value."
@@ -16,12 +15,8 @@ const duplicateValueMessage = "The file repeats this unique value."
 // Values that differ byte-for-byte may compare equal on the target column.
 // Compare each distinct spelling once across the entire file. Keep spellings
 // already reported as duplicates so they can still collide with a third row.
-func (m *modelImporter[T]) checkFileCollations(ctx context.Context, seen map[string]importValues) error {
-	return m.cfg.checkFileCollations(ctx, seen, func(ctx context.Context, column string) (string, []any, error) {
-		dialect := db.From(ctx).Dialect()
-		return model.Query[T]().WhereRaw("1 = 0").Select().
-			SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
-	})
+func (m *modelImporter) checkFileCollations(ctx context.Context, seen map[string]importValues) error {
+	return m.cfg.checkFileCollations(ctx, seen, m.drv.emptyCollation)
 }
 
 func (o *importConfig) checkFileCollations(

@@ -61,6 +61,8 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   let lastFingerprint: string | null = null
   let activeUpload: Upload | null = null
   let pauseRequested = false
+  let runGeneration = 0
+  const terminatedUploads = new WeakSet<Upload>()
 
   function emit(patch: Partial<TusUploadState>) {
     state = { ...state, ...patch }
@@ -69,6 +71,14 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
   function isCurrent(controller: AbortController) {
     return activeAbort === controller
+  }
+
+  function currentUploadUrl(): string | null {
+    return activeUpload?.url ?? null
+  }
+
+  function currentFingerprint(): string | null {
+    return lastFingerprint
   }
 
   function stopMediaWatch(reason: string) {
@@ -114,7 +124,9 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
         }
       },
       onBeforeRequest(request) {
-        signal.throwIfAborted()
+        if (request.getMethod().toUpperCase() !== 'DELETE' || !terminatedUploads.has(upload)) {
+          signal.throwIfAborted()
+        }
         const url = tusPath(base, request.getURL(), endpointRaw, true)
         const csrf = csrfOperation(url.href, request.getMethod())
         for (const [k, v] of Object.entries(csrf.headers)) request.setHeader(k, v)
@@ -133,7 +145,9 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
 
     await new Promise<void>((resolve, reject) => {
       function onAbort() {
-        void upload.abort().catch(() => {})
+        if (!terminatedUploads.has(upload)) {
+          void upload.abort().catch(() => {})
+        }
         reject(signal.reason)
       }
       if (signal.aborted) {
@@ -166,10 +180,12 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   async function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
     const previousAbort = activeAbort
     const resumingSameFile = state.paused && currentFile === file
+    runGeneration++
     stopMediaWatch('Superseded')
     const controller = new AbortController()
     activeAbort = controller
     activeUpload = null
+    if (!resumingSameFile) lastFingerprint = null
     currentFile = file
     currentProcessing = Boolean(runOptions?.processing)
     pauseRequested = false
@@ -255,28 +271,60 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   }
 
   async function cancel() {
+    const cancelGen = ++runGeneration
+    const uploadToAbort = activeUpload
+    const abortToCancel = activeAbort
+    const fingerprintToClear = lastFingerprint
+    const uploadUrlToClear = uploadToAbort?.url ?? null
+
+    // Detach active references and clear UI state synchronously before any await
+    // so a newer upload started while abort(true) is in flight can never be
+    // aborted or overwritten when this cancellation finishes.
     pauseRequested = false
-    stopMediaWatch('Cancelled')
-    if (activeUpload) {
-      await activeUpload.abort(true).catch(() => {})
-      activeUpload = null
-    }
-    if (activeAbort) {
-      activeAbort.abort(new DOMException('Cancelled', 'AbortError'))
-      activeAbort = null
-    }
-    if (lastFingerprint) {
-      const urlStorage = defaultOptions.urlStorage
-      const stored = await urlStorage.findUploadsByFingerprint(lastFingerprint).catch(() => [])
-      await Promise.all(stored.map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
-      lastFingerprint = null
-    }
+    activeUpload = null
+    activeAbort = null
+    lastFingerprint = null
     currentFile = null
+    stopMediaWatch('Cancelled')
     emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+
+    let terminatePromise: Promise<void> | null = null
+    if (uploadToAbort) {
+      terminatedUploads.add(uploadToAbort)
+      terminatePromise = uploadToAbort.abort(true).catch(() => {})
+    }
+    if (abortToCancel) {
+      abortToCancel.abort(new DOMException('Cancelled', 'AbortError'))
+    }
+    if (terminatePromise) {
+      await terminatePromise
+    }
+    if (fingerprintToClear) {
+      const targetUrl = uploadUrlToClear ?? uploadToAbort?.url ?? null
+      const urlStorage = defaultOptions.urlStorage
+      const stored = await urlStorage.findUploadsByFingerprint(fingerprintToClear).catch(() => [])
+      const superseded = runGeneration !== cancelGen
+      const liveUrl = currentUploadUrl()
+      const liveFingerprint = currentFingerprint()
+      const toRemove = stored.filter(item => {
+        if (liveUrl && item.uploadUrl === liveUrl) return false
+        if (superseded && liveFingerprint === fingerprintToClear) {
+          return targetUrl !== null && item.uploadUrl === targetUrl
+        }
+        if (superseded && targetUrl !== null) {
+          return item.uploadUrl === targetUrl
+        }
+        return true
+      })
+      await Promise.all(toRemove.map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
+    }
   }
 
   function reset() {
+    runGeneration++
     pauseRequested = false
+    activeUpload = null
+    lastFingerprint = null
     stopMediaWatch('Reset')
     if (activeAbort) {
       activeAbort.abort(new DOMException('Reset', 'AbortError'))
@@ -287,7 +335,10 @@ export function createTusUploadController(options: UseTusUploadOptions): TusUplo
   }
 
   function dispose() {
+    runGeneration++
     pauseRequested = false
+    activeUpload = null
+    lastFingerprint = null
     stopMediaWatch('Disposed')
     if (activeAbort) {
       activeAbort.abort(new DOMException('Disposed', 'AbortError'))
