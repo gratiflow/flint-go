@@ -209,6 +209,13 @@ panel := flint.New(cfg, flint.BaseModules(
 - В независимой панели (`adminauth.Module`) используйте `apitokens.AdminModule`
   (или `flint.WithAPITokenManagement`).
 
+Для выпуска личных токенов независимых администраторов подключите
+`apitokens.IndependentModule` или `flint.WithIndependentAPITokens`.
+Отдельная таблица и экран `/settings/admin-api-tokens` используют права
+`apitokens.AdminView`, `apitokens.AdminRevoke` и `apitokens.AdminPrune`.
+Сохраните `AdminModule`, если управляете и токенами пользователей сайта.
+См. [REST API и проверку токенов](resource-api.md).
+
 ## Когда добавлять роли (`access.Module`)
 
 На старте достаточно собственной политики `Authorize` и `.Policy(...)`. Когда

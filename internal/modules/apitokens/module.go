@@ -1,5 +1,4 @@
-// Package apitokens implements personal self-service API tokens and admin token
-// management backed by go.laravel.com/auth personal_access_tokens.
+// Package apitokens implements separate host and administrator credentials.
 package apitokens
 
 import (
@@ -7,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/auth"
 	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go/internal/adminauth"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
@@ -46,6 +48,12 @@ const (
 	PersonalDestination = "flint.settings.api-tokens"
 	// AdminDestination identifies the admin user API tokens destination.
 	AdminDestination = "flint.settings.user-api-tokens"
+
+	AdminView              = "flint.admin_tokens.view"
+	AdminRevoke            = "flint.admin_tokens.revoke"
+	AdminPrune             = "flint.admin_tokens.prune"
+	independentPath        = "/settings/admin-api-tokens"
+	independentDestination = "flint.settings.admin-api-tokens"
 
 	defaultPruneAfterHours = 24
 	maxPruneAfterHours     = 24 * 365 * 100
@@ -128,6 +136,8 @@ type Config struct {
 
 // HostHooks binds panel runtime capabilities at compile time.
 type HostHooks struct {
+	Security  adminauth.Settings
+	SSOOnly   bool
 	BasePath  string
 	HasAccess bool
 	Can       func(context.Context, string) bool
@@ -136,6 +146,8 @@ type HostHooks struct {
 
 // Feature attaches compile-time binding metadata to API token modules.
 type Feature struct {
+	Independent   bool
+	Scopes        []Scope
 	Personal      bool
 	HasManagement bool
 	Pages         []string
@@ -307,6 +319,15 @@ func normalizeManagement(cfg ManagementConfig) (ManagementConfig, error) {
 
 // New constructs the personal self-service API tokens module (and optional admin management).
 func New[U auth.Authenticatable](cfg Config) panelweb.Module {
+	return newPersonal(cfg, hostAccount[U], false)
+}
+
+// NewIndependent installs self-service tokens owned by Flint administrators.
+func NewIndependent(cfg Config) panelweb.Module {
+	return newPersonal(cloneConfig(cfg), nil, true)
+}
+
+func newPersonal(cfg Config, resolve ownerResolver, independent bool) panelweb.Module {
 	pages := []string{PersonalPage}
 	if cfg.Management != nil {
 		pages = append(pages, AdminPage)
@@ -316,9 +337,14 @@ func New[U auth.Authenticatable](cfg Config) panelweb.Module {
 		Requires: []string{panelweb.SettingsID},
 		Pages:    slices.Clone(pages),
 	}
+	if independent {
+		installAdminTokens(&mod)
+	}
 	panelweb.MarkPanelJournalWriter(&mod)
 	panelweb.SetModuleFeature(&mod, Feature{
 		Personal:      true,
+		Independent:   independent,
+		Scopes:        cfg.Scopes,
 		HasManagement: cfg.Management != nil,
 		Pages:         pages,
 		Bind: func(base panelweb.Module, hooks HostHooks) (panelweb.Module, error) {
@@ -326,9 +352,16 @@ func New[U auth.Authenticatable](cfg Config) panelweb.Module {
 			if err != nil {
 				return panelweb.Module{}, err
 			}
-			base = bindPersonalRoutes[U](base, norm, hooks)
+			owner := resolve
+			if independent {
+				if norm.AllowWildcard || norm.AllowNoExpiry || int64(norm.MaxLifetimeDays) > math.MaxInt64/int64(24*time.Hour) {
+					return panelweb.Module{}, errors.New("flint/apitokens: administrator tokens require explicit scopes and finite lifetimes")
+				}
+				owner = hooks.independentAccount
+			}
+			base = bindPersonalRoutes(base, norm, hooks, owner, independent)
 			if norm.Management != nil {
-				base, err = bindAdminRoutes(base, *norm.Management, hooks)
+				base, err = bindAdminRoutes(base, *norm.Management, hooks, independent)
 				if err != nil {
 					return panelweb.Module{}, err
 				}
@@ -353,16 +386,16 @@ func NewAdmin(cfg ManagementConfig) panelweb.Module {
 		HasManagement: true,
 		Pages:         pages,
 		Bind: func(base panelweb.Module, hooks HostHooks) (panelweb.Module, error) {
-			return bindAdminRoutes(base, cfg, hooks)
+			return bindAdminRoutes(base, cfg, hooks, false)
 		},
 	})
 	return mod
 }
 
-func bindPersonalRoutes[U auth.Authenticatable](
-	base panelweb.Module, cfg Config, hooks HostHooks,
+func bindPersonalRoutes(
+	base panelweb.Module, cfg Config, hooks HostHooks, resolve ownerResolver, independent bool,
 ) panelweb.Module {
-	h := &personalHandler[U]{cfg: cfg, hooks: hooks}
+	h := &personalHandler{cfg: cfg, hooks: hooks, currentUser: resolve}
 	const title = "API tokens"
 	titles := map[string]string{"ru": "API-токены"}
 	throttle := middleware.ThrottlePerMinute(15).WithBucket("flint.api_tokens.personal")
@@ -413,10 +446,19 @@ func bindPersonalRoutes[U auth.Authenticatable](
 			Handler:    h.revokeAll,
 		}),
 	)
+	if independent {
+		base.Routes = append(base.Routes, panelweb.APIRoute(panelweb.Route{
+			Method: http.MethodPost, Path: PersonalPath + codePath,
+			Authorize: authorizePersonal, Middleware: []web.Middleware{throttle},
+			Handler: hooks.sendCode,
+		}))
+	}
 	return base
 }
 
-func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks) (panelweb.Module, error) {
+func bindAdminRoutes(
+	base panelweb.Module, raw ManagementConfig, hooks HostHooks, independent bool,
+) (panelweb.Module, error) {
 	cfg, err := normalizeManagement(raw)
 	if err != nil {
 		return panelweb.Module{}, err
@@ -426,21 +468,24 @@ func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks
 			"flint/apitokens: admin token management requires access.Module or ManagementConfig.Authorize",
 		)
 	}
-	h := &adminHandler{cfg: cfg, hooks: hooks}
-	const title = "User API tokens"
+	h := &adminHandler{cfg: cfg, hooks: hooks, path: AdminPath, independent: independent, auditName: AdminModuleID}
+	title := "User API tokens"
 	titles := map[string]string{"ru": "API-токены пользователей"}
-
-	if hooks.HasAccess {
-		base.Permissions = append(base.Permissions, View, Revoke, Prune)
+	destination := AdminDestination
+	if independent {
+		if cfg.Table != "" || cfg.ResolveOwners != nil || cfg.SearchOwners != nil {
+			return panelweb.Module{}, errors.New("flint/apitokens: administrator tokens require Flint storage and owners")
+		}
+		h.path, h.auditName = independentPath, "flint.admin-tokens"
+		title, titles["ru"] = "Administrator API tokens", "API-токены администраторов"
+		destination = independentDestination
 	}
-
-	viewPerm := ""
-	revokePerm := ""
-	prunePerm := ""
+	viewPerm, revokePerm, prunePerm := "", "", ""
 	if hooks.HasAccess {
-		viewPerm = View
-		revokePerm = Revoke
-		prunePerm = Prune
+		viewPerm = h.permissionForAction(ActionView)
+		revokePerm = h.permissionForAction(ActionRevoke)
+		prunePerm = h.permissionForAction(ActionPrune)
+		base.Permissions = append(base.Permissions, viewPerm, revokePerm, prunePerm)
 	}
 
 	navParent := panelweb.SettingsID
@@ -455,26 +500,26 @@ func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks
 	}
 
 	base.Settings = append(base.Settings, panelweb.Setting{
-		ID:           AdminDestination,
+		ID:           destination,
 		Group:        panelweb.SettingProject,
 		Title:        title,
 		Titles:       titles,
 		Order:        62,
-		URL:          panelweb.URL(hooks.BasePath, AdminPath),
+		URL:          panelweb.URL(hooks.BasePath, h.path),
 		SettingsPage: true,
-		Authorize:    h.authorizeView,
+		Authorize:    h.authorizeSetting,
 	})
 	base.Routes = append(base.Routes,
 		(panelweb.Route{
 			Method:       http.MethodGet,
-			Path:         AdminPath,
+			Path:         h.path,
 			Page:         AdminPage,
 			Permission:   viewPerm,
 			Authorize:    h.authorizeView,
 			ReadOnlyView: true,
 			Handler:      h.list,
 		}).WithNavigation(panelweb.Navigation{
-			ID:     AdminDestination,
+			ID:     destination,
 			Parent: navParent,
 			Hidden: navHidden,
 			Order:  navOrder,
@@ -484,21 +529,21 @@ func bindAdminRoutes(base panelweb.Module, raw ManagementConfig, hooks HostHooks
 		}),
 		panelweb.APIRoute(panelweb.Route{
 			Method:     http.MethodPost,
-			Path:       AdminPath + "/{id}/revoke",
+			Path:       h.path + "/{id}/revoke",
 			Permission: revokePerm,
 			Authorize:  h.authorizeRevoke,
 			Handler:    h.revoke,
 		}),
 		panelweb.APIRoute(panelweb.Route{
 			Method:     http.MethodPost,
-			Path:       AdminPath + "/owners/{userId}/revoke-all",
+			Path:       h.path + "/owners/{userId}/revoke-all",
 			Permission: revokePerm,
 			Authorize:  h.authorizeRevoke,
 			Handler:    h.revokeAllForOwner,
 		}),
 		panelweb.APIRoute(panelweb.Route{
 			Method:     http.MethodPost,
-			Path:       AdminPath + "/prune",
+			Path:       h.path + "/prune",
 			Permission: prunePerm,
 			Authorize:  h.authorizePrune,
 			Handler:    h.prune,

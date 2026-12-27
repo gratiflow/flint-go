@@ -1379,6 +1379,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 - `fullPageView`
 - `galleryEditor`
 - `htmlEditor`
+- `independentApiTokens`
 - `independentSections`
 - `jsonObjectField`
 - `lazyDetail`

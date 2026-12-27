@@ -709,5 +709,50 @@
       "TypedSettingsPage",
       "TypedSettingsConfig"
     ]
+  },
+  {
+    "id": "resource-api",
+    "title": "Standalone REST API",
+    "section": "run-without-a-panel",
+    "en": "How can I publish a Laravel Go model as two REST APIs without installing an admin panel?",
+    "ru": "Как открыть два REST API для одной модели Laravel Go без запуска панели?",
+    "evidence": [
+      "api.New",
+      "api.Publication",
+      "options.Packages"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "admin-tokens",
+    "title": "Independent administrator tokens",
+    "section": "personal-api-tokens-for-independent-administrators-and-laravel-go-users",
+    "en": "How can independent Flint administrators issue personal API tokens alongside Laravel Go users?",
+    "ru": "Как выпускать личные API-токены независимых администраторов вместе с токенами пользователей Laravel Go?",
+    "evidence": [
+      "apitokens.IndependentModule",
+      "api.Bearer",
+      "api.LaravelToken"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "api-settings",
+    "title": "Live publication settings",
+    "section": "manage-publications-from-the-panel",
+    "en": "How can staff change API publication fields and limits without a deployment?",
+    "ru": "Как из админки менять поля и лимиты публикаций API без нового деплоя?",
+    "evidence": [
+      "settings.New",
+      "manager.Resource",
+      "manager.Settings"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
   }
 ]

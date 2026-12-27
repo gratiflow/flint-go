@@ -21,6 +21,7 @@ files in `docs/`. The regular test suite leaves them untouched.
 | Screen | React | Vue |
 | --- | --- | --- |
 | Sign in | [Desktop](../docs/starter-login-react.png) | [Mobile](../docs/starter-login-mobile-vue.png) |
+| API tokens | [Issue a token](../docs/starter-api-tokens-react.png) | [Administrator tokens](../docs/starter-admin-api-tokens-vue.png) |
 | Dashboard | [Desktop](../docs/starter-dashboard-react.png) | [Mobile](../docs/starter-dashboard-mobile-vue.png) |
 | Record search | [Desktop](../docs/starter-search-react.png) | [Mobile](../docs/starter-search-vue.png) |
 | Notification | [Desktop](../docs/starter-notification-react.png) | [Mobile](../docs/starter-notification-vue.png) |

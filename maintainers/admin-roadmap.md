@@ -51,6 +51,22 @@ and load tests. The [bulk history study](bulk-audit-study.md) is experimental.
 Keep specialist editors in the host until a second use case establishes
 which behavior belongs in a shared component.
 
+## Resource API roadmap
+
+Each capability is optional. Keep the demo small and exercise the full set of combinations in package and application tests.
+
+| Stage | Scope | Evidence required |
+| --- | --- | --- |
+| 1–2 | [Stateless publications](../docs/resource-api.md) and model CRUD | Two audiences on one model, no admin routes in a standalone process, isolation of drafts, writes and query fields |
+| 3 | Personal credentials, managed settings and optional access caches | Both user directories with equal IDs, revocation across processes, bounded freshness, old clients and an upgrade with existing native tokens |
+| 4 | Service accounts and a Laravel Go store for rotating credentials | Both rotation strategies on SQLite, PostgreSQL and MySQL, replay without another plaintext response, rollback and emergency revocation |
+| 5 | Delegation with a local or external OAuth provider | Consent, denial and per-app revocation in separate processes, with unrelated modules working independently |
+| 6 | Related records, actions, custom handlers, bulk, trash and history | The same policy and revision boundaries for built-in and host-supplied operations |
+| 7 | Files, synchronous imports and exports, optional queued operations | Access rechecked on execution and download, restart and replay without duplicate writes |
+| 8 | Starter and consumer compatibility | Both clients with demo data, English and Russian guides, API references and Context7 search questions |
+
+Keep management and verification independently removable. Test each new adapter without a panel. The host owns route prefixes, migrations, admission and delivery services. Disable a publication without deleting settings or reactivating withdrawn grants.
+
 ## Before migrating an application
 
 1. Verify the host login, staff policy, resource scope and custom base path with a read-only list.

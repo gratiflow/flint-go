@@ -671,13 +671,13 @@ Version displays the version of the installed Flint module.
 
 ### WithAPITokenManagement
 
-`func WithAPITokenManagement(cfg apitokens.ManagementConfig) PresetOption` · [Source](../../apitokens.go#L28)
+`func WithAPITokenManagement(cfg apitokens.ManagementConfig) PresetOption` · [Source](../../apitokens.go#L37)
 
 WithAPITokenManagement enables admin management of personal&#95;access&#95;tokens inside &#91;BaseModules&#93; or &#91;FullModules&#93;. Works in both host-auth and independent-auth panels.
 
 ### WithAPITokens
 
-`func WithAPITokens[U auth.Authenticatable](cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L19)
+`func WithAPITokens[U auth.Authenticatable](cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L20)
 
 WithAPITokens enables personal self-service API tokens (and optional admin token management) inside &#91;BaseModules&#93; or &#91;FullModules&#93;.
 
@@ -704,6 +704,12 @@ WithEmbeddedBackground installs an opt-in module that runs configured Laravel qu
 `func WithInbox(opts ...inbox.Options) PresetOption` · [Source](../../presets.go#L160)
 
 WithInbox customizes the installed Inbox module inside a preset.
+
+### WithIndependentAPITokens
+
+`func WithIndependentAPITokens(cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L28)
+
+WithIndependentAPITokens adds personal API tokens to an adminauth panel. Config.Management, when set, manages administrator tokens only.
 
 ### WithIndependentAuth
 
@@ -1690,6 +1696,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
 | [`Appearance`](../../operations.go#L167) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
 | [`Auth`](../../independent_auth.go#L225) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
+| [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
@@ -1700,6 +1707,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
 | [`URL`](../../panel_path.go#L13) | `URL(path string) string` URL returns the configured URL of a panel-relative route, for example panel.URL("/settings/profile"). An empty path or "/" returns the panel home. |
+| [`VerifyAdminToken`](../../apitokens.go#L96) | `VerifyAdminToken(ctx context.Context, raw string) (Principal, []string, error)` VerifyAdminToken verifies a raw administrator token from IndependentModule against this installation and its current admission policy. The caller must still check the returned scopes and authorize the requested operation. |
 
 ### PanelAction
 

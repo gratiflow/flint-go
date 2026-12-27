@@ -249,7 +249,8 @@ func collectSnapshotMigrations(
 func clientMetadata(m clientbundle.Manifest) ClientMetadata {
 	info, _ := debug.ReadBuildInfo()
 	flags := map[string]bool{
-		"actionEffects": m.ActionEffects, "collectionActions": m.CollectionActions, "dashboardTables": m.DashboardTables,
+		"independentApiTokens": m.IndependentAPITokens,
+		"actionEffects":        m.ActionEffects, "collectionActions": m.CollectionActions, "dashboardTables": m.DashboardTables,
 		"fullPageView": m.FullPageView, "galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor,
 		"independentSections": m.IndependentSections, "jsonObjectField": m.JSONObjectField, "lazyDetail": m.LazyDetail,
 		"logoutChoice": m.LogoutChoice, "mediaPreview": m.MediaPreview, "morphToSelect": m.MorphToSelect,

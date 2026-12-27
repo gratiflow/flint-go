@@ -41,19 +41,29 @@ const rows = computed(() => state.value.tokens.map(item => ({
 <template>
   <SettingsFrame
     v-bind="props"
-    title="User API tokens"
+    :title="controller.labels.title"
     :active-settings-url="apiTokensAdmin.url"
     :back="apiTokensAdmin.back"
     :back-label="apiTokensAdmin.backLabel"
   >
     <div class="flint-settings-stack flint-api-tokens">
       <div class="flint-api-tokens__toolbar">
-        <p class="flint-field-hint">
-          {{ t('Inspect and revoke user personal access tokens. Secret values are never stored or displayed.') }}
-          ({{ t('{count} total', { count: state.total }) }})
-        </p>
-        <div v-if="apiTokensAdmin.canPrune && apiTokensAdmin.pruneUrl" class="flint-api-tokens__toolbar-actions">
-          <button type="button" class="flint-button flint-button-secondary" :disabled="state.busy" @click="controller.prune">
+        <div>
+          <p class="flint-field-hint">
+            {{ t('Review tokens here. With permission, you can revoke tokens and remove expired ones. Secret values are hidden.') }}
+            ({{ t('{count} total', { count: state.total }) }})
+          </p>
+          <p v-if="apiTokensAdmin.personalUrl" class="flint-field-hint">
+            {{ t('To create your own token, go to') }}
+            <Link :href="apiTokensAdmin.personalUrl">{{ t('Personal settings') }} → {{ t('API tokens') }}</Link>.
+          </p>
+        </div>
+        <div v-if="apiTokensAdmin.switchUrl || (apiTokensAdmin.canPrune && apiTokensAdmin.pruneUrl)" class="flint-api-tokens__toolbar-actions">
+          <Link v-if="apiTokensAdmin.switchUrl" :href="apiTokensAdmin.switchUrl" class="flint-button flint-button-secondary">
+            {{ t(controller.labels.switchTitle) }}
+          </Link>
+          <button v-if="apiTokensAdmin.canPrune && apiTokensAdmin.pruneUrl" type="button" class="flint-button flint-button-secondary"
+            :disabled="state.busy" @click="controller.prune">
             {{ t('Prune expired') }}
           </button>
         </div>
@@ -68,7 +78,7 @@ const rows = computed(() => state.value.tokens.map(item => ({
         >
           <div class="flint-field">
             <label for="admin-tokens-q">{{ t('Search') }}</label>
-            <input id="admin-tokens-q" v-model="query" name="q" type="search" :placeholder="t('Token name, owner, or user ID')">
+            <input id="admin-tokens-q" v-model="query" name="q" type="search" :placeholder="t(controller.labels.search)">
           </div>
           <div class="flint-field">
             <label for="admin-tokens-status">{{ t('Status') }}</label>
@@ -130,16 +140,16 @@ const rows = computed(() => state.value.tokens.map(item => ({
               v-if="item.revokeAllOwnerUrl"
               type="button"
               class="flint-button flint-button-secondary"
-              :aria-label="`${t('Revoke all for user')} ${item.ownerLabel}`"
+              :aria-label="`${t(controller.labels.revokeAll)} ${item.ownerLabel}`"
               :disabled="state.busy"
               @click="controller.revokeAllForOwner(item)"
             >
-              {{ t('Revoke all for user') }}
+              {{ t(controller.labels.revokeAll) }}
             </button>
           </div>
         </li>
       </ul>
-      <p v-else class="flint-panel flint-section">{{ t('No user API tokens found.') }}</p>
+      <p v-else class="flint-panel flint-section">{{ t(controller.labels.empty) }}</p>
 
       <nav v-if="apiTokensAdmin.previousUrl || apiTokensAdmin.nextUrl" class="flint-pagination" :aria-label="t('Pagination')">
         <Link v-if="apiTokensAdmin.previousUrl" :href="apiTokensAdmin.previousUrl" class="flint-button flint-button-secondary">

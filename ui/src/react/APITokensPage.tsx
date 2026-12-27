@@ -21,6 +21,8 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
   useLayoutEffect(controller.start, [controller])
   const idle = !state.creating && !state.revokingAll && !state.token && !state.busy
 
+  const fieldPrefix = state.creating ? 'api-token' : 'api-token-revoke-all'
+
   return (
     <SettingsFrame
       {...shell}
@@ -37,6 +39,11 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
               : t('Create personal access tokens to authenticate external API clients with scoped permissions.')}
           </p>
           <div className="flint-api-tokens__toolbar-actions">
+            {screen.ssoReauthUrl && !screen.freshSso && (
+              <a href={screen.ssoReauthUrl} className="flint-button flint-button-secondary">
+                {t('Re-authenticate with SSO')}
+              </a>
+            )}
             {screen.canIssue && idle && (
               <button type="button" className="flint-button" onClick={controller.open}>
                 {t('Create token')}
@@ -50,128 +57,117 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
           </div>
         </div>
 
-        {state.creating && (
+        {(state.creating || (state.revokingAll && screen.revokeAllUrl)) && (
           <form
+            ref={controller.bindForm}
             className="flint-panel flint-form"
             method="post"
-            action={screen.issueUrl}
+            action={state.creating ? screen.issueUrl : screen.revokeAllUrl}
             autoComplete="off"
-            aria-labelledby="api-token-create-heading"
+            aria-labelledby={state.creating ? 'api-token-create-heading' : 'api-token-revoke-all-heading'}
             onSubmit={event => {
               event.preventDefault()
-              void controller.submit(event.currentTarget)
+              if (state.creating) void controller.submit(event.currentTarget)
+              else void controller.submitRevokeAll(event.currentTarget)
             }}
           >
-            <h3 id="api-token-create-heading">{t('Create API token')}</h3>
-            <div className="flint-field">
-              <label htmlFor="api-token-name">{t('Token name')}</label>
-              <input id="api-token-name" name="name" maxLength={80} required autoFocus />
-            </div>
+            {state.creating ? (
+              <>
+                <h3 id="api-token-create-heading">{t('Create API token')}</h3>
+                <div className="flint-field">
+                  <label htmlFor="api-token-name">{t('Token name')}</label>
+                  <input id="api-token-name" name="name" maxLength={80} required autoFocus />
+                </div>
 
-            {screen.lifetimes.length > 0 && (
-              <div className="flint-field">
-                <label htmlFor="api-token-days">{t('Expiration')}</label>
-                <select id="api-token-days" name="days" defaultValue={String(screen.defaultLifetimeDays)}>
-                  {screen.lifetimes.map(lt => (
-                    <option key={lt.days} value={String(lt.days)}>
-                      {lifetimeLabel(lt, language)}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                {screen.lifetimes.length > 0 && (
+                  <div className="flint-field">
+                    <label htmlFor="api-token-days">{t('Expiration')}</label>
+                    <select id="api-token-days" name="days" defaultValue={String(screen.defaultLifetimeDays)}>
+                      {screen.lifetimes.map(lt => (
+                        <option key={lt.days} value={String(lt.days)}>
+                          {lifetimeLabel(lt, language)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <fieldset className="flint-api-token-fieldset">
+                  <legend>{t('Scopes')}</legend>
+                  <div className="flint-api-token-scopes">
+                    {screen.scopes.map(scope => {
+                      const checked = state.selectedScopes.includes(scope.key)
+                      const desc = scopeDescription(scope, language)
+                      return (
+                        <label key={scope.key} className="flint-api-token-scope">
+                          <input
+                            type="checkbox"
+                            name="scopes"
+                            value={scope.key}
+                            checked={checked}
+                            disabled={state.busy || state.wildcard}
+                            onChange={event => controller.toggleScope(scope.key, event.target.checked)}
+                          />
+                          <span className="flint-api-token-scope__body">
+                            <strong>{scopeLabel(scope, language)}</strong>
+                            <span className="flint-api-token-scope__key">{scope.key}</span>
+                            {desc && <small className="flint-field-hint">{desc}</small>}
+                          </span>
+                        </label>
+                      )
+                    })}
+                    {screen.allowWildcard && (
+                      <label className="flint-api-token-scope">
+                        <input
+                          type="checkbox"
+                          name="wildcard"
+                          value="1"
+                          checked={state.wildcard}
+                          disabled={state.busy}
+                          onChange={event => controller.toggleWildcard(event.target.checked)}
+                        />
+                        <span className="flint-api-token-scope__body">
+                          <strong>{t('Full access (*)')}</strong>
+                          <span className="flint-api-token-scope__key">*</span>
+                          <small className="flint-field-hint">{t('Grants every API scope available to your account.')}</small>
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                </fieldset>
+              </>
+            ) : (
+              <>
+                <h3 id="api-token-revoke-all-heading">{t('Revoke all API tokens')}</h3>
+                <p className="flint-field-hint">
+                  {t('Every personal access token for your account will stop working immediately.')}
+                </p>
+              </>
             )}
 
-            <fieldset className="flint-api-token-fieldset">
-              <legend>{t('Scopes')}</legend>
-              <div className="flint-api-token-scopes">
-                {screen.scopes.map(scope => {
-                  const checked = state.selectedScopes.includes(scope.key)
-                  const desc = scopeDescription(scope, language)
-                  return (
-                    <label key={scope.key} className="flint-api-token-scope">
-                      <input
-                        type="checkbox"
-                        name="scopes"
-                        value={scope.key}
-                        checked={checked}
-                        disabled={state.busy || state.wildcard}
-                        onChange={event => controller.toggleScope(scope.key, event.target.checked)}
-                      />
-                      <span className="flint-api-token-scope__body">
-                        <strong>{scopeLabel(scope, language)}</strong>
-                        <span className="flint-api-token-scope__key">{scope.key}</span>
-                        {desc && <small className="flint-field-hint">{desc}</small>}
-                      </span>
-                    </label>
-                  )
-                })}
-                {screen.allowWildcard && (
-                  <label className="flint-api-token-scope">
-                    <input
-                      type="checkbox"
-                      name="wildcard"
-                      value="1"
-                      checked={state.wildcard}
-                      disabled={state.busy}
-                      onChange={event => controller.toggleWildcard(event.target.checked)}
-                    />
-                    <span className="flint-api-token-scope__body">
-                      <strong>{t('Full access (*)')}</strong>
-                      <span className="flint-api-token-scope__key">*</span>
-                      <small className="flint-field-hint">{t('Grants every API scope available to your account.')}</small>
-                    </span>
-                  </label>
-                )}
+            {!screen.freshSso && (
+              <div className="flint-field">
+                <label htmlFor={`${fieldPrefix}-current`}>{t('Current password')}</label>
+                <input id={`${fieldPrefix}-current`} name="current" type="password" required autoFocus={state.revokingAll}
+                  autoComplete="current-password" disabled={state.busy} />
               </div>
-            </fieldset>
-
-            <div className="flint-field">
-              <label htmlFor="api-token-current">{t('Current password')}</label>
-              <input id="api-token-current" name="current" type="password" required autoComplete="current-password" />
-            </div>
-
+            )}
+            {screen.requiresMfa && (
+              <div className="flint-field">
+                <label htmlFor={`${fieldPrefix}-code`}>{t(controller.codeLabel)}</label>
+                <input id={`${fieldPrefix}-code`} name="code" type="password" required maxLength={32}
+                  autoFocus={state.revokingAll && screen.freshSso} autoComplete="one-time-code" disabled={state.busy} />
+              </div>
+            )}
             <div className="flint-actions">
-              <button type="submit" className="flint-button" disabled={state.busy}>
-                {t('Create token')}
+              <button type="submit" className={state.creating ? 'flint-button' : 'flint-button flint-button-danger'} disabled={state.busy}>
+                {t(state.creating ? 'Create token' : 'Revoke all')}
               </button>
-              <button type="button" className="flint-button flint-button-secondary" disabled={state.busy} onClick={controller.close}>
-                {t('Cancel')}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {state.revokingAll && screen.revokeAllUrl && (
-          <form
-            className="flint-panel flint-form"
-            method="post"
-            action={screen.revokeAllUrl}
-            autoComplete="off"
-            aria-labelledby="api-token-revoke-all-heading"
-            onSubmit={event => {
-              event.preventDefault()
-              void controller.submitRevokeAll(event.currentTarget)
-            }}
-          >
-            <h3 id="api-token-revoke-all-heading">{t('Revoke all API tokens')}</h3>
-            <p className="flint-field-hint">
-              {t('Every personal access token for your account will stop working immediately.')}
-            </p>
-            <div className="flint-field">
-              <label htmlFor="api-token-revoke-all-current">{t('Current password')}</label>
-              <input
-                id="api-token-revoke-all-current"
-                name="current"
-                type="password"
-                required
-                autoFocus
-                autoComplete="current-password"
-              />
-            </div>
-            <div className="flint-actions">
-              <button type="submit" className="flint-button flint-button-danger" disabled={state.busy}>
-                {t('Revoke all')}
-              </button>
+              {screen.requiresMfa && screen.sendCodeUrl && (
+                <button type="button" className="flint-button flint-button-secondary" disabled={state.busy} onClick={controller.sendCode}>
+                  {t('Send verification code')}
+                </button>
+              )}
               <button type="button" className="flint-button flint-button-secondary" disabled={state.busy} onClick={controller.close}>
                 {t('Cancel')}
               </button>

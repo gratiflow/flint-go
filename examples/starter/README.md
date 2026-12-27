@@ -903,8 +903,12 @@ By default (`FLINT_DEMO_API_TOKENS=true`), the starter enables Laravel Go's
 personal access tokens (`m.Tokens = true`, prefix `flint_`) and mounts demo API
 endpoints alongside Flint's `apitokens` UI:
 
-- **Independent auth mode (default)**: open **Settings → Project settings → User API tokens**
-  to inspect, filter, revoke, and prune user tokens.
+- In **independent mode** (default) open **Settings → Personal settings → API tokens**.
+  Issue a **Read catalog** token, copy the secret once and use it as a Bearer
+  token on `GET /api/catalog/sellers`. Revoke it in **Project settings →
+  Administrator API tokens**. The next call returns 401. **User API tokens**
+  manages the separate host directory, including tokens issued via `POST /api/tokens`.
+  The independent token cannot read the host profile at `/api/me`.
 - **Host auth mode (`FLINT_INDEPENDENT_AUTH=false`)**: also open
   **Settings → Personal settings → API tokens** to issue scoped personal tokens
   and **Settings → Two-factor authentication** to manage host 2FA. Setting
@@ -917,6 +921,7 @@ Demo API routes (set `FLINT_DEMO_API_TOKENS=false` to disable):
 
 - `POST /api/tokens` — exchange host email/password (and optional 2FA `code`) for a scoped Bearer token (`profile:read`, `catalog:read`, `catalog:write`).
 - `GET /api/me` — returns the authenticated user and current token metadata (`profile:read`).
+- `GET /api/catalog/sellers` — [resource API](../../docs/resource-api.md) for `catalog:read` in the current login mode. Requires `FLINT_DEMO_CATALOG=true`.
 - `GET /api/categories` — lists categories for the authenticated user's team (`catalog:read`).
 - `GET /api/products` — lists active demo catalog products (`catalog:read`).
 - `POST /api/products` — creates a demo catalog product (`catalog:write`).

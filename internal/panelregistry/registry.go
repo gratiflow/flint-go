@@ -218,7 +218,8 @@ func (reg *Registry) add(module panelweb.Module) error {
 const sharedTypedSettingsMigration = "2026_12_26_000001_create_flint_typed_settings_table"
 
 func sharedPage(page string) bool {
-	return page == InfoPage || page == FormPage || page == GridPage || page == "Flint/Settings/Typed"
+	return page == InfoPage || page == FormPage || page == GridPage ||
+		page == "Flint/Settings/Typed" || page == "Flint/Settings/APITokensAdmin"
 }
 
 func (reg *Registry) addPages(module panelweb.Module) error {

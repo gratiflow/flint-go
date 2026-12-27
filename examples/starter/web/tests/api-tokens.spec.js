@@ -44,6 +44,7 @@ test('personal and admin API tokens work end-to-end across React and Vue', async
   await page.goto('/admin/settings/user-api-tokens');
   await expect(page.getByRole('heading', { name: 'User API tokens', exact: true })).toBeVisible();
 
+  await expect(page.getByRole('link', { name: 'Personal settings → API tokens', exact: true })).toHaveAttribute('href', '/admin/settings/api-tokens');
   const searchInput = page.getByLabel('Search', { exact: true });
   await searchInput.fill('admin@example.test');
   await page.getByRole('button', { name: 'Apply', exact: true }).click();

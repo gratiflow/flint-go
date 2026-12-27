@@ -133,6 +133,11 @@ and `flint.TwoFactorChallenge[U]` instead of `adminauth.Module`:
 
 The two modes are mutually exclusive per panel; combining them fails closed at startup.
 
+Install `apitokens.IndependentModule` for administrators who need to issue
+their own [personal tokens](resource-api.md). Choose finite lifetimes and explicit
+scopes. The module stores only verification material and metadata. A change
+of account security version invalidates the previous credentials.
+
 Independent panels can still inspect, revoke and prune host users' Laravel Go
 `personal_access_tokens` without mixing session models by installing
 `apitokens.AdminModule(...)` (or `flint.WithAPITokenManagement(...)` in presets);

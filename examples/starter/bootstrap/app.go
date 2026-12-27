@@ -177,7 +177,9 @@ func build(
 	// The implicit local app default must not enable inspection without an explicit APP_ENV.
 	modules, inspectorErr := developerModules(raw, &panel, accessCfg != nil, modules)
 	apiTokens := env.Bool("FLINT_DEMO_API_TOKENS", true)
-	appPanel := flint.New(panel, compose(modules)...)
+	modules = compose(modules)
+	appPanel := flint.New(panel, modules...)
+	packages, apiErr := starterPackages(env, appPanel, modules, independent, accessCfg != nil)
 	routes := laravel.Routes{
 		Web: func(route *routing.Router, _ *config.Config) {
 			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""), appPanel, site, signIn, signOut)
@@ -193,7 +195,7 @@ func build(
 	}
 	options := laravel.Options{
 		Env:      env,
-		Packages: []laravel.Package{appPanel},
+		Packages: packages,
 		Routes:   routes,
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			middleware(m, appPanel, demoMessages, apiTokens)
@@ -205,7 +207,7 @@ func build(
 		Seeders:      seeders.All,
 		Drivers:      []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Register: func(registrar *laravel.Registrar) error {
-			if err := errors.Join(adminErr, backgroundErr, monitorErr, inspectorErr); err != nil {
+			if err := errors.Join(adminErr, backgroundErr, monitorErr, inspectorErr, apiErr); err != nil {
 				return err
 			}
 			disks := registrar.Config().Filesystems
@@ -365,6 +367,9 @@ func independentModules(
 		}
 	}
 	if env.Bool("FLINT_DEMO_API_TOKENS", true) {
+		if surfaces.catalog {
+			modules = append(modules, starterAdminPersonalTokens(accessCfg != nil))
+		}
 		modules = append(modules, starterAPITokenAdminModule(accessCfg != nil))
 	}
 	return modules

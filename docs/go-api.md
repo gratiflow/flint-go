@@ -1,5 +1,7 @@
 # Go API guide
 
+For a stateless HTTP API with its own policies, see [REST API for resources](resource-api.md).
+
 Import `github.com/gratiflow/flint-go` in the host. The root package
 builds the panel and connects modules to Laravel Go. Use the
 [package index](../reference/packages.md) for exact signatures, fields,

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 
 import { apiTokenView, createAPITokens, createAPITokensAdmin, type APITokensAdminScreen, type APITokensScreen } from '../src/shared/apiTokens.ts'
 import { installFeedback, type Notification } from '../src/shared/feedback.ts'
-import { ensureLocale } from '../src/shared/locale.ts'
+import { ensureLocale, translate } from '../src/shared/locale.ts'
 
 function basePersonalScreen(): APITokensScreen {
   return {
@@ -71,6 +71,194 @@ test('createAPITokens enforces scope selection, wildcard exclusivity, and clears
   assert.deepEqual(ctrl.getState().selectedScopes, [])
 })
 
+function tokenForm(t: TestContext) {
+  class Field {
+    value = ''
+    reportValidity() { return Boolean(this.value) }
+  }
+  class Form extends EventTarget {
+    current = new Field()
+    code = new Field()
+    elements = { namedItem: (name: 'current' | 'code') => this[name] }
+    reset() { this.current.value = this.code.value = '' }
+  }
+  const original = FormData
+  Object.assign(globalThis, {
+    HTMLFormElement: Form,
+    HTMLInputElement: Field,
+    FormData: class extends original {
+      constructor(form: Form) {
+        super()
+        this.set('name', '  Automation  ')
+        this.set('current', form.current.value)
+        this.set('code', form.code.value)
+      }
+    },
+  })
+  t.after(() => {
+    globalThis.FormData = original
+    Reflect.deleteProperty(globalThis, 'HTMLFormElement')
+    Reflect.deleteProperty(globalThis, 'HTMLInputElement')
+  })
+  return new Form()
+}
+
+test('issue and revoke-all only send the required credentials and keep them out of props and state', async t => {
+  const form = tokenForm(t)
+  const calls: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)) })
+    return Response.json({ ok: true, token: 'issued-once', record: { ...basePersonalScreen().tokens[0], id: '2' } })
+  })
+  for (const options of [{}, { freshSso: true }, { requiresMfa: true }, { freshSso: true, requiresMfa: true }]) {
+    const screen = { ...basePersonalScreen(), ...options }
+    const original = structuredClone(screen)
+    const ctrl = createAPITokens(screen, { on: () => () => {} })
+    const required = {
+      current: screen.freshSso ? '' : 'fixture-password',
+      ...(screen.requiresMfa && { code: 'fixture-recovery' }),
+    }
+    for (const issue of [true, false]) {
+      if (issue) {
+        ctrl.open()
+        ctrl.toggleScope('profile:read', true)
+      } else {
+        ctrl.openRevokeAll()
+      }
+      ctrl.bindForm(form)
+      form.current.value = 'fixture-password'
+      form.code.value = ' fixture-recovery '
+      await (issue ? ctrl.submit(form) : ctrl.submitRevokeAll(form))
+      assert.deepEqual(calls.shift(), issue
+        ? { url: screen.issueUrl, body: { name: 'Automation', days: 30, scopes: ['profile:read'], wildcard: false, ...required } }
+        : { url: screen.revokeAllUrl, body: required })
+      assert.equal(form.current.value, '')
+      assert.equal(form.code.value, '')
+      assert.equal(ctrl.getState().token, issue ? 'issued-once' : '')
+      assert.equal(ctrl.getState().tokens.length, issue ? 2 : 0)
+      assert.doesNotMatch(JSON.stringify(ctrl.getState()), /fixture-/)
+      assert.deepEqual(screen, original)
+      ctrl.close()
+      assert.equal(ctrl.getState().token, '')
+    }
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('a rejected verification clears private inputs and allows a fresh attempt', async t => {
+  const form = tokenForm(t)
+  const error = 'The provided password or verification code is incorrect.'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ notification: error }, { status: 422 }))
+  const ctrl = createAPITokens({ ...basePersonalScreen(), requiresMfa: true }, { on: () => () => {} })
+  ctrl.openRevokeAll()
+  ctrl.bindForm(form)
+  form.current.value = 'fixture-password'
+  form.code.value = '123456'
+  await ctrl.submitRevokeAll(form)
+  assert.equal(ctrl.getState().error, error)
+  assert.equal(ctrl.getState().revokingAll, true)
+  assert.equal(ctrl.getState().busy, false)
+  assert.equal(ctrl.getState().tokens.length, 1)
+  assert.equal(form.current.value, '')
+  assert.equal(form.code.value, '')
+  form.current.value = 'replacement'
+  form.code.value = '654321'
+  ctrl.close()
+  assert.equal(form.current.value, '')
+  assert.equal(form.code.value, '')
+})
+
+test('email code requests use only the current password, or fresh SSO, without submitting a token action', async t => {
+  const form = tokenForm(t)
+  const calls: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)) })
+    return Response.json({ ok: true })
+  })
+  for (const freshSso of [false, true]) {
+    const screen = { ...basePersonalScreen(), freshSso, requiresMfa: true, sendCodeUrl: '/panel/send-code' }
+    const ctrl = createAPITokens(screen, { on: () => () => {} })
+    if (freshSso) ctrl.openRevokeAll()
+    else ctrl.open()
+    ctrl.bindForm(form)
+    if (!freshSso) {
+      await ctrl.sendCode()
+      assert.deepEqual(calls, [])
+      form.current.value = 'fixture-password'
+    }
+    form.code.value = 'stale-code'
+    await ctrl.sendCode()
+    assert.deepEqual(calls.shift(), { url: screen.sendCodeUrl, body: { current: freshSso ? '' : 'fixture-password' } })
+    assert.equal(form.current.value, freshSso ? '' : 'fixture-password')
+    assert.equal(form.code.value, '')
+    assert.equal(ctrl.getState().notice, 'Check your email for a verification code.')
+    assert.equal(ctrl.getState().tokens.length, 1)
+    ctrl.close()
+  }
+  assert.deepEqual(calls, [])
+})
+
+test('a failed code request clears credentials, and navigation discards a late retry response', async t => {
+  const form = tokenForm(t)
+  const screen = { ...basePersonalScreen(), requiresMfa: true, sendCodeUrl: '/panel/send-code' }
+  let navigate: (() => void) | undefined
+  const ctrl = createAPITokens(screen, {
+    on(_event: string, listener: () => void) {
+      navigate = listener
+      return () => { navigate = undefined }
+    },
+  })
+  t.after(ctrl.start())
+  let request = 0
+  let signal: AbortSignal | null | undefined
+  const retry = Promise.withResolvers<Response>()
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    signal = init.signal
+    return request++ === 0 ? Response.json({ notification: 'Try again.' }, { status: 422 }) : retry.promise
+  })
+  ctrl.open()
+  ctrl.bindForm(form)
+  form.current.value = 'wrong-password'
+  await ctrl.sendCode()
+  assert.equal(form.current.value, '')
+  assert.equal(ctrl.getState().error, 'Try again.')
+  form.current.value = 'fixture-password'
+  const pending = ctrl.sendCode()
+  assert.equal(ctrl.getState().busy, true)
+  navigate?.()
+  assert.equal(signal?.aborted, true)
+  assert.equal(form.current.value, '')
+  retry.resolve(Response.json({ ok: true }))
+  await pending
+  assert.equal(ctrl.getState().busy, false)
+  assert.equal(ctrl.getState().creating, false)
+  assert.equal(ctrl.getState().notice, '')
+})
+
+test('a stale SSO session offers no issue or revoke-all form and explains reauthentication in EN and RU', async () => {
+  await ensureLocale('ru')
+  const reason = 'Sign in again with SSO before managing API tokens.'
+  const screen = { ...basePersonalScreen(), canIssue: false, revokeAllUrl: undefined, unavailableReason: reason }
+  const ctrl = createAPITokens(screen, { on: () => () => {} })
+  ctrl.open()
+  assert.equal(ctrl.getState().creating, false)
+  ctrl.openRevokeAll()
+  assert.equal(ctrl.getState().revokingAll, false)
+  assert.equal(translate('en', reason), reason)
+  assert.equal(translate('ru', reason), 'Чтобы управлять API-токенами, войдите снова через SSO.')
+})
+
+test('verification labels respect the available factor and recovery-only mode', async () => {
+  await ensureLocale('ru')
+  const screen = { ...basePersonalScreen(), requiresMfa: true }
+  const router = { on: () => () => {} }
+  const label = (options: Partial<APITokensScreen>) => createAPITokens({ ...screen, ...options }, router).codeLabel
+  assert.equal(label({}), 'Authenticator code or recovery code')
+  assert.equal(translate('ru', label({ codeLabel: 'Verification or recovery code' })), 'Код подтверждения или резервный код')
+  assert.equal(translate('ru', label({ sendCodeUrl: '/panel/send-code' })), 'Код из письма или резервный код')
+  assert.equal(translate('ru', label({ codeLabel: 'Recovery code' })), 'Резервный код')
+})
+
 test('createAPITokensAdmin omits default/empty params when applying filters', () => {
   const calls: Array<{ url: string; params: Record<string, string> }> = []
   const router = {
@@ -108,6 +296,33 @@ test('createAPITokensAdmin omits default/empty params when applying filters', ()
     url: '/admin/settings/user-api-tokens',
     params: {},
   })
+})
+
+test('administrator and user token lists retain their own titles, filters and empty states in EN and RU', async () => {
+  await ensureLocale('ru')
+  const calls: string[] = []
+  const router = { on: () => () => {}, get: (url: string) => { calls.push(url) } }
+  const users: APITokensAdminScreen = {
+    url: '/staff/settings/user-api-tokens', switchUrl: '/staff/settings/admin-api-tokens',
+    back: '/staff', backLabel: 'Back', query: '', status: 'all', userId: '',
+    page: 1, total: 0, canRevoke: false, canPrune: false, pruneAfterHours: 24, tokens: [],
+  }
+  const admins = { ...users, adminTokens: true, url: users.switchUrl!, switchUrl: users.url }
+  const first = createAPITokensAdmin(users, router)
+  const second = createAPITokensAdmin(admins, router)
+  assert.equal(first.labels.title, 'User API tokens')
+  assert.equal(first.labels.switchTitle, second.labels.title)
+  assert.equal(second.labels.switchTitle, first.labels.title)
+  assert.equal(second.labels.title, 'Administrator API tokens')
+  assert.equal(translate('ru', 'To create your own token, go to'), 'Чтобы создать свой токен, перейдите в раздел')
+  assert.equal(translate('ru', second.labels.title), 'API-токены администраторов')
+  assert.equal(translate('ru', first.labels.empty), 'API-токены пользователей не найдены.')
+  assert.equal(translate('ru', second.labels.empty), 'API-токены администраторов не найдены.')
+  for (const list of [first, second]) {
+    for (const label of Object.values(list.labels)) assert.notEqual(translate('ru', label), label)
+    list.applyFilters('', 'all', '37')
+  }
+  assert.deepEqual(calls, [users.url, admins.url])
 })
 
 test('apiTokenView formats active, expired, and wildcard scopes cleanly in EN and RU', async () => {

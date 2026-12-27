@@ -34,28 +34,43 @@ export function APITokensAdminPage({
   return (
     <SettingsFrame
       {...shell}
-      title="User API tokens"
+      title={controller.labels.title}
       activeSettingsUrl={screen.url}
       back={screen.back}
       backLabel={screen.backLabel}
     >
       <div className="flint-settings-stack flint-api-tokens">
         <div className="flint-api-tokens__toolbar">
-          <p className="flint-field-hint">
-            {t('Inspect and revoke user personal access tokens. Secret values are never stored or displayed.')}
-            {' '}
-            ({t('{count} total', { count: state.total })})
-          </p>
-          {screen.canPrune && screen.pruneUrl && (
+          <div>
+            <p className="flint-field-hint">
+              {t('Review tokens here. With permission, you can revoke tokens and remove expired ones. Secret values are hidden.')}
+              {' '}
+              ({t('{count} total', { count: state.total })})
+            </p>
+            {screen.personalUrl && (
+              <p className="flint-field-hint">
+                {t('To create your own token, go to')}{' '}
+                <Link href={screen.personalUrl}>{t('Personal settings')} → {t('API tokens')}</Link>.
+              </p>
+            )}
+          </div>
+          {(screen.switchUrl || (screen.canPrune && screen.pruneUrl)) && (
             <div className="flint-api-tokens__toolbar-actions">
-              <button
-                type="button"
-                className="flint-button flint-button-secondary"
-                disabled={state.busy}
-                onClick={() => void controller.prune()}
-              >
-                {t('Prune expired')}
-              </button>
+              {screen.switchUrl && (
+                <Link href={screen.switchUrl} className="flint-button flint-button-secondary">
+                  {t(controller.labels.switchTitle)}
+                </Link>
+              )}
+              {screen.canPrune && screen.pruneUrl && (
+                <button
+                  type="button"
+                  className="flint-button flint-button-secondary"
+                  disabled={state.busy}
+                  onClick={() => void controller.prune()}
+                >
+                  {t('Prune expired')}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -77,7 +92,7 @@ export function APITokensAdminPage({
                 name="q"
                 type="search"
                 value={query}
-                placeholder={t('Token name, owner, or user ID')}
+                placeholder={t(controller.labels.search)}
                 onChange={event => setQuery(event.target.value)}
               />
             </div>
@@ -170,11 +185,11 @@ export function APITokensAdminPage({
                         <button
                           type="button"
                           className="flint-button flint-button-secondary"
-                          aria-label={`${t('Revoke all for user')} ${item.ownerLabel}`}
+                          aria-label={`${t(controller.labels.revokeAll)} ${item.ownerLabel}`}
                           disabled={state.busy}
                           onClick={() => void controller.revokeAllForOwner(item)}
                         >
-                          {t('Revoke all for user')}
+                          {t(controller.labels.revokeAll)}
                         </button>
                       )}
                     </div>
@@ -184,7 +199,7 @@ export function APITokensAdminPage({
             })}
           </ul>
         ) : (
-          <p className="flint-panel flint-section">{t('No user API tokens found.')}</p>
+          <p className="flint-panel flint-section">{t(controller.labels.empty)}</p>
         )}
 
         {(screen.previousUrl || screen.nextUrl) && (

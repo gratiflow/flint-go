@@ -37,7 +37,8 @@ BUILD_BROWSER = $(BROWSER_ASSETS); export FLINT_TEST_BROWSER_ASSETS_READY=1; \
 	export FLINT_TEST_FIXTURE_BIN="$$fixture/fixtures.test"
 BROWSER_STANDARD = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py standard
 BROWSER_REQUIRED = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py required
-BROWSER_ACCOUNTS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
+ACCOUNT_SPECS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
+BROWSER_ACCOUNTS = $(ACCOUNT_SPECS) && GO="$(GO)" sh scripts/test-publications.sh
 BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
 BROWSER_TRANSLATIONS = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py translations
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
@@ -397,6 +398,7 @@ test-api-grid:
 	node ui/tools/check-api.mjs --grid
 
 test-api-consumers:
+	python3 -B scripts/test-starter-token-upgrade.py
 	node ui/tools/check-api.mjs --consumers
 
 .PHONY: test-upgrade test-upgrade-matrix test-integrations test-real-media rehearse-rc test-import-restart release-check
@@ -596,7 +598,7 @@ check-starter:
 	  fixture="$$FLINT_CHECK_DIR"; $(BUILD_BROWSER)
 
 BROWSER_EDITOR = $(BROWSER_ENV) FLINT_TEST_PROFILE_EDITOR=1 $(NPM) --prefix examples/starter/web run test:browser
-BROWSER_EDITOR_ACCOUNTS = FLINT_TEST_PROFILE_EDITOR=1 $(BROWSER_ACCOUNTS)
+BROWSER_EDITOR_ACCOUNTS = FLINT_TEST_PROFILE_EDITOR=1 $(ACCOUNT_SPECS)
 BROWSER_SECTIONS = GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite sections
 BROWSER_VIDEO = FLINT_STARTER_VIDEO_BINARY="$$FLINT_TEST_STARTER_BIN" FLINT_PLAYWRIGHT_PACKAGE="$$PWD/examples/starter/web/node_modules/playwright/index.mjs" \
 	$(GO) -C examples/starter test -race -count=1 -v -run '^TestVideo(RuntimeFlagOnSharedBinary|AcrossProcessRestart)$$' .

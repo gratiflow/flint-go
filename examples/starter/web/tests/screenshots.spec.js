@@ -156,3 +156,19 @@ test('English dashboard, collection, product and profile documentation', async (
     await capture(page, 'gradient-react');
   }
 });
+
+test('English API token settings documentation', async ({ page }, { project }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await signInDirectory(page);
+  if (project.name === 'vue') {
+    await page.goto('/panel/settings/admin-api-tokens');
+    await expect(page.getByRole('heading', { name: 'Administrator API tokens', exact: true })).toBeVisible();
+    await capture(page, 'admin-api-tokens-vue');
+    return;
+  }
+  await page.goto('/panel/settings/api-tokens');
+  await button(page, 'Create token').click();
+  await page.getByLabel('Token name', { exact: true }).fill('Catalog reader');
+  await page.getByRole('checkbox', { name: /Read catalog/ }).check();
+  await capture(page, 'api-tokens-react');
+});

@@ -105,6 +105,7 @@ export function sdkPackage(root, client) {
       dashboardTables: true,
       mediaPreview: true,
       logoutChoice: true,
+      independentApiTokens: true,
     },
     type: 'module',
     sideEffects: ['**/*.css', './native/session-history.js'],
