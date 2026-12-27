@@ -9,7 +9,7 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
-func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (map[string]any, error) {
+func compileInitialValues(fields []binding, filters []resource.Filter) (map[string]any, error) {
 	var values map[string]any
 	for _, field := range fields {
 		declared := field.field
@@ -26,8 +26,8 @@ func compileInitialValues[T any](fields []binding, filters []filterBinding[T]) (
 			return nil, fmt.Errorf("field %q uses custom decoding and cannot declare an initial value", declared.Key)
 		}
 		if field.relation {
-			if initial.Value != nil || !slices.ContainsFunc(filters, func(filter filterBinding[T]) bool {
-				return filter.descriptor.Key == initial.Filter && filter.descriptor.Kind == declared.Kind
+			if initial.Value != nil || !slices.ContainsFunc(filters, func(filter resource.Filter) bool {
+				return filter.Key == initial.Filter && filter.Kind == declared.Kind
 			}) {
 				return nil, fmt.Errorf("field %q requires a matching list filter for its initial choice", declared.Key)
 			}
@@ -94,17 +94,30 @@ func (s *store[T]) CreateForm(ctx context.Context, filters map[string]string) (r
 }
 
 func (s *store[T]) createValuesFor(fp resolvedFieldPolicy) map[string]any {
-	values := make(map[string]any, len(s.initialValues))
-	for _, m := range s.many {
-		if f := m.metadata(); fp.canCreate(f) {
+	var many []resource.Field
+	if len(s.many) > 0 {
+		many = make([]resource.Field, len(s.many))
+		for i, m := range s.many {
+			many[i] = m.metadata()
+		}
+	}
+	return createValuesForFields(s.fields, s.initialValues, many, fp)
+}
+
+func createValuesForFields(
+	fields []binding, initialValues map[string]any, many []resource.Field, fp resolvedFieldPolicy,
+) map[string]any {
+	values := make(map[string]any, len(initialValues))
+	for _, f := range many {
+		if fp.canCreate(f) {
 			values[f.Key] = []string{}
 		}
 	}
-	for _, field := range s.fields {
+	for _, field := range fields {
 		if !fp.canCreate(field.field) {
 			continue
 		}
-		value, ok := s.initialValues[field.field.Key]
+		value, ok := initialValues[field.field.Key]
 		if !ok {
 			continue
 		}

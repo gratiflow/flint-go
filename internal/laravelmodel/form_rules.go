@@ -156,17 +156,29 @@ func fieldEnabled(rule resource.FieldRules, values map[string]any) bool {
 	return matchesWhen(rule.VisibleWhen, values) && matchesWhen(rule.EditableWhen, values)
 }
 
+func hasPresentationRules(p *resource.Presentation) bool {
+	return p != nil && len(p.Rules) != 0
+}
+
 func (s *store[T]) hasFormRules() bool {
-	return s.descriptor.Presentation != nil && len(s.descriptor.Presentation.Rules) != 0
+	return hasPresentationRules(s.descriptor.Presentation)
+}
+
+func ruleValuesFor(fields []binding, model reflect.Value) map[string]any {
+	values := visibleScalarValues(fields, model, resolvedFieldPolicy{})
+	for _, field := range fields {
+		if field.relation && field.ruleDriver {
+			values[field.field.Key] = field.publicValue(model.FieldByIndex(field.index))
+		}
+	}
+	return values
 }
 
 func (s *store[T]) ruleValues(row T) map[string]any {
 	model := reflect.ValueOf(row)
-	values := s.visibleValues(model)
-	for _, field := range s.fields {
-		if field.relation && field.ruleDriver {
-			values[field.field.Key] = field.publicValue(model.FieldByIndex(field.index))
-		}
+	values := ruleValuesFor(s.fields, model)
+	for _, morph := range s.morphs {
+		values[morph.field.Key] = morph.currentComposite(model)
 	}
 	return values
 }
@@ -181,12 +193,25 @@ func (s *store[T]) checkFieldRules(op resource.Operation, row T, changes map[str
 	if !s.hasFormRules() {
 		return nil
 	}
-	model := reflect.ValueOf(row)
-	values := s.ruleValues(row)
+	return checkFieldRulesWithValues(s.descriptor.Presentation, op, reflect.ValueOf(row), s.ruleValues(row), changes, fields)
+}
+
+func checkFieldRulesValue(
+	allFields []binding, d resource.Descriptor, op resource.Operation, model reflect.Value, changes map[string]any, fields []binding,
+) error {
+	if !hasPresentationRules(d.Presentation) {
+		return nil
+	}
+	return checkFieldRulesWithValues(d.Presentation, op, model, ruleValuesFor(allFields, model), changes, fields)
+}
+
+func checkFieldRulesWithValues(
+	p *resource.Presentation, op resource.Operation, model reflect.Value, values map[string]any, changes map[string]any, fields []binding,
+) error {
 	problems := make(map[string]fieldProblem)
 	for _, f := range fields {
 		key := f.field.Key
-		rule, ok := s.descriptor.Presentation.Rules[key]
+		rule, ok := p.Rules[key]
 		if !ok || !f.writable(op) {
 			continue
 		}
@@ -232,12 +257,15 @@ func filledFormField(field binding, value reflect.Value) bool {
 // Only collect unformatted values after row authorization and before list
 // formatters replace them with labels. Choices are fixed by the host.
 func (s *store[T]) inlineValuesFor(record *resource.Record, fp resolvedFieldPolicy) {
-	p := s.descriptor.Presentation
+	inlineValuesForFields(s.fields, s.descriptor.Presentation, record, fp)
+}
+
+func inlineValuesForFields(fields []binding, p *resource.Presentation, record *resource.Record, fp resolvedFieldPolicy) {
 	if !record.CanUpdate || p == nil || len(p.Inline) == 0 {
 		return
 	}
 	record.InlineValues = make(map[string]any)
-	for _, field := range s.fields {
+	for _, field := range fields {
 		key := field.field.Key
 		if slices.Contains(p.Inline, key) && fp.canRead(field.field) && fp.canUpdate(field.field) &&
 			fieldEnabled(p.Rules[key], record.Values) {

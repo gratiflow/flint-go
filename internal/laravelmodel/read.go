@@ -673,8 +673,20 @@ func (s *store[T]) visibleValues(row reflect.Value) map[string]any {
 }
 
 func (s *store[T]) visibleValuesFor(row reflect.Value, fp resolvedFieldPolicy) map[string]any {
-	values := make(map[string]any, len(s.fields))
-	for _, field := range s.fields {
+	values := visibleScalarValues(s.fields, row, fp)
+
+	for _, morph := range s.morphs {
+		if fp.canRead(morph.field) {
+			values[morph.field.Key] = morph.currentComposite(row)
+		}
+	}
+
+	return values
+}
+
+func visibleScalarValues(fields []binding, row reflect.Value, fp resolvedFieldPolicy) map[string]any {
+	values := make(map[string]any, len(fields))
+	for _, field := range fields {
 		if fp.canRead(field.field) && !field.relation && field.projection == nil {
 			value, err := row.FieldByIndexErr(field.index)
 			switch {
@@ -688,13 +700,6 @@ func (s *store[T]) visibleValuesFor(row reflect.Value, fp resolvedFieldPolicy) m
 			}
 		}
 	}
-
-	for _, morph := range s.morphs {
-		if fp.canRead(morph.field) {
-			values[morph.field.Key] = morph.currentComposite(row)
-		}
-	}
-
 	return values
 }
 

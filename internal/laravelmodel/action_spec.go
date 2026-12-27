@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -318,7 +319,7 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 			return bound, err
 		}
 	}
-	input, dynamicKeys, err := compileActionInput[I](a.withForm, a.fields, a.rules, a.choiceLoaders)
+	input, dynamicKeys, err := compileActionInput(reflect.TypeFor[I](), a.withForm, a.fields, a.rules, a.choiceLoaders)
 	if err != nil {
 		return bound, err
 	}

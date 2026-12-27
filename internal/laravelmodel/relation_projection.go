@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"go.laravel.com/db"
-	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -21,7 +20,9 @@ type relationProjection struct {
 	value   []int
 }
 
-func compileResourceField[T any](field resource.Field, columns map[string]binding, key, revision binding) (binding, error) {
+func compileResourceField(
+	root reflect.Type, field resource.Field, columns map[string]binding, key, revision binding, validateRelation func(string),
+) (binding, error) {
 	if publicKey.MatchString(field.Key) {
 		return compileField(field, columns, key, revision)
 	}
@@ -34,7 +35,7 @@ func compileResourceField[T any](field resource.Field, columns map[string]bindin
 		field.ToggleFilter.Label != "" || len(field.ToggleFilter.Labels) != 0 || len(field.Options) != 0 {
 		return binding{}, errors.New("relationship projections require a read-only text field without sorting")
 	}
-	projection, err := bindRelationProjection[T](relation, column)
+	projection, err := bindRelationProjection(root, relation, column, validateRelation)
 	if err != nil {
 		return binding{}, err
 	}
@@ -48,7 +49,9 @@ func compileResourceField[T any](field resource.Field, columns map[string]bindin
 	return binding{field: field, projection: projection}, nil
 }
 
-func bindRelationProjection[T any](name, column string) (_ *relationProjection, err error) {
+func bindRelationProjection(
+	root reflect.Type, name, column string, validateRelation func(string),
+) (_ *relationProjection, err error) {
 	defer func() {
 		if failure := recover(); failure != nil {
 			err = fmt.Errorf("invalid Laravel relation %q: %v", name, failure)
@@ -56,8 +59,9 @@ func bindRelationProjection[T any](name, column string) (_ *relationProjection, 
 	}()
 	// Let Laravel validate the relationship name and resolve its definition.
 	// Reflection below only prepares how to read the returned Go values.
-	model.Query[T]().With(name)
-	root := reflect.TypeFor[T]()
+	if validateRelation != nil {
+		validateRelation(name)
+	}
 	related, ok := root.FieldByNameFunc(func(field string) bool { return db.ColumnName(field) == name })
 	if !ok || !related.IsExported() || len(related.Index) != 1 ||
 		(related.Type.Kind() != reflect.Pointer && related.Type.Kind() != reflect.Slice) {

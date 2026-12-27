@@ -266,21 +266,14 @@ func validateCursorSortFields(paging datagrid.Pagination, fields []binding) erro
 	return nil
 }
 
-func buildResourceDescriptor[T any](
-	def resource.Definition[T], versioned bool, fields []binding,
-	galleries map[string]*boundGallery, galleryPositions []int, filters []filterBinding[T],
+func buildResourceDescriptor(
+	base resource.Descriptor, declaredFields []resource.Field, fields []binding,
+	galleries map[string]*boundGallery, galleryPositions []int, filters []resource.Filter,
 ) resource.Descriptor {
-	descriptor := resource.Descriptor{
-		Snapshot:        def.Concurrency.Snapshot,
-		BulkRestore:     def.BulkRestore,
-		BulkTrash:       def.BulkTrash,
-		ForceDelete:     def.ForceDelete,
-		BulkForceDelete: def.BulkForceDelete,
-		CompactActions:  def.CompactActions,
-		Key:             def.Key, Title: def.Title, DirectView: def.DirectView, Versioned: versioned, SoftDelete: def.SoftDelete,
-		Titles: maps.Clone(def.Titles), Fields: make([]resource.Field, 0, len(fields)+len(galleryPositions)),
-		Filters: make([]resource.Filter, 0, len(filters)), Navigation: def.Navigation,
-	}
+	descriptor := base
+	descriptor.Titles = maps.Clone(base.Titles)
+	descriptor.Fields = make([]resource.Field, 0, len(fields)+len(galleryPositions))
+	descriptor.Filters = make([]resource.Filter, 0, len(filters))
 	for _, field := range fields {
 		metadata := field.field
 		metadata.Initial = nil
@@ -291,12 +284,10 @@ func buildResourceDescriptor[T any](
 		descriptor.Fields = append(descriptor.Fields, metadata)
 	}
 	for _, idx := range galleryPositions {
-		descriptor.Fields = append(descriptor.Fields, galleries[def.Fields[idx].Key].field)
+		descriptor.Fields = append(descriptor.Fields, galleries[declaredFields[idx].Key].field)
 	}
-	for _, filter := range filters {
-		descriptor.Filters = append(descriptor.Filters, filter.descriptor)
-	}
-	if def.SoftDelete {
+	descriptor.Filters = append(descriptor.Filters, filters...)
+	if base.SoftDelete {
 		descriptor.Filters = append(descriptor.Filters, resource.Filter{
 			Key:    trashKey,
 			Kind:   resource.Select,
@@ -345,7 +336,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	def.Fields, err = translationFields(def, options.Translations)
+	def.Fields, err = translationFields(def.Fields, def.Presentation.Rules, options.Translations)
 	if err != nil {
 		return nil, err
 	}
@@ -353,8 +344,11 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	fields, aggregates, err := compileFieldsWithAggregates[T](
+	fields, aggregates, err := compileFieldsWithAggregates(
+		typ,
 		withRelationFields(regularFields, options.Relations, columns), columns, key, revision,
+		func(name string) { model.Query[T]().With(name) },
+		compileRating[T],
 	)
 	if err != nil {
 		return nil, err
@@ -392,7 +386,25 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	descriptor := buildResourceDescriptor(def, revision.typ != nil, fields, galleries, galleryPositions, filters)
+	filterDescs := make([]resource.Filter, len(filters))
+	for i, f := range filters {
+		filterDescs[i] = f.descriptor
+	}
+	descriptor := buildResourceDescriptor(resource.Descriptor{
+		Snapshot:        def.Concurrency.Snapshot,
+		BulkRestore:     def.BulkRestore,
+		BulkTrash:       def.BulkTrash,
+		ForceDelete:     def.ForceDelete,
+		BulkForceDelete: def.BulkForceDelete,
+		CompactActions:  def.CompactActions,
+		Key:             def.Key,
+		Title:           def.Title,
+		DirectView:      def.DirectView,
+		Versioned:       revision.typ != nil,
+		SoftDelete:      def.SoftDelete,
+		Titles:          def.Titles,
+		Navigation:      def.Navigation,
+	}, def.Fields, fields, galleries, galleryPositions, filterDescs)
 
 	relations, many, morphs, err := compileSelectors(&descriptor, key.field.Column, options.Relations, fields, columns, bulkUpdates)
 	if err != nil {
@@ -414,7 +426,7 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
-	initial, err := compileInitialValues(fields, filters)
+	initial, err := compileInitialValues(fields, filterDescs)
 	if err != nil {
 		return nil, err
 	}
@@ -573,17 +585,19 @@ func validateWriteMode[T any](def resource.Definition[T], options Options[T], fi
 	return nil
 }
 
-func compileFields[T any](
-	fields []resource.Field, columns map[string]binding, key, revision binding,
+func compileFields(
+	typ reflect.Type, fields []resource.Field, columns map[string]binding, key, revision binding,
+	validateRelation func(string), validateRating func(*binding) error,
 ) ([]binding, error) {
-	bound, _, err := compileFieldsWithAggregates[T](fields, columns, key, revision)
+	bound, _, err := compileFieldsWithAggregates(typ, fields, columns, key, revision, validateRelation, validateRating)
 	return bound, err
 }
 
-func compileFieldsWithAggregates[T any](
-	fields []resource.Field, columns map[string]binding, key, revision binding,
+func compileFieldsWithAggregates(
+	typ reflect.Type, fields []resource.Field, columns map[string]binding, key, revision binding,
+	validateRelation func(string), validateRating func(*binding) error,
 ) ([]binding, []aggregateSpec, error) {
-	aggMap, aggErrs := aggregateFields(reflect.TypeFor[T]())
+	aggMap, aggErrs := aggregateFields(typ)
 	result := make([]binding, 0, len(fields))
 	var aggregates []aggregateSpec
 	seen := make(map[string]bool, len(fields))
@@ -611,12 +625,14 @@ func compileFieldsWithAggregates[T any](
 				continue
 			}
 		}
-		field, err := compileResourceField[T](declared, columns, key, revision)
+		field, err := compileResourceField(typ, declared, columns, key, revision, validateRelation)
 		if err != nil {
 			return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
 		}
-		if err := compileRating[T](&field); err != nil {
-			return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
+		if validateRating != nil {
+			if err := validateRating(&field); err != nil {
+				return nil, nil, fmt.Errorf("field %q: %w", declared.Key, err)
+			}
 		}
 		if declared.Create || declared.Update {
 			if writable[field.field.Column] {
@@ -857,7 +873,10 @@ func signedInteger(kind reflect.Kind) bool {
 }
 
 func (s *store[T]) Definition() resource.Descriptor {
-	descriptor := s.descriptor
+	return cloneDescriptor(s.descriptor)
+}
+
+func cloneDescriptor(descriptor resource.Descriptor) resource.Descriptor {
 	descriptor.Presentation = clonePresentation(descriptor.Presentation)
 	descriptor.Titles = maps.Clone(descriptor.Titles)
 	descriptor.Fields = slices.Clone(descriptor.Fields)
