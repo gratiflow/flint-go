@@ -11,10 +11,10 @@ require (
 	github.com/assurrussa/laravel-go-uploads/integrations/mediaresizer v0.1.1
 	github.com/assurrussa/outbox v0.17.0
 	github.com/google/uuid v1.6.0
-	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261226204745-f12973db1a6b
+	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261227143728-1966a06c0123
 	github.com/gratiflow/flint-go/integrations/analytics v0.0.0
 	github.com/gratiflow/flint-go/integrations/authhub v0.0.0
-	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261226204745-f12973db1a6b
+	github.com/gratiflow/flint-go/integrations/gouploads v0.0.0-20261227143728-1966a06c0123
 	github.com/gratiflow/flint-go/integrations/locks v0.0.0
 	github.com/gratiflow/flint-go/integrations/mcp v0.0.0
 	github.com/gratiflow/flint-go/integrations/mediaresizer v0.0.0
