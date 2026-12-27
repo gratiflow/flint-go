@@ -39,6 +39,7 @@ browser E2E stand.
 - [Authorization and requests](authorization.md) — Check staff admission, typed Laravel Go request validation and record policies.
 - [Roles and permissions](access.md) — Configure `access.Module`, assign roles and permissions, and preview roles read-only.
 - [Order fields by role and organization](organization-fields.md) — Keep costs and margins private in forms, history and downloads.
+- [REST API for resources](resource-api.md) — Publish multiple projections with independent authentication and live settings.
 - [Go API guide](go-api.md) — Find the modular Go subpackage and entry point for each task.
 
 ## Resources, forms & data

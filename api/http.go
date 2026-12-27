@@ -1,0 +1,296 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"mime"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/web"
+
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
+)
+
+type result struct {
+	status int
+	body   any
+}
+
+func (e endpoint) serve(r *web.Request) *web.Response {
+	ctx, allowed, err := e.admit(r)
+	if err != nil {
+		return failure(err)
+	}
+	out, err := allowed.run(r.WithContext(ctx))
+	if err != nil {
+		return failure(err)
+	}
+	var response *web.Response
+	switch {
+	case e.publication.Respond != nil:
+		response = e.publication.Respond(ctx, e.operation, out.status, out.body)
+	case out.status == http.StatusNoContent:
+		response = web.NoContent()
+	default:
+		response = web.JSON(out.body).WithStatus(out.status)
+	}
+	return response.WithHeader("Cache-Control", "private, no-store")
+}
+
+func failure(err error) *web.Response {
+	status := http.StatusInternalServerError
+	var invalid *resource.ValidationError
+	var conflict *resource.ConflictError
+	switch {
+	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
+		status = http.StatusUnauthorized
+	case errors.Is(err, resource.ErrForbidden):
+		status = http.StatusForbidden
+	case errors.Is(err, resource.ErrNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, resource.ErrInvalidQuery):
+		status = http.StatusBadRequest
+	case errors.As(err, &invalid):
+		status = http.StatusUnprocessableEntity
+	case errors.As(err, &conflict):
+		status = http.StatusConflict
+	}
+	// Resource errors may contain a complete current record or server-only data.
+	response := web.JSON(map[string]string{"error": http.StatusText(status)}).WithStatus(status).
+		WithHeader("Cache-Control", "private, no-store")
+	if status == http.StatusUnauthorized {
+		return response.WithHeader("WWW-Authenticate", "Bearer")
+	}
+	return response
+}
+
+func (e endpoint) run(r *web.Request) (result, error) {
+	id := r.PathValue("id")
+	switch e.operation {
+	case List, Detail:
+		return e.read(r.Context(), id, r.URL.RawQuery)
+	case Create, Update:
+		return e.write(r, id)
+	case Delete:
+		if r.URL.RawQuery != "" {
+			return result{}, resource.ErrInvalidQuery
+		}
+		revision, err := precondition(r, "")
+		if err != nil {
+			return result{}, err
+		}
+		return result{status: http.StatusNoContent}, e.model.Delete(r.Context(), id, revision)
+	default:
+		return result{}, resource.ErrForbidden
+	}
+}
+
+type payload struct {
+	Values   map[string]json.RawMessage `json:"values"`
+	Revision string                     `json:"revision"`
+}
+
+type receipt struct {
+	ID       string `json:"id"`
+	Revision string `json:"revision,omitempty"`
+}
+
+func precondition(r *web.Request, revision string) (string, error) {
+	if len(r.Header.Values("If-Match")) == 0 {
+		return revision, nil
+	}
+	tag := r.Header.Get("If-Match")
+	if len(r.Header.Values("If-Match")) != 1 || len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' {
+		return "", resource.ErrInvalidQuery
+	}
+	tag = tag[1 : len(tag)-1]
+	if strings.ContainsAny(tag, "\",") || revision != "" && revision != tag {
+		return "", resource.ErrInvalidQuery
+	}
+	return tag, nil
+}
+
+func (e endpoint) write(r *web.Request, id string) (result, error) {
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || r.URL.RawQuery != "" || r.Body == nil {
+		return result{}, resource.ErrInvalidQuery
+	}
+	in, bad := panelweb.ReadJSON[payload](r)
+	if bad != nil || len(in.Values) == 0 {
+		return result{}, resource.ErrInvalidQuery
+	}
+	fields := e.publication.Create
+	if e.operation == Update {
+		fields = e.publication.Update
+	}
+	for key := range in.Values {
+		if !slices.Contains(fields, key) {
+			return result{}, &resource.ValidationError{}
+		}
+	}
+	return e.save(r, id, in)
+}
+
+func (e endpoint) save(r *web.Request, id string, in payload) (result, error) {
+	revision, err := precondition(r, in.Revision)
+	if err != nil {
+		return result{}, err
+	}
+	mutation := resource.Mutation{Values: in.Values, Revision: revision}
+	var row resource.Record
+	status := http.StatusOK
+	if e.operation == Create {
+		if revision != "" {
+			return result{}, resource.ErrInvalidQuery
+		}
+		row, err = e.model.Create(r.Context(), mutation)
+		status = http.StatusCreated
+	} else {
+		row, err = e.model.Update(r.Context(), id, mutation)
+	}
+	if err != nil {
+		return result{}, err
+	}
+	return result{status: status, body: receipt{ID: row.ID, Revision: row.Revision}}, nil
+}
+
+type detail struct {
+	Data     map[string]any `json:"data"`
+	Revision string         `json:"revision,omitempty"`
+}
+
+func (e endpoint) read(ctx context.Context, id, raw string) (result, error) {
+	query, fields, err := parseQuery(raw, e.operation)
+	if err != nil {
+		return result{}, err
+	}
+	if e.operation == List {
+		return e.list(ctx, query, fields)
+	}
+	var item detail
+	if e.model.Definition().Versioned {
+		item.Data, item.Revision, err = laravelmodel.ReadVersion(ctx, e.plan, id)
+	} else {
+		item.Data, err = e.plan.Read(ctx, id)
+	}
+	if err != nil {
+		return result{}, err
+	}
+	if err = project(item.Data, fields); err != nil {
+		return result{}, err
+	}
+	return result{status: http.StatusOK, body: item}, nil
+}
+
+func project(row map[string]any, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	for _, key := range keys {
+		if _, ok := row[key]; !ok {
+			return resource.ErrInvalidQuery
+		}
+	}
+	for key := range row {
+		if !slices.Contains(keys, key) {
+			delete(row, key)
+		}
+	}
+	return nil
+}
+
+func parseQuery(raw string, op Operation) (resource.Query, []string, error) {
+	q := resource.Query{Page: 1, Filters: map[string]string{}}
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return q, nil, resource.ErrInvalidQuery
+	}
+	var fields []string
+	for key, entries := range values {
+		if len(entries) != 1 || entries[0] == "" {
+			return q, nil, resource.ErrInvalidQuery
+		}
+		if key == "fields" {
+			fields = strings.Split(entries[0], ",")
+			if len(fields) > 100 {
+				return q, nil, resource.ErrInvalidQuery
+			}
+			continue
+		}
+		if op != List || !setOption(&q, key, entries[0]) {
+			return q, nil, resource.ErrInvalidQuery
+		}
+	}
+	return q, fields, nil
+}
+
+func setOption(q *resource.Query, key, value string) bool {
+	switch key {
+	case "page", "pageSize":
+		n, err := strconv.Atoi(value)
+		if err != nil || n <= 0 {
+			return false
+		}
+		if key == "page" {
+			q.Page = n
+		} else {
+			q.PageSize = n
+		}
+	case "sort":
+		name, desc := strings.CutPrefix(value, "-")
+		if name == "" {
+			return false
+		}
+		q.Sort = resource.Sort{Key: name, Direction: resource.Ascending}
+		if desc {
+			q.Sort.Direction = resource.Descending
+		}
+	case "search":
+		q.Filters[resource.Search] = value
+	default:
+		field, ok := strings.CutPrefix(key, "filter[")
+		if !ok || !strings.HasSuffix(field, "]") {
+			return false
+		}
+		field = strings.TrimSuffix(field, "]")
+		if field == "" || field == resource.Search {
+			return false
+		}
+		q.Filters[field] = value
+	}
+	return true
+}
+
+func (e endpoint) list(ctx context.Context, query resource.Query, fields []string) (result, error) {
+	page, err := e.plan.List(ctx, query)
+	if err != nil {
+		return result{}, err
+	}
+	if len(fields) == 0 {
+		return result{status: http.StatusOK, body: page}, nil
+	}
+	catalog, err := laravelmodel.ReadCatalogFor(ctx, e.plan)
+	if err != nil {
+		return result{}, err
+	}
+	for _, key := range fields {
+		if !slices.ContainsFunc(catalog.List, func(f laravelmodel.ReadField) bool { return f.Key == key }) {
+			return result{}, resource.ErrInvalidQuery
+		}
+	}
+	for _, row := range page.Items {
+		if err := project(row, fields); err != nil {
+			return result{}, err
+		}
+	}
+
+	return result{status: http.StatusOK, body: page}, nil
+}

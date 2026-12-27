@@ -3,7 +3,6 @@ package apitokens
 import (
 	"context"
 	"errors"
-	"fmt"
 	"mime"
 	"net/http"
 	"slices"
@@ -31,9 +30,10 @@ const (
 	metaKeyRevoked           = "revoked"
 )
 
-type personalHandler[U auth.Authenticatable] struct {
-	cfg   Config
-	hooks HostHooks
+type personalHandler struct {
+	currentUser ownerResolver
+	cfg         Config
+	hooks       HostHooks
 }
 
 type scopeView struct {
@@ -62,6 +62,11 @@ type personalTokenView struct {
 }
 
 type personalScreenView struct {
+	CodeLabel           string              `json:"codeLabel,omitempty"`
+	FreshSSO            bool                `json:"freshSso,omitempty"`
+	RequiresMFA         bool                `json:"requiresMfa,omitempty"`
+	SSOReauthURL        string              `json:"ssoReauthUrl,omitempty"`
+	SendCodeURL         string              `json:"sendCodeUrl,omitempty"`
 	IssueURL            string              `json:"issueUrl"`
 	RevokeAllURL        string              `json:"revokeAllUrl,omitempty"`
 	Back                string              `json:"back"`
@@ -83,10 +88,11 @@ type createTokenInput struct {
 	Scopes   []string `json:"scopes"`
 	Wildcard bool     `json:"wildcard"`
 	Days     *int     `json:"days"`
-	Current  string   `json:"current"`
+	confirmation
 }
 
-type revokeAllInput struct {
+type confirmation struct {
+	Code    string `json:"code"`
 	Current string `json:"current"`
 }
 
@@ -97,31 +103,25 @@ func authorizePersonal(r *web.Request) error {
 	return nil
 }
 
-func guardUser[U auth.Authenticatable](ctx context.Context) (user *U, ok bool) {
-	defer func() {
-		if recover() != nil {
-			user, ok = nil, false
-		}
-	}()
-	return auth.User[U](ctx), true
+type ownerResolver func(*web.Request) (personalOwner, error)
+
+// Each provider owns its credentials, confirmation mechanism and storage.
+// Only public metadata and a one-time issuance result cross this boundary.
+type personalOwner interface {
+	subject() string
+	configure(r *web.Request, screen *personalScreenView) error
+	tokens(ctx context.Context) ([]auth.PersonalAccessToken, error)
+	withConfirmation(r *web.Request, proof confirmation, apply func(context.Context) error) error
+	issue(ctx context.Context, name string, scopes []string, ttl time.Duration) (auth.PersonalAccessToken, string, error)
+	revoke(ctx context.Context, id int64) (string, error)
+	revokeAll(ctx context.Context) (int64, error)
 }
 
-func (h *personalHandler[U]) currentUser(r *web.Request) (*U, error) {
-	user, ok := guardUser[U](r.Context())
-	if !ok {
-		return nil, errors.New("flint/apitokens: self-service API tokens require auth.Session for the matching user type")
-	}
-	if user == nil {
-		return nil, auth.ErrUnauthenticated
-	}
-	return user, nil
-}
-
-func (h *personalHandler[U]) tokenURL(r *web.Request, suffix string) string {
+func (h *personalHandler) tokenURL(r *web.Request, suffix string) string {
 	return panelweb.URL(panelweb.BasePath(r.Context()), PersonalPath+suffix)
 }
 
-func (h *personalHandler[U]) makeTokenView(r *web.Request, tok auth.PersonalAccessToken, now time.Time) personalTokenView {
+func (h *personalHandler) makeTokenView(r *web.Request, tok auth.PersonalAccessToken, now time.Time) personalTokenView {
 	status := statusActive
 	if tok.ExpiresAt != nil && !tok.ExpiresAt.After(now) {
 		status = statusExpired
@@ -143,7 +143,7 @@ func (h *personalHandler[U]) makeTokenView(r *web.Request, tok auth.PersonalAcce
 	}
 }
 
-func (h *personalHandler[U]) show(r *web.Request) *web.Response {
+func (h *personalHandler) show(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
 	}
@@ -185,8 +185,8 @@ func (h *personalHandler[U]) show(r *web.Request) *web.Response {
 	}).WithHeader("Cache-Control", "private, no-store")
 }
 
-func (h *personalHandler[U]) populatePersonalTokens(r *web.Request, user *U, screen *personalScreenView) error {
-	rawTokens, err := safeListPersonalTokens(r, user)
+func (h *personalHandler) populatePersonalTokens(r *web.Request, user personalOwner, screen *personalScreenView) error {
+	rawTokens, err := user.tokens(r)
 	if err != nil {
 		if !isTokensDisabledError(err) {
 			return err
@@ -199,22 +199,13 @@ func (h *personalHandler[U]) populatePersonalTokens(r *web.Request, user *U, scr
 	for i := len(rawTokens) - 1; i >= 0; i-- {
 		screen.Tokens = append(screen.Tokens, h.makeTokenView(r, rawTokens[i], now))
 	}
-	if (*user).AuthPassword() == "" {
-		screen.UnavailableReason = localAccountRequiredText
-		return nil
+	if err := user.configure(r, screen); err != nil {
+		return err
 	}
-	screen.CanIssue = true
-	screen.RevokeAllURL = panelweb.MutationURL(r.Context(), h.tokenURL(r, "/revoke-all"))
+	if screen.CanIssue {
+		screen.RevokeAllURL = panelweb.MutationURL(r.Context(), h.tokenURL(r, "/revoke-all"))
+	}
 	return nil
-}
-
-func safeListPersonalTokens[U auth.Authenticatable](r *web.Request, user *U) (tokens []auth.PersonalAccessToken, err error) {
-	defer func() {
-		if rec := recover(); rec != nil {
-			tokens, err = nil, fmt.Errorf("flint/apitokens: %v", rec)
-		}
-	}()
-	return auth.Tokens[U](r, user)
 }
 
 func isTokensDisabledError(err error) bool {
@@ -239,7 +230,7 @@ func requireJSONPost(r *web.Request, expectBody bool) *web.Response {
 	return nil
 }
 
-func (h *personalHandler[U]) create(r *web.Request) *web.Response {
+func (h *personalHandler) create(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
@@ -248,59 +239,50 @@ func (h *personalHandler[U]) create(r *web.Request) *web.Response {
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
-		}
-		return web.Fail(err)
+		return personalFailure(r, err)
 	}
 	form, badJSON := panelweb.ReadJSON[createTokenInput](r)
 	if badJSON != nil {
 		return badJSON
 	}
-	if res := verifyLocalPassword(r, (*user).AuthPassword(), form.Current); res != nil {
-		return res
-	}
-	name := strings.TrimSpace(form.Name)
-	if name == "" || utf8.RuneCountInString(name) > maxTokenNameLength {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, "Enter a token name between 1 and 80 characters.")
-	}
-	scopes, scopeMsg := h.validateScopes(form.Scopes, form.Wildcard)
-	if scopeMsg != "" {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, scopeMsg)
-	}
-	days, daysMsg := h.validateLifetime(form.Days)
-	if daysMsg != "" {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, daysMsg)
-	}
-
-	opts := []auth.TokenOption{auth.WithScopes(scopes...)}
-	if days > 0 {
-		opts = append(opts, auth.ExpiresIn(time.Duration(days)*24*time.Hour))
-	}
-	created, err := auth.CreateToken[U](r, user, name, opts...)
-	if err != nil {
-		if isTokensDisabledError(err) {
-			return panelweb.ResponseError(r, http.StatusServiceUnavailable, tokensDisabledText)
+	var tok auth.PersonalAccessToken
+	var plaintext string
+	err = user.withConfirmation(r, form.confirmation, func(ctx context.Context) error {
+		name := strings.TrimSpace(form.Name)
+		if name == "" || utf8.RuneCountInString(name) > maxTokenNameLength {
+			return inputError("Enter a token name between 1 and 80 characters.")
 		}
-		return web.Fail(err)
+		scopes, scopeMsg := h.validateScopes(form.Scopes, form.Wildcard)
+		if scopeMsg != "" {
+			return inputError(scopeMsg)
+		}
+		days, daysMsg := h.validateLifetime(form.Days)
+		if daysMsg != "" {
+			return inputError(daysMsg)
+		}
+		var issueErr error
+		tok, plaintext, issueErr = user.issue(ctx, name, scopes, time.Duration(days)*24*time.Hour)
+		return issueErr
+	})
+	if err != nil {
+		return personalFailure(r, err)
 	}
-
-	h.recordAudit(r, "api_token.created", strconv.FormatInt(created.Token.ID, 10), map[string]any{
-		metaKeyName: created.Token.Name,
-		"scopes":    strings.Join(created.Token.Scopes, ","),
+	h.recordAudit(r, "api_token.created", strconv.FormatInt(tok.ID, 10), map[string]any{
+		metaKeyName: tok.Name,
+		"scopes":    strings.Join(tok.Scopes, ","),
 	})
 
-	record := h.makeTokenView(r, created.Token, date.Now(r))
+	record := h.makeTokenView(r, tok, date.Now(r))
 	return web.JSON(map[string]any{
 		"ok":     true,
-		"token":  created.PlainText(),
+		"token":  plaintext,
 		"record": record,
 	}).WithStatus(http.StatusCreated).
 		WithHeader("Cache-Control", "private, no-store").
 		WithHeader("Referrer-Policy", "no-referrer")
 }
 
-func (h *personalHandler[U]) revoke(r *web.Request) *web.Response {
+func (h *personalHandler) revoke(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
@@ -309,35 +291,23 @@ func (h *personalHandler[U]) revoke(r *web.Request) *web.Response {
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
-		}
-		return web.Fail(err)
+		return personalFailure(r, err)
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		return panelweb.ResponseError(r, http.StatusNotFound, "Token not found.")
 	}
-	tok, err := auth.FindToken[U](r, user, id)
+	name, err := user.revoke(r, id)
 	if err != nil {
-		if isTokensDisabledError(err) {
-			return panelweb.ResponseError(r, http.StatusServiceUnavailable, tokensDisabledText)
-		}
-		return web.Fail(err)
+		return personalFailure(r, err)
 	}
-	if tok == nil {
-		return panelweb.ResponseError(r, http.StatusNotFound, "Token not found.")
-	}
-	if err := tok.Revoke(r); err != nil {
-		return web.Fail(err)
-	}
-	h.recordAudit(r, "api_token.revoked", strconv.FormatInt(tok.ID, 10), map[string]any{
-		metaKeyName: tok.Name,
+	h.recordAudit(r, "api_token.revoked", strconv.FormatInt(id, 10), map[string]any{
+		metaKeyName: name,
 	})
 	return web.JSON(map[string]any{"ok": true}).WithHeader("Cache-Control", "private, no-store")
 }
 
-func (h *personalHandler[U]) revokeAll(r *web.Request) *web.Response {
+func (h *personalHandler) revokeAll(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
 	}
@@ -346,50 +316,50 @@ func (h *personalHandler[U]) revokeAll(r *web.Request) *web.Response {
 	}
 	user, err := h.currentUser(r)
 	if err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
-		}
-		return web.Fail(err)
+		return personalFailure(r, err)
 	}
-	form, badJSON := panelweb.ReadJSON[revokeAllInput](r)
+	form, badJSON := panelweb.ReadJSON[confirmation](r)
 	if badJSON != nil {
 		return badJSON
 	}
-	if res := verifyLocalPassword(r, (*user).AuthPassword(), form.Current); res != nil {
-		return res
-	}
-	revoked, err := auth.RevokeAllTokens[U](r, user)
+	var revoked int64
+	err = user.withConfirmation(r, form, func(ctx context.Context) error {
+		var revokeErr error
+		revoked, revokeErr = user.revokeAll(ctx)
+		return revokeErr
+	})
 	if err != nil {
-		if isTokensDisabledError(err) {
-			return panelweb.ResponseError(r, http.StatusServiceUnavailable, tokensDisabledText)
-		}
-		return web.Fail(err)
+		return personalFailure(r, err)
 	}
 	if revoked > 0 {
-		h.recordAudit(r, "api_token.revoked_all", (*user).AuthIdentifier(), map[string]any{
+		h.recordAudit(r, "api_token.revoked_all", user.subject(), map[string]any{
 			metaKeyRevoked: revoked,
 		})
 	}
 	return web.JSON(map[string]any{"ok": true, metaKeyRevoked: revoked}).WithHeader("Cache-Control", "private, no-store")
 }
 
-func verifyLocalPassword(r *web.Request, storedHash, current string) *web.Response {
-	if storedHash == "" {
-		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, localAccountRequiredText)
+type inputError string
+
+func (e inputError) Error() string { return string(e) }
+
+func personalFailure(r *web.Request, err error) *web.Response {
+	if msg, ok := errors.AsType[inputError](err); ok {
+		return panelweb.ResponseError(r, http.StatusUnprocessableEntity, string(msg))
 	}
-	if err := auth.ConfirmPassword(r, current); err != nil {
-		if errors.Is(err, auth.ErrUnauthenticated) {
-			return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
-		}
-		if _, ok := errors.AsType[*web.InputError](err); ok {
-			return panelweb.ResponseError(r, http.StatusUnprocessableEntity, "The provided password is incorrect.")
-		}
+	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		return panelweb.ResponseError(r, http.StatusUnauthorized, "Sign in to continue.")
+	case errors.Is(err, resource.ErrNotFound):
+		return panelweb.ResponseError(r, http.StatusNotFound, "Token not found.")
+	case isTokensDisabledError(err):
+		return panelweb.ResponseError(r, http.StatusServiceUnavailable, tokensDisabledText)
+	default:
 		return web.Fail(err)
 	}
-	return nil
 }
 
-func (h *personalHandler[U]) validateScopes(selected []string, wildcard bool) ([]string, string) {
+func (h *personalHandler) validateScopes(selected []string, wildcard bool) ([]string, string) {
 	if wildcard || slices.Contains(selected, "*") {
 		if !h.cfg.AllowWildcard {
 			return nil, "Full-access tokens are disabled for this panel."
@@ -418,7 +388,7 @@ func (h *personalHandler[U]) validateScopes(selected []string, wildcard bool) ([
 	return clean, ""
 }
 
-func (h *personalHandler[U]) validateLifetime(daysPtr *int) (int, string) {
+func (h *personalHandler) validateLifetime(daysPtr *int) (int, string) {
 	days := h.cfg.DefaultLifetimeDays
 	if daysPtr != nil {
 		days = *daysPtr
@@ -440,7 +410,7 @@ func (h *personalHandler[U]) validateLifetime(daysPtr *int) (int, string) {
 	return 0, "Choose one of the allowed token lifetimes."
 }
 
-func (h *personalHandler[U]) recordAudit(r *web.Request, kind, recordID string, meta map[string]any) {
+func (h *personalHandler) recordAudit(r *web.Request, kind, recordID string, meta map[string]any) {
 	recordTokenAudit(r, h.hooks.Journal, ModuleID, kind, recordID, meta)
 }
 

@@ -41,9 +41,30 @@ type pendingPatch struct {
 func InstallResources(
 	modules []panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload, history bool,
 ) (map[string]laravelmodel.Compiled, error) {
+	return compileResources(modules, checkComponents, profiles, history, true)
+}
+
+// CompileCatalog resolves the same model registrations, patches and relations
+// without installing panel routes, migrations or client components.
+func CompileCatalog(
+	registrations []panelweb.Registration, patches []panelweb.ResourcePatch, profiles map[string]resource.Upload,
+) (map[string]laravelmodel.Compiled, error) {
+	source := panelweb.NewCRUDModule(registrations)
+	source.ResourcePatches = patches
+	return compileResources([]panelweb.Module{source}, func(resource.Descriptor) error {
+		return nil
+	}, profiles, false, false)
+}
+
+func compileResources(
+	modules []panelweb.Module, checkComponents func(resource.Descriptor) error, profiles map[string]resource.Upload,
+	history, mount bool,
+) (map[string]laravelmodel.Compiled, error) {
 	provider := slices.IndexFunc(modules, panelweb.ProvidesCRUD)
-	if provider >= 0 {
+	var providerModule *panelweb.Module
+	if mount && provider >= 0 {
 		modules[provider] = panelweb.CloneModule(modules[provider])
+		providerModule = &modules[provider]
 	}
 	registrations, patchesByKey, err := collectResourceInputs(modules, provider)
 	if err != nil {
@@ -55,14 +76,10 @@ func InstallResources(
 		key := panelweb.RegistrationKey(entry.registration)
 		patches := extractPatches(patchesByKey[key])
 		if err := installRegistration(
-			&modules[provider], entry.registration, patches, resources, checkComponents, profiles, history,
+			providerModule, entry.registration, patches, resources, checkComponents, profiles, history,
 		); err != nil {
 			return nil, fmt.Errorf("module %q: %w", entry.owner, err)
 		}
-	}
-	var providerModule *panelweb.Module
-	if provider >= 0 {
-		providerModule = &modules[provider]
 	}
 	if err := bindCompiledResources(providerModule, resources, history); err != nil {
 		return nil, err
@@ -193,6 +210,9 @@ func installRegistration(
 	}
 	order := len(resources)
 	resources[definition.Key] = compiled
+	if module == nil {
+		return nil
+	}
 	installResource(module, compiled, definition, order, resources)
 	if aud, ok := compiled.(laravelmodel.Auditable); ok && (aud.HasExternalHistory() || (history && aud.HasHistory())) {
 		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)

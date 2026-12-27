@@ -632,6 +632,7 @@ func (h resourceHandler) recordURL(r *web.Request, id string) string {
 }
 
 func (h resourceHandler) create(r *web.Request) *web.Response {
+	r = panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
 	mutation, invalid := h.readFormMutation(r, resource.Create)
 	if invalid != nil {
 		return invalid
@@ -651,6 +652,7 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
+	r = panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
 	mutation, invalid := h.readFormMutation(r, resource.Update)
 	if invalid != nil {
 		return invalid

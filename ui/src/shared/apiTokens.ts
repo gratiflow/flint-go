@@ -37,6 +37,11 @@ export interface APITokensScreen {
   back: string
   backLabel: string
   canIssue: boolean
+  freshSso?: boolean
+  requiresMfa?: boolean
+  codeLabel?: string
+  ssoReauthUrl?: string
+  sendCodeUrl?: string
   unavailable?: boolean
   unavailableReason?: string
   allowWildcard?: boolean
@@ -65,6 +70,9 @@ export interface AdminAPIToken {
 
 export interface APITokensAdminScreen {
   url: string
+  personalUrl?: string
+  adminTokens?: boolean
+  switchUrl?: string
   back: string
   backLabel: string
   query: string
@@ -142,6 +150,7 @@ function readError(response: Response, data: { notification?: unknown }) {
 export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
   let pending: AbortController | undefined
+  let activeForm: HTMLFormElement | undefined
   let state = {
     tokens: screen.tokens,
     creating: false,
@@ -166,7 +175,23 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
 
   function close() {
     abort()
+    activeForm?.reset()
     update({ creating: false, revokingAll: false, selectedScopes: [], wildcard: false, token: '', busy: false, error: '', notice: '' })
+  }
+
+  function clearCredentials(form: HTMLFormElement) {
+    for (const name of ['current', 'code']) {
+      const field = form.elements.namedItem(name)
+      if (field instanceof HTMLInputElement) field.value = ''
+    }
+  }
+
+  function verification(form: HTMLFormElement, input: FormData) {
+    clearCredentials(form)
+    return {
+      current: screen.freshSso ? '' : String(input.get('current') ?? ''),
+      ...(screen.requiresMfa && { code: String(input.get('code') ?? '').trim() }),
+    }
   }
 
   async function post<R extends { ok?: boolean; notification?: unknown }>(
@@ -185,6 +210,8 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
       if (!signal.aborted) update({ error: tokenUncertain })
     } finally {
       if (!signal.aborted) {
+        // Keep the password for the final submission only after a successful code request.
+        if (state.error && activeForm) clearCredentials(activeForm)
         pending = undefined
         update({ busy: false })
       }
@@ -192,6 +219,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
   }
 
   return {
+    codeLabel: screen.sendCodeUrl ? 'Email code or recovery code' : screen.codeLabel || 'Authenticator code or recovery code',
     getState: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -208,13 +236,33 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
       }
     },
     open() {
+      if (!screen.canIssue || state.busy) return
       const defaultWildcard = screen.scopes.length === 0 && Boolean(screen.allowWildcard)
       update({ creating: true, revokingAll: false, selectedScopes: [], wildcard: defaultWildcard, token: '', error: '', notice: '' })
     },
     openRevokeAll() {
+      if (!screen.revokeAllUrl || state.busy) return
       update({ creating: false, revokingAll: true, token: '', error: '', notice: '' })
     },
     close,
+    bindForm(element: unknown) {
+      activeForm = element instanceof HTMLFormElement ? element : undefined
+    },
+    sendCode() {
+      if (!activeForm || !screen.requiresMfa || !screen.sendCodeUrl || state.busy || !(state.creating || state.revokingAll)) return
+      let current = ''
+      if (!screen.freshSso) {
+        const password = activeForm.elements.namedItem('current')
+        if (!(password instanceof HTMLInputElement) || !password.reportValidity()) return
+        current = password.value
+      }
+      const code = activeForm.elements.namedItem('code')
+      if (code instanceof HTMLInputElement) code.value = ''
+      return post<ActionResponse>(screen.sendCodeUrl, { current }, data => {
+        if (!data.ok) return update({ error: tokenUncertain })
+        update({ notice: 'Check your email for a verification code.' })
+      })
+    },
     toggleScope(key: string, checked: boolean) {
       if (state.busy || !state.creating) return
       const next = checked
@@ -229,8 +277,8 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
     submit(form: EventTarget | null) {
       if (!(form instanceof HTMLFormElement) || state.busy || !state.creating) return
       const input = new FormData(form)
+      const credentials = verification(form, input)
       const name = String(input.get('name') ?? '').trim()
-      const current = String(input.get('current') ?? '')
       const daysRaw = input.get('days')
       const days = daysRaw !== null && daysRaw !== '' ? Number(daysRaw) : screen.defaultLifetimeDays
       if (!name) return update({ error: 'Enter a token name between 1 and 80 characters.' })
@@ -242,7 +290,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
         scopes: state.wildcard ? ['*'] : state.selectedScopes,
         wildcard: state.wildcard,
         days,
-        current,
+        ...credentials,
       }, data => {
         if (!data.token || !data.record) return update({ error: tokenUncertain })
         form.reset()
@@ -258,9 +306,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
     },
     submitRevokeAll(form: EventTarget | null) {
       if (!(form instanceof HTMLFormElement) || !screen.revokeAllUrl || state.busy || !state.revokingAll) return
-      const input = new FormData(form)
-      const current = String(input.get('current') ?? '')
-      return post<ActionResponse>(screen.revokeAllUrl, { current }, data => {
+      return post<ActionResponse>(screen.revokeAllUrl, verification(form, new FormData(form)), data => {
         if (!data.ok) return update({ error: tokenUncertain })
         form.reset()
         update({ revokingAll: false, tokens: [], notice: 'All API tokens revoked.' })
@@ -302,6 +348,21 @@ export function createAPITokensAdmin(
   screen: APITokensAdminScreen,
   router: Pick<Router, 'get' | 'on'>,
 ) {
+  const labels = screen.adminTokens ? {
+    title: 'Administrator API tokens',
+    switchTitle: 'User API tokens',
+    empty: 'No administrator API tokens found.',
+    search: 'Token name, owner, or administrator ID',
+    revokeAll: 'Revoke all for administrator',
+    revokeAllTitle: 'Revoke all administrator tokens',
+  } : {
+    title: 'User API tokens',
+    switchTitle: 'Administrator API tokens',
+    empty: 'No user API tokens found.',
+    search: 'Token name, owner, or user ID',
+    revokeAll: 'Revoke all for user',
+    revokeAllTitle: 'Revoke all user tokens',
+  }
   const listeners = new Set<() => void>()
   let pending: AbortController | undefined
   let state = {
@@ -353,6 +414,7 @@ export function createAPITokensAdmin(
   }
 
   return {
+    labels,
     getState: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -402,7 +464,7 @@ export function createAPITokensAdmin(
       const { language } = currentLocale.getState()
       const source = state
       if (!await confirmAction({
-        title: translate(language, 'Revoke all user tokens'),
+        title: translate(language, labels.revokeAllTitle),
         message: translate(language, 'Revoke every personal access token owned by {owner}?', { owner: item.ownerLabel }),
         confirmLabel: translate(language, 'Revoke all'),
         cancelLabel: translate(language, 'Cancel'),

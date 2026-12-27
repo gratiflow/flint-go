@@ -197,17 +197,24 @@ func validateDemoSeller(ctx context.Context, seller models.DemoSeller) (validati
 	return invalid, nil
 }
 
-func demoSellers(editable, video bool) flint.Registration {
-	definition := flint.Resource[models.DemoSeller]{
-		Key: sellersResource, Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
+func sellerResource(editable bool) flint.Resource[models.DemoSeller] {
+	return flint.Resource[models.DemoSeller]{
+		Scope:     demoCatalogScope[models.DemoSeller],
+		Authorize: demoCatalogRead[models.DemoSeller],
+		Key:       sellersResource, Title: "Demo sellers", Titles: map[string]string{"ru": "Продавцы"},
 		Navigation:   resource.Navigation{Icon: demoStoreIcon},
 		Presentation: resource.Presentation{TitleField: demoCatalogNameKey, Create: resource.Modal, Edit: resource.Drawer},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
 			demoCatalogName("Seller", demoSellerRU, editable),
-			fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": demoProductsRU})),
 		},
 	}
+}
+
+func demoSellers(editable, video bool) flint.Registration {
+	definition := sellerResource(editable)
+	definition.Fields = append(definition.Fields,
+		fields.Text("products.name", "Products", fields.Searchable(), fields.Labels(map[string]string{"ru": demoProductsRU})))
 	if editable {
 		definition.Fields = append(definition.Fields, fields.Slug("slug", "Slug", fields.Editable(),
 			fields.SlugFrom(demoCatalogNameKey, "id"), fields.SlugPrefix("/sellers/"),
@@ -221,8 +228,6 @@ func demoSellers(editable, video bool) flint.Registration {
 				upload.Directory += "/seller-clips"
 			})))
 	}
-	definition.Scope = demoCatalogScope[models.DemoSeller]
-	definition.Authorize = demoCatalogRead[models.DemoSeller]
 	products := flint.Related[models.DemoSeller, models.DemoProduct]("products", productsResource).
 		Title("Products").Titles(map[string]string{"ru": demoProductsRU}).Columns("name", "detail.sku")
 	orders := flint.Related[models.DemoSeller, models.DemoOrder]("orders", demoOrdersKey).

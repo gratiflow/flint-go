@@ -11,127 +11,186 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### AdminModule
 
-`func AdminModule(cfg ManagementConfig) flint.Module` · [Source](../../apitokens/apitokens.go#L64)
+`func AdminModule(cfg ManagementConfig) flint.Module` · [Source](../../apitokens/apitokens.go#L75)
 
 AdminModule installs only the admin management screen for personal&#95;access&#95;tokens (view, search/filter, revoke one, revoke all for user, prune expired). It works in both independent authentication (adminauth.Module) and host-auth panels.
 
+### IndependentModule
+
+`func IndependentModule(cfg Config) flint.Module` · [Source](../../apitokens/apitokens.go#L83)
+
+IndependentModule enables personal API tokens for independent Flint administrators. It requires adminauth.Module, explicit scopes and finite lifetimes. Management applies only to administrator tokens. Install AdminModule separately to also manage Laravel users' tokens.
+
 ### Module
 
-`func Module[U auth.Authenticatable](cfg Config) flint.Module` · [Source](../../apitokens/apitokens.go#L57)
+`func Module[U auth.Authenticatable](cfg Config) flint.Module` · [Source](../../apitokens/apitokens.go#L68)
 
 Module installs personal self-service API tokens (Settings -&#62; API tokens) for host-auth panels with Laravel m.Tokens = true, plus optional admin management when cfg.Management is set.
+
+### VerifyAdminToken
+
+`func VerifyAdminToken(ctx context.Context, raw string, verifier AdminVerifier) (Principal, []string, error)` · [Source](../../apitokens/apitokens.go#L97)
+
+VerifyAdminToken verifies a raw administrator token using the Laravel application context without requiring a panel or browser session. It returns an authenticated principal and the intersection of issued and allowed scopes. The API must still enforce those scopes and check live permissions for each requested operation.
 
 ## Types
 
 ### Action
 
-`type Action string` · [Source](../../apitokens/apitokens.go#L28)
+`type Action string` · [Source](../../apitokens/apitokens.go#L38)
 
 Action names an administrative operation on personal&#95;access&#95;tokens.
 
+### AdminVerifier
+
+`type AdminVerifier struct` · [Source](../../apitokens/apitokens.go#L91)
+
+AdminVerifier configures a standalone verifier for one administrator token installation. Match the panel's table prefix and security settings and supply the current scope allowlist and an explicit admission policy.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`TablePrefix`](../../internal/modules/apitokens/independent_store.go#L174) | `string` |
+| [`Security`](../../internal/modules/apitokens/independent_store.go#L175) | `adminauth.SecurityConfig` |
+| [`Scopes`](../../internal/modules/apitokens/independent_store.go#L176) | `[]Scope` |
+| [`Authorize`](../../internal/modules/apitokens/independent_store.go#L177) | `func(context.Context, flint.Principal) error` |
+
 ### Config
 
-`type Config struct` · [Source](../../apitokens/apitokens.go#L52)
+`type Config struct` · [Source](../../apitokens/apitokens.go#L63)
 
 Config configures personal self-service API tokens (and optional admin management).
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Scopes`](../../internal/modules/apitokens/module.go#L112) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
-| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L115) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
-| [`Lifetimes`](../../internal/modules/apitokens/module.go#L117) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
-| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L120) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 when available, otherwise the first positive preset, or 0 when only non-expiring tokens are configured). |
-| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L122) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
-| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L124) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
-| [`Management`](../../internal/modules/apitokens/module.go#L126) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
+| [`Scopes`](../../internal/modules/apitokens/module.go#L120) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
+| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L123) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
+| [`Lifetimes`](../../internal/modules/apitokens/module.go#L125) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
+| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L128) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 when available, otherwise the first positive preset, or 0 when only non-expiring tokens are configured). |
+| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L130) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
+| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L132) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
+| [`Management`](../../internal/modules/apitokens/module.go#L134) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
 
 ### Lifetime
 
-`type Lifetime struct` · [Source](../../apitokens/apitokens.go#L43)
+`type Lifetime struct` · [Source](../../apitokens/apitokens.go#L53)
 
 Lifetime declares a selectable token expiration preset.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Days`](../../internal/modules/apitokens/module.go#L80) | `int` Days is the lifetime in days. Zero means never expires (requires AllowNoExpiry). |
-| [`Label`](../../internal/modules/apitokens/module.go#L81) | `string` |
-| [`Labels`](../../internal/modules/apitokens/module.go#L82) | `map[string]string` |
+| [`Days`](../../internal/modules/apitokens/module.go#L88) | `int` Days is the lifetime in days. Zero means never expires (requires AllowNoExpiry). |
+| [`Label`](../../internal/modules/apitokens/module.go#L89) | `string` |
+| [`Labels`](../../internal/modules/apitokens/module.go#L90) | `map[string]string` |
 
 ### ManagementConfig
 
-`type ManagementConfig struct` · [Source](../../apitokens/apitokens.go#L49)
+`type ManagementConfig struct` · [Source](../../apitokens/apitokens.go#L60)
 
-ManagementConfig configures admin inspection, revocation and pruning of personal&#95;access&#95;tokens.
+ManagementConfig configures metadata inspection, revocation and pruning. Table, ResolveOwners and SearchOwners only apply to Laravel tokens.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Table`](../../internal/modules/apitokens/module.go#L95) | `string` Table overrides the personal&#95;access&#95;tokens table name (defaults to "personal&#95;access&#95;tokens"). |
-| [`ShowInNavigation`](../../internal/modules/apitokens/module.go#L97) | `bool` ShowInNavigation also adds User API tokens to the main sidebar navigation. |
-| [`PruneAfterHours`](../../internal/modules/apitokens/module.go#L99) | `int` PruneAfterHours sets the retention window for pruning expired tokens (defaults to 24). |
-| [`ResolveOwners`](../../internal/modules/apitokens/module.go#L101) | `func(ctx context.Context, userIDs []string) (map[string]Owner, error)` ResolveOwners optionally resolves owner labels/emails in a single batch per page. |
-| [`SearchOwners`](../../internal/modules/apitokens/module.go#L103) | `func(ctx context.Context, query string) ([]string, error)` SearchOwners optionally returns owner user IDs matching a search query (for example by email or name). |
-| [`Authorize`](../../internal/modules/apitokens/module.go#L106) | `func(ctx context.Context, action Action) error` Authorize supplies an explicit host policy when Access RBAC is not installed, or narrows Access RBAC when both are configured. |
+| [`Table`](../../internal/modules/apitokens/module.go#L103) | `string` Table overrides the personal&#95;access&#95;tokens table name (defaults to "personal&#95;access&#95;tokens"). |
+| [`ShowInNavigation`](../../internal/modules/apitokens/module.go#L105) | `bool` ShowInNavigation also adds User API tokens to the main sidebar navigation. |
+| [`PruneAfterHours`](../../internal/modules/apitokens/module.go#L107) | `int` PruneAfterHours sets the retention window for pruning expired tokens (defaults to 24). |
+| [`ResolveOwners`](../../internal/modules/apitokens/module.go#L109) | `func(ctx context.Context, userIDs []string) (map[string]Owner, error)` ResolveOwners optionally resolves owner labels/emails in a single batch per page. |
+| [`SearchOwners`](../../internal/modules/apitokens/module.go#L111) | `func(ctx context.Context, query string) ([]string, error)` SearchOwners optionally returns owner user IDs matching a search query (for example by email or name). |
+| [`Authorize`](../../internal/modules/apitokens/module.go#L114) | `func(ctx context.Context, action Action) error` Authorize supplies an explicit host policy when Access RBAC is not installed, or narrows Access RBAC when both are configured. |
 
 ### Owner
 
-`type Owner struct` · [Source](../../apitokens/apitokens.go#L46)
+`type Owner struct` · [Source](../../apitokens/apitokens.go#L56)
 
 Owner describes the display identity of a personal access token owner.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/apitokens/module.go#L87) | `string` |
-| [`Label`](../../internal/modules/apitokens/module.go#L88) | `string` |
-| [`Email`](../../internal/modules/apitokens/module.go#L89) | `string` |
+| [`ID`](../../internal/modules/apitokens/module.go#L95) | `string` |
+| [`Label`](../../internal/modules/apitokens/module.go#L96) | `string` |
+| [`Email`](../../internal/modules/apitokens/module.go#L97) | `string` |
+
+### Principal
+
+`type Principal struct` · [Source](../../apitokens/apitokens.go#L86)
+
+Principal identifies an API token owner in the same namespace as flint.Principal.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Namespace`](../../internal/panel/principal.go#L28) | `string` Namespace identifies the account source and is stable across transports. |
+| [`Subject`](../../internal/panel/principal.go#L30) | `string` Subject is the exact account ID supplied by that source. |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Valid`](../../internal/panel/principal.go#L40) | `Valid() bool` Valid reports whether p is a structurally valid identity, including identities from the built-in adapters. The caller still has to authenticate the actor. |
+| [`ValidExternal`](../../internal/panel/principal.go#L46) | `ValidExternal() bool` ValidExternal reports whether p can be returned by an external identity adapter. |
 
 ### Scope
 
-`type Scope struct` · [Source](../../apitokens/apitokens.go#L40)
+`type Scope struct` · [Source](../../apitokens/apitokens.go#L50)
 
 Scope declares an allowlisted token scope selectable by users.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/modules/apitokens/module.go#L70) | `string` |
-| [`Label`](../../internal/modules/apitokens/module.go#L71) | `string` |
-| [`Labels`](../../internal/modules/apitokens/module.go#L72) | `map[string]string` |
-| [`Description`](../../internal/modules/apitokens/module.go#L73) | `string` |
-| [`Descriptions`](../../internal/modules/apitokens/module.go#L74) | `map[string]string` |
+| [`Key`](../../internal/modules/apitokens/module.go#L78) | `string` |
+| [`Label`](../../internal/modules/apitokens/module.go#L79) | `string` |
+| [`Labels`](../../internal/modules/apitokens/module.go#L80) | `map[string]string` |
+| [`Description`](../../internal/modules/apitokens/module.go#L81) | `string` |
+| [`Descriptions`](../../internal/modules/apitokens/module.go#L82) | `map[string]string` |
 
 ## Constants
 
 ### ActionPrune
 
-`const ActionPrune Action = "prune"` · [Source](../../apitokens/apitokens.go#L36)
+`const ActionPrune Action = "prune"` · [Source](../../apitokens/apitokens.go#L46)
 
 ActionPrune deletes expired tokens older than the configured retention age.
 
 ### ActionRevoke
 
-`const ActionRevoke Action = "revoke"` · [Source](../../apitokens/apitokens.go#L34)
+`const ActionRevoke Action = "revoke"` · [Source](../../apitokens/apitokens.go#L44)
 
 ActionRevoke revokes one token or all tokens for an owner.
 
 ### ActionView
 
-`const ActionView Action = "view"` · [Source](../../apitokens/apitokens.go#L32)
+`const ActionView Action = "view"` · [Source](../../apitokens/apitokens.go#L42)
 
 ActionView lists and inspects non-secret token metadata.
 
+### AdminPrune
+
+`const AdminPrune = "flint.admin_tokens.prune"` · [Source](../../apitokens/apitokens.go#L34)
+
+AdminPrune permits pruning expired administrator API tokens.
+
+### AdminRevoke
+
+`const AdminRevoke = "flint.admin_tokens.revoke"` · [Source](../../apitokens/apitokens.go#L32)
+
+AdminRevoke permits revoking administrator API tokens.
+
+### AdminView
+
+`const AdminView = "flint.admin_tokens.view"` · [Source](../../apitokens/apitokens.go#L30)
+
+AdminView permits inspecting administrator API token metadata.
+
 ### Prune
 
-`const Prune = "flint.api_tokens.prune"` · [Source](../../apitokens/apitokens.go#L24)
+`const Prune = "flint.api_tokens.prune"` · [Source](../../apitokens/apitokens.go#L28)
 
 Prune permits deleting expired personal access tokens older than the retention window.
 
 ### Revoke
 
-`const Revoke = "flint.api_tokens.revoke"` · [Source](../../apitokens/apitokens.go#L22)
+`const Revoke = "flint.api_tokens.revoke"` · [Source](../../apitokens/apitokens.go#L26)
 
 Revoke permits revoking one token or all tokens for a user.
 
 ### View
 
-`const View = "flint.api_tokens.view"` · [Source](../../apitokens/apitokens.go#L20)
+`const View = "flint.api_tokens.view"` · [Source](../../apitokens/apitokens.go#L24)
 
 View permits inspecting non-secret personal access token metadata across users.

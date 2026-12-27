@@ -1,5 +1,24 @@
 # Test a consumer upgrade
 
+## Optional resource API and independent tokens
+
+An existing host can keep its native Laravel Go token guard, migrations and
+routes unchanged. Test the old token with `GET /api/me` before and after the
+upgrade and revoke it through `DELETE /api/tokens/current`. Keep the
+`personal_access_tokens` table. The independent module uses its own
+`flint_admin_tokens` table with the configured prefix. Run the host migrations
+and rebuild any custom clients with `independentApiTokens` before enabling it.
+An older manifest is still valid for a panel without this module.
+
+In Starter, keep `FLINT_DEMO_API_TOKENS` and `FLINT_DEMO_CATALOG` enabled
+to try `GET /api/catalog/sellers` with a personal token scoped to `catalog:read`.
+Use both values of `FLINT_INDEPENDENT_AUTH`. The two directories must reject
+each other's credentials even when the numeric IDs coincide. Setting
+`FLINT_DEMO_API_TOKENS=false` disables the whole Starter demo, including
+its sample host routes. In a consuming application you can remove just
+the management module and retain your own host routes. See the
+[resource API guide](../docs/resource-api.md).
+
 ## Upgrade the Go module and SDK on existing data
 
 Run the following from the repository root with Go, Python 3, Node, npm

@@ -3,7 +3,7 @@
   "url": "https://context7.com/gratiflow/flint-go",
   "public_key": "pk_gNodxGoIvXtQByc3DVvLt",
   "projectTitle": "Flint for Laravel Go",
-  "description": "Flint (github.com/gratiflow/flint-go) adds an Inertia admin panel to Laravel Go. Build dashboards, menus, standalone DataGrid lists and forms, model resources, roles and notifications in Go with embedded React and Vue clients.",
+  "description": "Flint (github.com/gratiflow/flint-go) adds an Inertia admin panel to Laravel Go. Build dashboards, menus, standalone DataGrid lists and forms, model resources, roles and notifications in Go with embedded React and Vue clients. Publish scoped REST APIs with or without the panel.",
   "branch": "main",
   "folders": [
     "docs",
@@ -34,6 +34,7 @@
   "rules": [
     "Use github.com/gratiflow/flint-go with Laravel Go. Compose flint.New with flint.BaseModules(...) or flint.FullModules(...), an explicit staff policy for host login, or flint.WithIndependentAuth() / adminauth.Module for separate accounts.",
     "Set Config.BasePath once. Use panel-relative paths, or name a route and use flint.To for links, forms and actions. The host owns public routes and the Laravel lifecycle.",
+    "Use github.com/gratiflow/flint-go/api for stateless resource publications. Declare operations, fields and guest access explicitly. Use api.LaravelToken for native host tokens and apitokens.IndependentModule for independent administrators.",
     "Pair flint.GetGrid with flint.RenderGrid or flint.GetForm with flint.RenderForm. Keep Laravel requests, validation, DTOs and use cases in the host. Register CRUD only for model-backed resource operations.",
     "Scope reads and authorize each mutation on the server. Hidden controls and client-side validation are not security boundaries.",
     "Use github.com/gratiflow/flint-go-assets/{react,vue} for prebuilt embedded clients, or install @gratiflow/flint-{react,vue} from npm when building custom pages, fields or widgets."

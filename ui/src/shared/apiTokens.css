@@ -169,6 +169,14 @@
   gap: .5rem;
 }
 
+.flint-api-tokens-search {
+  padding: 1rem;
+}
+
+.flint-api-tokens-search .flint-field {
+  min-inline-size: 0;
+}
+
 .flint-api-tokens-search form {
   display: grid;
   gap: .75rem;

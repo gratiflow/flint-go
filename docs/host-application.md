@@ -227,6 +227,12 @@ panel := flint.New(cfg, flint.BaseModules(
   `apitokens.AdminModule` (or `flint.WithAPITokenManagement`) in independent
   `adminauth` panels to manage host users' `personal_access_tokens`.
 
+For independent administrator accounts, use `apitokens.IndependentModule`
+or `flint.WithIndependentAPITokens`. It owns a separate table and optional
+project screen at `/settings/admin-api-tokens` with `apitokens.AdminView`,
+`apitokens.AdminRevoke` and `apitokens.AdminPrune`. Keep `AdminModule` when
+you also manage host user tokens. See [REST API and token verification](resource-api.md).
+
 ## Add roles only when needed
 
 Keep the host policy, or [install Access](access.md#move-an-existing-site-to-access)

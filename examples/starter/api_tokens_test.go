@@ -23,6 +23,8 @@ import (
 	"github.com/gratiflow/flint-go/examples/starter/models"
 )
 
+const sellersAPI = "/api/catalog/sellers"
+
 func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	t.Parallel()
 	env := databaseEnv(t, "memory").With(map[string]string{
@@ -70,6 +72,8 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 		AssertJSONPath("user.email", seeders.DemoEmail).
 		AssertJSONPath("token.name", "Profile reader")
 	app.WithToken(issued.Token).Get("/api/products").AssertStatus(http.StatusForbidden)
+	client.Get(sellersAPI).AssertStatus(http.StatusUnauthorized)
+	app.WithToken(issued.Token).Get(sellersAPI).AssertStatus(http.StatusForbidden)
 
 	// 3. Issue a catalog token and exercise /api/categories, /api/products, and POST /api/products.
 	catalogRes := client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/settings/api-tokens", map[string]any{
@@ -86,6 +90,7 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	}
 
 	app.WithToken(catalogIssued.Token).Get("/api/categories").AssertOK()
+	app.WithToken(catalogIssued.Token).Get(sellersAPI).AssertOK()
 	app.WithToken(catalogIssued.Token).Get("/api/products").AssertOK()
 
 	sellerID, err := db.SelectOne[int64](app.Context(), "SELECT id FROM demo_sellers ORDER BY id LIMIT 1")
@@ -156,6 +161,7 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create forced regular catalog token: %v", err)
 	}
+	app.WithToken(forcedCatTok.PlainText()).Get(sellersAPI).AssertStatus(http.StatusForbidden)
 	app.WithToken(forcedCatTok.PlainText()).Get("/api/products").AssertStatus(http.StatusForbidden)
 	app.WithToken(forcedCatTok.PlainText()).PostJSON("/api/products", map[string]any{
 		"name": "Unauthorized product", "price": 100, "sellerId": sellerID,
@@ -168,6 +174,7 @@ func TestStarterHostAPITokensAndDemoAPI(t *testing.T) {
 	// 6. Revoke current catalog token via DELETE /api/tokens/current -> /api/products returns 401.
 	app.WithToken(catalogIssued.Token).Delete("/api/tokens/current").AssertStatus(http.StatusNoContent)
 	app.WithToken(catalogIssued.Token).Get("/api/products").AssertStatus(http.StatusUnauthorized)
+	app.WithToken(catalogIssued.Token).Get(sellersAPI).AssertStatus(http.StatusUnauthorized)
 
 	// 7. POST /api/tokens enforces 2FA challenge when user has confirmed TOTP.
 	client.Post("/admin/settings/two-factor", url.Values{
@@ -225,6 +232,14 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 		laraveltest.Answer("Repeat the administrator password", independentSecret),
 	).AssertSuccessful()
 
+	hostOwner, err := db.Table("users").WhereEq("email", seeders.DemoEmail).First[struct{ ID int64 }](setup.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminOwner, err := db.Table("flint_admin_accounts").WhereEq("email", independentEmail).First[struct{ ID int64 }](setup.Context())
+	if err != nil || hostOwner.ID <= 0 || hostOwner.ID != adminOwner.ID {
+		t.Fatalf("test needs two owner directories with identical IDs, got %d/%d (%v)", hostOwner.ID, adminOwner.ID, err)
+	}
 	browser := openStarterBrowser(t, options, panel)
 
 	// Mint a host API token via POST /api/tokens in independent starter mode.
@@ -267,9 +282,44 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 
 	// Sign in as independent Flint admin, search host token by owner email, and revoke it via AdminModule.
 	browser.loginAdmin("")
+	browser.send(http.MethodGet, sellersAPI, "", bearer).wantStatus(t, http.StatusUnauthorized)
+	personalPage := browser.get("/admin/settings/api-tokens")
+	personalPage.wantStatus(t, http.StatusOK)
+	personalHeaders := http.Header{
+		"Content-Type": {"application/json"}, "Accept": {"application/json"},
+		"X-CSRF-TOKEN": {csrfMeta(t, personalPage.body)},
+	}
+	adminBody, err := json.Marshal(map[string]any{
+		"name": "Independent reader", "scopes": []string{"catalog:read"}, "days": 7, "current": independentSecret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminRes := browser.send(http.MethodPost, "/admin/settings/api-tokens", string(adminBody), personalHeaders)
+	adminRes.wantStatus(t, http.StatusCreated)
+	var admin struct {
+		Token  string `json:"token"`
+		Record struct {
+			ID string `json:"id"`
+		} `json:"record"`
+	}
+	if err := json.Unmarshal([]byte(adminRes.body), &admin); err != nil || admin.Token == "" ||
+		admin.Record.ID != strconv.FormatInt(minted.Record.ID, 10) {
+		t.Fatal("expected distinct token directories with matching first token IDs")
+	}
+	adminBearer := http.Header{"Authorization": {"Bearer " + admin.Token}, "Accept": {"application/json"}}
+	browser.send(http.MethodGet, sellersAPI, "", adminBearer).wantStatus(t, http.StatusOK)
+	browser.send(http.MethodGet, "/api/me", "", adminBearer).wantStatus(t, http.StatusUnauthorized)
+	admins := browser.get("/admin/settings/admin-api-tokens")
+	admins.wantStatus(t, http.StatusOK)
+	if strings.Contains(admins.body, admin.Token) || !strings.Contains(admins.body, "Independent reader") ||
+		strings.Contains(admins.body, "External CLI") {
+		t.Fatal("administrator management must return only independent metadata")
+	}
 	tokensPage := browser.get("/admin/settings/user-api-tokens?q=" + url.QueryEscape(seeders.DemoEmail))
 	tokensPage.wantStatus(t, http.StatusOK)
-	if !strings.Contains(tokensPage.body, "External CLI") || !strings.Contains(tokensPage.body, seeders.DemoEmail) {
+	if strings.Contains(tokensPage.body, "Independent reader") ||
+		!strings.Contains(tokensPage.body, "External CLI") || !strings.Contains(tokensPage.body, seeders.DemoEmail) {
 		t.Fatalf("expected External CLI and resolved owner email in independent admin view")
 	}
 
@@ -286,6 +336,11 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 	revokeRes.wantStatus(t, http.StatusOK)
 	browser.send(http.MethodGet, "/api/me", "", bearer).wantStatus(t, http.StatusUnauthorized)
 
+	browser.send(http.MethodGet, sellersAPI, "", adminBearer).wantStatus(t, http.StatusOK)
+	browser.send(http.MethodPost, "/admin/settings/admin-api-tokens/"+admin.Record.ID+"/revoke", "{}", personalHeaders).
+		wantStatus(t, http.StatusOK)
+	browser.send(http.MethodGet, sellersAPI, "", adminBearer).wantStatus(t, http.StatusUnauthorized)
+
 	// Verify opt-out removes API token endpoints cleanly.
 	optOut := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "memory").With(map[string]string{
 		"FLINT_INDEPENDENT_AUTH": "true",
@@ -294,4 +349,5 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 	})))
 	optOut.Command("migrate --force").AssertSuccessful()
 	optOut.Get("/api/me").AssertNotFound()
+	optOut.Get(sellersAPI).AssertNotFound()
 }
