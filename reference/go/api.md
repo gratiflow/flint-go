@@ -47,7 +47,7 @@ PublicationName lets model scopes distinguish audiences without inspecting URLs.
 
 ### WithAccess
 
-`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L268)
+`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L275)
 
 WithAccess attaches a host's verified decision in Publication.BindAccess. A nil decision is rejected by the publication before running any operation.
 
@@ -55,14 +55,14 @@ WithAccess attaches a host's verified decision in Publication.BindAccess. A nil 
 
 ### AccessDecision
 
-`type AccessDecision interface` · [Source](../../api/access.go#L261)
+`type AccessDecision interface` · [Source](../../api/access.go#L268)
 
 AccessDecision supplies resolved grants for a standalone host. Grants and Check must refer to the same verified caller and permission snapshot.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Check`](../../api/access.go#L263) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
-| [`Grants`](../../api/access.go#L262) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
+| [`Check`](../../api/access.go#L270) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
+| [`Grants`](../../api/access.go#L269) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
 
 ### Config
 

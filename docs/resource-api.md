@@ -74,7 +74,7 @@ Choose **Settings → Personal settings → API tokens** to create or revoke you
 
 ![Administrator token management in Vue](starter-admin-api-tokens-vue.png)
 
-A guest operation requires an explicit entry in `Guest`. For a public submission form enable only `Create`, supply its allowed fields and omit list and detail. An `Authorization` header always selects authentication. If the host accepts other credentials, set `HasCredentials` to detect their presence, including empty and malformed values. For example, return `len(r.Header.Values("X-API-Key")) > 0`. Check the actual value in `Authenticate` and reject ambiguous sources. Failed authentication cannot fall back to guest access. If configured, `Authorize` also runs for guests. Enforce request limits in the host.
+A guest operation requires an explicit entry in `Guest`. For a public submission form enable only `Create`, supply its allowed fields and omit list and detail. An `Authorization` header always selects authentication. If the host accepts other credentials, set `HasCredentials` to detect their presence, including empty and malformed values. For example, return `len(r.Header.Values("X-API-Key")) > 0`. Check the actual value in `Authenticate` and reject ambiguous sources. Failed authentication cannot fall back to guest access. When Laravel has already identified a user, the verified principal must match that user in both namespace and ID. If configured, `Authorize` also runs for guests. Enforce request limits in the host.
 
 ## Manage publications from the panel
 

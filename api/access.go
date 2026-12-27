@@ -81,7 +81,7 @@ func (e endpoint) admitIdentity(
 	if err != nil {
 		return ctx, e, err
 	}
-	if !identity.Principal.Valid() {
+	if !matchesPrincipal(ctx, identity.Principal) {
 		return ctx, e, ErrUnauthenticated
 	}
 	state.identity = identity
@@ -103,11 +103,18 @@ func (e endpoint) admitIdentity(
 			return nil, e, resource.ErrForbidden
 		}
 		principal, _ := panel.PrincipalFrom(ctx)
-		if principal != identity.Principal || PublicationName(ctx) != state.name {
+		if principal != identity.Principal || !matchesPrincipal(ctx, principal) || PublicationName(ctx) != state.name {
 			return nil, e, resource.ErrForbidden
 		}
 	}
 	return e.authorize(ctx)
+}
+
+// A resource policy may also read auth.ID. Never present it with two
+// different callers, even if their numeric IDs happen to be identical.
+func matchesPrincipal(ctx context.Context, verified panel.Principal) bool {
+	id := auth.ID(ctx)
+	return verified.Valid() && (id == "" || verified == (panel.Principal{Namespace: panel.LaravelNamespace, Subject: id}))
 }
 
 func (e *endpoint) applyGrant(ctx context.Context, identity Identity) error {

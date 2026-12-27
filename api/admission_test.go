@@ -53,6 +53,23 @@ func statefulApp(t *testing.T, user sessionUser) *laraveltest.Client {
 		}
 		return resource.ErrForbidden
 	}
+	cfg.Publications = append(cfg.Publications, api.Publication{
+		Name: "partner", Resource: "articles", Path: "/partner", List: []string{"name"},
+		Guest:          []api.Operation{api.List},
+		HasCredentials: func(r *web.Request) bool { return len(r.Header.Values("X-API-Key")) > 0 },
+		Authenticate: func(r *web.Request) (api.Identity, error) {
+			if r.Header.Get("X-API-Key") != "shop" {
+				return api.Identity{}, api.ErrUnauthenticated
+			}
+			return api.Identity{Principal: flint.Principal{Namespace: "partner", Subject: user.AuthIdentifier()}}, nil
+		},
+		Authorize: func(context.Context, api.Operation) error { return nil },
+	})
+	return statefulServer(t, user, cfg)
+}
+
+func statefulServer(t *testing.T, user sessionUser, cfg api.Config) *laraveltest.Client {
+	t.Helper()
 	server, err := api.New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +112,21 @@ func statefulApp(t *testing.T, user sessionUser) *laraveltest.Client {
 		t.Fatal(err)
 	}
 	return app
+}
+
+func TestHostCredentialsCannotMixWithLaravelPrincipal(t *testing.T) {
+	t.Parallel()
+	user := sessionUser{ID: 1, Email: "user@example.test"}
+	app := statefulApp(t, user)
+	const path = "/api/partner"
+	app.WithHeader("X-API-Key", "shop").GetJSON(path).AssertOK()
+	app.PostJSON("/login", nil).AssertNoContent()
+	app.WithHeader("X-API-Key", "shop").GetJSON(path).AssertUnauthorized()
+	token, err := auth.CreateToken(app.Context(), &user, "catalog", auth.WithScopes("read"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.WithHeader("X-API-Key", "shop").WithToken(token.PlainText()).GetJSON(path).AssertUnauthorized()
 }
 
 func TestStatefulAPISeparatesSessionGuestAndToken(t *testing.T) {
