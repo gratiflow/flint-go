@@ -147,6 +147,8 @@ function goPages() {
     function display(value) {
       return value.replace(/ untyped [a-z0-9 ]+ = /g, ' = ')
         .replace(/\b((?:[\w.-]+\/)+[\w.-]+)\.(\w+)/g, (text, pkg, name) => {
+          // This package uses both Flint API and the upstream key manager.
+          if (path === modulePath + '/api/servicekeys' && pkg === 'github.com/assurrussa/api') return 'keys.' + name
           if (pkg.startsWith(modulePath + '/internal/')) {
             const key = targets.get(text) || text
             const alias = aliases.get(key)

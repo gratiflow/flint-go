@@ -40,6 +40,7 @@ type Plan struct {
 }
 
 // Config contains the code-defined ceilings and optional host integrations.
+// The keys alias refers to github.com/assurrussa/api.
 type Config struct {
 	Keys keys.Config
 	Plan func(context.Context, keys.Credential) (Plan, error)
@@ -125,8 +126,9 @@ func (s *Service) confirm(ctx context.Context, op, version string, source keysto
 	return rotation, err
 }
 
-// Identity identifies a credential for explicit settings.Manager.Enroll.
-// It is not an authenticator. The integration owns the grant across rotations.
+// Identity converts a github.com/assurrussa/api credential into a Flint API
+// identity for explicit settings.Manager.Enroll. The host verifies the owner
+// separately. The integration retains its grant across rotations.
 func Identity(cred keys.Credential) api.Identity {
 	return api.Identity{
 		Principal:    panel.Principal{Namespace: "flint-service", Subject: cred.ClientID},

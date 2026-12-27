@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Identity
 
-`func Identity(cred api.Credential) api.Identity` · [Source](../../api/servicekeys/service.go#L130)
+`func Identity(cred keys.Credential) api.Identity` · [Source](../../api/servicekeys/service.go#L132)
 
-Identity identifies a credential for explicit settings.Manager.Enroll. It is not an authenticator. The integration owns the grant across rotations.
+Identity converts a github.com/assurrussa/api credential into a Flint API identity for explicit settings.Manager.Enroll. The host verifies the owner separately. The integration retains its grant across rotations.
 
 ### New
 
-`func New(store Store, cfg Config) (*Service, error)` · [Source](../../api/servicekeys/service.go#L65)
+`func New(store Store, cfg Config) (*Service, error)` · [Source](../../api/servicekeys/service.go#L66)
 
 New builds a strict verifier. The optional schedule needs a delivery target.
 
@@ -25,18 +25,18 @@ New builds a strict verifier. The optional schedule needs a delivery target.
 
 ### Config
 
-`type Config struct` · [Source](../../api/servicekeys/service.go#L43)
+`type Config struct` · [Source](../../api/servicekeys/service.go#L44)
 
-Config contains the code-defined ceilings and optional host integrations.
+Config contains the code-defined ceilings and optional host integrations. The keys alias refers to github.com/assurrussa/api.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Keys`](../../api/servicekeys/service.go#L44) | `api.Config` |
-| [`Plan`](../../api/servicekeys/service.go#L45) | `func(context.Context, api.Credential) (Plan, error)` |
-| [`Schedule`](../../api/servicekeys/service.go#L48) | `func(context.Context) ([]Job, error)` Schedule returns due jobs with stable operation IDs. Tick never generates a new ID after a lost response. |
-| [`Deliver`](../../api/servicekeys/service.go#L50) | `func(context.Context, api.OperationReceipt, string) error` Deliver is the one-time destination for scheduled secrets. |
-| [`Decide`](../../api/servicekeys/service.go#L52) | `func(context.Context, keystore.Rotation) (keystore.Decision, error)` Decide can resolve a Custom timeout within the configured extension. |
-| [`Notify`](../../api/servicekeys/service.go#L54) | `func(context.Context, Event)` Notify receives safe metadata. Receipts and rotations remain authoritative. |
+| [`Keys`](../../api/servicekeys/service.go#L45) | `keys.Config` |
+| [`Plan`](../../api/servicekeys/service.go#L46) | `func(context.Context, keys.Credential) (Plan, error)` |
+| [`Schedule`](../../api/servicekeys/service.go#L49) | `func(context.Context) ([]Job, error)` Schedule returns due jobs with stable operation IDs. Tick never generates a new ID after a lost response. |
+| [`Deliver`](../../api/servicekeys/service.go#L51) | `func(context.Context, keys.OperationReceipt, string) error` Deliver is the one-time destination for scheduled secrets. |
+| [`Decide`](../../api/servicekeys/service.go#L53) | `func(context.Context, keystore.Rotation) (keystore.Decision, error)` Decide can resolve a Custom timeout within the configured extension. |
+| [`Notify`](../../api/servicekeys/service.go#L55) | `func(context.Context, Event)` Notify receives safe metadata. Receipts and rotations remain authoritative. |
 
 ### Event
 
@@ -90,19 +90,19 @@ Plan selects how long both keys can coexist and when that interval begins.
 
 ### Service
 
-`type Service struct` · [Source](../../api/servicekeys/service.go#L58)
+`type Service struct` · [Source](../../api/servicekeys/service.go#L59)
 
 Service uses the application's primary database on every verification.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authenticate`](../../api/servicekeys/service.go#L140) | `Authenticate(r *web.Request) (api.Identity, error)` Authenticate verifies a bearer and intersects the key, client and current code-defined scopes. Assign it to Publication.Authenticate. The publication still decides which operations these scopes permit. |
-| [`Close`](../../api/servicekeys/service.go#L82) | `Close() error` Close releases the underlying manager. |
-| [`Confirm`](../../api/servicekeys/service.go#L116) | `Confirm(ctx context.Context, operationID string, versionID string) (keystore.Rotation, error)` Confirm records an acknowledgement from the trusted host. |
-| [`Dispatch`](../../api/servicekeys/automation.go#L65) | `Dispatch(ctx context.Context, job Job) (api.OperationReceipt, error)` Dispatch attempts delivery only on fresh issuance. A replay returns only the receipt. Delivery does not imply confirmation. A timeout or transport failure can be ambiguous, so keep the bounded policy in force. |
-| [`Manager`](../../api/servicekeys/service.go#L79) | `Manager() *api.Service` Manager exposes trusted client administration, IssueOnce, Operation and revocation. Use Rotate to apply this service's per-client rotation plan. |
+| [`Authenticate`](../../api/servicekeys/service.go#L142) | `Authenticate(r *web.Request) (api.Identity, error)` Authenticate verifies a bearer and intersects the key, client and current code-defined scopes. Assign it to Publication.Authenticate. The publication still decides which operations these scopes permit. |
+| [`Close`](../../api/servicekeys/service.go#L83) | `Close() error` Close releases the underlying manager. |
+| [`Confirm`](../../api/servicekeys/service.go#L117) | `Confirm(ctx context.Context, operationID string, versionID string) (keystore.Rotation, error)` Confirm records an acknowledgement from the trusted host. |
+| [`Dispatch`](../../api/servicekeys/automation.go#L65) | `Dispatch(ctx context.Context, job Job) (keys.OperationReceipt, error)` Dispatch attempts delivery only on fresh issuance. A replay returns only the receipt. Delivery does not imply confirmation. A timeout or transport failure can be ambiguous, so keep the bounded policy in force. |
+| [`Manager`](../../api/servicekeys/service.go#L80) | `Manager() *keys.Service` Manager exposes trusted client administration, IssueOnce, Operation and revocation. Use Rotate to apply this service's per-client rotation plan. |
 | [`Module`](../../api/servicekeys/module.go#L45) | `Module(authorize func(context.Context, Permission) error) flint.Module` Module adds a settings page under the configured panel mount. Register the store migration with the host independently. Management requires both permissions. Omit this module to run solely through Go. |
-| [`Rotate`](../../api/servicekeys/service.go#L86) | `Rotate(ctx context.Context, job Job) (api.OperationResult, error)` Rotate applies the integration plan to a generation-checked operation. A repeated operation never returns another copy of the secret. |
+| [`Rotate`](../../api/servicekeys/service.go#L87) | `Rotate(ctx context.Context, job Job) (keys.OperationResult, error)` Rotate applies the integration plan to a generation-checked operation. A repeated operation never returns another copy of the secret. |
 | [`Sweep`](../../api/servicekeys/automation.go#L137) | `Sweep(ctx context.Context) error` Sweep processes pending rotations in bounded pages. Verification enforces hard deadlines even before the next sweep or after a scheduler restart. |
 | [`Tick`](../../api/servicekeys/automation.go#L111) | `Tick(ctx context.Context) error` Tick runs expiry handling and optionally dispatches due jobs. The host controls cadence, cancellation and retries. One failure does not starve other integrations. No worker or scheduler starts on package import. |
 
@@ -114,29 +114,29 @@ Store augments the upstream operation receipt contract with bounded rotation. Im
 
 | Method | Signature and behavior |
 | --- | --- |
-| `Client` | `Client(ctx context.Context, id string) (api.Client, error)` |
-| `Clients` | `Clients(ctx context.Context, afterID string, limit int) ([]api.Client, error)` |
+| `Client` | `Client(ctx context.Context, id string) (keys.Client, error)` |
+| `Clients` | `Clients(ctx context.Context, afterID string, limit int) ([]keys.Client, error)` |
 | [`Confirm`](../../api/servicekeys/service.go#L30) | `Confirm(ctx context.Context, operationID string, versionID string, method keystore.Method) (keystore.Rotation, error)` |
-| `CreateClient` | `CreateClient(ctx context.Context, client api.Client) error` |
-| `Credential` | `Credential(ctx context.Context, id string) (api.Credential, error)` |
-| `Credentials` | `Credentials(ctx context.Context, clientID string, afterID string, limit int) ([]api.Credential, error)` |
-| `Issue` | `Issue(ctx context.Context, cred api.Credential, version api.SecretVersion) error` |
-| `IssueOnce` | `IssueOnce(ctx context.Context, spec api.OperationSpec, credential api.Credential, version api.SecretVersion, ttl time.Duration) (api.OperationReceipt, bool, error)` |
-| `Lookup` | `Lookup(ctx context.Context, secretID string) (api.Record, error)` |
+| `CreateClient` | `CreateClient(ctx context.Context, client keys.Client) error` |
+| `Credential` | `Credential(ctx context.Context, id string) (keys.Credential, error)` |
+| `Credentials` | `Credentials(ctx context.Context, clientID string, afterID string, limit int) ([]keys.Credential, error)` |
+| `Issue` | `Issue(ctx context.Context, cred keys.Credential, version keys.SecretVersion) error` |
+| `IssueOnce` | `IssueOnce(ctx context.Context, spec keys.OperationSpec, credential keys.Credential, version keys.SecretVersion, ttl time.Duration) (keys.OperationReceipt, bool, error)` |
+| `Lookup` | `Lookup(ctx context.Context, secretID string) (keys.Record, error)` |
 | [`Now`](../../api/servicekeys/service.go#L25) | `Now() time.Time` |
-| `Operation` | `Operation(ctx context.Context, id string) (api.OperationReceipt, error)` |
+| `Operation` | `Operation(ctx context.Context, id string) (keys.OperationReceipt, error)` |
 | [`Pending`](../../api/servicekeys/service.go#L29) | `Pending(ctx context.Context, after string, limit int) ([]keystore.Rotation, error)` |
 | [`PendingForCredential`](../../api/servicekeys/service.go#L28) | `PendingForCredential(ctx context.Context, credentialID string) (keystore.Rotation, error)` |
 | [`Resolve`](../../api/servicekeys/service.go#L31) | `Resolve(ctx context.Context, operationID string, versionID string, decision keystore.Decision) (keystore.Rotation, error)` |
 | `Revoke` | `Revoke(ctx context.Context, id string, at time.Time) error` |
 | `RevokeAll` | `RevokeAll(ctx context.Context, clientID string, at time.Time) error` |
-| `Rotate` | `Rotate(ctx context.Context, credID string, expectedGeneration int64, version api.SecretVersion, gracePeriod time.Duration, at time.Time) (api.Credential, error)` |
-| `RotateOnce` | `RotateOnce(ctx context.Context, spec api.OperationSpec, id string, generation int64, version api.SecretVersion, ttl time.Duration, grace time.Duration) (api.OperationReceipt, bool, error)` |
+| `Rotate` | `Rotate(ctx context.Context, credID string, expectedGeneration int64, version keys.SecretVersion, gracePeriod time.Duration, at time.Time) (keys.Credential, error)` |
+| `RotateOnce` | `RotateOnce(ctx context.Context, spec keys.OperationSpec, id string, generation int64, version keys.SecretVersion, ttl time.Duration, grace time.Duration) (keys.OperationReceipt, bool, error)` |
 | [`Rotation`](../../api/servicekeys/service.go#L26) | `Rotation(ctx context.Context, operationID string) (keystore.Rotation, error)` |
 | [`RotationForVersion`](../../api/servicekeys/service.go#L27) | `RotationForVersion(ctx context.Context, versionID string) (keystore.Rotation, error)` |
 | `SetClientBanned` | `SetClientBanned(ctx context.Context, id string, banned bool) error` |
 | `SetClientScopes` | `SetClientScopes(ctx context.Context, id string, scopes []string) error` |
-| `Snapshot` | `Snapshot(ctx context.Context) (map[string]api.Record, error)` |
+| `Snapshot` | `Snapshot(ctx context.Context) (map[string]keys.Record, error)` |
 
 ## Constants
 
