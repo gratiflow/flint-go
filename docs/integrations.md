@@ -21,29 +21,30 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0-rc.1`](installation.md#install-the-go-module)
+Install [Flint core `v1.0.0-rc.2`](installation.md#install-the-go-module)
 in your application first. Each adapter is a separate Go module on the matching
-pre-release channel `v0.1.0-rc.1`. MediaResizer also depends on
-GoUploads. You can install these modules without a local checkout of Flint.
+pre-release channel `v0.1.0-rc.2`. MediaResizer also depends on
+GoUploads. Use the versions on this page even if an adapter's README shows
+an earlier release. Run only the commands for the adapters you need.
 
 ```sh
-go get github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/mediaresizer@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/mcp@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/analytics@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/notifyhub@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.1
+go get github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/mediaresizer@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/mcp@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/analytics@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/notifyhub@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.2
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
 Inspect `go list -m all` to confirm the selected module versions. A
 consumer's Go module resolves its own dependencies. Local `replace`
 directives in an adapter's development checkout do not transfer to the host.
-The [Starter module](../examples/starter/go.mod)
-lists the pinned versions under `require`. Leave its `replace` directives out
-of your application. They point to a local Flint checkout.
+The [Starter module](../examples/starter/go.mod) uses placeholder versions
+and local `replace` directives for development. Use the published versions
+above in your application.
 
 ### Diagnose a missing adapter
 
@@ -52,7 +53,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.1
+go mod download -json github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.2
 ```
 
 Check the returned module path, version and checksums. If the module

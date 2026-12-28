@@ -1,13 +1,12 @@
 # Установка и быстрый старт
 
-Команды установки рассчитаны на опубликованный Flint `v1.0.0-rc.1` и Laravel Go
-`v0.5.0`. В ветке `main` готовится [RC.2](upgrading.md) на Laravel Go `v0.7.0`.
-До публикации его можно [запустить из исходников](#локальный-предпросмотр-из-репозитория).
+Установите Flint `v1.0.0-rc.2` с Laravel Go `v0.7.0`. Для существующего приложения
+используйте [руководство по обновлению](upgrading.md).
 
 | Компонент | Проверенная версия |
 | --- | --- |
 | Go | `1.27.5` |
-| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Laravel Go (`go.laravel.com`) | `v0.7.0` |
 | Node.js (для кастомного клиента) | `24` |
 | Vite (для кастомного клиента) | `8` (`^8.0.0`) |
 
@@ -33,7 +32,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-Для проверки опубликованного тега можно передать `--branch v1.0.0-rc.1` в
+Для проверки опубликованного тега можно передать `--branch v1.0.0-rc.2` в
 `git clone`. Для React выполните `make minimal-react`. В консоли появятся
 локальный адрес и
 временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
@@ -53,23 +52,10 @@ make minimal-vue
 ## Новый проект без логина на сайте
 
 За пять минут вы запустите панель с независимым входом на локальной базе SQLite.
-Выберите **один** шаблон. Для опубликованного RC.1 используйте
-[Laravel Go v0.5.0](https://github.com/laravel/go/tree/v0.5.0).
-
-```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
-```
-
-Для RC.2 после его публикации используйте [Laravel Go v0.7.0](https://github.com/laravel/go/tree/v0.7.0).
-Этот шаблон уже использует проверка `make test-first-login` в ветке `main`.
+Начните с [шаблона Laravel Go v0.7.0](https://github.com/laravel/go/tree/v0.7.0).
 
 ```sh
 git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git shop
-```
-
-Продолжите настройку выбранного шаблона.
-
-```sh
 cd shop
 cp .env.example .env
 ```
@@ -104,20 +90,17 @@ go mod tidy
 go run . key:generate
 ```
 
-Команды ниже устанавливают RC.1 с готовыми клиентами React и Vue на Laravel Go
-`v0.5.0`. Для Laravel Go `v0.7.0` после публикации RC.2 укажите `@v1.0.0-rc.2`
-в **обеих** командах `go get`. До публикации воспользуйтесь
-[предпросмотром из исходников](#локальный-предпросмотр-из-репозитория).
+Установите Flint и готовые клиенты React и Vue одной версии.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Для RC.1 команда `go list` должна показать `github.com/gratiflow/flint-go v1.0.0-rc.1`
-и `go.laravel.com v0.5.0`. Установите только нужные [адаптеры](integrations.md)
-версии `v0.1.0-rc.1` для RC.1 или `v0.1.0-rc.2` для RC.2 после его публикации.
+Команда `go list` должна показать `github.com/gratiflow/flint-go v1.0.0-rc.2`
+и `go.laravel.com v0.7.0`. Установите только нужные [адаптеры](integrations.md)
+версии `v0.1.0-rc.2`.
 
 ### Регистрация панели с независимым входом
 
@@ -223,10 +206,8 @@ npm run dev
 ```
 
 Для Vue передайте `--client=vue` (после подключения Flint та же команда доступна
-через `go run . flint:install --client=vue --ui`). Для RC.1 проверьте версию SDK
-в `package.json` — `@gratiflow/flint-react@1.0.0-rc.1` или `@gratiflow/flint-vue@1.0.0-rc.1`.
-После публикации и установки RC.2 используйте `@gratiflow/flint-react@1.0.0-rc.2`
-или `@gratiflow/flint-vue@1.0.0-rc.2`.
+через `go run . flint:install --client=vue --ui`). Проверьте версию SDK
+в `package.json` — `@gratiflow/flint-react@1.0.0-rc.2` или `@gratiflow/flint-vue@1.0.0-rc.2`.
 
 В режиме `APP_ENV=local` укажите в `flint.Config` поле
 `Vite: vite.New("flint-ui/react")` для React или `Vite: vite.New("flint-ui/vue")`
