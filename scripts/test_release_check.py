@@ -16,7 +16,8 @@ import release_check as gate
 from parallel_browser import REQUIRED
 from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
-from release_evidence import (ANALYTICS, ARCHIVES, LEGACY_SSO_BASE, MODULE, MODULES, OPTIONAL, PACKAGE_BASE, VIDEO_CASES,
+from release_evidence import (ANALYTICS, ARCHIVES, DIRECTORY_CASES, LEGACY_SSO_BASE, MODULE, MODULES, OPTIONAL,
+                              PACKAGE_BASE, VIDEO_CASES,
                               Invalid, analytics_restart, browser, coverage, integration_set, panel_extensions,
                               sdk_archives, section_counts, stage_timings, upgrades, validate, verify_full_browser,
                               video_restarts)
@@ -49,10 +50,8 @@ def browser_log(skip_count=19):
     runs['main'].extend(('✓', ('vue', 'react')[i % 2], 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
     runs['appearance'].append(('✓', 'vue', 'appearance', 'vue controls'))
     runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
-    runs['directory'] = [('✓', client, 'administrator-directory', 'directory') for client in ('react', 'vue')]
-    runs['admin-tokens'] = [('✓', client, 'administrator-api-tokens',
-                             'independent administrators issue a catalog token and revoke it in project settings')
-                            for client in ('react', 'vue')]
+    for profile, (spec, titles) in DIRECTORY_CASES.items():
+        runs[profile] = [('✓', client, spec, title) for client in ('react', 'vue') for title in titles]
     log = []
 
     def add_run(projects, marker=None, cases=1):
@@ -65,6 +64,7 @@ def browser_log(skip_count=19):
 
     for stage, profiles in [('check-browser-STANDARD', ('main', 'appearance')),
                             ('check-browser-DIRECTORY', ('directory', 'admin-tokens')),
+                            ('check-browser-MCP_REMOTE', ('check-browser-MCP_REMOTE',)),
                             ('check-browser-ACCOUNTS', ('accounts',)),
                             ('check-browser-REQUIRED', ('diagnostics', 'invitations')),
                             ('test-clean-consumer', ('sdk', 'guest-mfa', 'composition')),
@@ -73,7 +73,7 @@ def browser_log(skip_count=19):
             rows = runs[profile]
             if not rows:
                 continue
-            if profile != 'accounts':
+            if profile != 'accounts' and profile != stage:
                 log.append('Browser profile ' + profile)
             log.append(f'Running {len(rows)} tests using 2 workers')
             log.extend(f'  {mark}  {i} [{project}] › tests/{spec}.spec.js:1:1 › {title}' + (' (1s)' if mark == '✓' else '')
@@ -589,6 +589,20 @@ class ReleaseTest(unittest.TestCase):
         self.assertRaises(Invalid, browser, before + 'Browser profile guest-mfa' +
                           group.replace(duplicate, duplicate + '\n' + duplicate), True)
 
+    def test_filtered_directory_and_mcp_runs_do_not_pass_with_consistent_totals(self):
+        log = browser_log(0)
+        for spec, count in [('mcp-clients', 6), ('administrator-directory', 10)]:
+            with self.subTest(spec=spec):
+                lines = log.splitlines()
+                first = next(i for i, line in enumerate(lines) if 'tests/' + spec + '.spec.js' in line)
+                # Model a real filtered run keeping only the first test on both clients.
+                rows = lines[first:first + count]
+                self.assertEqual(sum('tests/' + spec + '.spec.js' in row for row in rows), count)
+                lines[first - 1:first + count + 1] = [
+                    'Running 2 tests using 2 workers', rows[0], rows[count // 2], '  2 passed (3s)']
+                with self.assertRaisesRegex(Invalid, 'Missing or duplicate browser profile pass'):
+                    browser('\n'.join(lines), True)
+
     def test_primary_log_requires_distinct_cases_and_each_profile(self):
         log = browser_log(0)
         for before, after in [('Browser profile main\n', ''), ('Browser profile missing', 'Browser profile required'),
@@ -599,7 +613,8 @@ class ReleaseTest(unittest.TestCase):
                 self.assertRaises(Invalid, browser, log.replace(before, after), True)
 
     def test_profile_counts_must_support_the_recorded_cases_even_when_totals_agree(self):
-        for stage in ('diagnostics', 'host', 'check-browser-INSPECTOR', 'check-browser-MODEL_FIELDS',
+        for stage in ('diagnostics', 'host', 'directory', 'admin-tokens', 'check-browser-MCP_REMOTE',
+                      'check-browser-INSPECTOR', 'check-browser-MODEL_FIELDS',
                       'check-browser-WIZARD', 'check-browser-WIZARD_DRAFTS', 'check-browser-SECTIONS'):
             result = json.loads(json.dumps(self.full))
             browser_data = result['browser']
@@ -657,7 +672,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_browser_report_preserves_each_skip_without_unrelated_output(self):
         self.assertNotIn('private.invalid', json.dumps(self.browser))
-        self.assertEqual(len(self.browser['required']), 8)
+        self.assertEqual(len(self.browser['required']), 24)
         self.assertEqual([case['project'] for case in self.browser['required'] if case['profile'] == 'admin-tokens'],
                          ['react', 'vue'])
         self.assertEqual(len(self.browser['alternatives']), 19)
