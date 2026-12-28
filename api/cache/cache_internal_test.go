@@ -339,6 +339,50 @@ func TestIncompleteResultsNeverAuthorizeOrPopulateCache(t *testing.T) {
 	app.GetJSON(path).AssertForbidden().AssertDontSee("Atlas")
 }
 
+func TestEndpointCacheRequiresCompleteGrantForExactOperation(t *testing.T) {
+	const (
+		price api.Operation = "custom-read.price"
+		stock api.Operation = "custom-read.stock"
+	)
+	cfg := baseConfig(Custom)
+	grant := &api.Restrictions{
+		Operations: []api.Operation{price, api.Trash, api.Restore},
+		Fields:     map[api.Operation][]string{price: {"name"}, stock: {"id"}, api.Trash: {"id"}},
+	}
+	cfg.Grant = func(context.Context, string, api.Identity) (*api.Restrictions, error) { return grant, nil }
+	c, err := New(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	caller := api.Identity{Principal: flint.Principal{Namespace: "clients", Subject: "alice"}, CredentialID: "reader"}
+	check := func(op api.Operation, want error) {
+		t.Helper()
+		key, err := c.generation.Load().key(op, caller)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rules, err := c.authenticated(t.Context(), key, caller)
+		if !errors.Is(err, want) || want != nil && len(rules) != 0 {
+			t.Fatalf("operation %q: rules=%v, err=%v, want %v", op, rules, err, want)
+		}
+		if want == nil && (len(rules) != 3 || !rules[1].Covers(op)) {
+			t.Fatalf("operation %q: missing grant in %v", op, rules)
+		}
+	}
+	check(price, nil)
+	// The custom store returns the price entry even on an unrelated lookup.
+	check(stock, resource.ErrForbidden)
+	check(api.Restore, resource.ErrForbidden)
+	check(api.Trash, resource.ErrForbidden)
+	grant.Operations = append(grant.Operations, stock)
+	grant.Fields[api.Restore] = []string{"$operation"}
+	grant.PageSize = 2
+	check(stock, nil)
+	check(api.Restore, nil)
+	check(api.Trash, nil)
+}
+
 func TestInvalidConfiguration(t *testing.T) {
 	for name, change := range map[string]func(*Config){
 		"no publication": func(c *Config) { c.Publication = "" },

@@ -16,6 +16,8 @@ import (
 // ActionRequest keeps HTTP input distinct from values already decoded by Go.
 // Bulk is explicit even for a selection of one.
 type ActionRequest struct {
+	// APIFields activates REST output checks for declared action writers.
+	APIFields       []string
 	Key             string
 	Bulk, Confirmed bool
 	Records         []resource.RevisionedID
@@ -49,6 +51,15 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	ops := s.actionOperations(ctx, a, request.Bulk)
+	if request.APIFields != nil {
+		authorize := ops.Authorize
+		ops.Authorize = func(ctx context.Context, row *T) error {
+			if err := authorize(ctx, row); err != nil {
+				return err
+			}
+			return s.authorizeAPIAction(ctx, row, a, request.APIFields)
+		}
+	}
 	if a.prepareEffect != nil {
 		return s.executeEffectAction(ctx, a, ops, request, targets)
 	}
@@ -63,6 +74,25 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	return result, nil
+}
+
+func (s *store[T]) authorizeAPIAction(ctx context.Context, row *T, a *boundAction[T], keys []string) error {
+	if err := s.checkVisibility(ctx, row); err != nil {
+		return err
+	}
+	if err := s.authorize(ctx, resource.List, row); err != nil {
+		return err
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	for _, out := range a.outputs {
+		if !slices.Contains(keys, out.field.Key) || !fp.canUpdate(out.field) {
+			return resource.ErrForbidden
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) executeEffectAction(

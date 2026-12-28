@@ -95,9 +95,25 @@ return err
 | Editable keys | Go value |
 | --- | --- |
 | `Disabled` | `bool` |
-| `Operations`, `Guest` | `[]string` of declared operation names |
+| `Operations` | `[]string` of CRUD operation names and endpoint choices described below |
+| `Guest` | `[]string` of declared guest operation names |
 | `List`, `Detail`, `Create`, `Update` | `[]string` of fields for that operation |
 | `Filters`, `Sorts` | `[]string` of published query keys |
-| `PageSize` | Positive integer up to the declared limit |
+| `PageSize` | Positive integer up to the publication limit for pages and bulk selections (default 25) |
 
 The standard multi-select shows the combined choices for each editable setting. Each save checks the selected publication's own declaration. Routes, identity providers and resource policies remain in Go. The API intersects the saved selection with the current code, caller restrictions and resource policies on each request. Clearing the last field disables its operation. Removing a field during an upgrade cannot expose another one in its place.
+
+### Select endpoint fields
+
+For `Publication.Endpoints`, use the same `Operations` setting in Go and the panel. Select each allowed field as `operation:field`. An endpoint with no fields uses just its operation name. The following selection enables one field on each of two custom reads and permits restore.
+
+```go
+values := map[string]any{
+    settings.Operations: []string{"custom-read.price:name", "custom-read.stock:id", "restore"},
+    settings.Guest:      []string{"custom-read.price"},
+}
+```
+
+Submit the full selection on each edit, including any CRUD operations you want to keep. Guest access also requires the operation to be enabled and declared in `Publication.Guest`. The panel combines up to 250 distinct choices per multi-select across editable publications.
+
+An existing row never inherits newly declared endpoint choices when you rerun `Seed`. Changing an action from fieldless to writing fields, or the reverse, requires a new selection. For a fieldless endpoint the manager records `Endpoint.AccessFields()` in grants so an empty or missing field set still denies access. A paged operation also requires a positive grant limit even if the publication omits the ordinary list.

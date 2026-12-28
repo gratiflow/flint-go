@@ -814,5 +814,50 @@
     "from": [
       "docs/resource-api.md"
     ]
+  },
+  {
+    "id": "api-relations",
+    "title": "Relations and custom actions",
+    "section": "relations-actions-and-custom-operations",
+    "en": "How do I use api.Publication.Endpoints for related records, registered actions and custom commands?",
+    "ru": "Как через api.Publication.Endpoints читать связанные записи, вызывать действия и свои команды?",
+    "evidence": [
+      "RelationList",
+      "api.Action",
+      "CustomUpdate"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "api-trash",
+    "title": "Bulk updates and trash",
+    "section": "bulk-operations-and-trash",
+    "en": "How do I update a batch of records and separately allow restore or permanent deletion from trash?",
+    "ru": "Как включить массовые операции и отдельно разрешить восстановление и удаление из корзины?",
+    "evidence": [
+      "BulkUpdate",
+      "BulkDelete",
+      "ForceDelete"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "api-history",
+    "title": "History, comparison and restoration",
+    "section": "history-comparison-and-restoration",
+    "en": "How do I use api.Config.Journal to compare and restore history through the REST API?",
+    "ru": "Как с помощью api.Config.Journal сравнить и восстановить версии в REST API?",
+    "evidence": [
+      "api.Config.Journal",
+      "Compare",
+      "RestoreVersion"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
   }
 ]

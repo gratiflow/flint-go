@@ -41,6 +41,10 @@ func statefulApp(t *testing.T, user sessionUser) *laraveltest.Client {
 	cfg := articleAPI()
 	cfg.Publications = cfg.Publications[:1]
 	cfg.Publications[0].Authenticate = api.LaravelToken
+	cfg.Publications[0].Endpoints = []api.Endpoint{{
+		Kind: api.CustomRead, Key: "summary", Fields: []string{"name"},
+		Handle: func(_ context.Context, row api.Record) (map[string]any, error) { return row.Values, nil },
+	}}
 	cfg.Publications[0].Guest = []api.Operation{api.List}
 	cfg.Publications[0].Authorize = func(ctx context.Context, op api.Operation) error {
 		caller, ok := api.Current(ctx)
@@ -144,10 +148,13 @@ func TestStatefulAPISeparatesSessionGuestAndToken(t *testing.T) {
 	}
 	client := app.WithToken(token.PlainText())
 	client.GetJSON("/api/catalog/1").AssertOK().AssertJSONPath("data.name", "Atlas")
+	const summary = "/api/catalog/1/-/custom-read.summary"
+	client.GetJSON(summary).AssertOK().AssertJSONPath("data.name", "Atlas").AssertJSONMissingPath("data.status")
 	if err := token.Token.Revoke(app.Context()); err != nil {
 		t.Fatal(err)
 	}
 	client.GetJSON("/api/catalog/1").AssertUnauthorized()
+	client.GetJSON(summary).AssertUnauthorized()
 	client.GetJSON("/api/catalog").AssertUnauthorized()
 	app.NewBrowser().GetJSON("/api/catalog").AssertOK()
 }

@@ -108,6 +108,8 @@ func failure(err error) *web.Response {
 	status := http.StatusInternalServerError
 	var invalid *resource.ValidationError
 	var conflict *resource.ConflictError
+	var batchInvalid *resource.BatchEditValidationError
+	var batchConflict *resource.BatchEditConflictError
 	switch {
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
 		status = http.StatusUnauthorized
@@ -117,9 +119,10 @@ func failure(err error) *web.Response {
 		status = http.StatusNotFound
 	case errors.Is(err, resource.ErrInvalidQuery):
 		status = http.StatusBadRequest
-	case errors.As(err, &invalid):
+	case errors.As(err, &invalid), errors.As(err, &batchInvalid):
 		status = http.StatusUnprocessableEntity
-	case errors.As(err, &conflict):
+	case errors.As(err, &conflict), errors.As(err, &batchConflict), errors.Is(err, resource.ErrActionUnavailable),
+		errors.Is(err, resource.ErrInvalidConfirmation):
 		status = http.StatusConflict
 	}
 	// Resource errors may contain a complete current record or server-only data.
@@ -148,7 +151,7 @@ func (e endpoint) run(r *web.Request) (result, error) {
 		}
 		return result{status: http.StatusNoContent}, e.model.Delete(r.Context(), id, revision)
 	default:
-		return result{}, resource.ErrForbidden
+		return e.runEndpoint(r)
 	}
 }
 
@@ -333,23 +336,29 @@ func (e endpoint) list(ctx context.Context, query resource.Query, fields []strin
 	if err != nil {
 		return result{}, err
 	}
-	if len(fields) == 0 {
-		return result{status: http.StatusOK, body: page}, nil
-	}
-	catalog, err := laravelmodel.ReadCatalogFor(ctx, e.plan)
-	if err != nil {
+	if err = projectPage(ctx, e.plan, page, fields); err != nil {
 		return result{}, err
+	}
+	return result{status: http.StatusOK, body: page}, nil
+}
+
+func projectPage(ctx context.Context, plan laravelmodel.ReadPlan, page laravelmodel.ReadPage, fields []string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	catalog, err := laravelmodel.ReadCatalogFor(ctx, plan)
+	if err != nil {
+		return err
 	}
 	for _, key := range fields {
 		if !slices.ContainsFunc(catalog.List, func(f laravelmodel.ReadField) bool { return f.Key == key }) {
-			return result{}, resource.ErrInvalidQuery
+			return resource.ErrInvalidQuery
 		}
 	}
 	for _, row := range page.Items {
 		if err := project(row, fields); err != nil {
-			return result{}, err
+			return err
 		}
 	}
-
-	return result{status: http.StatusOK, body: page}, nil
+	return nil
 }

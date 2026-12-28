@@ -54,10 +54,12 @@ type Manager struct {
 }
 
 type entry struct {
-	resource string
-	pageSize int
-	options  map[string][]string
-	editable []string
+	resource       string
+	pageSize       int
+	options        map[string][]string
+	editable       []string
+	operations     []api.Operation
+	endpointFields map[api.Operation][]string
 }
 
 // New uses Flint's default table prefix.
@@ -87,7 +89,11 @@ func NewWithPrefix[P interface{ TablePrefix() string }](cfg Config) (*Manager, e
 		if _, exists := m.entries[p.Name]; exists || !identifier.Notification(p.Name) || !identifier.Resource.MatchString(p.Resource) {
 			return nil, fmt.Errorf("api settings: invalid or duplicate publication %q", p.Name)
 		}
-		m.entries[p.Name] = ceiling(p)
+		e, err := ceiling(p)
+		if err != nil {
+			return nil, err
+		}
+		m.entries[p.Name] = e
 	}
 	for name, editable := range cfg.Editable {
 		e, ok := m.entries[name]
@@ -111,23 +117,52 @@ func NewWithPrefix[P interface{ TablePrefix() string }](cfg Config) (*Manager, e
 	return m, nil
 }
 
-func ceiling(p api.Publication) entry {
+func ceiling(p api.Publication) (entry, error) {
 	e := entry{resource: p.Resource, pageSize: p.PageSize, options: map[string][]string{
 		List: slices.Clone(p.List), Detail: slices.Clone(p.Detail), Create: slices.Clone(p.Create), Update: slices.Clone(p.Update),
 		Filters: slices.Clone(p.Filters), Sorts: slices.Clone(p.Sorts),
 	}}
-	if p.List != nil && p.PageSize == 0 {
+	if p.PageSize == 0 && (p.List != nil || slices.ContainsFunc(p.Endpoints, api.Endpoint.Paged)) {
 		e.pageSize = datagrid.DefaultPageSize
 	}
 	for _, op := range []api.Operation{api.List, api.Detail, api.Create, api.Update, api.Delete} {
 		if (op == api.Delete && p.Delete) || len(e.options[string(op)+"_fields"]) > 0 {
+			e.operations = append(e.operations, op)
 			e.options[Operations] = append(e.options[Operations], string(op))
-			if slices.Contains(p.Guest, op) {
-				e.options[Guest] = append(e.options[Guest], string(op))
-			}
 		}
 	}
-	return e
+	e.endpointFields = make(map[api.Operation][]string, len(p.Endpoints))
+	for _, ep := range p.Endpoints {
+		op := ep.Operation()
+		if !op.Extended() || !identifier.Resource.MatchString(string(ep.Kind)) || e.endpointFields[op] != nil {
+			return entry{}, fmt.Errorf("api settings: invalid or duplicate endpoint %q for %q", op, p.Name)
+		}
+		for i, field := range ep.Fields {
+			if !identifier.Field.MatchString(field) || slices.Contains(ep.Fields[:i], field) {
+				return entry{}, fmt.Errorf("api settings: invalid field %q for %q", field, op)
+			}
+		}
+		e.operations = append(e.operations, op)
+		e.endpointFields[op] = ep.AccessFields()
+		for _, field := range e.endpointFields[op] {
+			e.options[Operations] = append(e.options[Operations], endpointOption(op, field))
+		}
+	}
+	for _, op := range e.operations {
+		if slices.Contains(p.Guest, op) {
+			e.options[Guest] = append(e.options[Guest], string(op))
+		}
+	}
+	return e, nil
+}
+
+// Fieldless and field-bearing actions must have disjoint stored selections.
+// Otherwise changing an action's writes could silently re-enable it.
+func endpointOption(op api.Operation, field string) string {
+	if field == "$operation" {
+		return string(op)
+	}
+	return string(op) + ":" + field
 }
 
 func (e entry) supports(key string) bool {

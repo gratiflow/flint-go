@@ -131,7 +131,7 @@ func (s *Service) confirm(ctx context.Context, op, version string, source keysto
 // separately. The integration retains its grant across rotations.
 func Identity(cred keys.Credential) api.Identity {
 	return api.Identity{
-		Principal:    panel.Principal{Namespace: "flint-service", Subject: cred.ClientID},
+		Principal:    panel.Principal{Namespace: api.ServiceNamespace, Subject: cred.ClientID},
 		CredentialID: cred.ID, Scopes: slices.Clone(cred.Scopes),
 	}
 }

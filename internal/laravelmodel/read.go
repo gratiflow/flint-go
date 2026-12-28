@@ -626,7 +626,34 @@ func (s *store[T]) parseCustomKey(id string) (any, bool) {
 	return reflect.ValueOf(parsed).Convert(s.key.typ).Interface(), true
 }
 
+type apiMutationKey struct{}
+
+// WithAPIMutation requires REST writers to recheck list access and the exact
+// record ID each time they lock a target, including after earlier batch hooks.
+func WithAPIMutation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, apiMutationKey{}, true)
+}
+
+func (s *store[T]) lockAPIRow(ctx context.Context, builder *model.Builder[T], id string) (T, error) {
+	var empty T
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return empty, err
+	}
+	visible, err := s.visible(ctx, builder)
+	if err != nil {
+		return empty, err
+	}
+	row, err := s.exactRow(ctx, visible, id, true)
+	if err != nil {
+		return empty, err
+	}
+	return *row, nil
+}
+
 func (s *store[T]) findOn(ctx context.Context, builder *model.Builder[T], id string, lock, requireVisible bool) (T, error) {
+	if lock && requireVisible && ctx.Value(apiMutationKey{}) != nil {
+		return s.lockAPIRow(ctx, builder, id)
+	}
 	var empty T
 	if s.key.typ.Kind() == reflect.String && !textID.MatchString(id) {
 		return empty, resource.ErrNotFound

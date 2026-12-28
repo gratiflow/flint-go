@@ -119,6 +119,47 @@ func (p *apiReadProjection[T]) List(ctx context.Context, q resource.Query) (Read
 	return plan.List(ctx, q)
 }
 
+// VersionedPage pairs each projected row with its revision at read time.
+type VersionedPage struct {
+	ReadPage
+	Revisions []string `json:"revisions,omitempty"`
+}
+
+func (p *readProjection[T]) pageRevisions(result datagrid.Page[T]) []string {
+	if !p.store.descriptor.Versioned {
+		return nil
+	}
+	revisions := make([]string, 0, len(result.Rows))
+	for _, row := range result.Rows {
+		revisions = append(revisions, p.store.historyRevision(row))
+	}
+	return revisions
+}
+
+// APITrash runs the normal row and field projection over deleted rows.
+func APITrash(ctx context.Context, plan ReadPlan, q resource.Query) (VersionedPage, error) {
+	reader, ok := plan.(interface {
+		trashPage(ctx context.Context, query resource.Query) (VersionedPage, error)
+	})
+	if !ok {
+		return VersionedPage{}, resource.ErrForbidden
+	}
+	return reader.trashPage(ctx, q)
+}
+
+func (p *apiReadProjection[T]) trashPage(ctx context.Context, q resource.Query) (VersionedPage, error) {
+	if !p.store.descriptor.SoftDelete {
+		return VersionedPage{}, resource.ErrForbidden
+	}
+	var out VersionedPage
+	local, read := *p, *p.readProjection
+	read.trashedRevisions = &out.Revisions
+	local.readProjection = &read
+	page, err := local.List(ctx, q)
+	out.ReadPage = page
+	return out, err
+}
+
 // RequiresAccessDecision detects models whose row restrictions depend on
 // resolved RBAC grants. A standalone publication must supply those grants.
 func RequiresAccessDecision(source Compiled) bool {

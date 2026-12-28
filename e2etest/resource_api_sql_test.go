@@ -34,6 +34,8 @@ const (
 	sqlWriteScope     = "feed:write"
 	sqlFeedSecret     = "private note"
 	sqlFeedPath       = "/api/feed"
+	sqlFeedBulk       = sqlFeedPath + "/-/bulk-update"
+	sqlFeedPublish    = sqlFeedPath + "/2/-/action.publish"
 	sqlPersonalTokens = "/admin/settings/api-tokens"
 	sqlManagedTokens  = "/admin/settings/admin-api-tokens"
 )
@@ -51,6 +53,36 @@ type sqlFeedItem struct {
 
 func (sqlFeedItem) TableName() string { return "resource_api_feed_items" }
 
+type sqlFeedHooks struct {
+	patch, bulk atomic.Bool
+}
+
+func (h *sqlFeedHooks) afterWrite(ctx context.Context, op resource.Operation, row sqlFeedItem) error {
+	if op != resource.Update {
+		return nil
+	}
+	switch {
+	case row.Name == "Rollback":
+		stored, err := db.Table(row.TableName()).WhereEq("id", row.ID).First[sqlFeedItem](db.Writer(ctx))
+		if err != nil {
+			return err
+		}
+		h.patch.Store(db.InTransaction(ctx) && stored == row && stored.Revision == 3)
+	case row.ID == 2 && row.Name == "Batch" && !h.bulk.Load():
+		// Fail once, after both updates are visible, so the same request can be retried.
+		rows, err := db.Table(row.TableName()).OrderBy("id").Get[sqlFeedItem](db.Writer(ctx))
+		if err != nil {
+			return err
+		}
+		h.bulk.Store(db.InTransaction(ctx) && row.Revision == 2 && slices.Equal(rows, []sqlFeedItem{
+			{ID: 1, Name: "Batch", Note: sqlFeedSecret, Revision: 3}, row,
+		}))
+	default:
+		return nil
+	}
+	return errors.New("private feed hook failure")
+}
+
 // Use the resource fixture, which is serialized with this package by
 // test-integration-db. The admin fixture already has a different migration set.
 func TestResourceAPIIndependentTokensSQLDialects(t *testing.T) {
@@ -63,21 +95,24 @@ func TestResourceAPIIndependentTokensSQLDialects(t *testing.T) {
 		{sessionBackend{"mysql", "FLINT_TEST_RESOURCE_MYSQL_URL", mysql.Driver}, db.MySQL},
 	} {
 		t.Run(tc.backend.name, func(t *testing.T) {
-			var observed atomic.Bool
+			var observed sqlFeedHooks
 			app, panel, manager := sqlFeedApp(t, tc.backend, &observed)
 			if got := db.From(app.Context()).Dialect(); got != tc.dialect {
 				t.Fatalf("unexpected SQL dialect %v for %s", got, tc.backend.name)
 			}
 			checkSQLFeedTokens(t, app, panel, manager)
-			if !observed.Load() {
+			if !observed.patch.Load() {
 				t.Fatal("AfterWrite did not observe the new name and revision inside the failed update")
+			}
+			if !observed.bulk.Load() {
+				t.Fatal("last AfterWrite did not observe both updated records inside the failed transaction")
 			}
 		})
 	}
 }
 
 func sqlFeedApp(
-	t *testing.T, backend sessionBackend, observed *atomic.Bool,
+	t *testing.T, backend sessionBackend, observed *sqlFeedHooks,
 ) (*laraveltest.Client, *flint.Panel, *settings.Manager) {
 	t.Helper()
 	// The independent account store is the only identity source in this host.
@@ -85,22 +120,26 @@ func sqlFeedApp(
 		Scopes:     []apitokens.Scope{{Key: sqlTokenScope}, {Key: sqlWriteScope}},
 		Management: &apitokens.ManagementConfig{Authorize: func(context.Context, apitokens.Action) error { return nil }},
 	}))
+	publish := api.Endpoint{Kind: api.Action, Key: "publish", Fields: []string{"name"}}
 	publications := []api.Publication{{
 		Name: sqlPublication, Resource: "feed-items", Path: "/feed", List: []string{"id", "name"}, PageSize: 5,
 		Detail: []string{"name"}, Update: []string{"name"}, Authenticate: api.Bearer(panel.VerifyAdminToken),
+		Endpoints: []api.Endpoint{{Kind: api.BulkUpdate, Fields: []string{"name"}}, publish},
 		Authorize: func(ctx context.Context, op api.Operation) error {
 			caller, ok := api.Current(ctx)
 			if ok && (op == api.List || op == api.Detail) && slices.Contains(caller.Scopes, sqlTokenScope) {
 				return nil
 			}
-			if ok && op == api.Update && slices.Contains(caller.Scopes, sqlWriteScope) {
+			if ok && (op == api.Update || op == api.BulkUpdate || op == publish.Operation()) &&
+				slices.Contains(caller.Scopes, sqlWriteScope) {
 				return nil
 			}
 			return resource.ErrForbidden
 		},
 	}}
 	manager, err := settings.NewWithPrefix[sqlFeedPrefix](settings.Config{
-		Publications: publications, Editable: map[string][]string{sqlPublication: {settings.List, settings.PageSize}},
+		Publications: publications,
+		Editable:     map[string][]string{sqlPublication: {settings.List, settings.PageSize, settings.Operations}},
 		Authorize: func(ctx context.Context, _ resource.Operation) error {
 			if actor, ok := flint.PrincipalFrom(ctx); ok && actor.Namespace == "flint-admin" {
 				return nil
@@ -118,17 +157,14 @@ func sqlFeedApp(
 			fields.Integer("id", "ID"), fields.Text("name", "Name", fields.Editable()),
 			fields.Text("note", "Note", fields.Editable()),
 		},
-		AfterWrite: func(ctx context.Context, op resource.Operation, row sqlFeedItem) error {
-			if op != resource.Update || row.Name != "Rollback" {
-				return nil
-			}
-			stored, err := db.Table(row.TableName()).WhereEq("id", row.ID).First[sqlFeedItem](db.Writer(ctx))
-			if err != nil {
-				return err
-			}
-			observed.Store(db.InTransaction(ctx) && stored == row && stored.Revision == 3)
-			return errors.New("private feed hook failure")
+		Actions: []flint.RecordAction[sqlFeedItem]{
+			flint.Action[sqlFeedItem](publish.Key, "Publish").
+				Authorize(func(context.Context, sqlFeedItem) error { return nil }).
+				Writes("name").Handle(func(context.Context, sqlFeedItem) (map[string]any, error) {
+				return map[string]any{"name": "Published"}, nil
+			}),
 		},
+		AfterWrite: observed.afterWrite,
 	})
 	server, err := api.New(api.Config{
 		Resources: []flint.Registration{items}, Publications: publications, Settings: manager.Settings, Grant: manager.Grant,
@@ -152,8 +188,10 @@ func sqlFeedApp(
 	if err := manager.Seed(app.Context()); err != nil {
 		t.Fatal(err)
 	}
-	seed := db.Values{"id": 1, "name": "Atlas", "note": sqlFeedSecret, "revision": 1}
-	if err := db.Table(sqlFeedItem{}.TableName()).Insert(app.Context(), seed); err != nil {
+	if err := db.Table(sqlFeedItem{}.TableName()).Insert(app.Context(),
+		db.Values{"id": 1, "name": "Atlas", "note": sqlFeedSecret, "revision": 1},
+		db.Values{"id": 2, "name": "Draft", "note": sqlFeedSecret, "revision": 1},
+	); err != nil {
 		t.Fatal(err)
 	}
 	return app, panel, manager
@@ -186,6 +224,8 @@ func checkSQLFeedTokens(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 	}
 	caller.GetJSON(sqlFeedPath).AssertOK().AssertJSONPath("pageSize", 5).AssertJSONPath("items.0.name", "Atlas")
 	caller.PatchJSON(sqlFeedPath+"/1", sqlFeedChange("1", "Denied")).AssertForbidden()
+	caller.PostJSON(sqlFeedPublish, map[string]string{"revision": "1"}).AssertForbidden()
+	caller.PostJSON(sqlFeedBulk, sqlFeedBatch("1", "1")).AssertForbidden()
 	writer := issueSQLFeedToken(t, app, cookie, csrf, "SQL editor", sqlTokenScope, sqlWriteScope)
 	checkSQLFeedWrites(t, app, panel, manager, writer.Token)
 	remove := sqlManagedTokens + "/" + writer.Record.ID + "/revoke"
@@ -285,10 +325,7 @@ func checkSQLFeedWrites(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 	caller.PatchJSON(path, sqlFeedChange("1", "Updated")).AssertOK().AssertExactJSON(map[string]string{"id": "1", "revision": "2"})
 	assertStored := func() {
 		t.Helper()
-		stored, err := db.Table(sqlFeedItem{}.TableName()).WhereEq("id", 1).First[sqlFeedItem](db.Writer(ctx))
-		if err != nil || stored != (sqlFeedItem{ID: 1, Name: "Updated", Note: sqlFeedSecret, Revision: 2}) {
-			t.Fatalf("unexpected feed row after PATCH: %+v, %v", stored, err)
-		}
+		assertSQLFeedPair(t, ctx, "Updated", 2, "Draft", 1)
 	}
 	assertStored()
 	caller.PatchJSON(path, map[string]any{
@@ -300,9 +337,68 @@ func checkSQLFeedWrites(t *testing.T, app *laraveltest.Client, panel *flint.Pane
 	caller.PatchJSON(path, sqlFeedChange("2", "Rollback")).AssertInternalServerError().AssertDontSee("private feed hook failure")
 	assertStored()
 	caller.GetJSON(path).AssertOK().AssertJSONPath("data.name", "Updated").AssertJSONPath("revision", "2")
+	checkSQLFeedCommands(t, ctx, caller, manager)
 	if err := manager.RevokeGrant(ctx, sqlPublication, id); err != nil {
 		t.Fatal(err)
 	}
-	caller.PatchJSON(path, sqlFeedChange("2", "Revoked")).AssertForbidden()
-	assertStored()
+	caller.PatchJSON(path, sqlFeedChange("3", "Revoked")).AssertForbidden()
+	caller.PostJSON(sqlFeedBulk, sqlFeedBatch("3", "3")).AssertForbidden()
+	caller.PostJSON(sqlFeedPublish, map[string]string{"revision": "3"}).AssertForbidden()
+	assertSQLFeedPair(t, ctx, "Batch", 3, "Published", 3)
+}
+
+func sqlFeedBatch(first, second string) map[string]any {
+	return map[string]any{
+		"records": []resource.RevisionedID{{ID: "1", Revision: first}, {ID: "2", Revision: second}},
+		"values":  map[string]string{"name": "Batch"}, "confirmed": true,
+	}
+}
+
+func assertSQLFeedPair(t *testing.T, ctx context.Context, first string, rev1 int64, second string, rev2 int64) {
+	t.Helper()
+	rows, err := db.Table(sqlFeedItem{}.TableName()).OrderBy("id").Get[sqlFeedItem](db.Writer(ctx))
+	if err != nil || !slices.Equal(rows, []sqlFeedItem{
+		{ID: 1, Name: first, Note: sqlFeedSecret, Revision: rev1},
+		{ID: 2, Name: second, Note: sqlFeedSecret, Revision: rev2},
+	}) {
+		t.Fatalf("unexpected feed rows: %+v, %v", rows, err)
+	}
+}
+
+func checkSQLFeedCommands(t *testing.T, ctx context.Context, caller *laraveltest.Client, manager *settings.Manager) {
+	t.Helper()
+	selectOperations := func(endpoints ...string) {
+		t.Helper()
+		current, err := manager.ReadForUpdate(ctx, sqlPublication)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := manager.Update(ctx, sqlPublication, resource.UpdateCommand{
+			Revision: current.Revision, Values: map[string]any{
+				settings.Operations: append([]string{"list", "detail", "update"}, endpoints...),
+			},
+		})
+		if err != nil || !out.Changed {
+			t.Fatalf("select live endpoints %v: %v", endpoints, err)
+		}
+	}
+	batch := sqlFeedBatch("2", "1")
+	selectOperations("action.publish:name")
+	caller.PostJSON(sqlFeedBulk, batch).AssertForbidden()
+	selectOperations("bulk-update:name")
+	caller.PostJSON(sqlFeedPublish, map[string]string{"revision": "1"}).AssertForbidden()
+	assertSQLFeedPair(t, ctx, "Updated", 2, "Draft", 1)
+
+	caller.PostJSON(sqlFeedBulk, batch).AssertInternalServerError().AssertDontSee("private feed hook failure")
+	assertSQLFeedPair(t, ctx, "Updated", 2, "Draft", 1)
+	caller.PostJSON(sqlFeedBulk, batch).AssertNoContent()
+	assertSQLFeedPair(t, ctx, "Batch", 3, "Batch", 2)
+	caller.PostJSON(sqlFeedBulk, batch).AssertConflict()
+	assertSQLFeedPair(t, ctx, "Batch", 3, "Batch", 2)
+
+	selectOperations("bulk-update:name", "action.publish:name")
+	caller.PostJSON(sqlFeedPublish, map[string]string{"revision": "2"}).AssertOK().
+		AssertJSONPath("changed", 1).AssertJSONPath("records.0.id", "2").
+		AssertJSONPath("records.0.revision", "3").AssertDontSee(sqlFeedSecret)
+	assertSQLFeedPair(t, ctx, "Batch", 3, "Published", 3)
 }

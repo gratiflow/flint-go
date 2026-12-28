@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
 
+	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
@@ -28,6 +29,32 @@ type trashFixture struct {
 }
 
 func (trashFixture) TableName() string { return "trash_fixtures" }
+
+func TestLoadMoreHasNoPanelTrashSelection(t *testing.T) {
+	t.Parallel()
+	store, err := laravelmodel.Compile(resource.Definition[trashFixture]{
+		Key: "items", Title: "Items", SoftDelete: true, BulkTrash: true, BulkRestore: true,
+		ForceDelete: true, BulkForceDelete: true, Pagination: datagrid.Pagination{Style: datagrid.LoadMore},
+		Fields: []resource.Field{fields.Text("name", "Name")}, Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+	}, laravelmodel.Options[trashFixture]{
+		Scope:     func(_ context.Context, q *model.Builder[trashFixture]) *model.Builder[trashFixture] { return q },
+		Authorize: func(context.Context, resource.Operation, *trashFixture) error { return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	purge, ok := store.(laravelmodel.ForceDeletable)
+	if !ok {
+		t.Fatal("missing force delete capability")
+	}
+	for _, run := range []func(context.Context, []resource.RevisionedID) error{
+		store.TrashMany, store.RestoreMany, purge.ForceDeleteMany,
+	} {
+		if err := run(t.Context(), nil); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatalf("LoadMore accepted selection before validating records: %v", err)
+		}
+	}
+}
 
 func TestTrashIsScopedAndRestoreRequiresItsOwnGrant(t *testing.T) {
 	if testing.Short() {

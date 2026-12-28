@@ -95,9 +95,10 @@ type readProjectionMeta struct {
 }
 
 type readProjection[T any] struct {
-	authorizeRows bool
-	store         *store[T]
-	meta          readProjectionMeta
+	authorizeRows    bool
+	trashedRevisions *[]string
+	store            *store[T]
+	meta             readProjectionMeta
 }
 
 // CompileRead validates an external read against the original bindings.
@@ -409,11 +410,24 @@ func (p *readProjection[T]) List(ctx context.Context, q resource.Query) (ReadPag
 	}
 	q.PageSize = p.meta.pageSize
 	result, err := p.store.readPageFor(ctx, q, schemaFP, func() (*model.Builder[T], error) {
+		if p.trashedRevisions != nil {
+			return p.store.listQueryForMode(ctx, q.Filters, resource.TrashedOnly, schemaFP)
+		}
 		return p.store.listQueryFor(ctx, q.Filters, false, schemaFP)
 	})
 	if err != nil {
 		return ReadPage{}, err
 	}
+	page, err := p.projectPage(ctx, result, listCols, schemaFP)
+	if err == nil && p.trashedRevisions != nil {
+		*p.trashedRevisions = p.pageRevisions(result)
+	}
+	return page, err
+}
+
+func (p *readProjection[T]) projectPage(
+	ctx context.Context, result datagrid.Page[T], listCols []binding, schemaFP resolvedFieldPolicy,
+) (ReadPage, error) {
 	next := result.Navigation.Next || result.Page*result.PageSize < result.Total
 	out := ReadPage{
 		Page: result.Page, PageSize: result.PageSize, HasNext: next && result.Page < maxReadPage,

@@ -179,6 +179,27 @@ func (v View) CanCompare() bool {
 	return v.external == nil || v.finder != nil
 }
 
+// Project applies a scalar publication before loading or comparing events.
+// No event metadata is available without at least one visible field.
+func (v View) Project(keys []string) (View, error) {
+	var visible []string
+	for _, f := range v.access.FieldsInfo {
+		if f.Read && !f.HideOnDetail && f.Upload == nil && slices.Contains(keys, f.Key) &&
+			slices.Contains(v.access.Fields, f.Key) && !slices.Contains(v.access.Masked, f.Key) {
+			visible = append(visible, f.Key)
+		}
+	}
+	if len(visible) == 0 {
+		return View{}, resource.ErrForbidden
+	}
+	v.access.Fields = visible
+	v.access.Groups, v.access.GroupFields = nil, nil
+	v.access.Restorable = slices.DeleteFunc(slices.Clone(v.access.Restorable), func(k string) bool {
+		return !slices.Contains(visible, k)
+	})
+	return v, nil
+}
+
 func (v View) journalContext(ctx context.Context) context.Context {
 	if source, ok := v.model.(laravelmodel.HistoryDatabase); ok {
 		if conn := source.HistoryConnection(); conn != nil {
@@ -201,8 +222,25 @@ func (v View) List(ctx context.Context, cursor int64) (Page, error) {
 
 func (v View) ListCursor(ctx context.Context, rawCursor string) (Page, error) {
 	if v.external != nil {
-		return v.listExternal(ctx, rawCursor)
+		return v.listExternal(ctx, rawCursor, defaultHistoryPageLimit, false)
 	}
+	return v.listJournal(ctx, rawCursor, defaultHistoryPageLimit)
+}
+
+// ListBounded applies an additional publication or credential ceiling. An
+// external source must respect the limit because its cursor is opaque.
+func (v View) ListBounded(ctx context.Context, rawCursor string, limit int) (Page, error) {
+	if limit < 1 {
+		return Page{}, resource.ErrForbidden
+	}
+	limit = min(limit, defaultHistoryPageLimit)
+	if v.external != nil {
+		return v.listExternal(ctx, rawCursor, limit, true)
+	}
+	return v.listJournal(ctx, rawCursor, limit)
+}
+
+func (v View) listJournal(ctx context.Context, rawCursor string, limit int) (Page, error) {
 	var cursor int64
 	if rawCursor != "" {
 		parsed, err := strconv.ParseInt(rawCursor, 10, 64)
@@ -213,7 +251,7 @@ func (v View) ListCursor(ctx context.Context, rawCursor string) (Page, error) {
 	}
 	page, err := v.journal.List(v.journalContext(ctx), audit.Filter{
 		Resource: v.subject.Resource, RecordID: v.subject.RecordID, Current: true, Snapshots: true,
-		Cursor: cursor, Limit: defaultHistoryPageLimit, Authorize: func(_ context.Context, e audit.Entry) error {
+		Cursor: cursor, Limit: limit, Authorize: func(_ context.Context, e audit.Entry) error {
 			if e.Scope != v.access.Scope {
 				return audit.ErrForbidden
 			}

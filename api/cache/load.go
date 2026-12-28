@@ -50,10 +50,7 @@ func (c *Cache) grant(ctx context.Context, op api.Operation, caller api.Identity
 	if err != nil {
 		return nil, err
 	}
-	if grant == nil || grant.Operations == nil || op != api.Delete && len(grant.Fields[op]) == 0 {
-		return nil, resource.ErrForbidden
-	}
-	if op == api.List && (grant.PageSize <= 0 || grant.Filters == nil || grant.Sorts == nil) {
+	if !grant.Covers(op) {
 		return nil, resource.ErrForbidden
 	}
 	return grant, nil

@@ -493,6 +493,8 @@ func (m *manager[T, R]) bindForeign(options string) error {
 		return fmt.Errorf("missing foreign key %q on %s", column, reflect.TypeFor[R]())
 	}
 	if !m.mutable() {
+		// Read-only API projections also exclude the parent column.
+		m.foreign = fk
 		return nil
 	}
 	if len(fk.index) != 1 || fk.scalarType().Kind() != m.parent.key.typ.Kind() ||
