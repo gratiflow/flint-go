@@ -284,7 +284,9 @@ func validateWrites(d resource.Descriptor, p Publication) error {
 		}
 		for i, k := range keys {
 			allowed := slices.ContainsFunc(d.Fields, func(f resource.Field) bool {
-				return f.Key == k && f.Upload == nil && ((op == Create && f.Create) || (op == Update && f.Update))
+				return f.Key == k && f.Upload == nil && f.Gallery == nil && f.ActionFile == nil &&
+					f.Kind != resource.Gallery && f.Kind != resource.ActionFile &&
+					((op == Create && f.Create) || (op == Update && f.Update))
 			})
 			if !allowed || slices.Contains(keys[:i], k) {
 				return fmt.Errorf("invalid %s field %q", op, k)

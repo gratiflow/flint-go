@@ -2,7 +2,6 @@ package laravelmodel
 
 import (
 	"context"
-	"slices"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -111,8 +110,9 @@ func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, row T,
 		if err != nil {
 			return err
 		}
-		for _, b := range s.fields {
-			if slices.Contains(keys, b.field.Key) && !fp.canUpdate(b.field) {
+		for _, key := range keys {
+			f, ok := s.fieldByKey(key)
+			if !ok || !fp.canUpdate(f) {
 				return resource.ErrForbidden
 			}
 		}

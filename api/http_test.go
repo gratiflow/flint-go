@@ -528,3 +528,14 @@ func TestPublicationFailureStatus(t *testing.T) {
 			AssertHeader("Cache-Control", "private, no-store").AssertDontSee("private detail")
 	}
 }
+
+func TestWritePreconditionsBeforeLookup(t *testing.T) {
+	t.Parallel()
+	alice := newApp(t, articleAPI()).WithToken("alice")
+	const path = "/api/workspace/9999"
+	change := map[string]any{"values": map[string]string{"name": "Example"}}
+	alice.PatchJSON(path, change).AssertBadRequest()
+	alice.DeleteJSON(path).AssertBadRequest()
+	alice.WithHeader("If-Match", `"1"`).PatchJSON(path, change).AssertNotFound()
+	alice.WithHeader("If-Match", `"1"`).DeleteJSON(path).AssertNotFound()
+}

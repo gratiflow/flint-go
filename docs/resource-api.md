@@ -57,6 +57,10 @@ For ordinary CRUD routes, Laravel Go matches a static path such as `GET /article
 
 The API returns 403 for `access.ErrDenied` and 503 for `access.ErrUnavailable`. Return a non-nil response from `Respond`. A nil result produces a generic 500 after the operation has run.
 
+For JSON writes, send a single `Content-Type: application/json` header and at most 1 MiB. Property names are case-sensitive and must be unique. Omit revisions on create. For updates, use `revision`, a quoted `If-Match`, or both with matching values. Delete requires `If-Match`. Invalid input format returns 400, stale revisions return 409 and validation errors return 422.
+
+Before the first bulk update hook, Flint checks every selected field on every record, including relationships. These writes cannot declare `Gallery` or `ActionFile` fields.
+
 REST lists, including relations and trash, fetch one extra row to compute `hasNext` when the panel uses counted pagination. The API skips the total count. Bulk commands lock the selected IDs together, then recheck each write after any preceding hooks.
 
 The API and its settings manager both default to 25 rows per page. Set `Publication.PageSize` for each audience. Changing the page size in the panel does not change the limit for an existing API credential.
