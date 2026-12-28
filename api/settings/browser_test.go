@@ -99,14 +99,15 @@ func publicationHost(
 ) (*laravel.App, *flint.Panel) {
 	t.Helper()
 
-	modules := []flint.Module{flint.CRUD(m.Resource()), flint.Locale(flint.LocaleOptions{Default: locale})}
+	keys, migration := serviceModule(t)
+	modules := []flint.Module{flint.CRUD(m.Resource()), flint.Locale(flint.LocaleOptions{Default: locale}), flint.Settings(), keys}
 	rbac := access.Config{Headless: true}
 	opts := laravel.Options{
 		Env: config.NewEnv(map[string]string{
 			"APP_ENV": "testing", "APP_URL": origin, "APP_BASE_PATH": t.TempDir(),
 			"APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "DATABASE_URL": dsn, "SESSION_DRIVER": "memory", "BCRYPT_ROUNDS": "4",
 		}),
-		Drivers: []db.Driver{sqlite.Driver},
+		Drivers: []db.Driver{sqlite.Driver}, Migrations: []db.Migration{migration},
 	}
 	if login == "independent" {
 		modules = append(modules, adminauth.Module())

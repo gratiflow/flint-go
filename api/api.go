@@ -87,6 +87,10 @@ type Identity struct {
 	Principal    panel.Principal
 	Scopes       []string
 	Restrictions *Restrictions
+	// AfterSuccess runs for an authorized operation with a buffered 2xx
+	// response, including the built-in 204. Replacements and streams do
+	// not qualify. It cannot change the result of a committed write.
+	AfterSuccess func(context.Context) `json:"-"`
 }
 
 // Restrictions can only narrow a publication. A nil slice inherits the Go
@@ -233,8 +237,12 @@ func validateWrites(d resource.Descriptor, p Publication) error {
 	return nil
 }
 
-// Register adds only the declared routes to the host API stack.
+// Register mounts the declared routes and observes successful operations.
 func (s *Server) Register(app *laravel.Registrar) error {
+	if len(s.routes) == 0 {
+		return nil
+	}
+	app.Middleware(ObserveResponses)
 	app.API(func(router *routing.Router, _ *config.Config) {
 		for _, route := range s.routes {
 			router.Match([]string{route.method}, route.path, route.serve)

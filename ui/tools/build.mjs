@@ -34,6 +34,7 @@ const pages = {
   'Flint/Settings/Typed': { react: ['TypedSettingsPage.tsx', 'TypedSettingsPage'], vue: ['TypedSettingsPage.vue', 'default'] },
   'Flint/Settings/AdminInvitations': { react: ['InvitationSettingsPage.tsx', 'InvitationSettingsPage'], vue: ['InvitationSettingsPage.vue', 'default'] },
   'Flint/Settings/APITokens': { react: ['APITokensPage.tsx', 'APITokensPage'], vue: ['APITokensPage.vue', 'default'] },
+  'Flint/Settings/ServiceKeys': { react: ['ServiceKeysPage.tsx', 'ServiceKeysPage'], vue: ['ServiceKeysPage.vue', 'default'] },
   'Flint/Settings/APITokensAdmin': { react: ['APITokensAdminPage.tsx', 'APITokensAdminPage'], vue: ['APITokensAdminPage.vue', 'default'] },
   'Flint/Settings/MCPClients': { react: ['MCPClientsPage.tsx', 'MCPClientsPage'], vue: ['MCPClientsPage.vue', 'default'] },
   'Flint/Settings/MCPKeys': { react: ['MCPKeysPage.tsx', 'MCPKeysPage'], vue: ['MCPKeysPage.vue', 'default'] },

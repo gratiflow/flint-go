@@ -5,6 +5,14 @@
   min-inline-size: 0;
 }
 
+.flint-service-keys {
+  overflow-wrap: anywhere;
+}
+
+.flint-service-keys .flint-api-token-item__actions:empty {
+  display: none;
+}
+
 .flint-api-tokens__toolbar {
   display: flex;
   flex-wrap: wrap;

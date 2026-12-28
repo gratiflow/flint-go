@@ -95,6 +95,7 @@ linters:
             - golang.org/x/text/currency$
             - go.laravel.com
             - github.com/gratiflow/flint-go
+            - github.com/assurrussa/api$
             - github.com/assurrussa/gocache
             - github.com/assurrussa/locker
             - github.com/assurrussa/gonotify

@@ -334,6 +334,9 @@ type Setting struct {
 	Order     int
 	Component string
 	URL       string
+	// PanelPath links to a route relative to this panel's configured base.
+	// Use either PanelPath or URL.
+	PanelPath string
 	// SettingsPage keeps the appearance draft across visits to this Inertia
 	// settings screen. Leave false for a link to a resource or host page.
 	SettingsPage bool

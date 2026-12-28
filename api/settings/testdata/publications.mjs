@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
+import { checkServiceKeys, checkReader } from './service-keys.mjs'
 
 const { FLINT_FORM_ORIGIN: origin, FLINT_FORM_LOGIN: login, FLINT_FORM_LOCALE: locale } = process.env
 const { chromium } = await import(pathToFileURL(process.env.FLINT_PLAYWRIGHT_PACKAGE))
@@ -74,15 +75,17 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   try {
     await checkForm(page)
+    await checkServiceKeys(page, locale)
     assert.deepEqual(errors, [])
     if (login === 'laravel') {
       const reader = await browser.newContext({ baseURL: origin })
       await hostLogin(reader.request, 'reader@example.test')
       assert.equal((await reader.request.get(index)).status(), 200)
       assert.equal((await reader.request.get(record + '/edit')).status(), 403)
+      await checkReader(reader)
     }
   } catch (error) {
-    console.error(new URL(page.url()).pathname, errors, (await page.locator('body').innerText()).slice(-1300))
+    console.error(new URL(page.url()).pathname, errors)
     throw error
   }
 } finally {

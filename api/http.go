@@ -10,8 +10,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/cookie"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
@@ -22,6 +25,59 @@ import (
 type result struct {
 	status int
 	body   any
+}
+
+type responseObserver struct{}
+
+// ObserveResponses puts the API response observer outside middleware that
+// may replace a response. Register installs it automatically. Hosts that
+// prepend global middleware or rebuild the stack should call this last.
+func ObserveResponses(m *laravel.Middleware) {
+	m.Global.Remove(responseObserver{})
+	m.Global.Prepend(responseObserver{})
+}
+
+// A handler's Then hooks run before outer middleware and can still be
+// followed by an error or a replacement response. Remember the response
+// that actually left the middleware stack. Multiple API packages share
+// one observation. Timed-out handlers must never claim success.
+func (key responseObserver) Handle(r *web.Request, next web.Next) *web.Response {
+	if r.Context().Value(key) != nil {
+		return next(r)
+	}
+	var final atomic.Pointer[web.Response]
+	res := next(r.WithContext(context.WithValue(r.Context(), key, &final)))
+	final.Store(res)
+	return res
+}
+
+func notifySuccess(ctx context.Context, response *web.Response) {
+	caller, ok := Current(ctx)
+	final, _ := ctx.Value(responseObserver{}).(*atomic.Pointer[web.Response])
+	if !ok || caller.AfterSuccess == nil || final == nil || response == nil {
+		return
+	}
+	laravel.OnFinish(ctx, func(done context.Context) error {
+		if final.Load() == response && done.Err() == nil && bufferedSuccess(response) {
+			caller.AfterSuccess(done)
+		}
+		return nil
+	})
+}
+
+// Laravel determines a file or stream status while writing it, after
+// OnFinish. Those responses have a nil Body. Oversized cookies can also
+// cause the kernel to replace a response after middleware has returned.
+func bufferedSuccess(response *web.Response) bool {
+	if response.Body == nil || response.Cause() != nil {
+		return false
+	}
+	for _, c := range response.Cookies() {
+		if len(c.Name)+1+len(cookie.Escape(c.Value)) > 4096 {
+			return false
+		}
+	}
+	return response.Status == 0 || response.Status >= http.StatusOK && response.Status < http.StatusMultipleChoices
 }
 
 func (e endpoint) serve(r *web.Request) *web.Response {
@@ -39,9 +95,12 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 		response = e.publication.Respond(ctx, e.operation, out.status, out.body)
 	case out.status == http.StatusNoContent:
 		response = web.NoContent()
+		// Keep a known, buffered 204 distinguishable from a deferred stream.
+		response.Body = []byte{}
 	default:
 		response = web.JSON(out.body).WithStatus(out.status)
 	}
+	notifySuccess(ctx, response)
 	return response.WithHeader("Cache-Control", "private, no-store")
 }
 

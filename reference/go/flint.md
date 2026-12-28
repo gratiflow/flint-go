@@ -1611,12 +1611,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L501) | `string` |
-| [`Icon`](../../internal/panelweb/module.go#L502) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L503) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L504) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L505) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L506) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L504) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L505) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L506) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L507) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L508) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L509) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -2179,12 +2179,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L514) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L515) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L516) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L517) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L518) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L519) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L517) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L518) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L519) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L520) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L521) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L522) | `map[string]string` |
 
 ### SearchProvider
 
@@ -2207,9 +2207,10 @@ Setting contributes a component or local host link to Settings.
 | [`Order`](../../internal/panelweb/module.go#L334) | `int` |
 | [`Component`](../../internal/panelweb/module.go#L335) | `string` |
 | [`URL`](../../internal/panelweb/module.go#L336) | `string` |
-| [`SettingsPage`](../../internal/panelweb/module.go#L339) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
-| [`Authorize`](../../internal/panelweb/module.go#L340) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L341) | `bool` |
+| [`PanelPath`](../../internal/panelweb/module.go#L339) | `string` PanelPath links to a route relative to this panel's configured base. Use either PanelPath or URL. |
+| [`SettingsPage`](../../internal/panelweb/module.go#L342) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
+| [`Authorize`](../../internal/panelweb/module.go#L343) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L344) | `bool` |
 
 ### SettingGroup
 
