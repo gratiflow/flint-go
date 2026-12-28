@@ -298,6 +298,8 @@ Choose the built-in action executor for registered actions. To implement a diffe
 
 ## Bulk operations and trash
 
+An explicit REST selection for trash, restore or permanent deletion also works when the panel uses `datagrid.LoadMore`. The panel itself still has no bulk selection in this mode.
+
 Each endpoint can work without a list page. `PageSize` limits one page or selection and defaults to 25. Use distinct, revisioned IDs. Mutations check every target and roll back the whole database change on failure. The host remains responsible for external effects. Use `POST` with this payload for `/api/orders/-/bulk-action.approve`, `bulk-delete`, `bulk-restore` or `bulk-force-delete`. For `BulkAction`, the registered action must allow bulk writes. Effect-only actions cannot run as a batch.
 
 ```json

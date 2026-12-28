@@ -113,15 +113,8 @@ func (e endpoint) readTrash(r *web.Request) (result, error) {
 	if err != nil {
 		return result{}, err
 	}
-	for _, k := range fields {
-		if !slices.Contains(e.ext.Fields, k) {
-			return result{}, resource.ErrInvalidQuery
-		}
-	}
-	for _, row := range page.Items {
-		if err = project(row, fields); err != nil {
-			return result{}, err
-		}
+	if err = projectPage(r.Context(), plan, page.ReadPage, fields); err != nil {
+		return result{}, err
 	}
 	return result{status: http.StatusOK, body: page}, nil
 }

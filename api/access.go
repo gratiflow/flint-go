@@ -138,8 +138,11 @@ func (e endpoint) actor(ctx context.Context) audit.Actor {
 		return audit.Actor{Namespace: "guest", Subject: e.publication.Name, Kind: "guest"}
 	}
 	actor := audit.Actor{Namespace: caller.Principal.Namespace, Subject: caller.Principal.Subject, Kind: "user"}
-	if caller.Principal.Namespace == panel.AdminNamespace {
+	switch caller.Principal.Namespace {
+	case panel.AdminNamespace:
 		actor.Kind = "admin"
+	case ServiceNamespace:
+		actor.Kind = "service"
 	}
 	if caller.ApplicationID != "" {
 		actor.Kind = "delegated"

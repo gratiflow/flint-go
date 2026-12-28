@@ -27,6 +27,9 @@ import (
 // Operation identifies one capability in a publication.
 type Operation string
 
+// ServiceNamespace identifies machine principals issued by api/servicekeys.
+const ServiceNamespace = "flint-service"
+
 // Built-in operations use the model's existing scoped, transactional handlers.
 const (
 	List   Operation = "list"

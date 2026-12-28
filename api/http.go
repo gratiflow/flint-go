@@ -336,23 +336,29 @@ func (e endpoint) list(ctx context.Context, query resource.Query, fields []strin
 	if err != nil {
 		return result{}, err
 	}
-	if len(fields) == 0 {
-		return result{status: http.StatusOK, body: page}, nil
-	}
-	catalog, err := laravelmodel.ReadCatalogFor(ctx, e.plan)
-	if err != nil {
+	if err = projectPage(ctx, e.plan, page, fields); err != nil {
 		return result{}, err
+	}
+	return result{status: http.StatusOK, body: page}, nil
+}
+
+func projectPage(ctx context.Context, plan laravelmodel.ReadPlan, page laravelmodel.ReadPage, fields []string) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	catalog, err := laravelmodel.ReadCatalogFor(ctx, plan)
+	if err != nil {
+		return err
 	}
 	for _, key := range fields {
 		if !slices.ContainsFunc(catalog.List, func(f laravelmodel.ReadField) bool { return f.Key == key }) {
-			return result{}, resource.ErrInvalidQuery
+			return resource.ErrInvalidQuery
 		}
 	}
 	for _, row := range page.Items {
 		if err := project(row, fields); err != nil {
-			return result{}, err
+			return err
 		}
 	}
-
-	return result{status: http.StatusOK, body: page}, nil
+	return nil
 }

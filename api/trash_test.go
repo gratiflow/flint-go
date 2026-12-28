@@ -14,6 +14,7 @@ import (
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/api"
+	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -29,6 +30,8 @@ type note struct {
 func (note) TableName() string { return "notes" }
 
 type trashOptions struct {
+	paging     datagrid.Pagination
+	hideName   bool
 	permanent  bool
 	allowList  func(*note) bool
 	afterWrite func(context.Context, resource.Operation, note) error
@@ -54,7 +57,14 @@ func trashApp(t *testing.T, opts trashOptions) *laraveltest.Client {
 			}
 			return nil
 		},
+		Pagination: opts.paging,
 		AfterWrite: opts.afterWrite,
+		AuthorizeFields: func(context.Context) (resource.FieldPolicy, error) {
+			if opts.hideName {
+				return resource.AllFields().Hide("name"), nil
+			}
+			return resource.AllFields(), nil
+		},
 		AuthorizeRecordFields: func(_ context.Context, n note) (resource.FieldPolicy, error) {
 			if n.ID == 2 {
 				return resource.AllFields().Hide("name"), nil
@@ -119,8 +129,24 @@ func TestTrashRestoreDoesNotGrantPermanentDeletion(t *testing.T) {
 	app.GetJSON(notesPath+"-/trash").AssertOK().AssertJSONCount("items", 0)
 }
 
+func TestTrashValidatesHiddenFieldsOnEmptyPages(t *testing.T) {
+	app := trashApp(t, trashOptions{hideName: true})
+	app.GetJSON(notesPath+"-/trash?fields=id&page=3").AssertOK().AssertJSONCount("items", 0)
+	app.GetJSON(notesPath + "-/trash?fields=name&page=3").AssertBadRequest()
+	app.GetJSON(notesPath + "-/trash?fields=unknown&page=3").AssertBadRequest()
+}
+
 func TestBulkTrashLifecycle(t *testing.T) {
-	app := trashApp(t, trashOptions{permanent: true})
+	for _, style := range []string{datagrid.PreviousNext, datagrid.LoadMore} {
+		t.Run(style, func(t *testing.T) {
+			checkTrashLifecycle(t, trashOptions{permanent: true, paging: datagrid.Pagination{Style: style}})
+		})
+	}
+}
+
+func checkTrashLifecycle(t *testing.T, opts trashOptions) {
+	t.Helper()
+	app := trashApp(t, opts)
 	app.PostJSON(notesPath+"-/bulk-delete", batch("1", "2")).AssertNoContent()
 	app.GetJSON(notesPath+"-/trash").AssertOK().AssertJSONCount("items", 2).AssertDontSee("Hidden").AssertDontSee("Other")
 	app.GetJSON(notesPath + "-/trash?fields=owner").AssertBadRequest()

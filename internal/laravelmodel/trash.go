@@ -160,7 +160,7 @@ func (s *store[T]) ForceDeleteMany(ctx context.Context, records []resource.Revis
 	if !s.descriptor.SoftDelete || !s.descriptor.BulkForceDelete {
 		return resource.ErrForbidden
 	}
-	if s.pagination.Style == datagrid.LoadMore {
+	if !s.allowsTrashSelection(ctx) {
 		return resource.ErrForbidden
 	}
 	ordered, err := s.validTrashBatch(records)
@@ -240,8 +240,14 @@ func (s *store[T]) writeForceDelete(ctx context.Context, row T, group string) er
 	return nil
 }
 
+// LoadMore has no panel selection. A published REST batch supplies explicit
+// revisioned IDs under its own selection limit, independent of that UI.
+func (s *store[T]) allowsTrashSelection(ctx context.Context) bool {
+	return s.pagination.Style != datagrid.LoadMore || s.descriptor.Versioned && ctx.Value(apiMutationKey{}) != nil
+}
+
 func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.RevisionedID, operation resource.Operation) error {
-	if s.pagination.Style == datagrid.LoadMore {
+	if !s.allowsTrashSelection(ctx) {
 		return resource.ErrForbidden
 	}
 	ordered, err := s.validTrashBatch(records)

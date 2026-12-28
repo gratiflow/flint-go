@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	audit "github.com/assurrussa/laravel-go-audit"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/api"
@@ -68,6 +69,32 @@ func TestHistoryRequiresConfiguredSourceAndFields(t *testing.T) {
 	cfg.Publications[1].Endpoints = []api.Endpoint{{Kind: api.RestoreVersion, Fields: []string{"name"}}}
 	if _, err := api.New(cfg); err == nil {
 		t.Fatal("published restore without AllowRestore")
+	}
+}
+
+func TestServiceClientHistoryAttribution(t *testing.T) {
+	t.Parallel()
+	cfg := articleHistory(nil)
+	p := &cfg.Publications[1]
+	p.Authenticate = func(*web.Request) (api.Identity, error) {
+		return api.Identity{Principal: flint.Principal{Namespace: "flint-service", Subject: "orders"}}, nil
+	}
+	p.Authorize = func(context.Context, api.Operation) error { return nil }
+	app := newApp(t, cfg)
+	for _, migration := range cfg.Journal.Migrations() {
+		if err := migration.Run(app.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app.WithToken("orders").PostJSON("/api/workspace", map[string]any{"values": map[string]string{"name": "Service"}}).
+		AssertCreated()
+	page, err := cfg.Journal.List(app.Context(), audit.Filter{})
+	if err != nil || len(page.Entries) != 1 {
+		t.Fatalf("journal: %v, %v", page, err)
+	}
+	got := page.Entries[0].Actor
+	if got.Kind != "service" || got.Namespace != "flint-service" || got.Subject != "orders" {
+		t.Fatalf("service attribution: %+v", got)
 	}
 }
 
