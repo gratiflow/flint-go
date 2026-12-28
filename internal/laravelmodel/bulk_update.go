@@ -150,11 +150,7 @@ func (s *store[T]) preflightBulkUpdate(
 
 func (s *store[T]) lockBulkUpdate(ctx context.Context, id string) (T, error) {
 	var empty T
-	query, err := s.mutationScope(ctx)
-	if err != nil {
-		return empty, err
-	}
-	row, err := s.findOn(ctx, s.trashScope(query, false), id, true, true)
+	row, err := s.lockBulkRow(ctx, id)
 	if err != nil {
 		return empty, err
 	}
@@ -166,6 +162,39 @@ func (s *store[T]) lockBulkUpdate(ctx context.Context, id string) (T, error) {
 		return empty, resource.ErrNotFound
 	}
 	return row, nil
+}
+
+func (s *store[T]) lockBulkRow(ctx context.Context, id string) (T, error) {
+	var empty T
+	query, err := s.mutationScope(ctx)
+	if err != nil {
+		return empty, err
+	}
+	query = s.trashScope(query, false)
+	// API locks already use rowsByID and recheck the List policy in findOn.
+	if db.From(ctx).Dialect() != db.Postgres || ctx.Value(apiMutationKey{}) != nil {
+		return s.findOn(ctx, query, id, true, true)
+	}
+	if !s.validBatchID(id) {
+		return empty, resource.ErrNotFound
+	}
+	query, err = s.visible(ctx, query)
+	if err != nil {
+		return empty, err
+	}
+	// Bind the ID as text so PostgreSQL checks the actual column width
+	// inside the same savepoint as other selection lookups.
+	rows, err := s.rowsByID(ctx, query.WhereEq(s.key.field.Column, id).Limit(1).LockForUpdate())
+	if err != nil {
+		return empty, err
+	}
+	if len(rows) != 1 {
+		return empty, resource.ErrNotFound
+	}
+	if err := s.checkVisibility(ctx, &rows[0]); err != nil {
+		return empty, err
+	}
+	return rows[0], nil
 }
 
 func (s *store[T]) validBatch(records []resource.RevisionedID) ([]resource.RevisionedID, error) {

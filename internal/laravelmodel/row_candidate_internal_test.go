@@ -327,3 +327,33 @@ func TestEvaluateUpdateCandidateSupportsCustomOutputFields(t *testing.T) {
 		t.Fatalf("expected prospective status=archived, got observed=%q prospective=%q", observedStatus, res.Prospective.Status)
 	}
 }
+
+func TestBeforeSaveOptionalGroup(t *testing.T) {
+	t.Parallel()
+	type group struct{ Note *string }
+	type item struct{ Meta *group }
+	s := store[item]{mappedCols: map[string]binding{"note": {index: []int{0, 0}, typ: reflect.TypeFor[*string]()}}}
+	var row item
+	changes := db.Values{}
+	value := "from hook"
+	s.options.BeforeSave = func(_ context.Context, _ resource.Operation, target *item) error {
+		if target.Meta == nil {
+			target.Meta = &group{Note: &value}
+		} else {
+			target.Meta = nil
+		}
+		return nil
+	}
+	if err := s.beforeSave(t.Context(), resource.Create, &row, changes); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := changes["note"].(*string); !ok || got == nil || *got != value {
+		t.Fatalf("initialized group: %v", changes)
+	}
+	if err := s.beforeSave(t.Context(), resource.Update, &row, changes); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := changes["note"].(*string); !ok || got != nil {
+		t.Fatalf("removed group: %v", changes)
+	}
+}

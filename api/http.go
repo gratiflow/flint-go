@@ -127,6 +127,8 @@ func failure(err error) *web.Response {
 		status = http.StatusForbidden
 	case errors.Is(err, resource.ErrNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, laravelmodel.ErrInvalidResolverID):
+		status = http.StatusInternalServerError
 	case errors.Is(err, resource.ErrInvalidQuery):
 		status = http.StatusBadRequest
 	case errors.As(err, &invalid), errors.As(err, &batchInvalid):

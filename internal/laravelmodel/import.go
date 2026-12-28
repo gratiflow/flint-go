@@ -203,6 +203,9 @@ func (s *store[T]) bindImport() error {
 	}
 	opts := *s.options.Import
 	cfg := opts.cfg
+	if len(cfg.unique) == 0 && (opts.uniqueScope != nil || opts.uniqueResolver != nil) {
+		return errors.New("import: UniqueScope and UniqueResolver require Unique fields")
+	}
 	if err := cfg.compile(
 		reflect.TypeFor[T](), s.fields, s.slugs, s.HasReactiveForm(), s.descriptor.Versioned, s.HasJournalHistory(),
 	); err != nil {
@@ -483,12 +486,10 @@ func (s *store[T]) importValidateCreate(
 	// populate additional private columns without delegating them to callers.
 	line.inputs = line.values
 	if s.options.BeforeSave != nil {
-		beforeHook := candidate
-		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
+		line.values = maps.Clone(line.inputs)
+		if err := s.beforeSave(ctx, op, &candidate, line.values); err != nil {
 			return err
 		}
-		line.values = maps.Clone(line.inputs)
-		s.syncBeforeSave(beforeHook, candidate, line.values)
 		// Keep the host's fully initialized row for this validation pass.
 		// Reconstructing it from writable inputs loses server-owned fields
 		// such as the tenant used by Scope. Preview discards it per batch.

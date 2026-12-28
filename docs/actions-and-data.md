@@ -509,7 +509,7 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
 1. **Preview (`POST /<base>/<resource>/batch-edit/preview`)**:
    - Validates `1..100` unique valid IDs, canonical revisions, and batch-edit field keys before touching the database (`400` on invalid payload).
    - Loads targeted rows in **one SQL query** inside `Scope` and `AccessScopeQuery`.
-   - Verifies `Authorize(List)`, `Authorize(Update, &row)`, `AuthorizeEdit`, revisions (`409` with fresh authorized values), decoding, `DiscardUnchanged`, and `ValidateUpdate` (`422` per row and cell) with zero DB writes or hooks.
+   - Verifies `Authorize(List)`, `Authorize(Update, &row)`, `AuthorizeEdit`, revisions (`409` with fresh authorized values), decoding, `DiscardUnchanged`, and `ValidateUpdate` (`422` per row and cell) without saving rows or calling `AfterWrite`. A `BeforeSave` hook can run during preview and again during apply. Keep it deterministic and free of external effects. The preview shows only readable, editable columns.
    - Signs a short-lived (15 min) HMAC-SHA256 confirmation token (`internal/batchconfirm`) bound to principal, table prefix/partition, optional scope, resource key, and sorted normalized changes (never embedding business values). Empty diffs return no token.
 2. **Apply (`POST /<base>/<resource>/batch-edit/apply`)**:
    - Authenticates `confirmation` before opening a transaction (`400` on tampering/expiry).
@@ -682,12 +682,13 @@ res.Import.CreateMatchField("sku", "sku").AllowApply()
   repeated key in the file cause a conflict on every affected row.
   Flint never falls back to matching by product name.
 - `Unique` checks each listed scalar field separately against the file and
-  visible records, including those in the trash. SQLite, PostgreSQL and
-  MySQL also compare distinct text spellings in the file using the target
+  visible records, including those in the trash. SQLite, PostgreSQL,
+  MySQL and MariaDB also compare distinct text spellings in the file using the target
   column's collation. For example, a case-insensitive name column flags
   both `Torch` and `TORCH` even if neither exists in the catalogue.
   This comparison uses JSON table functions and window functions on those
-  databases. Other drivers check exact decoded values within the file.
+  databases. On PostgreSQL this includes the comparison rules of `citext`.
+  Other drivers check exact decoded values within the file.
   Use visible, unformatted list columns for scalar match and uniqueness checks.
 
 ### Import performance

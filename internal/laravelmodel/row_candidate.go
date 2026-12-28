@@ -166,14 +166,12 @@ func (s *store[T]) evaluateUpdateCandidate(
 func (s *store[T]) runBeforeSaveUpdate(
 	ctx context.Context, prospective *T, effective db.Values,
 ) (db.Values, bool, error) {
-	beforeHook := *prospective
-	if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Update, prospective); err != nil {
-		return nil, false, err
-	}
 	if effective == nil {
 		effective = make(db.Values)
 	}
-	s.syncBeforeSave(beforeHook, *prospective, effective)
+	if err := s.beforeSave(ctx, resource.Update, prospective, effective); err != nil {
+		return nil, false, err
+	}
 	return effective, len(effective) > 0, nil
 }
 

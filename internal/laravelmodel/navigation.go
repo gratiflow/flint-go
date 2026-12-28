@@ -81,12 +81,10 @@ func (s *store[T]) navigationRows(ctx context.Context, term string, ids []string
 	return q.Get(ctx)
 }
 
-// A route-safe string may still be invalid for a PostgreSQL UUID column.
+// A valid Go key may still overflow a narrower PostgreSQL integer column
+// or contain a route-safe string that is invalid for a UUID column.
 // Use the scoped connection and isolate the lookup from the caller's transaction.
 func (s *store[T]) rowsByID(ctx context.Context, q *model.Builder[T]) ([]T, error) {
-	if s.key.typ.Kind() != reflect.String {
-		return q.Get(ctx)
-	}
 	conn, err := s.scopeConnection(ctx, q)
 	if err != nil {
 		return nil, err

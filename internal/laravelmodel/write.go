@@ -94,11 +94,9 @@ func (s *store[T]) createInTransaction(
 		return resource.Record{}, err
 	}
 	if s.options.BeforeSave != nil && !plan.skipBeforeSave {
-		beforeHook := row
-		if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Create, &row); err != nil {
+		if err := s.beforeSave(ctx, resource.Create, &row, values); err != nil {
 			return resource.Record{}, err
 		}
-		s.syncBeforeSave(beforeHook, row, values)
 	}
 	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 		return resource.Record{}, err
@@ -578,22 +576,54 @@ func (s *store[T]) emitWriteEvent(ctx context.Context, operation resource.Operat
 	})
 }
 
-func (s *store[T]) syncBeforeSave(before, after T, target db.Values) {
-	if target == nil || len(s.mappedCols) == 0 {
-		return
-	}
-	beforeVal := reflect.ValueOf(before)
-	afterVal := reflect.ValueOf(after)
-	for col, b := range s.mappedCols {
-		oldField, err1 := beforeVal.FieldByIndexErr(b.index)
-		newField, err2 := afterVal.FieldByIndexErr(b.index)
-		if err1 != nil || err2 != nil {
-			continue
+// The candidate may share both unchanged fields with the locked row and
+// changed fields with the decoded input. Isolate every mapped pointer path
+// before the hook can change either one, including embedded groups.
+func detachHookFields(row reflect.Value, columns map[string]binding) {
+	for _, b := range columns {
+		parent := row
+		for _, index := range b.index {
+			field := parent.Field(index)
+			if field.Kind() == reflect.Pointer {
+				if field.IsNil() {
+					break
+				}
+				clone := reflect.New(field.Type().Elem())
+				clone.Elem().Set(field.Elem())
+				field.Set(clone)
+				field = clone.Elem()
+			}
+			parent = field
 		}
-		if !fieldValuesEqual(oldField.Interface(), newField.Interface()) {
-			target[col] = newField.Interface()
+	}
+}
+
+// BeforeSave can allocate or remove an optional embedded group. Compare
+// missing fields as typed zero values, including nil for nullable columns.
+func hookField(row reflect.Value, b binding) reflect.Value {
+	field, err := row.FieldByIndexErr(b.index)
+	if err != nil {
+		return reflect.Zero(b.typ)
+	}
+	return field
+}
+
+func (s *store[T]) beforeSave(ctx context.Context, op resource.Operation, row *T, target db.Values) error {
+	before := reflect.ValueOf(*row)
+	after := reflect.ValueOf(row).Elem()
+	detachHookFields(after, s.mappedCols)
+	if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, row); err != nil {
+		return err
+	}
+	if target != nil {
+		for col, b := range s.mappedCols {
+			value := hookField(after, b).Interface()
+			if !fieldValuesEqual(hookField(before, b).Interface(), value) {
+				target[col] = value
+			}
 		}
 	}
+	return nil
 }
 
 func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {

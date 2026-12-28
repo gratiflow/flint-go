@@ -11,6 +11,10 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
+	"go.laravel.com/db/postgres"
+	"go.laravel.com/db/sqlite"
+	"go.laravel.com/schema"
 	"go.laravel.com/webtest"
 
 	"github.com/gratiflow/flint-go"
@@ -24,6 +28,24 @@ import (
 )
 
 func TestIndependentTokenImportWithPanelPrefix(t *testing.T) {
+	// RefreshDatabase migrates one numbered copy per fixture and test binary.
+	// The resource fixture's copy already has the feed without import migrations.
+	for _, tc := range []struct {
+		backend sessionBackend
+		dialect db.Dialect
+	}{
+		{sessionBackend{"sqlite", "", sqlite.Driver}, db.SQLite},
+		{sessionBackend{"postgres", "FLINT_TEST_IMPORT_POSTGRES_URL", postgres.Driver}, db.Postgres},
+		{sessionBackend{"mysql", "FLINT_TEST_IMPORT_MYSQL_URL", mysql.Driver}, db.MySQL},
+	} {
+		t.Run(tc.backend.name, func(t *testing.T) {
+			checkIndependentTokenImport(t, tc.backend, tc.dialect)
+		})
+	}
+}
+
+func checkIndependentTokenImport(t *testing.T, backend sessionBackend, dialect db.Dialect) {
+	t.Helper()
 	panel := flint.New(flint.Config{Authorize: func(_ context.Context, principal flint.Principal) error {
 		if principal.Namespace != "flint-admin" {
 			return resource.ErrForbidden
@@ -33,7 +55,7 @@ func TestIndependentTokenImportWithPanelPrefix(t *testing.T) {
 		Scopes:     []apitokens.Scope{{Key: sqlWriteScope}},
 		Management: &apitokens.ManagementConfig{Authorize: func(context.Context, apitokens.Action) error { return nil }},
 	}))
-	options := appearanceAppOptions(t, panel, policyPrefix)
+	options := backend.options(t, panel)
 	cfg := sqlImportConfig(panel)
 	server, err := api.New(cfg)
 	if err != nil {
@@ -42,11 +64,20 @@ func TestIndependentTokenImportWithPanelPrefix(t *testing.T) {
 	options.Packages = append(options.Packages, server)
 	options.Migrations = append(options.Migrations, cfg.Journal.Migrations()...)
 	options.Migrations = append(options.Migrations, operations.ImportMigrations(policyPrefix)...)
-	app := startPolicyBrowser(t, options, false)
-	if _, err = db.Exec(app.Context(), `CREATE TABLE resource_api_feed_items (
-		id INTEGER PRIMARY KEY, name TEXT UNIQUE, note TEXT, revision INTEGER
-	)`); err != nil {
-		t.Fatal(err)
+	items := sqlFeedItem{}.TableName()
+	options.Migrations = append(options.Migrations, db.Migration{
+		Name: "2026_12_28_110000_resource_api_import_items", Run: func(ctx context.Context) error {
+			return schema.Create(ctx, items, func(table *schema.Blueprint) {
+				table.ID()
+				table.String("name").Unique()
+				table.String("note")
+				table.BigInteger("revision")
+			})
+		},
+	})
+	app := startPolicyBrowser(t, options, true)
+	if got := db.From(app.Context()).Dialect(); got != dialect {
+		t.Fatalf("unexpected SQL dialect %v for %s", got, backend.name)
 	}
 	browser := app.Client.WithoutRedirects()
 	cookie := loginForCookie(t, browser)
@@ -56,12 +87,22 @@ func TestIndependentTokenImportWithPanelPrefix(t *testing.T) {
 	form := url.Values{"format": {"csv"}}
 	file := webtest.File{Field: "file", Name: "feed.csv", Content: []byte("name,note\nDraft,order\n")}
 	preview := client.Upload(sqlFeedPath+"/-/import-preview", form, file).AssertOK().AssertJSONPath("create", 1)
+	app.AssertDatabaseEmpty(items).AssertDatabaseEmpty(policyPrefix + "import_results")
 	form.Set("confirmation", preview.JSON[operations.ImportPreview]().Confirmation)
+	if err = db.Table(items).Insert(app.Context(), db.Values{"name": "Other", "note": "order", "revision": 1}); err != nil {
+		t.Fatal(err)
+	}
+	client.Upload(sqlFeedPath+"/-/import-apply", form, file).AssertConflict()
+	app.AssertDatabaseCount(items, 1).AssertDatabaseEmpty(policyPrefix + "import_results")
+	if _, err = db.Table(items).WhereEq("name", "Other").Delete(app.Context()); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		client.Upload(sqlFeedPath+"/-/import-apply", form, file).AssertOK().AssertJSONPath("created", 1)
+		app.AssertDatabaseCount(items, 1).AssertDatabaseHas(items, db.Values{"name": "Draft", "note": "order"})
+		app.AssertDatabaseCount(policyPrefix+"import_results", 1)
+		app.AssertDatabaseCount("feed_audit_events", 1)
 	}
-	app.AssertDatabaseHas("resource_api_feed_items", db.Values{"name": "Draft", "note": "order"})
-	app.AssertDatabaseCount(policyPrefix+"import_results", 1)
 	remove := sqlManagedTokens + "/" + token.Record.ID + "/revoke"
 	sendAdminJSONRequest(t, browser, http.MethodPost, remove, "{}", cookie, csrf).AssertOK()
 	client.Upload(sqlFeedPath+"/-/import-apply", form, file).AssertUnauthorized()
@@ -75,7 +116,7 @@ func sqlImportConfig(panel *flint.Panel) api.Config {
 			fields.Text("name", "Name", fields.Editable()), fields.Text("note", "Note", fields.Editable()),
 		},
 		History: history.For[sqlFeedItem]().Fields("name", "note"),
-		Import: operations.Import[sqlFeedItem]().Fields("name", "note").MatchBy("name").
+		Import: operations.Import[sqlFeedItem]().Fields("name", "note").MatchBy("name").Unique("note").
 			AllowCreate().AllowApply().Authorize(func(context.Context) error { return nil }),
 	})
 	return api.Config{
