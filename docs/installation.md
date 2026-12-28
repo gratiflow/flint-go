@@ -48,8 +48,8 @@ queues and uploads, follow [Run the starter](../examples/starter/README.md#run-t
 
 From the Flint checkout, use `make check-fast` during development and
 `make check` before submitting changes. The latter exercises SQLite and
-both clients, React and Vue, in Chromium. CI runs the fast
-suite for code and adds build and tooling checks by changed path.
+both clients, React and Vue, in Chromium. Pull requests to `main` run
+only `make test-ci`, a small set of Go unit tests without external dependencies.
 Maintainers run `make verify-release` locally for the complete database,
 browser and installation matrix. See [Starter checks](../examples/starter/README.md#check-a-starter-change)
 and [CI checks](../CONTRIBUTING.md#what-ci-checks).

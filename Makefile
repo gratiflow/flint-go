@@ -80,6 +80,7 @@ help:
 	  'Set up checks: deps, docs-deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
+	  'test-ci: run the small, offline Go unit suite used on pull requests' \
 	  'check-fast: run check-fast-go and check-fast-ui locally, without browsers or external services' \
 	  'Local gate: check (Go, formatting, lint, UI build, Chromium, SQLite)' \
 	  'Root package coverage: coverage-root (SQLite), coverage-all (all modules, SQL fixtures and Redis)' \
@@ -551,6 +552,10 @@ test-upload-consumer:
 .PHONY: test-extensions
 test-extensions:
 	cd examples/starter && sh web/test-clean-consumer.sh extensions
+
+.PHONY: test-ci
+test-ci:
+	@GO="$(GO)" python3 -B scripts/test-fast.py --ci
 
 # Both halves use bounded parallelism. FLINT_TEST_SERIAL=1 runs them in order.
 .PHONY: check-fast check-fast-go check-fast-ui

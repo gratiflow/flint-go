@@ -18,6 +18,10 @@ FULL = {CORE + '/' + package for package in (
     'examples/laravel-resource', 'examples/minimal',
 )}
 FLAGS = ['-mod=readonly', '-tags=flintfast']
+# Exact packages only. Subtrees such as datagrid/laravel pull in the host.
+CI_PACKAGES = tuple(f'{CORE}/{name}' for name in (
+    'datagrid', 'form', 'internal/apicheck', 'internal/panel', 'internal/rbac',
+))
 
 
 def packages(module, env):
@@ -33,9 +37,10 @@ def packages(module, env):
     return selected
 
 
-def check(module, paths, env):
+def check(module, paths, env, *, ci=False):
     start = time.monotonic()
-    result = subprocess.run([GO, '-C', module, 'test', *FLAGS, '-short', '-json', *paths],
+    flags = ['-count=1', '-vet=off'] if ci else []
+    result = subprocess.run([GO, '-C', module, 'test', *FLAGS, *flags, '-short', '-json', *paths],
                             cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE)
     expected = set(paths) - {'./...'}
     passed, cached, successful, full, skipped = set(), set(), set(), set(), set()
@@ -66,7 +71,10 @@ def check(module, paths, env):
             name = name.rsplit('/', 1)[0]
             parents.add((pkg, name))
     ordinary = successful & {(pkg, name.split('/', 1)[0]) for pkg, name in successful - parents}
-    unexpected = sorted(f'{pkg}.{test}' for pkg, test in skipped - full)
+    unexpected = sorted(f'{pkg}.{test}' for pkg, test in (skipped if ci else skipped - full))
+    if ci:
+        # The small PR suite has no integration-only or empty packages.
+        passed &= {pkg for pkg, _ in ordinary} - cached
     missing = sorted(expected - passed)
     if result.returncode or missing or unexpected or not ordinary:
         reason = ', '.join(missing + unexpected) or 'no successful tests or Go failed'
@@ -109,9 +117,14 @@ def analytics_boundary(env):
 if __name__ == "__main__":
     environment = fixture_environment()
     ensure_unfiltered(environment)
-    if sys.argv[1:] == ["--boundary-only"]:
+    if sys.argv[1:] == ["--ci"]:
+        environment.update(GOPROXY='off', GONOPROXY='none')
+        status, summary = check('.', CI_PACKAGES, environment, ci=True)
+        print(summary, end='')
+        sys.exit(status)
+    elif sys.argv[1:] == ["--boundary-only"]:
         analytics_boundary(environment)
     elif len(sys.argv) > 1:
-        sys.exit("Usage: test-fast.py [--boundary-only]")
+        sys.exit("Usage: test-fast.py [--ci | --boundary-only]")
     else:
         sys.exit(fast(environment))
