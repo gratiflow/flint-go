@@ -59,6 +59,7 @@ func (l *importLine) conflict(field, code, message string) {
 type importSeen struct {
 	matches importValues
 	unique  map[string]importValues
+	checks  []uniqueCheck
 }
 
 type importValues map[string]*importLine
@@ -120,7 +121,7 @@ func (m *modelImporter) previewImportFor(
 	if err := flush(); err != nil {
 		return importing.Preview{}, err
 	}
-	if err := m.checkFileCollations(ctx, seen.unique); err != nil {
+	if err := m.finishImportChecks(ctx, seen, lines); err != nil {
 		return importing.Preview{}, err
 	}
 	for _, line := range lines {
@@ -147,6 +148,7 @@ func (o *importConfig) newSeen() importSeen {
 	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
 	for _, key := range o.unique {
 		seen.unique[key] = make(importValues)
+		seen.checks = append(seen.checks, uniqueCheck{column: o.columns[key]})
 	}
 	return seen
 }
@@ -177,8 +179,9 @@ func (m *modelImporter) checkImportBatchFor(
 			}
 		}
 	}
-	if err := m.checkImportUnique(ctx, batch, matches); err != nil {
-		return err
+	// Keep only scalar candidates before preview releases this batch.
+	if len(seen.checks) != 0 {
+		seen.collectUnique(batch, matches, m.drv.key)
 	}
 	// A duplicate must not suppress the row's own validation errors. Run
 	// these checks last so diagnostics do not depend on batch boundaries.

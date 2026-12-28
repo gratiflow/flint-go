@@ -6,10 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -102,119 +100,4 @@ func sameSpelling(input, padded map[string]string) bool {
 		}
 	}
 	return true
-}
-
-// A conflict reveals equality even if it omits the other row. Take the
-// values and their access decisions from the same page, regardless of which
-// inputs matched. Never query live values again after authorizing a row.
-func (s *store[T]) importUniquePages(ctx context.Context, col *importColumn, visit func([]uniqueValue) error) error {
-	q, err := s.importQuery(ctx)
-	if err != nil {
-		return err
-	}
-	for rows, err := range q.ChunkByIDDesc(ctx, importBatchSize) {
-		if err != nil {
-			return err
-		}
-		page := make([]uniqueValue, 0, len(rows))
-		for i := range rows {
-			row := &rows[i]
-			if err := s.authorize(ctx, resource.List, row); err != nil {
-				return err
-			}
-			fp, err := s.effectiveFieldPolicy(ctx, row)
-			if err != nil {
-				return err
-			}
-			if !fp.canRead(col.field) {
-				return resource.ErrForbidden
-			}
-			v := reflect.ValueOf(*row)
-			page = append(page, uniqueValue{id: v.FieldByIndex(s.key.index).Interface(), value: v.FieldByIndex(col.index).Interface()})
-		}
-		if visit != nil {
-			if err := visit(page); err != nil {
-				return err
-			}
-		}
-	}
-	return ctx.Err()
-}
-
-type uniqueValue struct {
-	id, value any
-}
-
-// Check every unique column, even if all proposed rows were rejected. A
-// hidden match must not produce a different response from an absent one.
-func (m *modelImporter) checkImportUnique(ctx context.Context, batch []*importLine, matches [][]any) error {
-	var candidates []int
-	for i, line := range batch {
-		if line.Status == string(resource.Create) || line.Status == string(resource.Update) {
-			candidates = append(candidates, i)
-		}
-	}
-	for _, key := range m.cfg.unique {
-		c := m.cfg.columns[key]
-		pending := make(map[int]uniqueValue, len(candidates))
-		for _, i := range candidates {
-			val, ok := batch[i].values[c.field.Column]
-			if !ok {
-				continue // A derived slug is only assigned on creation.
-			}
-			var id any
-			if existing := matches[i]; len(existing) == 1 {
-				id = reflect.ValueOf(existing[0]).FieldByIndex(m.drv.key.index).Interface()
-			}
-			pending[i] = uniqueValue{id: id, value: val}
-		}
-		if err := m.drv.uniquePages(ctx, c, func(page []uniqueValue) error {
-			return m.markImportConflicts(ctx, key, pending, page, batch)
-		}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// The empty arm supplies the column's type and collation. Only the input
-// batch and the authorized page enter the window, at most 128 values.
-func (m *modelImporter) markImportConflicts(
-	ctx context.Context, key string, pending map[int]uniqueValue, page []uniqueValue, batch []*importLine,
-) error {
-	if len(pending) == 0 || len(page) == 0 {
-		return nil
-	}
-	empty, args, err := m.drv.emptyCollation(ctx, m.cfg.columns[key].field.Column)
-	if err != nil {
-		return err
-	}
-	indexes := make([]int, 0, len(pending))
-	for i, v := range pending {
-		indexes = append(indexes, i)
-		args = append(args, v.value, len(indexes))
-	}
-	for i, v := range page {
-		args = append(args, v.value, len(indexes)+i+1)
-	}
-	n := len(indexes) + len(page)
-	query := "SELECT MIN(input_index) OVER (PARTITION BY file_value) FROM (" + empty +
-		strings.Repeat(" UNION ALL SELECT ?, ? + 0", n) + ") AS compared ORDER BY input_index"
-	groups, err := db.Select[int](ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	if len(groups) != n {
-		return importing.ErrStale
-	}
-	for pos, i := range indexes {
-		for j, value := range page {
-			if groups[pos] == groups[len(indexes)+j] && !reflect.DeepEqual(pending[i].id, value.id) {
-				batch[i].conflict(key, "unique_conflict", "This value is already in use.")
-				delete(pending, i)
-				break
-			}
-		}
-	}
-	return nil
 }

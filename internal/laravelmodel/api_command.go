@@ -46,8 +46,29 @@ func (s *store[T]) APITransaction(ctx context.Context, op resource.Operation, re
 		return err
 	}
 	return db.Transaction(ctx, func(tx context.Context) error {
+		if err := s.Authorize(tx, resource.List); err != nil {
+			return err
+		}
+		q, err := s.mutationScope(tx)
+		if err != nil {
+			return err
+		}
+		q, err = s.visible(tx, s.trashScope(q, false))
+		if err != nil {
+			return err
+		}
+		// Lock the selection together. Keep the write-time checks as a
+		// previous hook can change another record's visibility or revision.
+		rows, err := s.selectionRows(tx, q.Reorder().OrderBy(s.key.field.Column).LockForUpdate(), ordered)
+		if err != nil {
+			return err
+		}
 		for _, ref := range ordered {
-			if err := s.commandRow(tx, op, ref, fields); err != nil {
+			row, ok := rows[ref.ID]
+			if !ok {
+				return resource.ErrNotFound
+			}
+			if err := s.commandRow(tx, op, row, ref.Revision, fields); err != nil {
 				return err
 			}
 		}
@@ -55,18 +76,14 @@ func (s *store[T]) APITransaction(ctx context.Context, op resource.Operation, re
 	})
 }
 
-func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, ref resource.RevisionedID, keys []string) error {
-	row, err := s.lockBulkUpdate(ctx, ref.ID)
-	if err != nil {
+func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, row T, revision string, keys []string) error {
+	if err := s.checkVisibility(ctx, &row); err != nil {
 		return err
 	}
-	if err = s.checkVisibility(ctx, &row); err != nil {
+	if err := s.authorize(ctx, resource.List, &row); err != nil {
 		return err
 	}
-	if err = s.authorize(ctx, resource.List, &row); err != nil {
-		return err
-	}
-	if err = s.authorize(ctx, op, &row); err != nil {
+	if err := s.authorize(ctx, op, &row); err != nil {
 		return err
 	}
 	if op == resource.Update {
@@ -80,5 +97,5 @@ func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, ref re
 			}
 		}
 	}
-	return s.checkRevision(ctx, row, ref.Revision)
+	return s.checkRevision(ctx, row, revision)
 }

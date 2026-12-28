@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -449,11 +451,51 @@ func TestTransferWithLaravelPersonalToken(t *testing.T) {
 	client.Upload(applyPath, form, file).AssertUnauthorized().AssertJSONMissingPath("created")
 }
 
+func TestImportUniqueAuthorizesScopeOncePerRequest(t *testing.T) {
+	t.Parallel()
+	const rows = 65 // Cross the 64-row file batch boundary.
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("name", "note").Limits(rows, 16<<10)
+	res.AuthorizeRecordFields = nil
+	checks := make(map[string]int)
+	res.Authorize = func(_ context.Context, op resource.Operation, row *article) error {
+		// Only the original articles are untouched by writes and receipt checks.
+		if op == resource.List && row != nil && row.ID >= 1 && row.ID <= 4 {
+			checks[row.Name]++
+		}
+		return nil
+	}
+	cfg.Resources[0] = flint.Model(res)
+	alice := transferApp(t, cfg).WithToken("alice")
+	var csv strings.Builder
+	_, _ = csv.WriteString("name,note\n")
+	for i := range rows {
+		fmt.Fprintf(&csv, "Incoming %d,Note %d\n", i, i)
+	}
+	file := transferFile(csv.String())
+	form := url.Values{"format": {"csv"}}
+	assertScope := func(phase string) {
+		t.Helper()
+		want := map[string]int{"Atlas": 1, "Sketch": 1, "Outline": 1}
+		if !maps.Equal(checks, want) {
+			t.Errorf("%s: list checks for existing articles = %v, want %v", phase, checks, want)
+		}
+		clear(checks)
+	}
+	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, file).AssertJSONPath("create", rows)))
+	assertScope("preview")
+	for _, phase := range []string{"apply", "replay"} {
+		alice.Upload(applyPath, form, file).AssertOK().AssertJSONPath("created", rows)
+		assertScope(phase)
+	}
+}
+
 func TestImportUniqueRequiresReadableComparisonSet(t *testing.T) {
 	t.Parallel()
 	cfg := transferAPI()
 	res := transferResource()
-	res.Import = res.Import.Unique("note")
+	res.Import = res.Import.Unique("name", "note")
 	deny := "field"
 	res.AuthorizeRecordFields = func(_ context.Context, row article) (resource.FieldPolicy, error) {
 		if deny == "field" && row.Name == "Atlas" {
@@ -488,8 +530,10 @@ func TestImportUniqueRequiresReadableComparisonSet(t *testing.T) {
 	app.AssertDatabaseMissing("articles", db.Values{"name": "Incoming"})
 	deny = ""
 	alice.Upload(applyPath, form, fresh).AssertOK().AssertJSONPath("created", 1)
-	deny = "row"
-	alice.Upload(applyPath, form, fresh).AssertForbidden()
+	for _, reason := range []string{"row", "field"} {
+		deny = reason
+		alice.Upload(applyPath, form, fresh).AssertForbidden().AssertJSONMissingPath("created")
+	}
 }
 
 func TestImportUniqueAlsoChecksRejectedMatches(t *testing.T) {

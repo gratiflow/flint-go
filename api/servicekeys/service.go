@@ -153,7 +153,10 @@ func (s *Service) Authenticate(r *web.Request) (api.Identity, error) {
 	p := verified.Principal
 	id := Identity(keys.Credential{ID: p.CredentialID, ClientID: p.ClientID, Scopes: p.Scopes})
 	id.Scopes = slices.DeleteFunc(id.Scopes, func(scope string) bool { return !slices.Contains(s.cfg.Keys.Scopes, scope) })
-	id.AfterSuccess = func(ctx context.Context) { s.firstSuccess(ctx, verified.SecretVersionID) }
+	// Generation one is issued, never rotated, even if a newer version is pending.
+	if verified.Generation != 1 {
+		id.AfterSuccess = func(ctx context.Context) { s.firstSuccess(ctx, verified.SecretVersionID) }
+	}
 	return id, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -173,6 +174,44 @@ func (f *fixture) rotate(ctx context.Context, p keystore.Policy, op string) (api
 		CreatedAt: f.now, ExpiresAt: f.now.Add(2 * time.Hour),
 	}
 	return f.RotateOnce(keystore.WithRotation(ctx, p), spec, f.cred.ID, 1, v, time.Hour, 30*time.Minute)
+}
+
+func TestCredentialPagesRespectSelectionAndTransaction(t *testing.T) {
+	t.Parallel()
+	ctx, f := setup(t)
+	clients := []string{f.client.ID, "client"}
+	if _, err := f.CredentialsForClients(ctx, clients, "", 501); !errors.Is(err, api.ErrInvalid) {
+		t.Fatalf("unbounded credential pages: %v", err)
+	}
+	if _, err := f.PendingForCredentials(ctx, slices.Repeat([]string{f.cred.ID}, 1001)); !errors.Is(err, api.ErrInvalid) {
+		t.Fatalf("unbounded pending lookup: %v", err)
+	}
+	rollback := errors.New("rollback")
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		if _, _, err := f.rotate(tx, keystore.Policy{}, "inside"); err != nil {
+			return err
+		}
+		pages, err := f.CredentialsForClients(tx, clients, "", 10)
+		if err != nil || len(pages[f.client.ID]) != 1 || pages[f.client.ID][0].Generation != 2 || len(pages["client"]) != 0 {
+			t.Errorf("transactional credentials: %v, %v", pages, err)
+		}
+		pending, err := f.PendingForCredentials(tx, []string{f.cred.ID})
+		if err != nil || pending[f.cred.ID].OperationID != "inside" {
+			t.Errorf("transactional rotations: %v, %v", pending, err)
+		}
+		other, err := f.PendingForCredentials(tx, []string{"key"})
+		if err != nil || len(other) != 0 {
+			t.Errorf("rotation of an unselected credential: %v, %v", other, err)
+		}
+		return rollback
+	})
+	if !errors.Is(err, rollback) {
+		t.Fatal(err)
+	}
+	pending, err := f.PendingForCredentials(ctx, []string{f.cred.ID})
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("rotation survived rollback: %v, %v", pending, err)
+	}
 }
 
 func TestPolicyValidation(t *testing.T) {
