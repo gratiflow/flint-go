@@ -7,8 +7,11 @@ authorization-code provider.
 ## Installation
 
 ```sh
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.1
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.2
 ```
+
+This command matches Flint `v1.0.0-rc.2`. For other releases, see the
+[version compatibility matrix](../../docs/upgrading.md#version-compatibility-matrix).
 
 ## Configuration
 
