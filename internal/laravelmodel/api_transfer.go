@@ -55,25 +55,16 @@ func (s *store[T]) authorizeImportRow(ctx context.Context, op resource.Operation
 	if err = s.authorize(ctx, op, row); err != nil || op != resource.Import {
 		return err
 	}
-	fp, err := s.effectiveFieldPolicy(ctx, row)
-	if err != nil {
-		return err
-	}
-	for _, key := range s.importer.cfg.match {
-		if !fp.canRead(s.importer.cfg.columns[key].field) {
-			return resource.ErrForbidden
-		}
-	}
-	return nil
+	return s.checkImportMatchFields(ctx, row)
 }
 
 // Remember only the names of imported changes while the original row is
 // available. Comparing against the committed row on replay would drop the
 // very edits we must reauthorize. Read-only match keys remain valid inputs.
 func (m *modelImporter) apiImportWrites(line *importLine, original any) []string {
-	values := line.values
+	values := line.inputs
 	if original != nil {
-		values = maps.Clone(values)
+		values = maps.Clone(line.values)
 		m.drv.dropUnchanged(original, values)
 	}
 	keys := make([]string, 0, len(values))
@@ -105,15 +96,9 @@ func (o *importConfig) apiReferences(line *importLine) map[string]string {
 	return refs
 }
 
-func (m *modelImporter) authorizeAPIReceipt(
-	ctx context.Context, row any, line *importLine, schemaFP resolvedFieldPolicy, created bool, saved apiImportAccess,
-) error {
+func (m *modelImporter) authorizeAPIReceipt(line *importLine, fp resolvedFieldPolicy, created bool, saved apiImportAccess) error {
 	if saved.Writes == nil || !maps.Equal(saved.References, m.cfg.apiReferences(line)) {
 		return resource.ErrForbidden
-	}
-	fp, err := m.drv.recordPolicy(ctx, schemaFP, row)
-	if err != nil {
-		return err
 	}
 	op := resource.Update
 	if created {

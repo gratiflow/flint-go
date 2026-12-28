@@ -372,10 +372,8 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 		if (created && !m.cfg.create) || (!created && !m.cfg.update) {
 			return resource.ErrForbidden
 		}
-		if m.cfg.api {
-			if err := m.authorizeAPIReceipt(ctx, row, lines[i], schemaFP, created, receipt.Access[i]); err != nil {
-				return err
-			}
+		if err := m.authorizeReplayFields(ctx, lines[i], row, schemaFP, created, receipt.Access, i); err != nil {
+			return err
 		}
 		if created {
 			if err := m.drv.authorizeOp(ctx, resource.Create); err != nil {
@@ -389,4 +387,24 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 		return importing.Report{}, err
 	}
 	return receipt.Report, nil
+}
+
+func (m *modelImporter) authorizeReplayFields(
+	ctx context.Context, line *importLine, row any, schemaFP resolvedFieldPolicy, created bool, access []apiImportAccess, i int,
+) error {
+	fp, err := m.drv.recordPolicy(ctx, schemaFP, row)
+	if err != nil {
+		return err
+	}
+	if created {
+		if err := m.checkImportFieldWrite(resource.Create, nil, line.values, fp); err != nil {
+			return err
+		}
+	} else if !m.cfg.canCompareInputs(line.values, fp) {
+		return resource.ErrForbidden
+	}
+	if m.cfg.api {
+		return m.authorizeAPIReceipt(line, fp, created, access[i])
+	}
+	return nil
 }

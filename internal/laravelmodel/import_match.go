@@ -13,6 +13,21 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
+// MatchField projections live in line.keys and never appear in the proposed
+// update. Check their visibility on each match, lock and receipt lookup.
+func (s *store[T]) checkImportMatchFields(ctx context.Context, row *T) error {
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	for _, key := range s.importer.cfg.match {
+		if !fp.canRead(s.importer.cfg.columns[key].field) {
+			return resource.ErrForbidden
+		}
+	}
+	return nil
+}
+
 func importValue(row reflect.Value, b binding) string {
 	if b.projection != nil {
 		return b.projection.text(row)

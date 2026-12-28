@@ -9,6 +9,7 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	excel "github.com/assurrussa/laravel-go-excel"
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
@@ -383,4 +384,67 @@ func TestImportReplayKeepsReadOnlyMatch(t *testing.T) {
 	}
 	lockNote = true
 	alice.Upload(applyPath, form, file).AssertForbidden()
+}
+
+func TestImportUnchangedFieldsRequireVisibility(t *testing.T) {
+	t.Parallel()
+	app := transferApp(t, transferAPI())
+	alice := app.WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	for _, value := range []string{"sealed note", "different"} {
+		alice.Upload(previewPath, form, transferFile("name,note\nAtlas,"+value+"\n")).
+			AssertOK().AssertJSONPath("invalid", 1).AssertJSONMissingPath("confirmation")
+	}
+}
+
+func TestImportReplayRechecksUnchangedFields(t *testing.T) {
+	t.Parallel()
+	app := transferApp(t, transferAPI())
+	alice := app.WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	file := transferFile("name,note\nSketch,review me\n")
+	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, file)))
+	for range 2 {
+		alice.Upload(applyPath, form, file).AssertOK().AssertJSONPath("unchanged", 1)
+	}
+	if _, err := db.Exec(app.Context(), "UPDATE articles SET status='active' WHERE id=2"); err != nil {
+		t.Fatal(err)
+	}
+	alice.Upload(applyPath, form, file).AssertForbidden().AssertJSONMissingPath("unchanged")
+}
+
+func TestTransferWithLaravelPersonalToken(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	user := sessionUser{ID: 1, Email: "user@example.test"}
+	cfg.Publications[0].Authenticate = api.LaravelToken
+	cfg.Publications[0].Authorize = func(ctx context.Context, _ api.Operation) error {
+		if auth.ID(ctx) == user.AuthIdentifier() && auth.TokenCan(ctx, "import") {
+			return nil
+		}
+		return resource.ErrForbidden
+	}
+	app := statefulServer(t, user, cfg)
+	ctx := app.Context()
+	if _, err := db.Exec(ctx, "CREATE UNIQUE INDEX article_match ON articles(owner, name)"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range append(cfg.Journal.Migrations(), operations.ImportMigrations("")...) {
+		if err := m.Run(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token, err := auth.CreateToken(ctx, &user, "spreadsheet", auth.WithScopes("import"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := app.WithToken(token.PlainText())
+	file := transferFile("name,note\nIncoming,shipment\n")
+	form := url.Values{"format": {"csv"}}
+	form.Set("confirmation", confirmation(client.Upload(previewPath, form, file)))
+	client.Upload(applyPath, form, file).AssertOK().AssertJSONPath("created", 1)
+	if err := token.Token.Revoke(ctx); err != nil {
+		t.Fatal(err)
+	}
+	client.Upload(applyPath, form, file).AssertUnauthorized().AssertJSONMissingPath("created")
 }

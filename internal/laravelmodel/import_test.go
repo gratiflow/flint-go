@@ -227,6 +227,7 @@ type importDetail struct {
 
 type keyedProduct struct {
 	ID, Revision int64
+	Name         string
 	SKU          *string
 	Detail       *importDetail `model:"has_one,foreign_key=product_id"`
 }

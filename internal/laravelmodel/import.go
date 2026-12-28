@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -222,7 +223,10 @@ func (s *store[T]) bindImport() error {
 			if err != nil {
 				return err
 			}
-			return s.checkAccess(ctx, op, ptr)
+			if err = s.checkAccess(ctx, op, ptr); err != nil || op != resource.Import {
+				return err
+			}
+			return s.checkImportMatchFields(ctx, ptr)
 		},
 		recordPolicy: func(ctx context.Context, fp resolvedFieldPolicy, raw any) (resolvedFieldPolicy, error) {
 			row, err := asRowVal[T](raw)
@@ -464,32 +468,34 @@ func (s *store[T]) importValidateCreate(
 		reflect.ValueOf(&candidate).Elem().FieldByIndex(s.revision.index).SetInt(1)
 	}
 	candidate = s.applyCandidate(candidate, nil, op, line.values)
+	// Check the submitter's permissions against their inputs. The host can
+	// populate additional private columns without delegating them to callers.
+	line.inputs = line.values
 	if s.options.BeforeSave != nil {
 		beforeHook := candidate
 		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
 			return err
 		}
+		line.values = maps.Clone(line.inputs)
 		s.syncBeforeSave(beforeHook, candidate, line.values)
 		// Keep the host's fully initialized row for this validation pass.
 		// Reconstructing it from writable inputs loses server-owned fields
 		// such as the tenant used by Scope. Preview discards it per batch.
 		line.candidate = candidate
 	}
-	if cfg.api {
-		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
-		if err != nil {
-			return err
-		}
-		if err := checkFieldWrite(op, nil, line.values, rowFP); err != nil {
-			return err
-		}
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
+	if err != nil {
+		return err
+	}
+	if err := checkFieldWrite(op, nil, line.inputs, rowFP); err != nil {
+		return err
 	}
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
 		var err error
 		if cfg.api {
 			err = s.authorizeImportRow(ctx, permission, &candidate)
 		} else {
-			err = s.checkAccess(ctx, permission, &candidate)
+			err = s.importer.drv.checkAccess(ctx, permission, &candidate)
 		}
 		if err != nil {
 			return err
@@ -551,9 +557,6 @@ func (s *store[T]) importWriteCreate(
 	if err := s.Authorize(tx, resource.Create); err != nil {
 		return "", "", err
 	}
-	if err := checkFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
-		return "", "", err
-	}
 	var row T
 	target := reflect.ValueOf(&row).Elem()
 	if candidate, ok := line.candidate.(T); ok {
@@ -563,6 +566,15 @@ func (s *store[T]) importWriteCreate(
 	}
 	cfg.initializeMatchValue(target, line)
 	target.FieldByIndex(s.revision.index).SetInt(1)
+	// A preceding row's hook may have changed the record policy since
+	// validation. Check the complete candidate immediately before writing.
+	rowFP, err := s.recordFieldPolicy(tx, schemaFP, row)
+	if err != nil {
+		return "", "", err
+	}
+	if err := checkFieldWrite(resource.Create, nil, line.inputs, rowFP); err != nil {
+		return "", "", err
+	}
 	if err := plan.checkScope(tx, &row); err != nil {
 		return "", "", err
 	}
