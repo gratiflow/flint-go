@@ -217,6 +217,57 @@ func editInPanel(t *testing.T, dsn string, updated bool) {
 	owner.PatchJSON(path, disable).AssertConflict()
 }
 
+func TestPanelEndpointChangesCannotExpandAnIssuedGrant(t *testing.T) {
+	cfg := declarations()
+	p := &cfg.Publications[0]
+	owner := flint.Principal{Namespace: "clients", Subject: "17"}
+	p.Authenticate = api.Bearer(func(context.Context, string) (flint.Principal, []string, error) { return owner, nil, nil })
+	p.Authorize = func(context.Context, api.Operation) error { return nil }
+	project := func(_ context.Context, row api.Record) (map[string]any, error) { return row.Values, nil }
+	p.Endpoints = []api.Endpoint{
+		{Kind: api.CustomRead, Key: "price", Fields: []string{"name", "note"}, Handle: project},
+		{Kind: api.CustomRead, Key: "stock", Fields: []string{"note"}, Handle: project},
+	}
+	dsn := "sqlite://" + filepath.Join(t.TempDir(), "endpoints.sqlite")
+	app, m := apiApp(t, dsn, cfg)
+	ctx := flint.WithPrincipal(app.Context(), flint.Principal{Namespace: "staff", Subject: "owner"})
+	seedAPI(t, ctx, m)
+	panel := settingsPanel(t, dsn, m)
+	const (
+		path      = "/admin/api-publications/catalog"
+		pricePath = "/api/catalog/1/-/custom-read.price"
+		stockPath = "/api/catalog/1/-/custom-read.stock"
+	)
+	edit := map[string]any{"revision": "1", "values": map[string]any{settings.Operations: []string{"custom-read.price:name"}}}
+	panel.WithHeader("X-Test-Staff", "viewer").PatchJSON(path, edit).AssertForbidden()
+	editor := panel.WithHeader("X-Test-Staff", "owner")
+	editor.Get(path + "/edit").AssertOK().AssertSee("custom-read.price:note")
+	editor.PatchJSON(path, edit).AssertOK()
+	enroll := func(token string) *laraveltest.Client {
+		t.Helper()
+		if err := m.Enroll(ctx, "catalog", api.Identity{Principal: owner, CredentialID: api.BearerID(token)}); err != nil {
+			t.Fatal(err)
+		}
+		return app.WithToken(token)
+	}
+	old := enroll("before")
+	old.GetJSON(pricePath).AssertOK().AssertJSONPath("data.name", "Atlas").AssertJSONMissingPath("data.note")
+	old.GetJSON(stockPath).AssertForbidden()
+	editor.PatchJSON(path, map[string]any{"revision": "2", "values": map[string]any{
+		settings.Operations: []string{"custom-read.price:name", "custom-read.price:note", "custom-read.stock:note"},
+	}}).AssertOK()
+	old.GetJSON(pricePath).AssertOK().AssertJSONPath("data.name", "Atlas").AssertJSONMissingPath("data.note")
+	old.GetJSON(stockPath).AssertForbidden()
+	fresh := enroll("after")
+	fresh.GetJSON(pricePath).AssertOK().AssertJSONPath("data.note", "Internal")
+	fresh.GetJSON(stockPath).AssertOK().AssertJSONPath("data.note", "Internal").AssertJSONMissingPath("data.name")
+	restarted, _ := apiApp(t, dsn, cfg)
+	restarted.WithToken("before").GetJSON(pricePath).AssertOK().AssertJSONPath("data.name", "Atlas").
+		AssertJSONMissingPath("data.note")
+	restarted.WithToken("before").GetJSON(stockPath).AssertForbidden()
+	restarted.WithToken("after").GetJSON(stockPath).AssertOK().AssertJSONPath("data.note", "Internal")
+}
+
 func TestCredentialGrantSurvivesRestartWithoutExpansion(t *testing.T) {
 	dsn := "sqlite://" + filepath.Join(t.TempDir(), "grants.sqlite")
 	cfg := declarations()

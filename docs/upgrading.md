@@ -30,6 +30,14 @@ issuer and client identities across processes before enabling delegation.
 Keep the previous code and database backup available for rollback. Remove
 routes first and preserve the revocation ledger when rolling back.
 
+For existing REST writers, check that the resource permits list access to
+the target row and send its canonical ID. A list route is optional. The API
+rechecks visibility under the write lock, including after earlier batch hooks.
+Declare additional routes with `Publication.Endpoints`. Select their permissions
+in managed publications and enroll a new credential if a caller needs more
+access. Existing grants keep their ceilings. External history sources must
+respect `Query.Limit` and return the requested version ID from `Find`.
+
 ## Record the running version
 
 Run these checks in your application module and store the output alongside your

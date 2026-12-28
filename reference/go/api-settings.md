@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) (*Manager, error)` · [Source](../../api/settings/settings.go#L64)
+`func New(cfg Config) (*Manager, error)` · [Source](../../api/settings/settings.go#L66)
 
 New uses Flint's default table prefix.
 
 ### NewWithPrefix
 
-`func NewWithPrefix[P interface{TablePrefix() string}](cfg Config) (*Manager, error)` · [Source](../../api/settings/settings.go#L74)
+`func NewWithPrefix[P interface{TablePrefix() string}](cfg Config) (*Manager, error)` · [Source](../../api/settings/settings.go#L76)
 
 NewWithPrefix selects an installation-specific table. Laravel associates a model type with one table, so the zero value of P must return a constant prefix.
 
@@ -46,12 +46,12 @@ Manager holds immutable Go ceilings. It never caches a stored decision.
 | [`Enroll`](../../api/settings/grants.go#L21) | `Enroll(ctx context.Context, name string, identity api.Identity) error` Enroll fixes a verified credential's ceiling once. The management actor comes from ctx. The credential owner and opaque ID come from the host's verifier. Never call Enroll automatically on the first API request. |
 | [`Grant`](../../api/settings/grants.go#L67) | `Grant(ctx context.Context, name string, identity api.Identity) (*api.Restrictions, error)` Grant implements api.Config.Grant. The API intersects this snapshot with the live publication, the verified caller's restrictions and row policies. |
 | [`Migration`](../../api/settings/store.go#L46) | `Migration() db.Migration` Migration creates the settings and credential grant tables in the host. |
-| [`ReadForUpdate`](../../api/settings/settings.go#L142) | `ReadForUpdate(ctx context.Context, name string) (resource.Record, error)` ReadForUpdate returns the current form and revision under management policy. |
-| [`Resource`](../../api/settings/settings.go#L139) | `Resource() flint.Registration` Resource registers the optional api-publications CRUD screen. Only previously seeded rows can be edited. |
+| [`ReadForUpdate`](../../api/settings/settings.go#L177) | `ReadForUpdate(ctx context.Context, name string) (resource.Record, error)` ReadForUpdate returns the current form and revision under management policy. |
+| [`Resource`](../../api/settings/settings.go#L174) | `Resource() flint.Registration` Resource registers the optional api-publications CRUD screen. Only previously seeded rows can be edited. |
 | [`RevokeGrant`](../../api/settings/grants.go#L50) | `RevokeGrant(ctx context.Context, name string, identity api.Identity) error` RevokeGrant permanently invalidates this credential for one publication. A new issuance needs a different credential ID. |
 | [`Seed`](../../api/settings/store.go#L79) | `Seed(ctx context.Context) error` Seed initializes new managed publications to the explicitly declared ceiling. Running it again preserves disabled state and all edits. |
 | [`Settings`](../../api/settings/store.go#L106) | `Settings(ctx context.Context, name string) (*api.Restrictions, error)` Settings is an api.Config.Settings callback. Missing managed rows and unavailable storage fail closed. A code-only publication has no SQL lookup. |
-| [`Update`](../../api/settings/settings.go#L150) | `Update(ctx context.Context, name string, cmd resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the same scope, field checks and revision guard as the panel. |
+| [`Update`](../../api/settings/settings.go#L185) | `Update(ctx context.Context, name string, cmd resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the same scope, field checks and revision guard as the panel. |
 
 ## Constants
 

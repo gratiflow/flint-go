@@ -142,7 +142,7 @@ func (h *modelHistory) verifyExternalRestoreVersion(
 	if err != nil {
 		return err
 	}
-	if entry.Scope != restore.scope || !entry.CompleteSnapshot || entry.After == nil {
+	if entry.ID != restore.externalID || entry.Scope != restore.scope || !entry.CompleteSnapshot || entry.After == nil {
 		return resource.ErrForbidden
 	}
 	return h.cfg.verifyRestoreValues(entry.After, entry.Masked, input.Values, true)

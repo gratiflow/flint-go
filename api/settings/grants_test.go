@@ -125,6 +125,10 @@ func TestIncompleteCredentialGrantFailsClosed(t *testing.T) {
 		`{"operations":["list"],"fields":{"list":["id"]},"pageSize":1,"filters":[]}`,
 		`{"operations":["list"],"fields":{"list":["id"]},"pageSize":1,"sorts":[]}`,
 		`{"operations":["list"],"fields":{"list":["id"]},"filters":[],"sorts":[]}`,
+		`{"operations":["trash"],"fields":{"trash":["id"]}}`,
+		`{"operations":["restore"],"fields":{"restore":[]}}`,
+		`{"operations":["custom-read.price"],"fields":{"custom-read.stock":["id"]}}`,
+		`{"operations":["unknown"],"fields":{"unknown":["id"]}}`,
 	} {
 		if _, err := db.Exec(ctx, "UPDATE office_api_grants SET limits = ?", invalid); err != nil {
 			t.Fatal(err)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
@@ -125,21 +126,36 @@ func (e *endpoint) applyGrant(ctx context.Context, identity Identity) error {
 	if err != nil {
 		return err
 	}
-	if grant == nil || grant.Operations == nil {
-		return resource.ErrForbidden
-	}
-	if e.operation != Delete && len(grant.Fields[e.operation]) == 0 {
-		return resource.ErrForbidden
-	}
-	if e.operation == List && (grant.PageSize <= 0 || grant.Filters == nil || grant.Sorts == nil) {
+	if !grant.Covers(e.operation) {
 		return resource.ErrForbidden
 	}
 	return e.narrow(grant)
 }
 
+func (e endpoint) actor(ctx context.Context) audit.Actor {
+	caller, ok := Current(ctx)
+	if !ok {
+		return audit.Actor{Namespace: "guest", Subject: e.publication.Name, Kind: "guest"}
+	}
+	actor := audit.Actor{Namespace: caller.Principal.Namespace, Subject: caller.Principal.Subject, Kind: "user"}
+	if caller.Principal.Namespace == panel.AdminNamespace {
+		actor.Kind = "admin"
+	}
+	if caller.ApplicationID != "" {
+		actor.Kind = "delegated"
+	}
+	return actor
+}
+
 func (e endpoint) authorize(ctx context.Context) (context.Context, endpoint, error) {
-	if (e.operation != List && e.operation != Detail) && !accesscheck.AllowsMutation(ctx) {
-		return ctx, e, resource.ErrForbidden
+	if e.journal != nil {
+		ctx = laravelmodel.WithJournal(ctx, e.journal, e.actor(ctx), audit.API)
+	}
+	if e.operation != List && e.operation != Detail && !e.ext.readOnly() {
+		if !accesscheck.AllowsMutation(ctx) {
+			return ctx, e, resource.ErrForbidden
+		}
+		ctx = laravelmodel.WithAPIMutation(ctx)
 	}
 	if laravelmodel.RequiresAccessDecision(e.model) && accesscheck.From(ctx) == nil {
 		return ctx, e, resource.ErrForbidden
@@ -217,7 +233,9 @@ func (e *endpoint) narrow(rules *Restrictions) error {
 		if len(p.Update) == 0 {
 			return resource.ErrForbidden
 		}
+	case Delete:
 	default:
+		return e.narrowEndpoint(rules, keys)
 	}
 	return nil
 }

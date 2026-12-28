@@ -23,7 +23,7 @@ BearerID identifies a high-entropy credential for enrollment. Never accept this 
 
 ### Current
 
-`func Current(ctx context.Context) (Identity, bool)` · [Source](../../api/access.go#L36)
+`func Current(ctx context.Context) (Identity, bool)` · [Source](../../api/access.go#L37)
 
 Current returns the verified caller. It reports false for a guest.
 
@@ -35,7 +35,7 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L131)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L139)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
@@ -47,13 +47,13 @@ ObserveResponses puts the API response observer outside middleware that may repl
 
 ### PublicationName
 
-`func PublicationName(ctx context.Context) string` · [Source](../../api/access.go#L30)
+`func PublicationName(ctx context.Context) string` · [Source](../../api/access.go#L31)
 
 PublicationName lets model scopes distinguish audiences without inspecting URLs.
 
 ### WithAccess
 
-`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L275)
+`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L293)
 
 WithAccess attaches a host's verified decision in Publication.BindAccess. A nil decision is rejected by the publication before running any operation.
 
@@ -61,131 +61,250 @@ WithAccess attaches a host's verified decision in Publication.BindAccess. A nil 
 
 ### AccessDecision
 
-`type AccessDecision interface` · [Source](../../api/access.go#L268)
+`type AccessDecision interface` · [Source](../../api/access.go#L286)
 
 AccessDecision supplies resolved grants for a standalone host. Grants and Check must refer to the same verified caller and permission snapshot.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Check`](../../api/access.go#L270) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
-| [`Grants`](../../api/access.go#L269) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
+| [`Check`](../../api/access.go#L288) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
+| [`Grants`](../../api/access.go#L287) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
 
 ### Config
 
-`type Config struct` · [Source](../../api/api.go#L40)
+`type Config struct` · [Source](../../api/api.go#L41)
 
 Config selects the model catalog, routes and optional live policy source. Resources and Patches accept flint.Registration and flint.ResourcePatch.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Resources`](../../api/api.go#L41) | `[]flint.Registration` |
-| [`Patches`](../../api/api.go#L42) | `[]flint.ResourcePatch` |
-| [`UploadProfiles`](../../api/api.go#L43) | `map[string]resource.Upload` |
-| [`Publications`](../../api/api.go#L44) | `[]Publication` |
-| [`Settings`](../../api/api.go#L45) | `func(context.Context, string) (*Restrictions, error)` |
-| [`Grant`](../../api/api.go#L48) | `func(ctx context.Context, name string, identity Identity) (*Restrictions, error)` Grant supplies the immutable ceiling enrolled for this credential when the publication's live settings require one. |
+| [`Resources`](../../api/api.go#L42) | `[]flint.Registration` |
+| [`Patches`](../../api/api.go#L43) | `[]flint.ResourcePatch` |
+| [`UploadProfiles`](../../api/api.go#L44) | `map[string]resource.Upload` |
+| [`Publications`](../../api/api.go#L45) | `[]Publication` |
+| [`Journal`](../../api/api.go#L48) | `*audit.Journal` Journal enables the host's audit journal for reads and writes on resources that declare history. External history uses its own source. |
+| [`Settings`](../../api/api.go#L49) | `func(context.Context, string) (*Restrictions, error)` |
+| [`Grant`](../../api/api.go#L52) | `func(ctx context.Context, name string, identity Identity) (*Restrictions, error)` Grant supplies the immutable ceiling enrolled for this credential when the publication's live settings require one. |
+
+### Endpoint
+
+`type Endpoint struct` · [Source](../../api/endpoints.go#L50)
+
+Endpoint selects a resource capability. Key names a relation manager, registered action or custom command. Fields are the explicit field ceiling. An action declares every model field it writes. Its separate form belongs to the registered action. Operations without fields omit Fields.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Kind`](../../api/endpoints.go#L51) | `Operation` |
+| [`Key`](../../api/endpoints.go#L52) | `string` |
+| [`Fields`](../../api/endpoints.go#L53) | `[]string` |
+| [`Handle`](../../api/endpoints.go#L56) | `func(context.Context, Record) (map[string]any, error)` Handle computes the projected result of CustomRead or the patch for CustomUpdate. An update runs under the model lock and must be retry-safe. |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`AccessFields`](../../api/endpoints.go#L78) | `AccessFields() []string` AccessFields returns a fresh field ceiling including the explicit marker for an operation without fields. Empty persisted field sets always deny. |
+| [`Operation`](../../api/endpoints.go#L69) | `Operation() Operation` Operation returns the stable permission and route name for this endpoint. |
+| [`Paged`](../../api/endpoints.go#L86) | `Paged() bool` Paged reports whether PageSize caps the page or selection. |
 
 ### Identity
 
-`type Identity struct` · [Source](../../api/api.go#L85)
+`type Identity struct` · [Source](../../api/api.go#L91)
 
 Identity is returned by a trusted verifier. Principal identifies the owner in its own namespace. Scopes are interpreted by the application's Authorize.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`CredentialID`](../../api/api.go#L86) | `string` |
-| [`ApplicationID`](../../api/api.go#L89) | `string` ApplicationID is set by a delegated verifier. The principal remains the resource owner, and the application has its own narrower scopes. |
-| [`Principal`](../../api/api.go#L90) | `flint.Principal` |
-| [`Scopes`](../../api/api.go#L91) | `[]string` |
-| [`Restrictions`](../../api/api.go#L92) | `*Restrictions` |
-| [`AfterSuccess`](../../api/api.go#L96) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
+| [`CredentialID`](../../api/api.go#L92) | `string` |
+| [`ApplicationID`](../../api/api.go#L95) | `string` ApplicationID is set by a delegated verifier. The principal remains the resource owner, and the application has its own narrower scopes. |
+| [`Principal`](../../api/api.go#L96) | `flint.Principal` |
+| [`Scopes`](../../api/api.go#L97) | `[]string` |
+| [`Restrictions`](../../api/api.go#L98) | `*Restrictions` |
+| [`AfterSuccess`](../../api/api.go#L102) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
 
 ### Operation
 
-`type Operation string` · [Source](../../api/api.go#L27)
+`type Operation string` · [Source](../../api/api.go#L28)
 
 Operation identifies one capability in a publication.
 
+| Method | Signature and behavior |
+| --- | --- |
+| [`Extended`](../../api/endpoints.go#L101) | `Extended() bool` Extended reports whether the name has a supported endpoint shape. Actual availability still requires a matching declaration on the publication. |
+| [`Paged`](../../api/endpoints.go#L89) | `Paged() bool` Paged reports whether a permission requires a positive size ceiling. |
+
 ### Publication
 
-`type Publication struct` · [Source](../../api/api.go#L53)
+`type Publication struct` · [Source](../../api/api.go#L57)
 
 Publication exposes only named operations. Path is relative to Laravel's APIPrefix. Nil field lists omit their routes. A non-nil list must have fields.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../api/api.go#L54) | `string` |
-| [`Resource`](../../api/api.go#L55) | `string` |
-| [`Path`](../../api/api.go#L56) | `string` |
-| [`List`](../../api/api.go#L57) | `[]string` |
-| [`Detail`](../../api/api.go#L58) | `[]string` |
-| [`Create`](../../api/api.go#L59) | `[]string` |
-| [`Update`](../../api/api.go#L60) | `[]string` |
-| [`Delete`](../../api/api.go#L61) | `bool` |
-| [`Filters`](../../api/api.go#L62) | `[]string` |
-| [`Sorts`](../../api/api.go#L63) | `[]string` |
-| [`PageSize`](../../api/api.go#L64) | `int` |
-| [`Guest`](../../api/api.go#L65) | `[]Operation` |
-| [`HasCredentials`](../../api/api.go#L69) | `func(*web.Request) bool` HasCredentials recognizes additional credential sources on guest routes. Report presence even for malformed or empty values. Authorization always selects Authenticate, regardless of this callback's result. |
-| [`Authenticate`](../../api/api.go#L70) | `func(*web.Request) (Identity, error)` |
-| [`BindAccess`](../../api/api.go#L73) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
-| [`Decide`](../../api/api.go#L76) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
-| [`Authorize`](../../api/api.go#L78) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
-| [`Respond`](../../api/api.go#L80) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
+| [`Name`](../../api/api.go#L58) | `string` |
+| [`Resource`](../../api/api.go#L59) | `string` |
+| [`Path`](../../api/api.go#L60) | `string` |
+| [`List`](../../api/api.go#L61) | `[]string` |
+| [`Detail`](../../api/api.go#L62) | `[]string` |
+| [`Create`](../../api/api.go#L63) | `[]string` |
+| [`Update`](../../api/api.go#L64) | `[]string` |
+| [`Delete`](../../api/api.go#L65) | `bool` |
+| [`Filters`](../../api/api.go#L66) | `[]string` |
+| [`Sorts`](../../api/api.go#L67) | `[]string` |
+| [`PageSize`](../../api/api.go#L68) | `int` |
+| [`Guest`](../../api/api.go#L69) | `[]Operation` |
+| [`Endpoints`](../../api/api.go#L71) | `[]Endpoint` Endpoints explicitly enable additional resource operations. |
+| [`HasCredentials`](../../api/api.go#L75) | `func(*web.Request) bool` HasCredentials recognizes additional credential sources on guest routes. Report presence even for malformed or empty values. Authorization always selects Authenticate, regardless of this callback's result. |
+| [`Authenticate`](../../api/api.go#L76) | `func(*web.Request) (Identity, error)` |
+| [`BindAccess`](../../api/api.go#L79) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
+| [`Decide`](../../api/api.go#L82) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
+| [`Authorize`](../../api/api.go#L84) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
+| [`Respond`](../../api/api.go#L86) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
+
+### Record
+
+`type Record struct` · [Source](../../api/endpoints.go#L61)
+
+Record supplies only authorized values to a custom handler. Values contains the current projection. Input holds the caller's proposed update.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../api/endpoints.go#L62) | `string` |
+| [`Revision`](../../api/endpoints.go#L63) | `string` |
+| [`Values`](../../api/endpoints.go#L64) | `map[string]any` |
+| [`Input`](../../api/endpoints.go#L65) | `map[string]json.RawMessage` |
 
 ### Restrictions
 
-`type Restrictions struct` · [Source](../../api/api.go#L101)
+`type Restrictions struct` · [Source](../../api/api.go#L107)
 
 Restrictions can only narrow a publication. A nil slice inherits the Go ceiling. A present empty slice denies all entries, including the last field.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RequireGrant`](../../api/api.go#L102) | `bool` |
-| [`Disabled`](../../api/api.go#L103) | `bool` |
-| [`Operations`](../../api/api.go#L104) | `[]Operation` |
-| [`Guest`](../../api/api.go#L105) | `[]Operation` |
-| [`Fields`](../../api/api.go#L106) | `map[Operation][]string` |
-| [`Filters`](../../api/api.go#L107) | `[]string` |
-| [`Sorts`](../../api/api.go#L108) | `[]string` |
-| [`PageSize`](../../api/api.go#L109) | `int` |
+| [`RequireGrant`](../../api/api.go#L108) | `bool` |
+| [`Disabled`](../../api/api.go#L109) | `bool` |
+| [`Operations`](../../api/api.go#L110) | `[]Operation` |
+| [`Guest`](../../api/api.go#L111) | `[]Operation` |
+| [`Fields`](../../api/api.go#L112) | `map[Operation][]string` |
+| [`Filters`](../../api/api.go#L113) | `[]string` |
+| [`Sorts`](../../api/api.go#L114) | `[]string` |
+| [`PageSize`](../../api/api.go#L115) | `int` |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Covers`](../../api/endpoints.go#L118) | `Covers(op Operation) bool` Covers checks a complete enrolled grant before it is intersected with live policy. An absent grant is never a wildcard. |
 
 ### Server
 
-`type Server struct` · [Source](../../api/api.go#L113)
+`type Server struct` · [Source](../../api/api.go#L119)
 
 Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Register`](../../api/api.go#L244) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`Register`](../../api/api.go#L280) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
 
 ## Constants
 
+### Action
+
+`const Action Operation = "action"` · [Source](../../api/endpoints.go#L30)
+
+### BulkAction
+
+`const BulkAction Operation = "bulk-action"` · [Source](../../api/endpoints.go#L31)
+
+### BulkDelete
+
+`const BulkDelete Operation = "bulk-delete"` · [Source](../../api/endpoints.go#L33)
+
+### BulkForceDelete
+
+`const BulkForceDelete Operation = "bulk-force-delete"` · [Source](../../api/endpoints.go#L38)
+
+### BulkRestore
+
+`const BulkRestore Operation = "bulk-restore"` · [Source](../../api/endpoints.go#L37)
+
+### BulkUpdate
+
+`const BulkUpdate Operation = "bulk-update"` · [Source](../../api/endpoints.go#L32)
+
+### Compare
+
+`const Compare Operation = "compare"` · [Source](../../api/endpoints.go#L40)
+
 ### Create
 
-`const Create Operation = "create"` · [Source](../../api/api.go#L33)
+`const Create Operation = "create"` · [Source](../../api/api.go#L34)
+
+### CustomRead
+
+`const CustomRead Operation = "custom-read"` · [Source](../../api/endpoints.go#L42)
+
+### CustomUpdate
+
+`const CustomUpdate Operation = "custom-update"` · [Source](../../api/endpoints.go#L43)
 
 ### Delete
 
-`const Delete Operation = "delete"` · [Source](../../api/api.go#L35)
+`const Delete Operation = "delete"` · [Source](../../api/api.go#L36)
 
 ### Detail
 
-`const Detail Operation = "detail"` · [Source](../../api/api.go#L32)
+`const Detail Operation = "detail"` · [Source](../../api/api.go#L33)
+
+### ForceDelete
+
+`const ForceDelete Operation = "force-delete"` · [Source](../../api/endpoints.go#L36)
+
+### History
+
+`const History Operation = "history"` · [Source](../../api/endpoints.go#L39)
 
 ### List
 
-`const List Operation = "list"` · [Source](../../api/api.go#L31)
+`const List Operation = "list"` · [Source](../../api/api.go#L32)
+
+### RelationAttach
+
+`const RelationAttach Operation = "relation-attach"` · [Source](../../api/endpoints.go#L28)
+
+### RelationCreate
+
+`const RelationCreate Operation = "relation-create"` · [Source](../../api/endpoints.go#L26)
+
+### RelationDetach
+
+`const RelationDetach Operation = "relation-detach"` · [Source](../../api/endpoints.go#L29)
+
+### RelationList
+
+`const RelationList Operation = "relation-list"` · [Source](../../api/endpoints.go#L25)
+
+### RelationUpdate
+
+`const RelationUpdate Operation = "relation-update"` · [Source](../../api/endpoints.go#L27)
+
+### Restore
+
+`const Restore Operation = "restore"` · [Source](../../api/endpoints.go#L35)
+
+### RestoreVersion
+
+`const RestoreVersion Operation = "restore-version"` · [Source](../../api/endpoints.go#L41)
+
+### Trash
+
+`const Trash Operation = "trash"` · [Source](../../api/endpoints.go#L34)
 
 ### Update
 
-`const Update Operation = "update"` · [Source](../../api/api.go#L34)
+`const Update Operation = "update"` · [Source](../../api/api.go#L35)
 
 ## Variables
 
 ### ErrUnauthenticated
 
-`var ErrUnauthenticated error` · [Source](../../api/access.go#L19)
+`var ErrUnauthenticated error` · [Source](../../api/access.go#L20)
 
 ErrUnauthenticated signals missing, expired or rejected credentials.

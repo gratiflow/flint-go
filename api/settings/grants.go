@@ -152,22 +152,18 @@ func narrow[T comparable](current, allowed []T) []T {
 }
 
 func complete(grant *api.Restrictions) bool {
-	if grant.Disabled || len(grant.Operations) == 0 {
+	if len(grant.Operations) == 0 {
 		return false
 	}
 	for _, op := range grant.Operations {
 		switch op {
-		case api.List:
-			if grant.PageSize <= 0 || grant.Filters == nil || grant.Sorts == nil {
+		case api.List, api.Detail, api.Create, api.Update, api.Delete:
+		default:
+			if !op.Extended() {
 				return false
 			}
-		case api.Detail, api.Create, api.Update:
-		case api.Delete:
-			continue
-		default:
-			return false
 		}
-		if len(grant.Fields[op]) == 0 {
+		if !grant.Covers(op) {
 			return false
 		}
 	}

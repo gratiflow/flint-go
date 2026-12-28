@@ -108,6 +108,8 @@ func failure(err error) *web.Response {
 	status := http.StatusInternalServerError
 	var invalid *resource.ValidationError
 	var conflict *resource.ConflictError
+	var batchInvalid *resource.BatchEditValidationError
+	var batchConflict *resource.BatchEditConflictError
 	switch {
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
 		status = http.StatusUnauthorized
@@ -117,9 +119,10 @@ func failure(err error) *web.Response {
 		status = http.StatusNotFound
 	case errors.Is(err, resource.ErrInvalidQuery):
 		status = http.StatusBadRequest
-	case errors.As(err, &invalid):
+	case errors.As(err, &invalid), errors.As(err, &batchInvalid):
 		status = http.StatusUnprocessableEntity
-	case errors.As(err, &conflict):
+	case errors.As(err, &conflict), errors.As(err, &batchConflict), errors.Is(err, resource.ErrActionUnavailable),
+		errors.Is(err, resource.ErrInvalidConfirmation):
 		status = http.StatusConflict
 	}
 	// Resource errors may contain a complete current record or server-only data.
@@ -148,7 +151,7 @@ func (e endpoint) run(r *web.Request) (result, error) {
 		}
 		return result{status: http.StatusNoContent}, e.model.Delete(r.Context(), id, revision)
 	default:
-		return result{}, resource.ErrForbidden
+		return e.runEndpoint(r)
 	}
 }
 

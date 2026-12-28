@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 
+	audit "github.com/assurrussa/laravel-go-audit"
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
@@ -42,7 +43,10 @@ type Config struct {
 	Patches        []panelweb.ResourcePatch
 	UploadProfiles map[string]resource.Upload
 	Publications   []Publication
-	Settings       func(context.Context, string) (*Restrictions, error)
+	// Journal enables the host's audit journal for reads and writes on
+	// resources that declare history. External history uses its own source.
+	Journal  *audit.Journal
+	Settings func(context.Context, string) (*Restrictions, error)
 	// Grant supplies the immutable ceiling enrolled for this credential when
 	// the publication's live settings require one.
 	Grant func(ctx context.Context, name string, identity Identity) (*Restrictions, error)
@@ -63,6 +67,8 @@ type Publication struct {
 	Sorts    []string
 	PageSize int
 	Guest    []Operation
+	// Endpoints explicitly enable additional resource operations.
+	Endpoints []Endpoint
 	// HasCredentials recognizes additional credential sources on guest routes.
 	// Report presence even for malformed or empty values. Authorization always
 	// selects Authenticate, regardless of this callback's result.
@@ -115,6 +121,8 @@ type Server struct {
 }
 
 type endpoint struct {
+	ext         Endpoint
+	journal     *audit.Journal
 	operation   Operation
 	method      string
 	path        string
@@ -149,10 +157,17 @@ func New(cfg Config) (*Server, error) {
 			return nil, fmt.Errorf("api: publication %q: %w", p.Name, err)
 		}
 	}
+	if err := s.checkEndpointPaths(); err != nil {
+		return nil, err
+	}
 	return s, nil
 }
 
 func clone(p Publication) Publication {
+	p.Endpoints = slices.Clone(p.Endpoints)
+	for i := range p.Endpoints {
+		p.Endpoints[i].Fields = slices.Clone(p.Endpoints[i].Fields)
+	}
 	p.List, p.Detail = slices.Clone(p.List), slices.Clone(p.Detail)
 	p.Create, p.Update = slices.Clone(p.Create), slices.Clone(p.Update)
 	p.Filters, p.Sorts = slices.Clone(p.Filters), slices.Clone(p.Sorts)
@@ -170,19 +185,29 @@ func (s *Server) add(cfg Config, m laravelmodel.Compiled, p Publication) error {
 	if err := validateWrites(m.Definition(), p); err != nil {
 		return err
 	}
-	if p.List == nil && (p.PageSize != 0 || p.Sorts != nil || p.Filters != nil) {
+	paged := slices.ContainsFunc(p.Endpoints, Endpoint.Paged)
+	if p.List == nil && (p.Sorts != nil || p.Filters != nil || p.PageSize != 0 && !paged) {
 		return errors.New("query options require list fields")
 	}
 	var plan laravelmodel.ReadPlan
 	if p.List != nil || p.Detail != nil {
-		read, err := laravelmodel.CompileAPIRead(m, p.spec())
+		spec := p.spec()
+		if p.List == nil {
+			spec.PageSize = 0
+		}
+		read, err := laravelmodel.CompileAPIRead(m, spec)
 		if err != nil {
 			return err
 		}
 		plan = read
-		p.PageSize = plan.Catalog().PageSize
+		if p.List != nil {
+			p.PageSize = plan.Catalog().PageSize
+		}
 	}
-	base := endpoint{model: m, plan: plan, publication: p, settings: cfg.Settings, grant: cfg.Grant}
+	if err := normalizeLimit(&p); err != nil {
+		return err
+	}
+	base := endpoint{model: m, plan: plan, publication: p, settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal}
 	var operations []Operation
 	for _, route := range []struct {
 		op      Operation
@@ -205,6 +230,17 @@ func (s *Server) add(cfg Config, m laravelmodel.Compiled, p Publication) error {
 		operations = append(operations, route.op)
 		base.operation, base.method, base.path = route.op, route.method, route.path
 		s.routes = append(s.routes, base)
+	}
+	for _, extra := range p.Endpoints {
+		route, err := base.extended(extra)
+		if err != nil {
+			return err
+		}
+		if slices.Contains(operations, route.operation) {
+			return fmt.Errorf("duplicate operation %q", route.operation)
+		}
+		operations = append(operations, route.operation)
+		s.routes = append(s.routes, route)
 	}
 	if len(operations) == 0 {
 		return errors.New("no operations")

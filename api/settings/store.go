@@ -149,9 +149,19 @@ func effective(e entry, r row[defaultPrefix]) *api.Restrictions {
 		},
 		Filters: keys(Filters), Sorts: keys(Sorts), PageSize: min(e.pageSize, int(r.PageSize)),
 	}
-	for _, key := range keys(Operations) {
-		op := api.Operation(key)
-		if op != api.Delete && len(limits.Fields[op]) == 0 || op == api.List && limits.PageSize <= 0 {
+	for _, op := range e.operations {
+		key := string(op)
+		if fields := e.endpointFields[op]; fields != nil {
+			limits.Fields[op] = []string{}
+			for _, field := range fields {
+				if slices.Contains(stored[Operations], endpointOption(op, field)) {
+					limits.Fields[op] = append(limits.Fields[op], field)
+				}
+			}
+		} else if !slices.Contains(stored[Operations], key) {
+			continue
+		}
+		if op != api.Delete && len(limits.Fields[op]) == 0 || op.Paged() && limits.PageSize <= 0 {
 			continue
 		}
 		limits.Operations = append(limits.Operations, op)

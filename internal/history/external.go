@@ -101,7 +101,7 @@ func (v View) redactedKeys(keys ...[]string) View {
 	return v
 }
 
-func (v View) listExternal(ctx context.Context, rawCursor string) (Page, error) {
+func (v View) listExternal(ctx context.Context, rawCursor string, limit int, strict bool) (Page, error) {
 	if err := validateOpaqueToken(rawCursor, true); err != nil {
 		return Page{}, err
 	}
@@ -110,12 +110,15 @@ func (v View) listExternal(ctx context.Context, rawCursor string) (Page, error) 
 		RecordID: v.subject.RecordID,
 		Scope:    v.access.Scope,
 		Cursor:   rawCursor,
-		Limit:    defaultHistoryPageLimit,
+		Limit:    limit,
 	})
 	if err != nil {
 		return Page{}, err
 	}
 	entries := extPage.Entries
+	if strict && len(entries) > limit {
+		return Page{}, errors.New("external history source exceeded the requested page size")
+	}
 	if len(entries) > maxExternalPageLimit {
 		entries = entries[:maxExternalPageLimit]
 	}
@@ -183,7 +186,7 @@ func (v View) findExternalVersion(
 	if err != nil {
 		return laravelmodel.ExternalHistoryEntry{}, nil, err
 	}
-	if e.Scope != v.access.Scope || e.After == nil || externalSnapshotTooLarge(e) {
+	if e.ID != id || e.Scope != v.access.Scope || e.After == nil || externalSnapshotTooLarge(e) {
 		if requireComplete {
 			return laravelmodel.ExternalHistoryEntry{}, nil, resource.ErrForbidden
 		}

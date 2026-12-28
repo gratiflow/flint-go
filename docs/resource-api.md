@@ -259,6 +259,71 @@ Require active access tokens with `token_type=Bearer`, `iss`, `sub`, `client_id`
 
 To disable delegation remove these authenticators, publications and issuer routes. Retain the ledger. Revoke unwanted connections before re-enabling. Personal tokens and service keys work independently.
 
+## Relations, actions and custom operations
+
+Use `api.Publication.Endpoints` to expose specific operations independently of CRUD. For example, register an order model with a revision, an `approve` action that writes `status` and allows bulk use, and an editable `items` relation manager pointing at a second registered model. Supply the publication to `api.New` and check each operation in `Authorize`. Use `approve.Operation()` for the exact permission `action.approve`. The same name is used by `Guest`, the live settings, grants and caches. Grant `bulk-action.approve` separately.
+
+```go
+approve := api.Endpoint{Kind: api.Action, Key: "approve", Fields: []string{"status"}}
+orders := api.Publication{
+    Name: "orders", Resource: "orders", Path: "/orders", PageSize: 20,
+    Authenticate: verifyOrderClient,
+    Authorize: authorizeOrderOperation,
+    Endpoints: []api.Endpoint{
+        approve,
+        {Kind: api.BulkAction, Key: "approve", Fields: []string{"status"}},
+        {Kind: api.RelationList, Key: "items", Fields: []string{"id", "quantity"}},
+        {Kind: api.RelationUpdate, Key: "items", Fields: []string{"quantity"}},
+        {Kind: api.CustomRead, Key: "summary", Fields: []string{"name"},
+            Handle: func(_ context.Context, row api.Record) (map[string]any, error) {
+                return row.Values, nil
+            }},
+    },
+}
+```
+
+The paths below use the default Laravel API prefix. Each route requires its own declaration. Set `Key` only for a named manager, action or custom operation. A key is part of the permission, so use a new one when its meaning changes. For mutations send JSON, with a revision as a string or a quoted `If-Match` for a single record. Reload the affected record on 409.
+
+| Declaration and request | Contract |
+| --- | --- |
+| `RelationList` · `GET /api/orders/7/-/relation-list.items` | Accepts `page`, `pageSize` and `fields`. Returns only visible linked rows. For a versioned target, `revisions` aligns with `items`. |
+| `RelationCreate` · `POST /api/orders/7/-/relation-create.items` | Send `{"values":{"quantity":3}}`. The manager supplies the parent key. |
+| `RelationUpdate` · `PATCH /api/orders/7/-/relation-update.items/82` | Send `{"revision":"4","values":{"quantity":5}}`. The revision belongs to the child. Both resource policies apply. |
+| `RelationAttach` and `RelationDetach` · `POST /api/orders/7/-/relation-attach.tags/9` or `relation-detach.tags/9` | For an explicitly allowed many-to-many pair send `{"revision":"2","childRevision":"1"}`. The link has its own lifecycle. Neither model is deleted. |
+| `Action` · `POST /api/orders/7/-/action.approve` | Send `{"revision":"2","confirmed":true}`. Supply `values` for an action form. Declare all registered output fields. A single effect-only action takes no output fields. The response contains a count and record references. |
+| `CustomRead` · `GET /api/orders/7/-/custom-read.summary` | The host receives a projected record and may return a subset of its visible keys. |
+| `CustomUpdate` · `PATCH /api/orders/7/-/custom-update.normalize` | Supply a revision and optional `values`. The handler receives the locked projection and proposed `Input`. Return a nonempty patch of visible, writable fields. The model validates and saves it. |
+
+Choose the built-in action executor for registered actions. To implement a different command, supply a `Handle` function on `CustomRead` or `CustomUpdate`. Handlers run after admission and row checks. Treat them as trusted code. Keep them retry-safe, avoid external side effects inside the transaction and never put sensitive data under an allowed key. See the [HTTP command tests](../api/commands_test.go) and [relation tests](../api/relations_test.go).
+
+## Bulk operations and trash
+
+Each endpoint can work without a list page. `PageSize` limits one page or selection and defaults to 25. Use distinct, revisioned IDs. Mutations check every target and roll back the whole database change on failure. The host remains responsible for external effects. Use `POST` with this payload for `/api/orders/-/bulk-action.approve`, `bulk-delete`, `bulk-restore` or `bulk-force-delete`. For `BulkAction`, the registered action must allow bulk writes. Effect-only actions cannot run as a batch.
+
+```json
+{"confirmed":true,"records":[{"id":"7","revision":"2"},{"id":"9","revision":"4"}]}
+```
+
+For `BulkUpdate` send the same selection and a common `values` patch to `POST /api/orders/-/bulk-update`. Declare only the fields this endpoint may edit. Each write uses the resource's validation and lifecycle. `BulkDelete` deletes ordinary records and uses the resource's bulk trash policy for soft-deleted models.
+
+- `Trash` reads deleted records at `GET /api/orders/-/trash` with an explicit field list. It uses normal row and field policies. Versioned records include a parallel `revisions` array.
+- `Restore` accepts `POST /api/orders/7/-/restore` with `{"revision":"3"}`.
+- `ForceDelete` requires an independent permanent deletion policy and `DELETE /api/orders/7/-/force-delete` with `If-Match: "3"`. Enable the matching model flags for each bulk trash operation. See the [trash lifecycle tests](../api/trash_test.go).
+
+## History, comparison and restoration
+
+History returns at most 20 entries per request. A smaller `PageSize` from the publication, live settings or credential also applies. The external source must respect `Query.Limit`. Returning extra entries fails the request because truncating an opaque page would skip entries.
+
+Configure history on the model and pass the host journal in `api.Config.Journal` for built-in history. Supply it in each writer process. For external history, configure the model's source. Comparing or restoring an external version requires a version finder. Select fields independently for each endpoint. Masked fields cannot be declared. The API also applies current record and field permissions.
+
+| Endpoint | Request |
+| --- | --- |
+| `History` | `GET /api/orders/7/-/history` returns entries, projected changes and a continuation cursor when available. Pass it as `cursor`. |
+| `Compare` | `GET /api/orders/7/-/compare?from=11&to=12` compares two visible versions by entry ID. Treat IDs as opaque strings. |
+| `RestoreVersion` | `POST /api/orders/7/-/restore-version` with `{"version":"11","revision":"4","fields":["name"]}` restores only explicitly selected fields. Both history and current write policies apply. |
+
+For managed endpoints, select `operation:field` pairs in **Allowed operations**, or the operation name alone for a fieldless command. Removing the last field blocks access. Registering a new endpoint does not add it to existing managed grants. See [journal and external history tests](../api/history_test.go) and [managed endpoint settings](../api/settings/README.md).
+
 ## Manage publications from the panel
 
 For code-only configuration, omit `Settings`. To allow live editing, import `github.com/gratiflow/flint-go/api/settings` and pass the same declarations to both processes.
