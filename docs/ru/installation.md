@@ -1,12 +1,13 @@
 # Установка и быстрый старт
 
-Руководство рассчитано на предрелизный кандидат Flint `v1.0.0-rc.1`, Go `1.27.5` и
-Laravel Go `v0.7.0` (актуальная ветка `main` / `v1.0.0-rc.2`). Выберите подходящий сценарий старта:
+Команды установки рассчитаны на опубликованный Flint `v1.0.0-rc.1` и Laravel Go
+`v0.5.0`. В ветке `main` готовится [RC.2](upgrading.md) на Laravel Go `v0.7.0`.
+До публикации его можно [запустить из исходников](#локальный-предпросмотр-из-репозитория).
 
 | Компонент | Проверенная версия |
 | --- | --- |
 | Go | `1.27.5` |
-| Laravel Go (`go.laravel.com`) | `v0.7.0` |
+| Laravel Go (`go.laravel.com`) | `v0.5.0` |
 | Node.js (для кастомного клиента) | `24` |
 | Vite (для кастомного клиента) | `8` (`^8.0.0`) |
 
@@ -52,10 +53,23 @@ make minimal-vue
 ## Новый проект без логина на сайте
 
 За пять минут вы запустите панель с независимым входом на локальной базе SQLite.
-В примере используются Go 1.27.5 и шаблон Laravel Go `v0.7.0`.
+Выберите **один** шаблон. Для опубликованного RC.1 используйте
+[Laravel Go v0.5.0](https://github.com/laravel/go/tree/v0.5.0).
+
+```sh
+git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
+```
+
+Для RC.2 после его публикации используйте [Laravel Go v0.7.0](https://github.com/laravel/go/tree/v0.7.0).
+Этот шаблон уже использует проверка `make test-first-login` в ветке `main`.
 
 ```sh
 git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git shop
+```
+
+Продолжите настройку выбранного шаблона.
+
+```sh
 cd shop
 cp .env.example .env
 ```
@@ -90,7 +104,10 @@ go mod tidy
 go run . key:generate
 ```
 
-Установите модули Flint и `flint-go-assets` в каталоге проекта.
+Команды ниже устанавливают RC.1 с готовыми клиентами React и Vue на Laravel Go
+`v0.5.0`. Для Laravel Go `v0.7.0` после публикации RC.2 укажите `@v1.0.0-rc.2`
+в **обеих** командах `go get`. До публикации воспользуйтесь
+[предпросмотром из исходников](#локальный-предпросмотр-из-репозитория).
 
 ```sh
 go get github.com/gratiflow/flint-go@v1.0.0-rc.1
@@ -98,10 +115,9 @@ go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Ожидаемые версии: `github.com/gratiflow/flint-go v1.0.0-rc.1` и
-`go.laravel.com v0.7.0` (на шаблоне `v0.5.0` — `v0.5.0`). Опциональные адаптеры (GoUploads, MediaResizer, MCP,
-Analytics, AuthHub, OIDC, NotifyHub, Locks) устанавливаются отдельно на теге
-`v0.1.0-rc.1` ([подробнее об интеграциях](integrations.md)).
+Для RC.1 команда `go list` должна показать `github.com/gratiflow/flint-go v1.0.0-rc.1`
+и `go.laravel.com v0.5.0`. Установите только нужные [адаптеры](integrations.md)
+версии `v0.1.0-rc.1` для RC.1 или `v0.1.0-rc.2` для RC.2 после его публикации.
 
 ### Регистрация панели с независимым входом
 
@@ -207,18 +223,23 @@ npm run dev
 ```
 
 Для Vue передайте `--client=vue` (после подключения Flint та же команда доступна
-через `go run . flint:install --client=vue --ui`). В режиме `APP_ENV=local`
-передайте в `flint.Config` поле `Vite: vite.New("flint-ui/react")` — Flint
-автоматически подхватит активный Vite dev-сервер с HMR без предварительной
-сборки `dist/`. Перед деплоем выполните:
+через `go run . flint:install --client=vue --ui`). Для RC.1 проверьте версию SDK
+в `package.json` — `@gratiflow/flint-react@1.0.0-rc.1` или `@gratiflow/flint-vue@1.0.0-rc.1`.
+После публикации и установки RC.2 используйте `@gratiflow/flint-react@1.0.0-rc.2`
+или `@gratiflow/flint-vue@1.0.0-rc.2`.
+
+В режиме `APP_ENV=local` укажите в `flint.Config` поле
+`Vite: vite.New("flint-ui/react")` для React или `Vite: vite.New("flint-ui/vue")`
+для Vue. Flint подхватит активный Vite dev-сервер с HMR без предварительной
+сборки `dist/`. Перед деплоем проверьте типы и соберите клиент в его каталоге.
 
 ```sh
 npm run typecheck:extensions
 npm run build
 ```
 
-Передайте собранный `dist/` в `Config.ClientFS` (через `os.DirFS` или
-`embed.FS`) и проверьте готовность к продакшену:
+Вернитесь в корень приложения. Передайте собранный `dist/` в `Config.ClientFS`
+(через `os.DirFS` или `embed.FS`) и проверьте готовность к запуску.
 
 ```sh
 go run . migrate
@@ -233,4 +254,4 @@ go run . flint:doctor --strict --json
 | Редирект на несуществующий `/login` | Не указан `Config.LoginURL` | Задайте маршрут входа вашего сайта в `LoginURL`. |
 | Авторизованный пользователь видит 403 | Политика `Authorize` отклонила `flint.Principal` | Проверьте `Namespace`, `Subject` и проверку роли сотрудника в политике хоста. |
 | `flint:admin:create is unavailable` | Включён режим логина хоста | Войдите через сайт или подключите `adminauth.Module()` и прогоните миграции. |
-| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | Обновите `@gratiflow/flint-{react,vue}@1.0.0-rc.1` (`@next` для предрелизов) и пересоберите `dist/`. |
+| Ошибка старта с кастомным клиентом | В `flint-manifest.json` нет нужной страницы или редактора | [Установите SDK для вашей версии Flint](upgrading.md) и пересоберите `dist/`. |

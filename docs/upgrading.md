@@ -20,9 +20,9 @@ backup before modifying dependencies.
 | Published RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
 | Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
-## Optional Resource API modules after the RC.2 candidate
+## Optional Resource API modules
 
-The [Resource API](resource-api.md) is opt-in on the development branch.
+In RC.2, you can opt into the [Resource API](resource-api.md).
 Updating a host alone installs no publications or OAuth endpoints. Keep the
 Laravel Go session model, token middleware and personal token table in place.
 Apply migrations only for the modules you register. Configure identical
@@ -38,22 +38,46 @@ in managed publications and enroll a new credential if a caller needs more
 access. Existing grants keep their ceilings. External history sources must
 respect `Query.Limit` and return the requested version ID from `Find`.
 
-Use private storage for uploads and downloads, and a revision column for
-uploads and detachments. Before
-enabling import writes, migrate the journal and import receipts on the model's
-writer and review relation lookup permissions. In the panel and the API,
-`Import.Unique` now uses batched `WHERE IN` lookups. Existing declarations
-still compile. Unrelated hidden records no longer prevent a preview, apply
-or receipt replay. If disclosing a match would be sensitive, deny the
-comparison before lookup with `AuthorizeFields` or `Import.Authorize`.
+If you used an earlier development build, omit `revision` on create. Include
+a revision on updates, for example `{"values":{"stock":3},"revision":"7"}`,
+and use a quoted `If-Match: "7"` for deletion. Send one JSON content type
+and use the declared field names exactly once.
+
+If you rely on MFA, review existing administrator tokens and MCP keys.
+Revoke and reissue credentials if you cannot confirm how they were issued.
+With Access, revoking administrator tokens requires `apitokens.AdminRevoke`.
+Without Access, allow `apitokens.ActionRevoke` in `ManagementConfig.Authorize`.
+An owner's tokens also require owner status or explicit permission from
+`AuthorizeOwnerRevoke`. Keep the same policy when retrying a
+[service key rotation](resource-api.md#rotate-service-keys-and-recover-interrupted-operations).
+
+Use private storage for file transfers and a revision column for uploads
+and detachments. Migrate the journal and import receipts on the model's
+writer. If guests and `BindAccess` callers share an API with a custom panel
+prefix, run `operations.ImportMigrations` for both the default prefix
+(`""`) and the panel prefix. Review relation lookup permissions.
+
+`Import.Unique` uses batched `WHERE IN` lookups. Declare `Unique` fields
+when using `UniqueScope` or `UniqueResolver`. Remove unused callbacks.
+Check read access to all compared fields, including unchanged values.
+Unrelated hidden records no longer block imports. If disclosing a match
+would be sensitive, deny the comparison before lookup with
+`AuthorizeFields` or `Import.Authorize`.
 Review [host lookups and index requirements](actions-and-data.md#import-performance).
 
-Guest imports and jobs require
-a trusted `Publication.GuestID`. Only background operations need a worker.
-If using `api/jobstore`, register its migration, share the application key
-and configure the same durable queue in both processes. Custom authorization
-caches must bypass stored decisions when `api.RequiresFreshDecision(ctx)`
-is true. See [background operations](resource-api.md#background-operations).
+Guest imports and jobs require a trusted `Publication.GuestID`. When
+`api.RequiresFreshDecision(ctx)` returns true, bypass cached decisions.
+For [background operations](resource-api.md#background-operations) with
+native delivery, configure the same durable queues in both processes and
+run a worker for every selected queue. For `api/jobstore`, register the
+migration and share the application key. Update all workers and schedulers
+together before sending queue options. Workers still accept ID-only messages.
+
+Schedule `RedispatchJobs` for recovery. By default the built-in store
+allows one retry after 30 seconds for a temporary failure before the handler
+starts. Set `Jobs.Retry.Tries` to 1 to disable that retry. A store without
+`JobDeferrer` must wait for the six-minute lease to expire and the next
+scheduler pass.
 
 ## Record the running version
 
@@ -211,18 +235,18 @@ the full command list and breaking-change migration notes.
 
 ## Update the Go modules
 
-1. Upgrade `go.laravel.com` to `v0.5.0`, then update Flint and `flint-go-assets`
-   together (keep versions aligned on `v1.0.0-rc.1`):
+1. The commands below install published RC.1. To upgrade to RC.2 after
+   publication, use `@v0.7.0` for Laravel Go and `@v1.0.0-rc.2` for both Flint
+   modules.
    ```sh
    go get go.laravel.com@v0.5.0
    go get github.com/gratiflow/flint-go@v1.0.0-rc.1
    go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
    ```
-   For `v1.0.0-rc.2+`, replace `@v0.5.0` / `@v1.0.0-rc.1` with `@v0.7.0` /
-   `@v1.0.0-rc.2` (use `@v1.0.0` only after stable promotion).
-2. Update any [optional adapters](integrations.md#install-matching-versions)
-   used by your application to `v0.1.0-rc.1` (including `authhub`, `notifyhub`,
-   `oidc` and `locks` if migrating from older root imports).
+2. Update the [optional adapters](integrations.md#install-matching-versions)
+   your application uses to `v0.1.0-rc.1` for RC.1 or `v0.1.0-rc.2` for RC.2
+   after publication. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
 4. Compile and run your application test suite.
@@ -242,13 +266,11 @@ coexist with existing `flint.Route` declarations and `flint.CRUD(...)`. Note:
 Skip this section if you use prebuilt `flint-go-assets/{react,vue}`. For
 standalone components, see [React and Vue components](ui-components.md#update-a-standalone-package).
 
-Flint publishes compiled ESM + `.d.ts` SDK packages to npm
-(`@gratiflow/flint-react` and `@gratiflow/flint-vue`, pre-release tag
-`1.0.0-rc.1` on the `next` dist-tag; `--tag latest` is reserved for stable
-`v1.0.0`) with relaxed SemVer peer ranges (`vite: ^8.0.0`) and local Vite HMR
-(`npm run dev`). Use `flint:upgrade` to detect legacy `file:flint-sdk.tgz`
-references and apply safe updates automatically, and move headless controller
-and write-engine imports to `/controllers`:
+Flint publishes React and Vue SDKs as compiled ESM with TypeScript declarations
+and Vite HMR support (`vite: ^8.0.0`). `flint:upgrade --apply` replaces a legacy
+`file:flint-sdk.tgz` dependency with the npm package. Pin the SDK to the same
+version as Flint. The `next` tag can move to a later candidate. Move headless
+controller and write-engine imports to `/controllers`.
 
 ```tsx
 // Moved from '@gratiflow/flint-react' root to '/controllers'
@@ -257,43 +279,42 @@ import { createWriteState, type WriteEngine } from '@gratiflow/flint-react/contr
 
 If you used `computeChartGeometry`, `defaultChartValueFormat`, or
 `ChartGeometry` directly from `@gratiflow/flint-{react,vue}`, import them
-from `@gratiflow/flint-react-components/ui` (or `vue-components/ui`) instead.
+from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components/ui`) instead.
 
 ```sh
-go run . flint:upgrade --apply
+go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install @gratiflow/flint-react@1.0.0-rc.1
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.1
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.1`. Keep your
-`vite.config.ts` and custom pages/fields/widgets; you can enable
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.1`.
+Once RC.2 is published and installed, use `@gratiflow/flint-react@1.0.0-rc.2`
+or `@gratiflow/flint-vue@1.0.0-rc.2`. If you import a components package
+directly, pin it to the same version.
+
+Keep your `vite.config.ts` and custom pages, fields and widgets. You can enable
 `fieldsDir: './fields'`, `cellsDir: './cells'`, and `widgetsDir: './widgets'` in
 `flintBuild` for automatic discovery alongside `pagesDir`. Deploy the complete
 `dist` directory alongside the upgraded Go binary.
 
 ## Automated upgrade matrix policy (`upgradeFrom`)
 
-The `upgradeFrom` list in `testdata/release/versions.json` accepts stable tags
-of the same major release only. It stays empty until the first stable release.
-The default local matrix currently starts at commit `129df100`.
-
-After a candidate tag is published, fetch its tag and run the following from a
-later checkout of the same series. This separate rehearsal uses the local Git
-tag and builds the two SDK versions independently.
+The `upgradeFrom` list in `testdata/release/versions.json` accepts only earlier
+stable tags of the same major version. While the list is empty, the following
+command checks the upgrade from commit `129df100` to `HEAD` on SQLite,
+PostgreSQL and MySQL.
 
 ```sh
-make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.1
+make test-upgrade-matrix
 ```
 
-The source must be a `v1.0.0-rc.1` or later candidate and an ancestor of the
-target. The target must be a newer `v1.0.0` candidate or stable `v1.0.0`. A
-tagged target selects its SDK. For an untagged checkout the default is the
-stable SDK pin. Set `FLINT_CANDIDATE_RC` and `FLINT_SDK_VERSION` to the
-**target** candidate when testing a later local RC. Clear both overrides for a
-stable target. This exercise does not add a stable support guarantee or verify
-publication.
+Do not set `FLINT_TEST_UPGRADE_FROM` to the RC.1 or RC.2 tag. The separate
+rehearsal from a candidate tag accepts sources starting at `v1.0.0-rc.3`.
+The source commit must be an ancestor of a newer candidate of the same series
+or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
+or verify publication.
 
 ## Verify before switching traffic
 

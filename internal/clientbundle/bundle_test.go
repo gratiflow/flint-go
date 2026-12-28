@@ -62,6 +62,22 @@ func TestMissingRegistrationIdentifiesClientRegistry(t *testing.T) {
 	}
 }
 
+func TestMissingBuiltInPageDoesNotSuggestDiscovery(t *testing.T) {
+	t.Parallel()
+	var bundle clientbundle.Bundle
+	err := bundle.Check(clientbundle.Requirements{Pages: map[string]string{"Flint/Settings/ServiceKeys": "app.keys"}})
+	if err == nil || strings.Contains(err.Error(), "pagesDir") {
+		t.Fatalf("unexpected built-in page diagnostic: %v", err)
+	}
+	for _, part := range []string{
+		`app.keys requires page "Flint/Settings/ServiceKeys" in the selected client`, "SDK", "built-in pages", "rebuild",
+	} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("missing %q in diagnostic %v", part, err)
+		}
+	}
+}
+
 func TestSlugEditorCapability(t *testing.T) {
 	t.Parallel()
 	slug := fields.Slug("address", "Address", fields.SlugFrom("title"))

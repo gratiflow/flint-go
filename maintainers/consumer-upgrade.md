@@ -123,14 +123,18 @@ a modified bundle or changes to host code on their own, run
 
 Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
-builds the shop above from two trusted commits. It defaults to `HEAD` and
-the most recent stable version listed in [versions.json](../testdata/release/versions.json).
-Before the first stable release, its default source is `129df100`. Commit the candidate first. The source
-revision needs the directory fixture, section editor and queued CSV export.
+builds the shop above from two trusted commits. The target defaults to
+`HEAD`, so commit the candidate first. For RC.2 the default source is
+the compatibility baseline `129df100`. It predates the published RC.1 tag.
+Once there is a stable predecessor, the
+matrix defaults to the latest supported stable release in
+[versions.json](../testdata/release/versions.json).
+The source revision needs the directory fixture, section editor and queued CSV export.
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 
 ```sh
-make test-upgrade-matrix
+FLINT_SDK_VERSION=1.0.0-rc.2 FLINT_CANDIDATE_RC=2 \
+  make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=129df100 FLINT_TEST_UPGRADE_TO=HEAD
 
 # Also exercise the last pre-feature checkout.
 FLINT_TEST_UPGRADE_FROM=d990e2b7 FLINT_TEST_UPGRADE_TO=HEAD make test-upgrade-matrix
@@ -141,20 +145,15 @@ sh scripts/test-upgrade.sh --matrix postgres
 sh scripts/test-upgrade.sh --matrix mysql
 ```
 
-For the separate RC migration rehearsal, first fetch the published source
-tag. From a later candidate checkout, select its **target** SDK and RC number.
-For example, when testing RC.4 against RC.3, run
-
-```sh
-FLINT_SDK_VERSION=1.0.0-rc.1 FLINT_CANDIDATE_RC=1 \
-  make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3
-```
-
-For a stable target, unset both overrides. Set `FLINT_TEST_UPGRADE_TO` to an
-exact local release tag to select a tagged target instead of HEAD.
-The source must be RC.3 or later in the 1.0.0 series and an ancestor of
-the target. The harness builds and checks each SDK separately, even if the
-UI trees match. Only stable releases belong in `upgradeFrom`.
+The separate [tagged RC migration](../scripts/release_policy.py) applies
+only to future upgrades from `v1.0.0-rc.3` or later in the same series.
+Its source tag must be an ancestor of a newer RC or the stable release.
+For that rehearsal, fetch the source tag and pass it as
+`FLINT_TEST_UPGRADE_FROM`. Set `FLINT_SDK_VERSION` and `FLINT_CANDIDATE_RC`
+to match the target RC, or unset both for a stable target. To test a tagged
+target, set `FLINT_TEST_UPGRADE_TO` to the exact local tag. The harness
+builds and checks each SDK separately, even if the UI trees match.
+Only stable releases belong in `upgradeFrom`.
 
 Each engine runs React and Vue against separate databases and file stores.
 The harness creates private SQLite files or fresh Docker containers with
@@ -262,13 +261,16 @@ It packages the old Go module and compiles the original shop and warehouse
 models and policies against the current Flint release fixture. Both use the
 current Starter test bootstrap and fresh SQLite databases.
 
-For each client the runner calls `flint:prepare-ui` in the existing project.
-The command must deliver the selected SDK and preserve the entry point, Vite
-configuration, package manifest and lockfile. The test adds a host-specific
-attribute in the original entry point and checks it in the upgraded browser.
-The runner also damages its temporary SDK and restores it with
-`go run github.com/gratiflow/flint-go/cmd/flint-ui -client vue` (or `react`)
-from the host project. This recovery command works before the host boots.
+For each client the runner calls `flint:prepare-ui` in the existing project,
+then runs `go run github.com/gratiflow/flint-go/cmd/flint-ui -client vue`
+(or `react`) without booting the host. After each command it checks that the
+host's source files, Vite and TypeScript configuration, package manifest and
+lockfile are unchanged. The test adds a host-specific attribute to the original
+entry point and checks it in the upgraded browser.
+
+The runner then copies the candidate SDK archive into the fixture as
+`flint-sdk.tgz` and compares the two files. In a published installation
+the host gets the SDK from npm.
 For an older client, adopt the new scaffold's [extension check](../docs/modules-and-slots.md#check-installed-extensions)
 and [match its Vite peer](../docs/upgrading.md#refresh-an-existing-custom-client) in the host's own `package.json`. Check any existing
 `tsconfig.json` against the matching [React](../ui/scaffold/react/tsconfig.json)

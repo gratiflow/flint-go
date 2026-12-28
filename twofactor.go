@@ -2,7 +2,6 @@ package flint
 
 import (
 	"errors"
-	"fmt"
 	"slices"
 
 	"go.laravel.com/auth"
@@ -126,12 +125,5 @@ func compileHostTwoFactorBefore(ctx *compileContext) error {
 }
 
 func compileHostTwoFactorAfter(ctx *compileContext) error {
-	if !ctx.bundle.DevHMR {
-		for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
-			if !slices.Contains(ctx.bundle.Pages, page) {
-				return fmt.Errorf("flint: TwoFactor requires page %q in the selected client", page)
-			}
-		}
-	}
-	return nil
+	return ctx.bundle.RequirePages("flint: TwoFactor", modadminauth.AccountSecurityPage, modadminauth.GuestPage)
 }

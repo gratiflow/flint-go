@@ -8,6 +8,11 @@ Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.7.0
 
 ### Highlights
 
+- **Stateless Resource API & independent administrator tokens.** Added `api.New` and `api.Publication` to expose selected CRUD operations and fields through Laravel Go with or without a panel. Optional `api/settings` lets operators narrow access per publication. `apitokens.IndependentModule` and `flint.WithIndependentAPITokens` let independent administrators issue expiring, scoped tokens stored separately from host user tokens. Starter demonstrates both login modes at `GET /api/catalog/sellers`.
+- **Service keys & OAuth delegation.** Added `api/keystore` and `api/servicekeys` for integration clients, with React and Vue settings screens and key rotation that rolls back on confirmation timeout by default. Added `api/delegation` for user consent with authorization code and PKCE S256, or verification through an external provider via token introspection.
+- **Resource operations over REST.** Added `Publication.Endpoints` for relations, actions, custom commands, bulk edits, trash, history comparison and restoration. Hosts can also enable private file uploads, downloads and detachment, CSV and XLSX export, import preview and confirmed apply, and durable background jobs with status and result endpoints.
+- **Import checks & batched queries.** In the panel and API, `Import.Unique` now looks up candidate values after `BeforeSave` in batches. Unrelated hidden rows no longer block imports. Added `UniqueScope` and `UniqueResolver` for host lookups. Batched REST selections, service key reads and publication seeding. REST lists now fetch an extra row for `hasNext` and skip the count query even when the panel uses counted pagination.
+- **Pull request checks.** Pull requests to `main` now run only the lightweight Go unit tests in `make test-ci`. The full development and release checks remain local under `make check` and `make verify-release`.
 - **Panel presets & onboarding (`BaseModules` / `FullModules`).** Added `flint.BaseModules(opts...)` (new default preset for `flint:install --preset=minimal|base|full`) and `flint.FullModules(opts...)` with granular `Without*` opt-outs, explicit `WithAppearancePolicy` (keeping global branding read-only in `BaseModules` without `Access` until opted in), fixed `flint:install --preset=full --auth=host` scaffolding (`WithAccess` + `panel.Run` + `flint:admin:access:bootstrap`), one-line `flint.WithSQLInspector(...)` (`flint.inspector.view`, `flint.inspector.debug`), idempotent `panel.InstallOptions(&options)`, Null-Object `telemetry.Observer` (`Config.Observer`), `flint.ConfigureTrustedProxies` (`ProxyOff`, `ProxyExplicit`, `ProxyDokploy`), `flint.Config.DisableHomeLink`, `flint.RelocateNavigation`, and brand asset routes scoped under `<BasePath>/_brand/{light,dark}`.
 - **Expanded `flint:doctor` & extension checks.** Added feature-availability diagnostics, explicit `flint.operations` worker/maintenance checks, expected SSO callback URLs, HTTPS/`APP_URL` checks, SQL Inspector listener verification, `Module.DoctorChecks`, additive `Contract = 9` client capability guards for new RC.2 UI features, and `resource.UploadDoctorChecker` (used by `integrations/gouploads` to inspect tables and `files_slug_idx` uniqueness without importing the adapter into core).
 - **Granular `Access` permissions, starter roles, `PasswordHasher` & Access UI.** Added `access.AdministratorsView`, `access.AdministratorsCreate`, `access.AdministratorsUpdate`, `access.AdministratorsDelete`, `access.AssignmentsManage`, `access.RolesView`, and `access.RolesManage` with privilege-escalation guards across SQL write locks, trash/restore, and invitation workflows; opt-in `SeedStarterRoles` (`administrator`, `editor`, `viewer`) across all four bootstrap paths; opt-in `adminauth.PasswordHasher` (`NewPasswordHasher`, `PasswordHasherFromEnv` via `FLINT_PASSWORD_HASH=bcrypt|argon2id`) verifying both bcrypt and PHC Argon2id with transparent rehash on login; role permission templates, inline `DisplayName` updates for non-owners, and inline role-member management in React and Vue.
@@ -20,6 +25,12 @@ Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.7.0
 
 ### Fixed
 
+- Independent administrator tokens and MCP keys use the factors confirmed at issuance. Panel owners' administrator tokens now have a separate revocation policy.
+- OAuth closes incomplete consent attempts and revokes the linked live grant when a repeated code exchange passes the client, redirect URI and PKCE checks. Guest reads, job status and results follow current operation permissions.
+- REST writes validate the JSON body and revision before mutation. Bulk writes check every selected record and relation before the first write hook.
+- Import checks respect PostgreSQL `citext`, MariaDB collations and nullable embedded fields. Concurrent publication setup preserves operator changes on MySQL.
+- API tokens, MCP keys and service keys share an inline one-time display in React and Vue. A rotation replay must request the same effective policy.
+- The local release report checks publication browser tests, the Starter token upgrade and the required public packages.
 - Fixed dynamic `CurrencyColumn` resolution during `DecimalMoney` CSV/XLSX imports via two-pass row decoding and explicit `Import.Fields` validation.
 - Fixed file-replacement and delayed-cancellation race conditions in `createTusUploadController` (`useTusUpload`) and preserved root/branch truncation indicators across expand/collapse and search reset in `TreePicker`.
 - Restored relationship aggregate loading, `DisplayUsing` formatting, and operation-aware editability checks for `BelongsTo`/`MorphTo` choices inside `Repeater` child rows.
@@ -30,6 +41,13 @@ Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.7.0
 - Hardened `RunServerRuntime` to return an error when a module `ServerRuntime` returns `nil` without calling `next(ctx)`.
 - Normalized MCP batch retry attempts per committed batch and classified transient vs terminal `Scope.Restore` failures in `internal/modules/operations/mcp.go`.
 - Enforced `VerifiedPrincipal` inside `dashboard` widget builders and preserved `ErrRetry` on pre-`DATA` SMTP/network failures in `authmail`.
+
+### Migration notes
+
+- [Resource API](docs/resource-api.md) modules are opt-in. Run migrations for the modules you enable. For managed publications, explicitly allow new operations and enroll a new credential to grant wider access. Existing grants keep their original limits.
+- Use private storage for file transfers and a revision column for uploads and detachments. Before enabling import writes, run the journal migrations and `operations.ImportMigrations(prefix)` on the model's write connection. Guest imports and jobs require a trusted `Publication.GuestID`.
+- A denied uniqueness check can reveal that a matching value exists. For sensitive fields, deny the comparison before lookup with `AuthorizeFields` or `Import.Authorize`. See [import performance](docs/actions-and-data.md#import-performance).
+- For hosts following the development branch, review [REST write requirements, token policies and job recovery](docs/upgrading.md#optional-resource-api-modules). Job stores with the original five methods still work.
 
 ## [v1.0.0-rc.1]
 

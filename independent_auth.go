@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strconv"
 	"time"
 
@@ -39,10 +38,9 @@ func compileIndependentBefore(ctx *compileContext) error {
 
 func compileIndependentAfter(ctx *compileContext) error {
 	if !ctx.bundle.DevHMR {
-		for _, page := range []string{modadminauth.AccountSecurityPage, modadminauth.GuestPage} {
-			if !slices.Contains(ctx.bundle.Pages, page) {
-				return fmt.Errorf("independent authentication requires page %q in the selected client", page)
-			}
+		if err := ctx.bundle.RequirePages("independent authentication",
+			modadminauth.AccountSecurityPage, modadminauth.GuestPage); err != nil {
+			return err
 		}
 		if ctx.panel.config.adminLogoutMode == adminauth.LogoutChoice && !ctx.bundle.LogoutChoice {
 			return errors.New(

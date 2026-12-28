@@ -1,53 +1,24 @@
 # Upgrade a host from Flint #177
 
 > [!NOTE]
-> Historical migration guide for upgrading a `#177` checkout (`089c9c990c6a`,
-> Laravel Go `v0.3.0`) to `v1.0.0-rc.2` / Laravel Go `v0.4.0`. For upgrading
-> directly to `v1.0.0` (`go.laravel.com v0.5.0`, `github.com/gratiflow/flint-go-assets`,
-> all 8 optional adapters and `cmd/flint`), follow [Upgrading Flint](../docs/upgrading.md).
-
-The starting point is `089c9c990c6a` with Laravel Go 0.3.0. Choose one
-reviewed Flint revision containing the full stack. Install the Go module
-and extract any custom client from that **same revision**. The embedded
-React and Vue clients need no npm step in a host.
+> This archive covers the move from Flint #177 (`089c9c990c6a`, Laravel Go
+> `v0.3.0`) to a development snapshot using Laravel Go `v0.4.0`.
+> For release candidates, follow [Upgrading Flint](../docs/upgrading.md).
 
 ## Required application changes
 
-Use Go 1.27.5. Remove local Flint replacements from the host module before
-verifying the installation. Run these commands in a core-only host to
-install the first release candidate.
-
-```sh
-FLINT_REF=v1.0.0-rc.2
-GOWORK=off go get "github.com/gratiflow/flint-go@$FLINT_REF" go.laravel.com@v0.4.0
-GOWORK=off go mod tidy
-GOWORK=off go list -m github.com/gratiflow/flint-go go.laravel.com
-```
+To reproduce this historical upgrade, select a reviewed Flint commit built
+against Laravel Go `v0.4.0`. Install the Go module and extract any custom
+client from that **same revision**. The embedded React and Vue clients in
+that snapshot required no npm step in a host. Remove local Flint replacements
+before verifying the installation.
 
 ### Optional Go modules
 
-The `gouploads`, `mediaresizer`, `mcp` and `analytics` adapters have their own Go
-modules under `github.com/gratiflow/flint-go/integrations/`. If the host
-imports an adapter, upgrade it together with Flint. Select each module's
-version from the [matching adapters](../docs/integrations.md#install-matching-versions).
-For example, a host using GoUploads can switch from commit references
-to the published RC tags in one `go get` call.
-
-```sh
-FLINT_REF=v1.0.0-rc.2
-FLINT_GOUPLOADS_VERSION=v0.1.0-rc.2
-GOWORK=off go get "github.com/gratiflow/flint-go@$FLINT_REF" \
-  "github.com/gratiflow/flint-go/integrations/gouploads@$FLINT_GOUPLOADS_VERSION" \
-  go.laravel.com@v0.4.0
-GOWORK=off go mod tidy
-GOWORK=off go mod verify
-GOWORK=off go list -m github.com/gratiflow/flint-go github.com/gratiflow/flint-go/integrations/gouploads
-```
-
-The Git tag `integrations/gouploads/v0.1.0-rc.2` maps to the Go module
-version `v0.1.0-rc.2`. Use the corresponding module versions for Analytics,
-MCP and MediaResizer. For a commit-based install, use the reviewed SHA for each
-module. Adapter commits can follow the core commit to pin dependencies.
+The `gouploads`, `mediaresizer`, `mcp` and `analytics` adapters have their own
+Go modules under `github.com/gratiflow/flint-go/integrations/`. For each
+adapter the host imports, use a reviewed commit compatible with the selected
+core. Adapter commits can follow the core commit to pin dependencies.
 
 Check the resolved versions with `GOWORK=off go list -m all` from the
 host. Local `replace` directives in the adapter do not apply to its

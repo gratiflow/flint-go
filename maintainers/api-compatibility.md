@@ -1,10 +1,10 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. The RC.1 baseline is `129df100` for Go, the panel SDKs,
-Catalog and all four archives, including `/form` and `/controllers`.
-For subsequent release candidates compare against the previous supported
-stable tag in [versions.json](../testdata/release/versions.json). Stable
+commit or tag. For RC.2, use the RC.1 baseline `129df100` for Go, the panel
+SDKs, Catalog and all four archives, including `/form` and `/controllers`.
+Once there is a stable predecessor, use the latest supported stable tag
+in [versions.json](../testdata/release/versions.json). Stable
 promotion requires the verified RC from the same series. Compare all eight
 adapter modules (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`,
 `mediaresizer`, `notifyhub`, `oidc`) even when only the core changes. A clean core install
@@ -21,8 +21,8 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.1
-export FLINT_CANDIDATE_RC=4
+export FLINT_SDK_VERSION=1.0.0-rc.2
+export FLINT_CANDIDATE_RC=2
 export FLINT_REPORT_DIR="$(mktemp -d)"
 make ui-build
 make check-api FLINT_API_BASE=129df100
@@ -30,15 +30,13 @@ make ui-check-generated
 make test-api-consumers FLINT_API_BASE=129df100
 ```
 
-To repeat the comparison from before the RC.3 reset, run both commands with
-`FLINT_API_BASE=04cfbed0 FLINT_API_COMPONENT_BASE=04cfbed0 FLINT_API_CATALOG_BASE=04cfbed0`.
-Keep both full `flint-api-*/report.json` files with the revision and command logs.
-The inventory should report the [documented removals](../CHANGELOG.md#breaking-changes)
-in core and the two panel SDKs and exit nonzero. Run the consumer command
-separately even after that exit. Stop on any additional break, missing
-report, unexpected revision, failing consumer or `unverified` result.
+Keep both full `flint-api-*/report.json` files with the revision and command
+logs. The [RC.1 breaking changes](../CHANGELOG.md#breaking-changes) predate
+this comparison. Both checks must finish with `compatible` or `additive`.
+Stop on any break, missing report, unexpected revision, failing consumer
+or `unverified` result.
 
-The first command uses the same reader for both revisions. It records
+`make check-api` uses the same reader for both revisions. It records
 the selected commit, candidate HEAD and dirty state, Go declarations,
 client inventories and package results in a new directory under
 `FLINT_REPORT_DIR` or the system temporary directory. The command prints
