@@ -169,9 +169,10 @@ func (g *generation) key(op api.Operation, id api.Identity) (Key, error) {
 		return Key{}, resource.ErrForbidden
 	}
 	permissions, err := json.Marshal(struct {
-		Scopes []string          `json:"scopes"`
-		Limits *api.Restrictions `json:"limits"`
-	}{id.Scopes, id.Restrictions})
+		Application string            `json:"application"`
+		Scopes      []string          `json:"scopes"`
+		Limits      *api.Restrictions `json:"limits"`
+	}{id.ApplicationID, id.Scopes, id.Restrictions})
 	if err != nil {
 		return Key{}, err
 	}

@@ -13,6 +13,7 @@ require (
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.46.0
 	golang.org/x/mod v0.42.0
+	golang.org/x/oauth2 v0.36.0
 	golang.org/x/text v0.44.0
 )
 

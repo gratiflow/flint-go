@@ -176,6 +176,89 @@ func rotationPlan(_ context.Context, cred keys.Credential) (servicekeys.Plan, er
 - **Ошибка доставки.** При `servicekeys.ErrDelivery` результат доставки неизвестен. Проверьте `store.Rotation(ctx, operationID)` и состояние интеграции. Доверенный хост может отменить неподтверждённую версию через `store.Resolve(ctx, operationID, versionID, keystore.Cancel)`. Повтор операции не доставит секрет заново.
 - **Срок ротации истёк.** Вызовите `svc.Sweep(ctx)` или нажмите **Отменить просроченную ротацию** после наступления предельного срока. У ключа может быть только одна незавершённая ротация. Перед следующей ротацией перечитайте поколение ключа. При отмене оно не уменьшается.
 
+## Делегированный доступ через OAuth
+
+Подключите `github.com/gratiflow/flint-go/api/delegation`, когда пользователь разрешает приложению действовать от своего имени. Ресурс видит владельца, а у приложения есть отдельный идентификатор. Действуют только разрешения, общие для согласия, зарегистрированного клиента и текущих прав пользователя. В `Authorize` проверьте запрошенную операцию. Сам по себе доступ к REST API не даёт права входить в панель.
+
+### Согласие на стороне хоста
+
+Подключаемый сервер поддерживает заранее зарегистрированные публичные клиенты с кодом авторизации и [PKCE S256](https://www.rfc-editor.org/rfc/rfc7636.html). Динамической регистрации, implicit grant и refresh-токенов нет. Добавьте этот фрагмент в первый пример перед `api.New`. Дополните политику строк модели для новой публикации.
+
+```go
+cfg := delegation.Config{
+    Issuer: "https://login.example.org", Audience: "catalog",
+    Clients: []delegation.Client{{
+        ID: "reader", Name: "Reader", Scopes: []string{"catalog:read"},
+        RedirectURIs: []string{"https://reader.example.org/callback"},
+    }},
+    Rights: currentRights,
+}
+ledger, err := delegation.NewStore("")
+if err != nil {
+    return err
+}
+issuer, err := delegation.NewServer(cfg, ledger)
+if err != nil {
+    return err
+}
+options.Migrations = append(options.Migrations, ledger.Migration())
+options.Packages = append(options.Packages, issuer.Routes(delegation.Authorization{
+    Owner: signedInOwner, Render: renderConsent,
+}))
+publications = append(publications, api.Publication{
+    Name: "delegated", Resource: "products", Path: "/reader/products",
+    List: []string{"id", "name"}, Authenticate: issuer.Authenticate,
+    Authorize: func(ctx context.Context, op api.Operation) error {
+        id, ok := api.Current(ctx)
+        if ok && op == api.List && delegation.ClientID(ctx) == "reader" &&
+            slices.Contains(id.Scopes, "catalog:read") {
+            return nil
+        }
+        return resource.ErrForbidden
+    },
+})
+```
+
+Во всех процессах используйте одинаковые издатель, аудиторию, каталог клиентов и основную базу. Выполните миграцию на хосте. Отдельному процессу API достаточно `issuer.Authenticate` в публикации. Опустите там `issuer.Routes`. Включите HTTPS, настройте лимиты запросов, исключите токены и параметры обратного вызова из журналов и следуйте [рекомендациям по безопасности OAuth](https://www.rfc-editor.org/rfc/rfc9700.html).
+
+- `signedInOwner(*web.Request) (flint.Principal, error)` определяет владельца по проверенной сессии браузера. Верните `api.ErrUnauthenticated`, чтобы вызвать подключённый обработчик `Login` на GET. Для независимых аккаунтов верните проверенного владельца в соответствующем пространстве имён. Сохраните область действия cookie независимой сессии. При необходимости выберите `Authorization.Prefix` внутри защищённого пути.
+- `currentRights(context.Context, flint.Principal) (delegation.Rights, error)` проверяет активность учётной записи и её делегируемые права при каждом обращении. Для отключённой записи верните `delegation.ErrInvalidGrant`. При отключении или замене измените сохранённое поколение `Epoch`. Тогда после восстановления потребуется новое согласие. Передавайте ошибки хранилища, чтобы при сбое доступ закрывался.
+- `renderConsent(*web.Request, delegation.Prompt) *web.Response` показывает приложение, аудиторию, права и явный выбор между согласием и отказом. Без обработчика вернётся JSON. Содержимое запроса доступно только владельцу. Для управляемых публикаций подключите `OnConsent` и вызовите `manager.Enroll` с контекстом уполномоченного оператора и `delegation.Identity(grant)` до передачи кода клиенту. Если регистрация не удалась, запрос согласия придётся повторить с начала. Не давайте пользователю права оператора ради подтверждения.
+
+| Маршрут | Что делает хост или клиент |
+| --- | --- |
+| `GET /oauth/authorize` | Передайте `response_type=code`, `client_id`, точный `redirect_uri`, разрешения `scope` через пробел, новый непредсказуемый `state` из 8–1000 видимых символов ASCII, `code_challenge` и `code_challenge_method=S256`. Зарегистрируйте HTTPS-адрес возврата. Для нативного приложения допустим точный локальный IP-адрес loopback по HTTP. |
+| `POST /oauth/authorize` | Сохраните веб-защиту CSRF. Отправьте форму с `requestId`, `allow=true` или `allow=false` и `_token` либо JSON с логическим значением и заголовком CSRF. Браузер перейдёт по ответу 303 на зарегистрированный адрес. Проверьте `state` и `iss` перед обработкой кода или отказа `access_denied`. |
+| `POST /oauth/token` | Отправьте форму с `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` и `code_verifier`. Для Go укажите `oauth2.AuthStyleInParams`. В ответ придёт Bearer-токен. Подтверждённая повторная попытка обмена действующего кода отзывает этот токен. |
+| `GET /oauth/connections` | Получите список подключений текущего владельца с разрешениями и сроками действия. |
+| `POST /oauth/revoke` | Передайте `{"clientId":"reader"}` с CSRF. Со следующего запроса приложение потеряет доступ. Система также отменит его ожидающие подтверждения и коды. Подключения других пользователей и приложений сохранятся. |
+
+По умолчанию запрос согласия действует пять минут, код одну минуту, токен один час. Настройте `ConsentTTL`, `CodeTTL` (до десяти минут) и `TokenTTL`. Вызывайте `ledger.Prune(ctx, now, limit)` порциями по 1–1000 записей. Обменивайте код вне транзакций хоста, чтобы отказ при повторном обмене не откатил отзыв. При смене владельца приложения выдайте ему новый ID. См. [тесты согласия](../../api/delegation/flow_test.go) и [проверку отдельного API](../../api/delegation/process_test.go).
+
+## Внешний провайдер OAuth и проверка токенов
+
+Оставьте вход, решение пользователя и выборочный отзыв у провайдера. В той же конфигурации `cfg` задайте его издателя, аудиторию, клиентов и локальные права. Пропустите встроенный сервер, его маршруты и миграцию. Укажите `verifier.Authenticate` вместо `issuer.Authenticate`. Встроенный адаптер [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) обращается по HTTPS и использует Basic для аутентификации клиента.
+
+```go
+provider, err := delegation.NewIntrospection(delegation.IntrospectionConfig{
+    Endpoint: "https://login.example.org/introspect",
+    Issuer: cfg.Issuer, Audience: cfg.Audience,
+    ClientID: resourceServerID, ClientSecret: resourceServerSecret,
+    Resolve: resolveAccount,
+})
+if err != nil {
+    return err
+}
+verifier, err := delegation.NewVerifier(cfg, provider)
+if err != nil {
+    return err
+}
+```
+
+Принимайте активные токены доступа с `token_type=Bearer`, `iss`, `sub`, `client_id`, `aud`, `scope` и `exp`. Адрес проверки должен отклонять другие виды токенов. В `resolveAccount(context.Context, delegation.IntrospectionClaims) (delegation.IntrospectionIdentity, error)` сопоставьте издателя и субъект с локальным владельцем. Верните его поколение **на момент выдачи** и стабильный уникальный идентификатор разрешения, по умолчанию `jti`. Для неизвестных разрешений верните `delegation.ErrInvalidGrant`. Если провайдер использует другой контракт, передайте свой `delegation.Provider` в `delegation.NewVerifier`. Каждый запрос проверяет ответ провайдера и актуальные права. При сбое доступ закрыт. См. [изолированный тест провайдера](../../api/delegation/external_test.go).
+
+Для отключения делегирования уберите обработчики проверки, публикации и маршруты издателя. Сохраните журнал. До повторного включения отзовите ненужные подключения. Личные токены и сервисные ключи работают независимо.
+
 ## Управление публикациями из панели
 
 Для настройки в коде опустите `Settings`. Для управления из панели импортируйте `github.com/gratiflow/flint-go/api/settings` и передайте обоим процессам одни и те же декларации.

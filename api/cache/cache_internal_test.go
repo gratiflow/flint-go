@@ -94,8 +94,9 @@ func application(t *testing.T, cfg Config) (*laraveltest.Client, *Cache) {
 				credentialID = ""
 			}
 			return api.Identity{
-				Principal:    flint.Principal{Namespace: "clients", Subject: r.Header.Get("X-Owner")},
-				CredentialID: credentialID, Scopes: []string{r.Header.Get("X-Scope")},
+				ApplicationID: r.Header.Get("X-Application"),
+				Principal:     flint.Principal{Namespace: "clients", Subject: r.Header.Get("X-Owner")},
+				CredentialID:  credentialID, Scopes: []string{r.Header.Get("X-Scope")},
 			}, nil
 		},
 		Authorize: func(context.Context, api.Operation) error { return nil }, Decide: c.Decide,
@@ -117,6 +118,19 @@ func application(t *testing.T, cfg Config) (*laraveltest.Client, *Cache) {
 }
 
 const path = "/api/catalog"
+
+func TestDecisionIsIsolatedByApplication(t *testing.T) {
+	cfg := baseConfig(Custom)
+	cfg.Rights = func(_ context.Context, _ api.Operation, caller api.Identity) (Rights, error) {
+		if caller.ApplicationID != "reader" {
+			return Rights{}, resource.ErrForbidden
+		}
+		return Rights{Limits: &api.Restrictions{}, ObservedAt: time.Now()}, nil
+	}
+	app, _ := application(t, cfg)
+	app.WithHeader("X-Application", "reader").GetJSON(path).AssertOK()
+	app.WithHeader("X-Application", "other").GetJSON(path).AssertForbidden()
+}
 
 // Keep synthetic time local to the cache. Laravel's HTTP workers share a pool
 // across requests, outside of synctest's clock.

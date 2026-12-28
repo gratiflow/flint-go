@@ -41,6 +41,7 @@ func TestGrantRequiresOperatorAndExactVerifiedIdentity(t *testing.T) {
 	}
 	for _, other := range []api.Identity{
 		{Principal: actor},
+		{Principal: actor, ApplicationID: "reader", CredentialID: id.CredentialID},
 		{CredentialID: id.CredentialID},
 		{Principal: flint.Principal{Namespace: "flint-admin", Subject: "1"}, CredentialID: id.CredentialID},
 		{Principal: flint.Principal{Namespace: "laravel", Subject: "2"}, CredentialID: id.CredentialID},
@@ -55,6 +56,26 @@ func TestGrantRequiresOperatorAndExactVerifiedIdentity(t *testing.T) {
 		!slices.Equal(grant.Fields[api.List], []string{"name"}) || grant.Filters == nil || len(grant.Filters) != 0 ||
 		grant.Sorts == nil || len(grant.Sorts) != 0 {
 		t.Fatalf("identity limits changed: %+v, %v", grant, err)
+	}
+}
+
+func TestApplicationGrantDoesNotCrossClientOrPersonalAccess(t *testing.T) {
+	t.Parallel()
+	m := manager(t, declarations())
+	ctx := setup(t, m)
+	id := api.Identity{Principal: flint.Principal{Namespace: "laravel", Subject: "1"}, CredentialID: "issued", ApplicationID: "a"}
+	if err := m.Enroll(ctx, "catalog", id); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"", "b"} {
+		other := id
+		other.ApplicationID = app
+		if _, err := m.Grant(ctx, "catalog", other); !errors.Is(err, resource.ErrForbidden) {
+			t.Fatal("reused a grant", app, err)
+		}
+	}
+	if _, err := m.Grant(ctx, "catalog", id); err != nil {
+		t.Fatal(err)
 	}
 }
 
