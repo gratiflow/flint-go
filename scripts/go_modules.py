@@ -18,6 +18,7 @@ CHECK_MODULES = ('.', 'examples/starter', *ADAPTER_DIRS, 'examples/health')
 # other or with integrations/authhub (which also uses FLINT_TEST_ADMIN_*).
 SHARED_DB_PACKAGES = (
     CORE + '/api/delegation/internal/sqltest',
+    CORE + '/api/jobstore/internal/sqltest',
     CORE + '/api/servicekeys/internal/sqltest',
     CORE + '/e2etest',
     CORE + '/internal/adminauth',

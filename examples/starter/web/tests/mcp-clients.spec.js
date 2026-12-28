@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fulfillModified, signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory, visitWithResponse } from './support.js';
 
 const clientsPath = '/panel/settings/mcp-clients';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -13,6 +13,16 @@ async function capture(page, info, name) {
   await page.mouse.move(1, 1);
   await page.screenshot({ path, animations: 'disabled', fullPage: true });
   await info.attach(name, { path, contentType: 'image/png' });
+}
+
+async function visitClients(page, change) {
+  const link = settings(page).getByRole('link', { name: 'MCP clients', exact: true });
+  await visitWithResponse(page, { path: clientsPath, link, heading: 'MCP clients', status: 200 }, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    change(data.props.mcpClients);
+    await fulfillModified(route, response, { json: data });
+  });
 }
 
 async function openForm(page) {
@@ -139,16 +149,11 @@ test('a client can still be revoked after losing the right to grant access', asy
   await settings(page).getByRole('link', { name: 'Interface', exact: true }).click();
   await expect(page).toHaveURL(/\/panel\/settings\/interface$/);
   // Preserve the real revocation route. The Go suite exercises policy changes.
-  await page.route('**' + clientsPath, async route => {
-    const response = await route.fetch();
-    const data = await response.json();
-    const screen = data.props.mcpClients;
+  await visitClients(page, screen => {
     screen.canIssue = false;
     screen.clients = [];
     screen.grants.find(item => item.id === issued.id).status = 'suspended';
-    await fulfillModified(route, response, { json: data });
-  }, { times: 1 });
-  await settings(page).getByRole('link', { name: 'MCP clients', exact: true }).click();
+  });
   await expect(rows(page).filter({ hasText: 'Access suspended' })).toHaveCount(1);
   await expect(button(page, 'Grant access')).toHaveCount(0);
   await button(page, 'Revoke').click();
@@ -161,15 +166,10 @@ test('switching languages relabels the second factor without discarding the sele
   await signInDirectory(page);
   await page.goto('/panel/settings/interface');
   // The browser employee has no second factor. Override only the two label props.
-  await page.route('**' + clientsPath, async route => {
-    const response = await route.fetch();
-    const data = await response.json();
-    const screen = data.props.mcpClients;
+  await visitClients(page, screen => {
     screen.codeLabel = 'Recovery code';
     screen.codeLabels = { en: 'Recovery code', ru: 'Резервный код' };
-    await fulfillModified(route, response, { json: data });
-  }, { times: 1 });
-  await settings(page).getByRole('link', { name: 'MCP clients', exact: true }).click();
+  });
   const form = await openForm(page);
   await form.getByRole('checkbox').check();
   await expect(form.getByLabel('Recovery code')).toBeVisible();

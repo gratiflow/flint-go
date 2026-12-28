@@ -17,14 +17,16 @@ import (
 	"go.laravel.com/cookie"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/resource"
 )
 
 type result struct {
-	status int
-	body   any
+	response *web.Response
+	status   int
+	body     any
 }
 
 type responseObserver struct{}
@@ -91,6 +93,8 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 	}
 	var response *web.Response
 	switch {
+	case out.response != nil:
+		response = out.response
 	case e.publication.Respond != nil:
 		response = e.publication.Respond(ctx, e.operation, out.status, out.body)
 	case out.status == http.StatusNoContent:
@@ -111,6 +115,8 @@ func failure(err error) *web.Response {
 	var batchInvalid *resource.BatchEditValidationError
 	var batchConflict *resource.BatchEditConflictError
 	switch {
+	case errors.Is(err, importing.ErrLimit):
+		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
 		status = http.StatusUnauthorized
 	case errors.Is(err, resource.ErrForbidden):

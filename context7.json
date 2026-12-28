@@ -36,6 +36,7 @@
     "Set Config.BasePath once. Use panel-relative paths, or name a route and use flint.To for links, forms and actions. The host owns public routes and the Laravel lifecycle.",
     "Use github.com/gratiflow/flint-go/api for stateless resource publications. Declare operations, fields and guest access explicitly. Use api.LaravelToken for native host tokens and apitokens.IndependentModule for independent administrators.",
     "Use api/keystore for Laravel Go storage and api/servicekeys for integration keys. Check scopes in Authorize, use a stable operation ID for retries and register svc.Module only when operators need the settings screen.",
+    "Enable private file operations, CSV or XLSX transfers and jobs separately. Bind guest imports and jobs to Publication.GuestID. Use api/jobstore or a custom JobStore and recheck the original caller through Jobs.Restore.",
     "Select api.Publication.Endpoints for relations, record and bulk actions, trash, custom handlers and history. Use Endpoint.Operation for exact permissions, explicit field lists, record revisions and the host audit journal.",
     "Use api/delegation for user consent with authorization code and PKCE S256 or an external provider. Check issuer, audience, application, epoch and live rights. Register issuer.Routes only on the login host.",
     "Pair flint.GetGrid with flint.RenderGrid or flint.GetForm with flint.RenderForm. Keep Laravel requests, validation, DTOs and use cases in the host. Register CRUD only for model-backed resource operations.",

@@ -50,16 +50,38 @@ func confirmationMAC(key []byte, purpose string, parts ...[]byte) []byte {
 	return mac.Sum(nil)
 }
 
+type apiOwnerKey struct{}
+
+// WithAPIOwner binds proofs to the API verifier's publication and credential
+// digest. A guest stays anonymous to the resource and never acquires a principal.
+func WithAPIOwner(ctx context.Context, owner string) context.Context {
+	return context.WithValue(ctx, apiOwnerKey{}, owner)
+}
+
+func confirmationOwner(ctx context.Context) string {
+	if owner, ok := ctx.Value(apiOwnerKey{}).(string); ok {
+		if owner == "" {
+			return ""
+		}
+		return "api:" + owner
+	}
+	p, ok := panel.PrincipalFrom(ctx)
+	if !ok || !p.Valid() {
+		return ""
+	}
+	return panel.PreferenceKey(p)
+}
+
 // The callers supply the effective mapping after resolving header suggestions.
 // encoding/json sorts map keys, so object order never changes the binding.
 func inputDigest(ctx context.Context, resource string, req Request) ([]byte, error) {
-	p, ok := panel.PrincipalFrom(ctx)
-	if !ok || !p.Valid() || req.Reader == nil || req.Size <= 0 || len(req.Mapping) == 0 {
+	owner := confirmationOwner(ctx)
+	if owner == "" || req.Reader == nil || req.Size <= 0 || len(req.Mapping) == 0 {
 		return nil, ErrInvalid
 	}
 	hash := sha256.New()
 	binding := []any{
-		panelstore.Table(ctx, panelstore.ImportResults), panel.PreferenceKey(p), resource, req.Format, req.Mapping, req.Size,
+		panelstore.Table(ctx, panelstore.ImportResults), owner, resource, req.Format, req.Mapping, req.Size,
 	}
 	if scope, ok := ctx.Value(scopeKey{}).(string); ok {
 		binding = append(binding, []byte(scope))

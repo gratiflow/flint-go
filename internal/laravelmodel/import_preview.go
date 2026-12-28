@@ -29,13 +29,16 @@ const (
 
 type importLine struct {
 	importing.Row
-	problems []importing.Problem
-	values   db.Values
-	keys     map[string]string
-	id       string
-	revision int64
-	digest   [32]byte
-	stored   [32]byte
+	problems  []importing.Problem
+	values    db.Values
+	inputs    db.Values
+	keys      map[string]string
+	candidate any
+	writes    []string
+	id        string
+	revision  int64
+	digest    [32]byte
+	stored    [32]byte
 }
 
 func (l *importLine) problem(field, code, message string) *importing.Problem {
@@ -92,7 +95,8 @@ func (m *modelImporter) previewImportFor(
 			return err
 		}
 		for i, line := range batch {
-			line.values, line.keys = nil, nil
+			line.values, line.keys, line.candidate, line.inputs = nil, nil, nil, nil
+			line.writes = nil
 			if start+i >= 50 {
 				line.Values = nil
 			}
@@ -371,6 +375,9 @@ func (m *modelImporter) checkImportCandidateFor(
 	l.Status = string(op)
 	if o.apply {
 		l.digest = o.lineDigestFor(m.drv.descriptorFields, l, schemaFP)
+		if o.api {
+			l.writes = m.apiImportWrites(l, existing)
+		}
 	}
 	return nil
 }
@@ -398,6 +405,9 @@ func (m *modelImporter) prepareMatchedImportLine(l *importLine, existing any, fi
 func (m *modelImporter) checkImportFieldWrite(
 	op resource.Operation, original any, changes db.Values, fp resolvedFieldPolicy,
 ) error {
+	if op == resource.Update && original != nil && !m.cfg.canCompareInputs(changes, fp) {
+		return resource.ErrForbidden
+	}
 	if !fp.restricted {
 		return nil
 	}
@@ -412,6 +422,19 @@ func (m *modelImporter) checkImportFieldWrite(
 		}
 	}
 	return nil
+}
+
+// A match or unchanged count reveals equality with the stored value. Check
+// visibility before removing equal values, including on a receipt replay.
+// A readable, unchanged field need not be writable.
+func (o *importConfig) canCompareInputs(values db.Values, fp resolvedFieldPolicy) bool {
+	for _, key := range o.fields {
+		f := o.columns[key].field
+		if _, submitted := values[f.Column]; submitted && !fp.canRead(f) {
+			return false
+		}
+	}
+	return true
 }
 
 func columnWritableFor(fields []binding, column string, op resource.Operation, fp resolvedFieldPolicy) bool {

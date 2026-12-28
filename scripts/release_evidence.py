@@ -81,14 +81,37 @@ def alternatives():
     return cases
 
 
+DIRECTORY_CASES = {
+    'directory': ('administrator-directory', (
+        'guest login preserves its destination across reload and uses one history entry',
+        'settings and administrators share one document through sidebar clicks',
+        'groups local administrators and roles without making the catalogue public',
+        'edits and restores a demo product using the full starter',
+        'resource dialogs retain the listing, guard changes and reveal errors across tabs',
+    )),
+    'admin-tokens': ('administrator-api-tokens', (
+        'independent administrators issue a catalog token and revoke it in project settings',
+    )),
+    'check-browser-MCP_REMOTE': ('mcp-clients', (
+        'remote clients receive explicit, replaceable read access under the panel prefix',
+        'a client can still be revoked after losing the right to grant access',
+        'switching languages relabels the second factor without discarding the selection',
+    )),
+}
+
+
 def required_cases():
-    return [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
-            for client, spec, title in sorted(REQUIRED)]
+    cases = [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
+             for client, spec, title in sorted(REQUIRED)]
+    for profile, (spec, titles) in DIRECTORY_CASES.items():
+        cases.extend(browser_case(profile, client, spec, title) for client in CLIENTS for title in titles)
+    return cases
 
 
 # Most stages run both clients once. The named configurations below share
 # a stage. SDK consumers launch one Playwright process per custom client.
 MARKED_PROFILES = {
+    'check-browser-DIRECTORY': ('directory', 'admin-tokens'),
     'check-browser-STANDARD': ('main', 'appearance'),
     'check-browser-REQUIRED': ('diagnostics', 'invitations'),
     'check-browser-NOTIFICATIONS': ('host', 'independent'),

@@ -111,7 +111,7 @@ func (s *store[T]) resolveNames(
 	}
 	result := make(map[string]string, len(rows))
 	for _, row := range rows {
-		if err := s.checkAccess(ctx, resource.List, &row); err != nil {
+		if err := s.authorizeImportLookup(ctx, &row, b.field); err != nil {
 			// Keep a row-level denial indistinguishable from a missing
 			// relationship. An unavailable access decision aborts the preview.
 			if !errors.Is(err, rbac.ErrUnavailable) && importDenied(err) {
@@ -131,6 +131,22 @@ func (s *store[T]) resolveNames(
 		result[name] = id
 	}
 	return result, nil
+}
+
+// ResolveBy is a read of the target's lookup field. Recheck it on every
+// lookup, including relation locks and replay of a committed import.
+func (s *store[T]) authorizeImportLookup(ctx context.Context, row *T, field resource.Field) error {
+	if err := s.authorize(ctx, resource.List, row); err != nil {
+		return err
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	if !fp.canRead(field) {
+		return resource.ErrForbidden
+	}
+	return nil
 }
 
 func importDenied(err error) bool {

@@ -23,7 +23,7 @@ BearerID identifies a high-entropy credential for enrollment. Never accept this 
 
 ### Current
 
-`func Current(ctx context.Context) (Identity, bool)` · [Source](../../api/access.go#L37)
+`func Current(ctx context.Context) (Identity, bool)` · [Source](../../api/access.go#L38)
 
 Current returns the verified caller. It reports false for a guest.
 
@@ -35,25 +35,37 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L142)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L149)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
 ### ObserveResponses
 
-`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L35)
+`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L37)
 
 ObserveResponses puts the API response observer outside middleware that may replace a response. Register installs it automatically. Hosts that prepend global middleware or rebuild the stack should call this last.
 
 ### PublicationName
 
-`func PublicationName(ctx context.Context) string` · [Source](../../api/access.go#L31)
+`func PublicationName(ctx context.Context) string` · [Source](../../api/access.go#L32)
 
 PublicationName lets model scopes distinguish audiences without inspecting URLs.
 
+### RequiresFreshDecision
+
+`func RequiresFreshDecision(ctx context.Context) bool` · [Source](../../api/artifacts.go#L50)
+
+RequiresFreshDecision asks host authorization callbacks to bypass cached permissions when approving durable commands or reading private results.
+
+### Visitor
+
+`func Visitor(ctx context.Context) string` · [Source](../../api/artifacts.go#L39)
+
+Visitor returns the publication-scoped guest digest for row policies. It is empty for authenticated callers or when GuestID was not configured.
+
 ### WithAccess
 
-`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L296)
+`func WithAccess(ctx context.Context, decision AccessDecision) context.Context` · [Source](../../api/access.go#L311)
 
 WithAccess attaches a host's verified decision in Publication.BindAccess. A nil decision is rejected by the publication before running any operation.
 
@@ -61,14 +73,14 @@ WithAccess attaches a host's verified decision in Publication.BindAccess. A nil 
 
 ### AccessDecision
 
-`type AccessDecision interface` · [Source](../../api/access.go#L289)
+`type AccessDecision interface` · [Source](../../api/access.go#L304)
 
 AccessDecision supplies resolved grants for a standalone host. Grants and Check must refer to the same verified caller and permission snapshot.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Check`](../../api/access.go#L291) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
-| [`Grants`](../../api/access.go#L290) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
+| [`Check`](../../api/access.go#L306) | `Check(ctx context.Context, key string, scopes ...access.ScopeRef) error` |
+| [`Grants`](../../api/access.go#L305) | `Grants(ctx context.Context, key string) ([]access.ScopeRef, error)` |
 
 ### Config
 
@@ -83,42 +95,106 @@ Config selects the model catalog, routes and optional live policy source. Resour
 | [`UploadProfiles`](../../api/api.go#L47) | `map[string]resource.Upload` |
 | [`Publications`](../../api/api.go#L48) | `[]Publication` |
 | [`Journal`](../../api/api.go#L51) | `*audit.Journal` Journal enables the host's audit journal for reads and writes on resources that declare history. External history uses its own source. |
-| [`Settings`](../../api/api.go#L52) | `func(context.Context, string) (*Restrictions, error)` |
-| [`Grant`](../../api/api.go#L55) | `func(ctx context.Context, name string, identity Identity) (*Restrictions, error)` Grant supplies the immutable ceiling enrolled for this credential when the publication's live settings require one. |
+| [`Jobs`](../../api/api.go#L53) | `*Jobs` Jobs is optional. Synchronous endpoints need no queue or worker. |
+| [`Settings`](../../api/api.go#L54) | `func(context.Context, string) (*Restrictions, error)` |
+| [`Grant`](../../api/api.go#L57) | `func(ctx context.Context, name string, identity Identity) (*Restrictions, error)` Grant supplies the immutable ceiling enrolled for this credential when the publication's live settings require one. |
 
 ### Endpoint
 
-`type Endpoint struct` · [Source](../../api/endpoints.go#L50)
+`type Endpoint struct` · [Source](../../api/endpoints.go#L59)
 
 Endpoint selects a resource capability. Key names a relation manager, registered action or custom command. Fields are the explicit field ceiling. An action declares every model field it writes. Its separate form belongs to the registered action. Operations without fields omit Fields.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Kind`](../../api/endpoints.go#L51) | `Operation` |
-| [`Key`](../../api/endpoints.go#L52) | `string` |
-| [`Fields`](../../api/endpoints.go#L53) | `[]string` |
-| [`Handle`](../../api/endpoints.go#L56) | `func(context.Context, Record) (map[string]any, error)` Handle computes the projected result of CustomRead or the patch for CustomUpdate. An update runs under the model lock and must be retry-safe. |
+| [`Kind`](../../api/endpoints.go#L60) | `Operation` |
+| [`Key`](../../api/endpoints.go#L61) | `string` |
+| [`Fields`](../../api/endpoints.go#L62) | `[]string` |
+| [`Handle`](../../api/endpoints.go#L66) | `func(context.Context, Record) (map[string]any, error)` Handle computes the projected result of CustomRead or the patch for CustomUpdate. For JobStart it computes a deferred result from the projected row. Updates and jobs must be retry-safe. |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AccessFields`](../../api/endpoints.go#L78) | `AccessFields() []string` AccessFields returns a fresh field ceiling including the explicit marker for an operation without fields. Empty persisted field sets always deny. |
-| [`Operation`](../../api/endpoints.go#L69) | `Operation() Operation` Operation returns the stable permission and route name for this endpoint. |
-| [`Paged`](../../api/endpoints.go#L86) | `Paged() bool` Paged reports whether PageSize caps the page or selection. |
+| [`AccessFields`](../../api/endpoints.go#L90) | `AccessFields() []string` AccessFields returns a fresh field ceiling including the explicit marker for an operation without fields. Empty persisted field sets always deny. |
+| [`Operation`](../../api/endpoints.go#L81) | `Operation() Operation` Operation returns the stable permission and route name for this endpoint. |
+| [`Paged`](../../api/endpoints.go#L98) | `Paged() bool` Paged reports whether PageSize caps the page or selection. |
 
 ### Identity
 
-`type Identity struct` · [Source](../../api/api.go#L94)
+`type Identity struct` · [Source](../../api/api.go#L99)
 
 Identity is returned by a trusted verifier. Principal identifies the owner in its own namespace. Scopes are interpreted by the application's Authorize.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`CredentialID`](../../api/api.go#L95) | `string` |
-| [`ApplicationID`](../../api/api.go#L98) | `string` ApplicationID is set by a delegated verifier. The principal remains the resource owner, and the application has its own narrower scopes. |
-| [`Principal`](../../api/api.go#L99) | `flint.Principal` |
-| [`Scopes`](../../api/api.go#L100) | `[]string` |
-| [`Restrictions`](../../api/api.go#L101) | `*Restrictions` |
-| [`AfterSuccess`](../../api/api.go#L105) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
+| [`CredentialID`](../../api/api.go#L100) | `string` |
+| [`ApplicationID`](../../api/api.go#L103) | `string` ApplicationID is set by a delegated verifier. The principal remains the resource owner, and the application has its own narrower scopes. |
+| [`Principal`](../../api/api.go#L104) | `flint.Principal` |
+| [`Scopes`](../../api/api.go#L105) | `[]string` |
+| [`Restrictions`](../../api/api.go#L106) | `*Restrictions` |
+| [`AfterSuccess`](../../api/api.go#L110) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
+
+### Job
+
+`type Job struct` · [Source](../../api/jobs.go#L30)
+
+Job is the durable command kept by the application. Only ID travels through the queue. Protect the payload and result at rest.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../api/jobs.go#L31) | `string` |
+| [`Status`](../../api/jobs.go#L32) | `string` |
+| [`Attempt`](../../api/jobs.go#L33) | `int64` |
+| [`Publication`](../../api/jobs.go#L34) | `string` |
+| [`Resource`](../../api/jobs.go#L35) | `string` |
+| [`Key`](../../api/jobs.go#L36) | `string` |
+| [`Version`](../../api/jobs.go#L37) | `string` |
+| [`RecordID`](../../api/jobs.go#L38) | `string` |
+| [`Revision`](../../api/jobs.go#L39) | `string` |
+| [`InputDigest`](../../api/jobs.go#L40) | `string` |
+| [`Owner`](../../api/jobs.go#L41) | `JobOwner` |
+| [`Fields`](../../api/jobs.go#L42) | `[]string` |
+| [`Result`](../../api/jobs.go#L43) | `[]byte` |
+
+### JobOwner
+
+`type JobOwner struct` · [Source](../../api/jobs.go#L21)
+
+JobOwner identifies a previously verified credential or an isolated guest. GuestID is a digest of the host's trusted visitor identifier.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Principal`](../../api/jobs.go#L22) | `flint.Principal` |
+| [`CredentialID`](../../api/jobs.go#L23) | `string` |
+| [`ApplicationID`](../../api/jobs.go#L24) | `string` |
+| [`GuestID`](../../api/jobs.go#L25) | `string` |
+
+### JobStore
+
+`type JobStore interface` · [Source](../../api/jobs.go#L49)
+
+JobStore persists operations on the host's writer. Claim must be atomic and increment Attempt, including when reclaiming an expired lease. Finish must reject stale or expired attempts. Pending includes abandoned work.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Add`](../../api/jobs.go#L50) | `Add(ctx context.Context, job Job) error` |
+| [`Claim`](../../api/jobs.go#L52) | `Claim(ctx context.Context, id string, lease time.Duration) (Job, bool, error)` |
+| [`Finish`](../../api/jobs.go#L53) | `Finish(ctx context.Context, job Job) error` |
+| [`Get`](../../api/jobs.go#L51) | `Get(ctx context.Context, id string) (Job, error)` |
+| [`Pending`](../../api/jobs.go#L54) | `Pending(ctx context.Context, limit int) ([]string, error)` |
+
+### Jobs
+
+`type Jobs struct` · [Source](../../api/jobs.go#L62)
+
+Jobs connects a publication to the host's durable store and queue. Restore must reverify the exact credential and its current permissions. For a guest it validates GuestID and returns an empty Identity. Version identifies the deployment's job contract, including guest policy. Change it when a handler, audience or credential binding is replaced.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Store`](../../api/jobs.go#L63) | `JobStore` |
+| [`Version`](../../api/jobs.go#L64) | `string` |
+| [`Restore`](../../api/jobs.go#L65) | `func(ctx context.Context, owner JobOwner) (Identity, error)` |
+| [`Binding`](../../api/jobs.go#L68) | `func(ctx context.Context, resource string, id string) (string, error)` Binding optionally identifies a tenant or record generation when record IDs can be reused. It must remain stable for the life of a job. |
+| [`Dispatch`](../../api/jobs.go#L70) | `func(ctx context.Context, id string) error` Dispatch hands an ID to a durable queue without running it inline. |
 
 ### Operation
 
@@ -128,80 +204,84 @@ Operation identifies one capability in a publication.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Extended`](../../api/endpoints.go#L101) | `Extended() bool` Extended reports whether the name has a supported endpoint shape. Actual availability still requires a matching declaration on the publication. |
-| [`Paged`](../../api/endpoints.go#L89) | `Paged() bool` Paged reports whether a permission requires a positive size ceiling. |
+| [`Extended`](../../api/endpoints.go#L113) | `Extended() bool` Extended reports whether the name has a supported endpoint shape. Actual availability still requires a matching declaration on the publication. |
+| [`Paged`](../../api/endpoints.go#L101) | `Paged() bool` Paged reports whether a permission requires a positive size ceiling. |
 
 ### Publication
 
-`type Publication struct` · [Source](../../api/api.go#L60)
+`type Publication struct` · [Source](../../api/api.go#L62)
 
 Publication exposes only named operations. Path is relative to Laravel's APIPrefix. Nil field lists omit their routes. A non-nil list must have fields.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../api/api.go#L61) | `string` |
-| [`Resource`](../../api/api.go#L62) | `string` |
-| [`Path`](../../api/api.go#L63) | `string` |
-| [`List`](../../api/api.go#L64) | `[]string` |
-| [`Detail`](../../api/api.go#L65) | `[]string` |
-| [`Create`](../../api/api.go#L66) | `[]string` |
-| [`Update`](../../api/api.go#L67) | `[]string` |
-| [`Delete`](../../api/api.go#L68) | `bool` |
-| [`Filters`](../../api/api.go#L69) | `[]string` |
-| [`Sorts`](../../api/api.go#L70) | `[]string` |
-| [`PageSize`](../../api/api.go#L71) | `int` |
-| [`Guest`](../../api/api.go#L72) | `[]Operation` |
-| [`Endpoints`](../../api/api.go#L74) | `[]Endpoint` Endpoints explicitly enable additional resource operations. |
-| [`HasCredentials`](../../api/api.go#L78) | `func(*web.Request) bool` HasCredentials recognizes additional credential sources on guest routes. Report presence even for malformed or empty values. Authorization always selects Authenticate, regardless of this callback's result. |
-| [`Authenticate`](../../api/api.go#L79) | `func(*web.Request) (Identity, error)` |
-| [`BindAccess`](../../api/api.go#L82) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
-| [`Decide`](../../api/api.go#L85) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
-| [`Authorize`](../../api/api.go#L87) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
-| [`Respond`](../../api/api.go#L89) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
+| [`Name`](../../api/api.go#L63) | `string` |
+| [`Resource`](../../api/api.go#L64) | `string` |
+| [`Path`](../../api/api.go#L65) | `string` |
+| [`List`](../../api/api.go#L66) | `[]string` |
+| [`Detail`](../../api/api.go#L67) | `[]string` |
+| [`Create`](../../api/api.go#L68) | `[]string` |
+| [`Update`](../../api/api.go#L69) | `[]string` |
+| [`Delete`](../../api/api.go#L70) | `bool` |
+| [`Filters`](../../api/api.go#L71) | `[]string` |
+| [`Sorts`](../../api/api.go#L72) | `[]string` |
+| [`PageSize`](../../api/api.go#L73) | `int` |
+| [`Guest`](../../api/api.go#L74) | `[]Operation` |
+| [`Endpoints`](../../api/api.go#L76) | `[]Endpoint` Endpoints explicitly enable additional resource operations. |
+| [`GuestID`](../../api/api.go#L79) | `func(*web.Request) (string, error)` GuestID resolves a trusted, stable visitor identity for private previews and jobs. A client-supplied identifier is insufficient. |
+| [`HasCredentials`](../../api/api.go#L83) | `func(*web.Request) bool` HasCredentials recognizes additional credential sources on guest routes. Report presence even for malformed or empty values. Authorization always selects Authenticate, regardless of this callback's result. |
+| [`Authenticate`](../../api/api.go#L84) | `func(*web.Request) (Identity, error)` |
+| [`BindAccess`](../../api/api.go#L87) | `func(context.Context) (context.Context, error)` BindAccess optionally attaches authoritative resource permissions for a verified caller, for example panel.BindResourceAccess. |
+| [`Decide`](../../api/api.go#L90) | `func(ctx context.Context, operation Operation, caller Identity) ([]*Restrictions, error)` Decide can supply additional restrictions for this publication, including a bounded cache of a complete decision. Guests have a zero Identity. |
+| [`Authorize`](../../api/api.go#L92) | `func(context.Context, Operation) error` Authorize also runs for allowed guests. Current reports false for them. |
+| [`Respond`](../../api/api.go#L94) | `func(context.Context, Operation, int, any) *web.Response` Respond formats a successful, already projected response. |
 
 ### Record
 
-`type Record struct` · [Source](../../api/endpoints.go#L61)
+`type Record struct` · [Source](../../api/endpoints.go#L71)
 
 Record supplies only authorized values to a custom handler. Values contains the current projection. Input holds the caller's proposed update.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../api/endpoints.go#L62) | `string` |
-| [`Revision`](../../api/endpoints.go#L63) | `string` |
-| [`Values`](../../api/endpoints.go#L64) | `map[string]any` |
-| [`Input`](../../api/endpoints.go#L65) | `map[string]json.RawMessage` |
+| [`JobID`](../../api/endpoints.go#L73) | `string` JobID identifies a durable background execution across retries. |
+| [`ID`](../../api/endpoints.go#L74) | `string` |
+| [`Revision`](../../api/endpoints.go#L75) | `string` |
+| [`Values`](../../api/endpoints.go#L76) | `map[string]any` |
+| [`Input`](../../api/endpoints.go#L77) | `map[string]json.RawMessage` |
 
 ### Restrictions
 
-`type Restrictions struct` · [Source](../../api/api.go#L110)
+`type Restrictions struct` · [Source](../../api/api.go#L115)
 
 Restrictions can only narrow a publication. A nil slice inherits the Go ceiling. A present empty slice denies all entries, including the last field.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RequireGrant`](../../api/api.go#L111) | `bool` |
-| [`Disabled`](../../api/api.go#L112) | `bool` |
-| [`Operations`](../../api/api.go#L113) | `[]Operation` |
-| [`Guest`](../../api/api.go#L114) | `[]Operation` |
-| [`Fields`](../../api/api.go#L115) | `map[Operation][]string` |
-| [`Filters`](../../api/api.go#L116) | `[]string` |
-| [`Sorts`](../../api/api.go#L117) | `[]string` |
-| [`PageSize`](../../api/api.go#L118) | `int` |
+| [`RequireGrant`](../../api/api.go#L116) | `bool` |
+| [`Disabled`](../../api/api.go#L117) | `bool` |
+| [`Operations`](../../api/api.go#L118) | `[]Operation` |
+| [`Guest`](../../api/api.go#L119) | `[]Operation` |
+| [`Fields`](../../api/api.go#L120) | `map[Operation][]string` |
+| [`Filters`](../../api/api.go#L121) | `[]string` |
+| [`Sorts`](../../api/api.go#L122) | `[]string` |
+| [`PageSize`](../../api/api.go#L123) | `int` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Covers`](../../api/endpoints.go#L118) | `Covers(op Operation) bool` Covers checks a complete enrolled grant before it is intersected with live policy. An absent grant is never a wildcard. |
+| [`Covers`](../../api/endpoints.go#L134) | `Covers(op Operation) bool` Covers checks a complete enrolled grant before it is intersected with live policy. An absent grant is never a wildcard. |
 
 ### Server
 
-`type Server struct` · [Source](../../api/api.go#L122)
+`type Server struct` · [Source](../../api/api.go#L127)
 
 Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Register`](../../api/api.go#L283) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`RedispatchJobs`](../../api/job_worker.go#L91) | `RedispatchJobs(ctx context.Context, limit int) error` RedispatchJobs republishes pending and abandoned IDs. Call this from the host scheduler to recover after a stopped worker or queue outage. |
+| [`Register`](../../api/api.go#L295) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`RunJob`](../../api/job_worker.go#L123) | `RunJob(ctx context.Context, id string) error` RunJob consumes a single ID outside an existing transaction. A stopped worker leaves an expiring lease. Callers must make external effects idempotent by Record.JobID because retry is at least once. |
 
 ## Constants
 
@@ -253,6 +333,22 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 `const Detail Operation = "detail"` · [Source](../../api/api.go#L36)
 
+### Export
+
+`const Export Operation = "export"` · [Source](../../api/endpoints.go#L49)
+
+### FileDelete
+
+`const FileDelete Operation = "file-delete"` · [Source](../../api/endpoints.go#L46)
+
+### FileDownload
+
+`const FileDownload Operation = "file-download"` · [Source](../../api/endpoints.go#L44)
+
+### FileUpload
+
+`const FileUpload Operation = "file-upload"` · [Source](../../api/endpoints.go#L45)
+
 ### ForceDelete
 
 `const ForceDelete Operation = "force-delete"` · [Source](../../api/endpoints.go#L36)
@@ -260,6 +356,46 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 ### History
 
 `const History Operation = "history"` · [Source](../../api/endpoints.go#L39)
+
+### ImportApply
+
+`const ImportApply Operation = "import-apply"` · [Source](../../api/endpoints.go#L48)
+
+### ImportPreview
+
+`const ImportPreview Operation = "import-preview"` · [Source](../../api/endpoints.go#L47)
+
+### JobDenied
+
+`const JobDenied = "denied"` · [Source](../../api/jobs.go#L16)
+
+### JobFailed
+
+`const JobFailed = "failed"` · [Source](../../api/jobs.go#L15)
+
+### JobQueued
+
+`const JobQueued = "queued"` · [Source](../../api/jobs.go#L12)
+
+### JobResult
+
+`const JobResult Operation = "job-result"` · [Source](../../api/endpoints.go#L52)
+
+### JobRunning
+
+`const JobRunning = "running"` · [Source](../../api/jobs.go#L13)
+
+### JobStart
+
+`const JobStart Operation = "job-start"` · [Source](../../api/endpoints.go#L50)
+
+### JobStatus
+
+`const JobStatus Operation = "job-status"` · [Source](../../api/endpoints.go#L51)
+
+### JobSucceeded
+
+`const JobSucceeded = "succeeded"` · [Source](../../api/jobs.go#L14)
 
 ### List
 

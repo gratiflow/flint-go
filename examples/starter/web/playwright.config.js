@@ -29,7 +29,8 @@ const remote = process.env.FLINT_TEST_MCP_REMOTE === '1';
 const localOnly = { server: 'http://127.0.0.1:9', bypass: '127.0.0.1,localhost' };
 const remoteProposals = remote && process.env.FLINT_TEST_MCP_REMOTE_PROPOSALS === '1';
 const proposals = commands || mcp && process.env.FLINT_TEST_MCP_PROPOSALS === '1';
-const adminDirectory = !!wizard || modelFields || inspector || posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
+const adminTokens = process.env.FLINT_TEST_ADMIN_TOKENS === '1';
+const adminDirectory = adminTokens || !!wizard || modelFields || inspector || posts || mcp || remote || operations || actions || imports || orders || !!sections || !!actionForms || !!batchEdit || staffProfiles || treePicker || gallery || relations || process.env.FLINT_TEST_ADMIN_DIRECTORY === '1';
 const monitoring = process.env.FLINT_TEST_MONITORING === '1';
 const messages = process.env.FLINT_TEST_MESSAGES === '1';
 const profiles = process.env.FLINT_TEST_ADMIN_PROFILES === '1';
@@ -112,7 +113,7 @@ const stage = process.env.FLINT_CHECK_PROFILE;
 if (stage && !/^[A-Za-z0-9_-]+$/.test(stage)) throw new Error('Invalid browser profile');
 
 export default defineConfig({
-  ...(stage && {outputDir: `./test-results/${stage}`}),
+  ...(stage && {outputDir: `./test-results/${stage}${adminTokens ? '-api-tokens' : ''}`}),
   testDir: './tests',
   ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :
     appearanceOnly ? {testMatch: '**/appearance.spec.js'} :
@@ -137,9 +138,10 @@ export default defineConfig({
     inspector ? {testMatch: '**/inspector.spec.js'} :
     orders ? {testMatch: '**/orders.spec.js'} :
     posts ? {testMatch: '**/posts.spec.js'} :
+    adminTokens ? {testMatch: '**/administrator-api-tokens.spec.js'} :
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
-      testIgnore: [...(skipAppearance ? ['**/appearance.spec.js'] : []), '**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
+      testIgnore: [...(skipAppearance ? ['**/appearance.spec.js'] : []), '**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/administrator-api-tokens.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
         '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/wizard.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),

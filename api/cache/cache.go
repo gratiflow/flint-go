@@ -129,11 +129,18 @@ func (c *Cache) Decide(ctx context.Context, op api.Operation, caller api.Identit
 
 func (c *Cache) authenticated(ctx context.Context, key Key, caller api.Identity) ([]*api.Restrictions, error) {
 	gen := key.generation
-	entry, ok, err := c.cfg.Store.Get(ctx, key)
-	if err != nil {
-		return nil, err
+	var entry Entry
+	var ok bool
+	var err error
+	fresh := api.RequiresFreshDecision(ctx)
+	if !fresh {
+		entry, ok, err = c.cfg.Store.Get(ctx, key)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if !ok || !entry.valid(key, time.Now()) {
+	hit := ok && entry.valid(key, time.Now())
+	if !hit {
 		entry, err = c.load(ctx, key, caller)
 		if err != nil {
 			return nil, err
@@ -141,6 +148,8 @@ func (c *Cache) authenticated(ctx context.Context, key Key, caller api.Identity)
 		if !c.active(ctx, gen) || !entry.valid(key, time.Now()) {
 			return nil, resource.ErrForbidden
 		}
+	}
+	if !fresh && !hit {
 		if err = c.cfg.Store.Set(ctx, key, entry); err != nil {
 			return nil, err
 		}

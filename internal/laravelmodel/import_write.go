@@ -115,12 +115,18 @@ func (m *modelImporter) writeImportFor(
 	receipt := importReceipt{IDs: make([]string, len(lines)), Report: importing.Report{
 		Total: len(lines), Rows: make([]importing.Result, len(lines)), Errors: []importing.Problem{},
 	}}
+	if m.cfg.api {
+		receipt.Access = make([]apiImportAccess, len(lines))
+	}
 	for i, line := range lines {
 		id, status, err := writeLine(ctx, line)
 		if err != nil {
 			return importReceipt{}, m.cfg.importWriteError(line, err)
 		}
 		receipt.IDs[i] = id
+		if m.cfg.api {
+			receipt.Access[i] = apiImportAccess{Writes: line.writes, References: m.cfg.apiReferences(line)}
+		}
 		receipt.Report.Rows[i] = importing.Result{Number: line.Number, Status: status}
 		switch status {
 		case importCreated:

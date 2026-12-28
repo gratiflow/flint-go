@@ -48,7 +48,9 @@ type Config struct {
 	Publications   []Publication
 	// Journal enables the host's audit journal for reads and writes on
 	// resources that declare history. External history uses its own source.
-	Journal  *audit.Journal
+	Journal *audit.Journal
+	// Jobs is optional. Synchronous endpoints need no queue or worker.
+	Jobs     *Jobs
 	Settings func(context.Context, string) (*Restrictions, error)
 	// Grant supplies the immutable ceiling enrolled for this credential when
 	// the publication's live settings require one.
@@ -72,6 +74,9 @@ type Publication struct {
 	Guest    []Operation
 	// Endpoints explicitly enable additional resource operations.
 	Endpoints []Endpoint
+	// GuestID resolves a trusted, stable visitor identity for private
+	// previews and jobs. A client-supplied identifier is insufficient.
+	GuestID func(*web.Request) (string, error)
 	// HasCredentials recognizes additional credential sources on guest routes.
 	// Report presence even for malformed or empty values. Authorization always
 	// selects Authenticate, regardless of this callback's result.
@@ -121,9 +126,11 @@ type Restrictions struct {
 // Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 type Server struct {
 	routes []endpoint
+	jobs   *Jobs
 }
 
 type endpoint struct {
+	jobs        *Jobs
 	ext         Endpoint
 	journal     *audit.Journal
 	operation   Operation
@@ -145,6 +152,10 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{}
+	if cfg.Jobs != nil {
+		jobs := *cfg.Jobs
+		s.jobs = &jobs
+	}
 	names, paths := map[string]bool{}, map[string]bool{}
 	for _, p := range cfg.Publications {
 		if len(p.Name) > 64 || !identifier.Module.MatchString(p.Name) || names[p.Name] ||
@@ -211,6 +222,7 @@ func (s *Server) add(cfg Config, m laravelmodel.Compiled, p Publication) error {
 		return err
 	}
 	base := endpoint{model: m, plan: plan, publication: p, settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal}
+	base.jobs = s.jobs
 	var operations []Operation
 	for _, route := range []struct {
 		op      Operation
@@ -284,10 +296,22 @@ func (s *Server) Register(app *laravel.Registrar) error {
 	if len(s.routes) == 0 {
 		return nil
 	}
+	if err := s.validateFileDisks(app.Config()); err != nil {
+		return err
+	}
+	if err := s.registerJobs(app); err != nil {
+		return err
+	}
 	app.Middleware(ObserveResponses)
 	app.API(func(router *routing.Router, _ *config.Config) {
 		for _, route := range s.routes {
-			router.Match([]string{route.method}, route.path, route.serve)
+			registered := router.Match([]string{route.method}, route.path, route.serve)
+			if route.operation == FileUpload {
+				registered.Middleware(web.MiddlewareFunc(route.limitFileUpload))
+			}
+			if route.operation == ImportPreview || route.operation == ImportApply {
+				registered.Middleware(web.MiddlewareFunc(route.limitTransfer))
+			}
 		}
 	})
 	return nil

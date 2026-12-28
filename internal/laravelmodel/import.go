@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"slices"
@@ -53,6 +54,7 @@ type importConfig struct {
 	lengths               []importLength
 	create, update, apply bool
 	queue                 bool
+	api                   bool
 	createMatches         []importAlias
 	formats               []excel.Format
 	policy                func(context.Context) error
@@ -221,7 +223,10 @@ func (s *store[T]) bindImport() error {
 			if err != nil {
 				return err
 			}
-			return s.checkAccess(ctx, op, ptr)
+			if err = s.checkAccess(ctx, op, ptr); err != nil || op != resource.Import {
+				return err
+			}
+			return s.checkImportMatchFields(ctx, ptr)
 		},
 		recordPolicy: func(ctx context.Context, fp resolvedFieldPolicy, raw any) (resolvedFieldPolicy, error) {
 			row, err := asRowVal[T](raw)
@@ -259,7 +264,7 @@ func (s *store[T]) bindImport() error {
 				SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
 		},
 		matchBatch:     s.importMatchBatch,
-		uniqueField:    s.importUniqueField,
+		uniquePages:    s.importUniquePages,
 		visitRows:      s.importVisitRows,
 		validateLine:   s.importValidateLine,
 		startWritePlan: s.startImportWritePlan,
@@ -350,23 +355,6 @@ func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch 
 		}
 	}
 	return matches, nil
-}
-
-type importUniqueArm func(value, excludeID any, idx int) *db.Query
-
-func (s *store[T]) importUniqueField(ctx context.Context, column string) (importUniqueArm, error) {
-	base, err := s.importQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return func(value, excludeID any, idx int) *db.Query {
-		q := base.WhereEq(column, value)
-		if excludeID != nil {
-			q = q.WhereNe(s.key.field.Column, excludeID)
-		}
-		// Arithmetic lets PostgreSQL infer an integer bind in every UNION arm.
-		return q.Select().SelectRaw("? + 0 AS input_index", idx).Distinct()
-	}, nil
 }
 
 func (s *store[T]) importVisitRows(ctx context.Context, ids []string, visit func(int, any) error) error {
@@ -463,15 +451,36 @@ func (s *store[T]) importValidateCreate(
 		reflect.ValueOf(&candidate).Elem().FieldByIndex(s.revision.index).SetInt(1)
 	}
 	candidate = s.applyCandidate(candidate, nil, op, line.values)
+	// Check the submitter's permissions against their inputs. The host can
+	// populate additional private columns without delegating them to callers.
+	line.inputs = line.values
 	if s.options.BeforeSave != nil {
 		beforeHook := candidate
 		if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, &candidate); err != nil {
 			return err
 		}
+		line.values = maps.Clone(line.inputs)
 		s.syncBeforeSave(beforeHook, candidate, line.values)
+		// Keep the host's fully initialized row for this validation pass.
+		// Reconstructing it from writable inputs loses server-owned fields
+		// such as the tenant used by Scope. Preview discards it per batch.
+		line.candidate = candidate
+	}
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
+	if err != nil {
+		return err
+	}
+	if err := checkFieldWrite(op, nil, line.inputs, rowFP); err != nil {
+		return err
 	}
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
-		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
+		var err error
+		if cfg.api {
+			err = s.authorizeImportRow(ctx, permission, &candidate)
+		} else {
+			err = s.importer.drv.checkAccess(ctx, permission, &candidate)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -531,14 +540,24 @@ func (s *store[T]) importWriteCreate(
 	if err := s.Authorize(tx, resource.Create); err != nil {
 		return "", "", err
 	}
-	if err := checkFieldWrite(resource.Create, nil, line.values, schemaFP); err != nil {
-		return "", "", err
-	}
 	var row T
 	target := reflect.ValueOf(&row).Elem()
-	s.assign(target, line.values, resource.Create, false)
+	if candidate, ok := line.candidate.(T); ok {
+		row = candidate
+	} else {
+		s.assign(target, line.values, resource.Create, false)
+	}
 	cfg.initializeMatchValue(target, line)
 	target.FieldByIndex(s.revision.index).SetInt(1)
+	// A preceding row's hook may have changed the record policy since
+	// validation. Check the complete candidate immediately before writing.
+	rowFP, err := s.recordFieldPolicy(tx, schemaFP, row)
+	if err != nil {
+		return "", "", err
+	}
+	if err := checkFieldWrite(resource.Create, nil, line.inputs, rowFP); err != nil {
+		return "", "", err
+	}
 	if err := plan.checkScope(tx, &row); err != nil {
 		return "", "", err
 	}
@@ -973,7 +992,7 @@ type importDriver struct {
 	lockBulkUpdate   func(context.Context, string) (any, error)
 	emptyCollation   func(context.Context, string) (string, []any, error)
 	matchBatch       func(context.Context, *importConfig, []*importLine) ([][]any, error)
-	uniqueField      func(context.Context, string) (importUniqueArm, error)
+	uniquePages      func(context.Context, *importColumn, func([]uniqueValue) error) error
 	visitRows        func(context.Context, []string, func(int, any) error) error
 	validateLine     func(
 		context.Context, resource.Operation, any, *importLine, *importConfig, resolvedFieldPolicy,

@@ -73,7 +73,7 @@ func (h resourceHandler) applyImport(r *web.Request) *web.Response {
 	apply, err := imp.PrepareImportApply(r)
 	var report importing.Report
 	if err == nil {
-		report, err = readImportUpload(r, imp.ImportMaxBytes(), true, apply)
+		report, err = ReadImportApply(r, imp.ImportMaxBytes(), apply)
 	}
 	if err != nil {
 		return h.importError(r, err, report)
@@ -120,6 +120,13 @@ func ReadImport(
 	r *web.Request, limit int64, run func(importing.Request) (importing.Preview, error),
 ) (importing.Preview, error) {
 	return readImport(r, limit, run)
+}
+
+// ReadImportApply decodes the original upload and its confirmation for one call.
+func ReadImportApply(
+	r *web.Request, limit int64, run func(importing.ApplyRequest) (importing.Report, error),
+) (importing.Report, error) {
+	return readImportUpload(r, limit, true, run)
 }
 
 func readImport(

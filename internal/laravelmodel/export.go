@@ -201,11 +201,12 @@ func (s *store[T]) exportStream(
 			return mapRow(runCtx, row)
 		}))
 	}
-	if s.options.AccessScopes == nil && selection.RecordIDs == nil {
+	guardCursor := s.options.AccessScopes != nil || ctx.Value(apiMutationKey{}) != nil
+	if !guardCursor && selection.RecordIDs == nil {
 		return run(ctx, builder)
 	}
 	// Scope may pin a tenant connection with On. Bind both the cursor and
-	// AccessScopes to its transaction so nested SQL fails with db.ErrCursorOpen
+	// row policies to its transaction so nested SQL fails with db.ErrCursorOpen
 	// instead of waiting for another connection from an exhausted pool.
 	conn, err := s.scopeConnection(ctx, builder)
 	if err != nil {
@@ -218,7 +219,7 @@ func (s *store[T]) exportStream(
 	// PostgreSQL may reject a route-safe UUID or a Go integer wider than
 	// its SQL column. Isolate invalid parameters from the caller's transaction.
 	checkIDs := selection.RecordIDs != nil && conn.Dialect() == db.Postgres
-	if !checkIDs && (conn.InTransaction() || s.options.AccessScopes == nil) {
+	if !checkIDs && (conn.InTransaction() || !guardCursor) {
 		return write(conn.Context(ctx))
 	}
 	n, err := db.TransactionValue(conn.Context(ctx), write)

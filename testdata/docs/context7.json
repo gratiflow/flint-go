@@ -859,5 +859,50 @@
     "from": [
       "docs/resource-api.md"
     ]
+  },
+  {
+    "id": "api-files",
+    "title": "Record files",
+    "section": "record-files",
+    "en": "How do I enable FileDownload, FileUpload and FileDelete for a field on a REST resource?",
+    "ru": "Как подключить FileDownload, FileUpload и FileDelete к полю ресурса в REST API?",
+    "evidence": [
+      "FileDownload",
+      "FileUpload",
+      "FileDelete"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "api-transfers",
+    "title": "Import and export CSV or XLSX",
+    "section": "import-and-export-csv-or-xlsx",
+    "en": "How do I use ImportPreview, ImportApply and Export for CSV or XLSX with the resource API?",
+    "ru": "Как использовать ImportPreview, ImportApply и Export для CSV и XLSX через API ресурсов?",
+    "evidence": [
+      "ImportPreview",
+      "ImportApply",
+      "api.Export"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "api-jobs",
+    "title": "Background operations",
+    "section": "background-operations",
+    "en": "How do I run JobStart and retrieve status and results using api.JobStore and RedispatchJobs?",
+    "ru": "Как через api.JobStore запустить JobStart, получить статус и результат и восстановить задачи через RedispatchJobs?",
+    "evidence": [
+      "api.JobStore",
+      "JobStart",
+      "RedispatchJobs"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
   }
 ]
