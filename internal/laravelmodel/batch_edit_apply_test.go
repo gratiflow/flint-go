@@ -795,6 +795,187 @@ func TestBatchEditCompileRejectsIncompatibleDeclarations(t *testing.T) {
 	}
 }
 
+func TestBatchEditReplaysInputBeforeSave(t *testing.T) {
+	t.Parallel()
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+	ctx, journal := journalFixture(t, withBatchConfirmCtx(t, app.Context()))
+	setupBatchPriceTable(t, ctx)
+	note := "old"
+	row := batchPrice{
+		ID: 7, StoreID: 1, Revision: 3, SKU: "A-07", Price: 11000, Note: &note, Tier: "std",
+		EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+	}
+	if err := model.Create(ctx, &row); err != nil {
+		t.Fatal(err)
+	}
+	opts := batchPriceOptions(nil)
+	hidden := false
+	opts.AuthorizeRecordFields = func(context.Context, batchPrice) (resource.FieldPolicy, error) {
+		if hidden {
+			return resource.AllFields().Hide("note"), nil
+		}
+		return resource.AllFields(), nil
+	}
+	opts.BeforeSave = func(_ context.Context, _ resource.Operation, row *batchPrice) error {
+		*row.Note += "!"
+		return nil
+	}
+	opts.History = laravelmodel.History[batchPrice]().Fields("price", "note")
+	compiled, err := laravelmodel.Compile(batchPriceDefinition(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := asCap[laravelmodel.BatchEditable](t, compiled)
+	records := []resource.BatchEditRecordInput{
+		{ID: "7", Revision: "3", Values: map[string]json.RawMessage{"price": rawJSON(t, "12500")}},
+	}
+	preview, err := batch.PreviewBatchEdit(ctx, records)
+	if err != nil || len(preview.Rows) != 1 || preview.Confirmation == "" {
+		t.Fatalf("preview: %+v, %v", preview, err)
+	}
+	if change := preview.Rows[0].Changes["note"]; change.From != "old" || change.To != "old!" {
+		t.Fatalf("note preview: %+v", change)
+	}
+	hidden = true
+	private, err := batch.PreviewBatchEdit(ctx, records)
+	if err != nil || len(private.Rows) != 1 || private.Confirmation == "" {
+		t.Fatalf("restricted preview: %+v, %v", private, err)
+	}
+	if _, exposed := private.Rows[0].Changes["note"]; exposed {
+		t.Fatal("restricted preview exposed a server-derived field")
+	}
+	hidden = false
+	result, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation)
+	if err != nil || result.Updated != 1 || result.Revisions["7"] != "4" {
+		t.Fatalf("apply: %+v, %v", result, err)
+	}
+	app.AssertDatabaseHas("batch_prices", db.Values{"id": 7, "price": 12500, "note": "old!", "revision": 4})
+	event := historyEvents(t, ctx, journal, 1)[0]
+	if event.Before["note"] != "old" || event.After["note"] != "old!" {
+		t.Fatalf("note history: before=%v after=%v", event.Before, event.After)
+	}
+	records[0].Revision = "4"
+	noop, err := batch.PreviewBatchEdit(ctx, records)
+	if err != nil || noop.UnchangedCount != 1 || len(noop.Rows) != 0 || noop.Confirmation != "" {
+		t.Fatalf("unchanged preview: %+v, %v", noop, err)
+	}
+}
+
+func TestBatchEditRechecksInputAfterEarlierWrite(t *testing.T) {
+	t.Parallel()
+	t.Run("unchanged input", func(t *testing.T) {
+		t.Parallel()
+		checkBatchEditEarlierWrite(t, true)
+	})
+	t.Run("derived column outside batch", func(t *testing.T) {
+		t.Parallel()
+		checkBatchEditEarlierWrite(t, false)
+	})
+}
+
+func checkBatchEditEarlierWrite(t *testing.T, includeNote bool) {
+	t.Helper()
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+	ctx := withBatchConfirmCtx(t, app.Context())
+	setupBatchPriceTable(t, ctx)
+	note := "old"
+	for _, id := range []int64{7, 9} {
+		row := batchPrice{
+			ID: id, StoreID: 1, Revision: 1, Price: 11000, Note: &note, Tier: "std",
+			EffDate: defaultEffDate(), Rate: mustRate("1.00"),
+		}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var nextNote string
+	opts := batchPriceOptions(func(tx context.Context, _ resource.Operation, row batchPrice) error {
+		if row.ID == 7 {
+			if nextNote == "moved" {
+				_, err := db.Exec(tx, "UPDATE batch_prices SET tier = 'alt' WHERE id = 9")
+				return err
+			}
+			_, err := db.Exec(tx, "UPDATE batch_prices SET note = ? WHERE id = 9", nextNote)
+			return err
+		}
+		return nil
+	})
+	opts.AccessScopes = func(_ context.Context, row batchPrice) ([]rbac.ScopeRef, error) {
+		return []rbac.ScopeRef{{Kind: "tier", ID: row.Tier}}, nil
+	}
+	opts.AccessScopeQuery = func(context.Context, []rbac.ScopeRef) (*db.Query, error) { return nil, resource.ErrForbidden }
+	suffix := "!"
+	opts.BeforeSave = func(_ context.Context, _ resource.Operation, row *batchPrice) error {
+		*row.Note += suffix
+		return nil
+	}
+	opts.AuthorizeRecordFields = func(_ context.Context, row batchPrice) (resource.FieldPolicy, error) {
+		if row.Note != nil && *row.Note == "locked" {
+			return resource.AllFields().ReadOnly("price"), nil
+		}
+		return resource.AllFields(), nil
+	}
+	def := batchPriceDefinition()
+	if !includeNote {
+		def.BatchEdit = []string{"price"}
+	}
+	compiled, err := laravelmodel.Compile(def, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := asCap[laravelmodel.BatchEditable](t, compiled)
+	records := []resource.BatchEditRecordInput{
+		{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "12500")}},
+		{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "14000")}},
+	}
+	if includeNote {
+		// The unchanged note must not overwrite a value set by the first row's hook.
+		records[1].Values["note"] = rawJSON(t, "old")
+	}
+	preview, err := batch.PreviewBatchEdit(ctx, records)
+	if err != nil || len(preview.Rows) != 2 || preview.Confirmation == "" {
+		t.Fatalf("preview: %+v, %v", preview, err)
+	}
+	if !includeNote {
+		assertNoBatchNote(t, preview)
+		suffix = "?"
+		if _, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation); !errors.Is(err, resource.ErrInvalidConfirmation) {
+			t.Fatalf("changed hook output since preview: %v", err)
+		}
+		suffix = "!"
+	}
+	for _, tc := range []struct {
+		note string
+		want error
+	}{{"changed", resource.ErrInvalidConfirmation}, {"locked", resource.ErrForbidden}, {"moved", resource.ErrInvalidConfirmation}} {
+		nextNote = tc.note
+		result, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation)
+		if !errors.Is(err, tc.want) || result.Updated != 0 {
+			t.Fatalf("note %q: apply = %+v, %v, want %v", tc.note, result, err, tc.want)
+		}
+		for _, id := range []int64{7, 9} {
+			app.AssertDatabaseHas("batch_prices", db.Values{"id": id, "price": 11000, "note": "old", "tier": "std", "revision": 1})
+		}
+	}
+	nextNote = "old"
+	result, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation)
+	if err != nil || result.Updated != 2 {
+		t.Fatalf("unchanged hook output: %+v, %v", result, err)
+	}
+	app.AssertDatabaseHas("batch_prices", db.Values{"id": 9, "note": "old!", "revision": 2})
+}
+
+func assertNoBatchNote(t *testing.T, preview resource.BatchEditPreview) {
+	t.Helper()
+	for _, row := range preview.Rows {
+		if _, exposed := row.Changes["note"]; exposed {
+			t.Fatal("preview exposed a column outside the batch")
+		}
+	}
+}
+
 func TestBatchHistoryFiltersActionWithoutStoringIt(t *testing.T) {
 	if testing.Short() {
 		t.Skip("full suite")

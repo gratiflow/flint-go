@@ -4,7 +4,7 @@
 set -eu
 export FLINT_PLAYWRIGHT_PACKAGE="$PWD/examples/starter/web/node_modules/playwright/index.mjs"
 suite=TestPublicationSettingsBrowser
-output=$("${GO:-go}" test -tags flintbrowser -count=1 -v -run "^$suite\$" ./api/settings) || {
+output=$("${GO:-go}" test -mod=readonly -tags flintbrowser -count=1 -v -run "^$suite\$" ./api/settings) || {
     printf '%s\n' "$output"
     exit 1
 }

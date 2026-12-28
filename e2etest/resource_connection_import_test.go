@@ -76,12 +76,14 @@ func (f *connectedImport) write(ctx context.Context, _ resource.Operation, row h
 	return nil
 }
 
-func newConnectedImport(t *testing.T, driver db.Driver, dsn, key string) *connectedImport {
+func newConnectedImport(t *testing.T, key string) *connectedImport {
 	t.Helper()
-	return connectedFixture(t, driver, dsn, key, "", false)
+	return connectedFixture(t, sqlite.Driver, "", key, "", false)
 }
 
-func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string, queued bool) *connectedImport {
+func connectedFixture(
+	t *testing.T, driver db.Driver, dsn, key, panelDSN string, queued bool, unique ...string,
+) *connectedImport {
 	t.Helper()
 	if dsn == "" {
 		dsn = "sqlite://" + filepath.Join(t.TempDir(), "catalog.sqlite")
@@ -121,6 +123,9 @@ func connectedFixture(t *testing.T, driver db.Driver, dsn, key, panelDSN string,
 		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().Authorize(importStaff),
 		ValidateCreate: f.validate, ValidateUpdate: f.validate, AfterWrite: f.write,
+	}
+	if len(unique) > 0 {
+		opts.Import.Unique(unique...)
 	}
 	if queued {
 		opts.Import.AllowQueue()
@@ -209,7 +214,8 @@ func TestResourceConnectionImport(t *testing.T) {
 			if backend.variable != "" && dsn == "" {
 				t.Skip("set " + backend.variable + " to a disposable database")
 			}
-			f := newConnectedImport(t, backend.driver, dsn, crypt.GenerateKey(crypt.AES256CBC))
+			f := connectedFixture(t, backend.driver, dsn, crypt.GenerateKey(crypt.AES256CBC), "", false, "name", "price")
+			f.checkUniqueDrift(t)
 			in := confirmFile(t, f.historyFixture, applyFile)
 			f.assertUnchanged(t)
 			f.checkRollback(t, in)
@@ -230,6 +236,28 @@ func TestResourceConnectionImport(t *testing.T) {
 			f.assertCommitted(t, audit.API)
 		})
 	}
+}
+
+func (f *connectedImport) checkUniqueDrift(t *testing.T) {
+	t.Helper()
+	// Three is outside the file, so neither a match nor a target revision changes.
+	const file = "name,price\nOne,99\nNew,0\n"
+	in := confirmFile(t, f.historyFixture, file)
+	business := db.ReadFromWriter(f.conn.Context(f.actor()))
+	execConnectionFixture(t, business, "UPDATE history_products SET price=0 WHERE name='Three'")
+	defer execConnectionFixture(t, business, "UPDATE history_products SET price=20 WHERE name='Three'")
+	preview, err := f.panel.Records().PreviewImport(f.actor(), applyKey, importRequest(file))
+	if err != nil || preview.Confirmation != "" || preview.Conflicts != 1 ||
+		preview.ErrorCount != 1 || len(preview.Errors) != 1 {
+		t.Fatalf("preview after price change: %+v %v", preview, err)
+	}
+	if problem := preview.Errors[0]; problem.Number != 3 || problem.Field != "price" || problem.Code != "unique_conflict" {
+		t.Fatalf("unexpected price conflict: %+v", problem)
+	}
+	if _, err := f.panel.Records().ApplyImport(f.actor(), applyKey, in); !errors.Is(err, operations.ErrImportStale) {
+		t.Fatalf("apply after price change: %v", err)
+	}
+	f.assertUnchanged(t)
 }
 
 func (f *connectedImport) checkRollback(t *testing.T, in operations.ImportApplyRequest) {
@@ -294,8 +322,8 @@ func (f *connectedImport) assertCommitted(t *testing.T, source string) {
 
 func TestResourceConnectionImportRejectsDatabaseChange(t *testing.T) {
 	key := crypt.GenerateKey(crypt.AES256CBC)
-	first := newConnectedImport(t, sqlite.Driver, "", key)
-	other := newConnectedImport(t, sqlite.Driver, "", key)
+	first := newConnectedImport(t, key)
+	other := newConnectedImport(t, key)
 	in := confirmFile(t, first.historyFixture, applyFile)
 	if _, err := other.panel.Records().ApplyImport(other.actor(), applyKey, in); !errors.Is(err, operations.ErrImportStale) {
 		t.Fatalf("same actor, key and rows on a different business database: %v", err)
@@ -311,7 +339,7 @@ func TestResourceConnectionImportRejectsDatabaseChange(t *testing.T) {
 }
 
 func TestResourceConnectionImportHTTP(t *testing.T) {
-	f := newConnectedImport(t, sqlite.Driver, "", crypt.GenerateKey(crypt.AES256CBC))
+	f := newConnectedImport(t, crypt.GenerateKey(crypt.AES256CBC))
 	client := f.client.WithHeader("Accept", "application/json")
 	file := webtest.File{Field: "file", Name: "products.csv", Content: []byte(applyFile)}
 	form := url.Values{"format": {"csv"}}
@@ -346,7 +374,7 @@ func (f *connectedImport) assertDoctorMissing(t *testing.T, problem string) {
 }
 
 func TestDoctorBusinessImportDrift(t *testing.T) {
-	f := newConnectedImport(t, sqlite.Driver, "", crypt.GenerateKey(crypt.AES256CBC))
+	f := newConnectedImport(t, crypt.GenerateKey(crypt.AES256CBC))
 	writer := f.conn.Writer().Context(f.actor())
 	f.client.Command(strictDoctor).AssertSuccessful()
 	execConnectionFixture(t, writer,

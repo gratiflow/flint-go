@@ -395,8 +395,6 @@ func TestPhase3SoftDeleteThreeModesEmbeddedSnapshotAndForceDelete(t *testing.T) 
 	}
 }
 
-type p3Commentable interface{ p3CommentableMarker() }
-
 type p3Article struct {
 	ID       int64       `db:"id,pk"`
 	Title    string      `db:"title"`
@@ -407,16 +405,6 @@ type p3Article struct {
 func (p3Article) TableName() string     { return "p3_articles" }
 func (*p3Article) p3CommentableMarker() {}
 func (p3Article) MorphName() string     { return "article" }
-
-type p3Video struct {
-	ID       int64  `db:"id,pk"`
-	Title    string `db:"title"`
-	Revision int64  `db:"revision"`
-}
-
-func (p3Video) TableName() string     { return "p3_videos" }
-func (*p3Video) p3CommentableMarker() {}
-func (p3Video) MorphName() string     { return "video" }
 
 type p3Comment struct {
 	ID              int64         `db:"id,pk"`

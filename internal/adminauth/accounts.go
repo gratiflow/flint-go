@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/panelstore"
 )
@@ -149,6 +150,12 @@ func HasPassword(ctx context.Context, id int64) (bool, error) {
 	return row.PasswordHash != "", nil
 }
 
+// UseSSOConfirmation selects fresh SSO for passwordless accounts and strict SSO panels.
+func UseSSOConfirmation(ctx context.Context, id int64, ssoOnly bool) (bool, error) {
+	password, err := HasPassword(ctx, id)
+	return ssoOnly || !password, err
+}
+
 // AuthorizeFreshSSO verifies that the session holds a recent fresh=true SSO
 // authentication stamp within SSOOnlyFreshWindow.
 func AuthorizeFreshSSO(ctx context.Context, freshAt int64) error {
@@ -162,15 +169,51 @@ func AuthorizeFreshSSO(ctx context.Context, freshAt int64) error {
 	return nil
 }
 
+// SSOConfirmation carries only the provider evidence needed for a protected action.
+type SSOConfirmation struct {
+	Provider string
+	Social   bool
+	MFA      bool
+	FreshAt  int64 `json:"-"`
+}
+
+// SessionSSO reads the server-side binding validated by the login middleware.
+func SessionSSO(r *web.Request) SSOConfirmation {
+	proof, ok := r.Session().Value[SSOConfirmation](SSOSessionKey)
+	if !ok || proof.Provider == "" {
+		return SSOConfirmation{}
+	}
+	proof.FreshAt, _ = r.Session().Value[int64](SSOFreshAtKey)
+	return proof
+}
+
+type confirmedFactorKey struct{}
+
+// ConfirmedMFA reports whether this protected action verified a second factor
+// for the given account. Enrollment alone is insufficient evidence.
+func ConfirmedMFA(ctx context.Context, accountID int64) bool {
+	id, ok := ctx.Value(confirmedFactorKey{}).(int64)
+	return ok && id > 0 && id == accountID
+}
+
+func withConfirmedFactor(ctx context.Context, accountID int64, verified bool) context.Context {
+	if !verified {
+		accountID = 0
+	}
+	return context.WithValue(ctx, confirmedFactorKey{}, accountID)
+}
+
 // WithFreshAccountSSO runs a protected mutation serialized with the access
 // catalog and account lock after fresh SSO re-authentication has been verified.
 func WithFreshAccountSSO(
-	ctx context.Context, a Account, freshAt int64, lockAccess, apply func(context.Context) error,
+	ctx context.Context, a Account, proof SSOConfirmation, lockAccess, apply func(context.Context) error,
 ) error {
-	if err := AuthorizeFreshSSO(ctx, freshAt); err != nil {
+	if err := AuthorizeFreshSSO(ctx, proof.FreshAt); err != nil {
 		return err
 	}
-	return protectedUpdate(ctx, a, lockAccess, apply)
+	return protectedUpdate(ctx, a, lockAccess, func(tx context.Context) error {
+		return apply(withConfirmedFactor(tx, a.ID, proof.MFA))
+	})
 }
 
 func UpdateDisplayName(ctx context.Context, account Account, name string) error {

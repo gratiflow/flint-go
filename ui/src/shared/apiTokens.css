@@ -27,19 +27,6 @@
   gap: .5rem;
 }
 
-.flint-api-token-secret {
-  display: block;
-  padding: .75rem .9rem;
-  border: 1px solid var(--flint-border);
-  border-radius: var(--flint-control-radius);
-  background: var(--flint-surface-muted);
-  font-family: var(--flint-mono-font, ui-monospace, monospace);
-  font-size: .92rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
 .flint-api-token-fieldset {
   border: 0;
   margin: 0;

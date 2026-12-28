@@ -227,3 +227,20 @@ func TestIntrospectionRejectsBadBearersLocally(t *testing.T) {
 		}
 	}
 }
+
+func TestIntrospectionClock(t *testing.T) {
+	t.Parallel()
+	cfg := introspectionConfig(introspectionHTTP(func(*http.Request) (*http.Response, error) {
+		return introspectionReply(activeResponse), nil
+	}))
+	now := time.Unix(4102444799, 0)
+	cfg.Now = func() time.Time { return now }
+	provider := introspectionProvider(t, cfg)
+	if _, err := provider(t.Context(), "opaque"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	if _, err := provider(t.Context(), "opaque"); !errors.Is(err, delegation.ErrInvalidGrant) {
+		t.Fatalf("expiry: %v", err)
+	}
+}

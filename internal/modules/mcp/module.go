@@ -134,6 +134,7 @@ type Service struct {
 	remote                          *RemoteConfig
 	host                            Host
 	security                        adminauth.Settings
+	ssoOnly                         bool
 	scope                           panel.OperationScope
 	specs                           []Resource
 	plans                           map[string]laravelmodel.ReadPlan

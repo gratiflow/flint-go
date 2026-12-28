@@ -26,7 +26,7 @@ Cache is safe for concurrent use. The host owns Close and invalidation.
 | Method | Signature and behavior |
 | --- | --- |
 | [`Close`](../../api/cache/cache.go#L93) | `Close()` Close denies further decisions and waits for the built-in store worker. The host remains responsible for the lifetime of a custom Store. |
-| [`Decide`](../../api/cache/cache.go#L108) | `Decide(ctx context.Context, op api.Operation, caller api.Identity) ([]*api.Restrictions, error)` Decide implements api.Publication.Decide. Guest settings are always live. The cache stores no requests, authentication results or bearer tokens. |
+| [`Decide`](../../api/cache/cache.go#L108) | `Decide(ctx context.Context, op api.Operation, caller api.Identity) ([]*api.Restrictions, error)` Decide implements api.Publication.Decide. Guest settings and rights are always live. The cache stores no requests, authentication results or bearer tokens. |
 | [`Invalidate`](../../api/cache/cache.go#L102) | `Invalidate()` Invalidate drops the entire publication logically. Loads already in flight cannot install results into the new generation. |
 
 ### Config

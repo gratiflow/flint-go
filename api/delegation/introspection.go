@@ -29,6 +29,7 @@ type IntrospectionConfig struct {
 	Audience     string
 	Transport    http.RoundTripper
 	Timeout      time.Duration
+	Now          func() time.Time // Use the same clock as Config.Now. Defaults to time.Now.
 	Resolve      func(ctx context.Context, claims IntrospectionClaims) (IntrospectionIdentity, error)
 }
 
@@ -73,6 +74,9 @@ func NewIntrospection(cfg IntrospectionConfig) (Provider, error) {
 	if !validIssuer(cfg.Endpoint) || !validIssuer(cfg.Issuer) || !identifier(cfg.Audience) ||
 		!identifier(cfg.ClientID) || !identifier(cfg.ClientSecret) || cfg.Timeout < 0 || cfg.Resolve == nil {
 		return nil, ErrInvalid
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	if cfg.Timeout == 0 {
 		cfg.Timeout = 5 * time.Second
@@ -135,7 +139,7 @@ func (cfg IntrospectionConfig) request(
 }
 
 func (cfg IntrospectionConfig) grant(ctx context.Context, result introspectionResponse) (Grant, error) {
-	now := time.Now().Unix()
+	now := cfg.Now().Unix()
 	scopes := strings.Split(result.Scope, " ")
 	if !*result.Active || !strings.EqualFold(result.TokenType, "Bearer") ||
 		result.Issuer != cfg.Issuer || !hasAudience(result.Audience, cfg.Audience) ||

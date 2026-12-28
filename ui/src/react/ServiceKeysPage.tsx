@@ -6,6 +6,7 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { monitorTime } from '../shared/monitor.ts'
 import { createServiceKeys, serviceActions, type ServiceKeysScreen } from '../shared/serviceKeys.ts'
 import { useLocale } from './locale.ts'
+import { OneTimeSecret } from './OneTimeSecret.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 import { Badge, Button, Modal } from './uiPrimitives.tsx'
 
@@ -22,9 +23,10 @@ export function ServiceKeysPage({ serviceKeys: screen, ...shell }: ShellProps & 
         <div className="flint-api-tokens__toolbar">
           <p className="flint-field-hint">{t('Service clients use API keys to access resources without a user account.')}</p>
           {screen.canManage && (
-            <Button aria-haspopup="dialog" onClick={() => controller.open('create')}>{t(serviceActions.create)}</Button>
+            <Button disabled={state.busy || !!state.token} aria-haspopup="dialog" onClick={() => controller.open('create')}>{t(serviceActions.create)}</Button>
           )}
         </div>
+        {state.token && <OneTimeSecret kind="service" state={state} onCopy={controller.copy} onClose={controller.close} />}
         {!screen.clients.length && <p className="flint-panel flint-section">{t('No service clients yet.')}</p>}
         {screen.clients.map(client => (
           <section key={client.id} className="flint-panel" aria-label={client.name}>
@@ -42,7 +44,7 @@ export function ServiceKeysPage({ serviceKeys: screen, ...shell }: ShellProps & 
               </div>
               <div className="flint-api-token-item__actions">
                 {controller.clientActions(client).map(action => (
-                  <Button key={action} aria-haspopup="dialog" variant={action === 'issue' ? 'primary' : 'secondary'}
+                  <Button key={action} disabled={state.busy || !!state.token} aria-haspopup="dialog" variant={action === 'issue' ? 'primary' : 'secondary'}
                     aria-label={t(serviceActions[action]) + ' · ' + client.name}
                     onClick={() => controller.open(action, client)}>{t(serviceActions[action])}</Button>
                 ))}
@@ -74,7 +76,7 @@ export function ServiceKeysPage({ serviceKeys: screen, ...shell }: ShellProps & 
                     </div>
                     <div className="flint-api-token-item__actions">
                       {controller.keyActions(client, key).map(action => (
-                        <Button key={action} aria-haspopup="dialog" variant={action === 'revoke' ? 'danger' : 'secondary'}
+                        <Button key={action} disabled={state.busy || !!state.token} aria-haspopup="dialog" variant={action === 'revoke' ? 'danger' : 'secondary'}
                           aria-label={t(serviceActions[action]) + ' · ' + key.name}
                           onClick={() => controller.open(action, client, key)}>{t(serviceActions[action])}</Button>
                       ))}
@@ -152,20 +154,6 @@ export function ServiceKeysPage({ serviceKeys: screen, ...shell }: ShellProps & 
               )}
             </div>
           </form>
-        </Modal>
-      )}
-      {state.token && (
-        <Modal open title={t('Save your key now')} onClose={controller.close}>
-          <div className="flint-api-tokens">
-            <p>{t('This key is shown only once. Store it securely before closing.')}</p>
-            <code className="flint-api-token-secret" dir="ltr">{state.token}</code>
-            {state.copied && <p role="status">{t('Key copied.')}</p>}
-            {state.error && <p className="flint-field-error" role="alert">{t(state.error)}</p>}
-            <div className="flint-actions">
-              <Button onClick={controller.copy}>{t('Copy key')}</Button>
-              <Button variant="secondary" onClick={controller.close}>{t('Close')}</Button>
-            </div>
-          </div>
         </Modal>
       )}
     </SettingsFrame>

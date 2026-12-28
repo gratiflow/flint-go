@@ -103,7 +103,7 @@ func (c *Cache) Invalidate() {
 	c.generation.Store(&generation{publication: c.cfg.Publication})
 }
 
-// Decide implements api.Publication.Decide. Guest settings are always live.
+// Decide implements api.Publication.Decide. Guest settings and rights are always live.
 // The cache stores no requests, authentication results or bearer tokens.
 func (c *Cache) Decide(ctx context.Context, op api.Operation, caller api.Identity) ([]*api.Restrictions, error) {
 	gen := c.generation.Load()
@@ -111,14 +111,15 @@ func (c *Cache) Decide(ctx context.Context, op api.Operation, caller api.Identit
 		return nil, resource.ErrForbidden
 	}
 	if caller.Principal == (panel.Principal{}) && caller.CredentialID == "" {
-		current, err := c.cfg.Settings(ctx, gen.publication)
+		key := Key{generation: gen, operation: op}
+		entry, err := c.load(ctx, key, caller)
 		if err != nil {
 			return nil, err
 		}
-		if current == nil || !c.active(ctx, gen) {
+		if !c.active(ctx, gen) || !entry.valid(key, time.Now()) {
 			return nil, resource.ErrForbidden
 		}
-		return []*api.Restrictions{clone(current)}, nil
+		return entry.rules, nil
 	}
 	key, err := gen.key(op, caller)
 	if err != nil {

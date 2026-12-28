@@ -94,11 +94,9 @@ func (s *store[T]) createInTransaction(
 		return resource.Record{}, err
 	}
 	if s.options.BeforeSave != nil && !plan.skipBeforeSave {
-		beforeHook := row
-		if err := s.options.BeforeSave(writeAuthorityContext(ctx), resource.Create, &row); err != nil {
+		if err := s.beforeSave(ctx, resource.Create, &row, values); err != nil {
 			return resource.Record{}, err
 		}
-		s.syncBeforeSave(beforeHook, row, values)
 	}
 	if err := s.validateCreateCandidate(ctx, row, values); err != nil {
 		return resource.Record{}, err
@@ -428,6 +426,29 @@ func dropUnchangedBindings(fields, morphCols []binding, current reflect.Value, v
 	}
 }
 
+// Keep NULL distinct from zero and use the underlying scalar even when a
+// model's marshaler formats different values identically. Structured types
+// such as dates, decimals and JSON retain their native representation.
+func storedColumnValue(value reflect.Value) any {
+	v := reflect.Indirect(value)
+	switch {
+	case !v.IsValid():
+		return nil
+	case v.Kind() == reflect.String:
+		return v.String()
+	case v.Kind() == reflect.Bool:
+		return v.Bool()
+	case v.CanInt():
+		return v.Int()
+	case v.CanUint():
+		return v.Uint()
+	case v.CanFloat():
+		return v.Float()
+	default:
+		return value.Interface()
+	}
+}
+
 func fieldValuesEqual(a, b any) bool {
 	switch left := a.(type) {
 	case numeric.Decimal:
@@ -578,22 +599,134 @@ func (s *store[T]) emitWriteEvent(ctx context.Context, operation resource.Operat
 	})
 }
 
-func (s *store[T]) syncBeforeSave(before, after T, target db.Values) {
-	if target == nil || len(s.mappedCols) == 0 {
+// The candidate may share both unchanged fields with the locked row and
+// changed fields with the decoded input. Isolate every mapped pointer path
+// before the hook can change either one, including embedded groups.
+func detachHookFields(row reflect.Value, columns map[string]binding) {
+	for _, b := range columns {
+		parent := row
+		for _, index := range b.index {
+			field := parent.Field(index)
+			if field.Kind() == reflect.Pointer {
+				if field.IsNil() {
+					break
+				}
+				clone := reflect.New(field.Type().Elem())
+				clone.Elem().Set(field.Elem())
+				field.Set(clone)
+				field = clone.Elem()
+			}
+			parent = field
+		}
+		if isDBJSONType(parent.Type()) {
+			detachJSONValue(parent, make(map[jsonReference]reflect.Value))
+		}
+	}
+}
+
+type jsonReference struct {
+	typ reflect.Type
+	ptr uintptr
+	len int
+}
+
+// Detach mutable parts of db.JSON[T] without a marshal round trip, which
+// could change concrete interface types or drop empty values. Remember
+// references so shared nodes and back-pointers retain their identity.
+func detachJSONValue(v reflect.Value, seen map[jsonReference]reflect.Value) {
+	if v.IsZero() {
 		return
 	}
-	beforeVal := reflect.ValueOf(before)
-	afterVal := reflect.ValueOf(after)
-	for col, b := range s.mappedCols {
-		oldField, err1 := beforeVal.FieldByIndexErr(b.index)
-		newField, err2 := afterVal.FieldByIndexErr(b.index)
-		if err1 != nil || err2 != nil {
-			continue
+	switch v.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		ref := jsonReference{typ: v.Type(), ptr: v.Pointer()}
+		if v.Kind() == reflect.Slice {
+			ref.len = v.Len()
 		}
-		if !fieldValuesEqual(oldField.Interface(), newField.Interface()) {
-			target[col] = newField.Interface()
+		if copied, ok := seen[ref]; ok {
+			v.Set(copied)
+			return
+		}
+		detachJSONReference(v, ref, seen)
+	case reflect.Interface:
+		copied := reflect.New(v.Elem().Type()).Elem()
+		copied.Set(v.Elem())
+		detachJSONValue(copied, seen)
+		v.Set(copied)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if field := v.Field(i); field.CanSet() {
+				detachJSONValue(field, seen)
+			}
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			detachJSONValue(v.Index(i), seen)
+		}
+	default:
+		// Scalar values already belong to the copy.
+		return
+	}
+}
+
+func detachJSONReference(v reflect.Value, ref jsonReference, seen map[jsonReference]reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		copied := reflect.New(v.Type().Elem())
+		seen[ref] = copied
+		copied.Elem().Set(v.Elem())
+		detachJSONValue(copied.Elem(), seen)
+		v.Set(copied)
+	case reflect.Slice:
+		copied := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		seen[ref] = copied
+		reflect.Copy(copied, v)
+		for i := range copied.Len() {
+			detachJSONValue(copied.Index(i), seen)
+		}
+		v.Set(copied)
+	case reflect.Map:
+		copied := reflect.MakeMapWithSize(v.Type(), v.Len())
+		seen[ref] = copied
+		iter := v.MapRange()
+		for iter.Next() {
+			item := reflect.New(v.Type().Elem()).Elem()
+			item.SetIterValue(iter)
+			detachJSONValue(item, seen)
+			copied.SetMapIndex(iter.Key(), item)
+		}
+		v.Set(copied)
+	default:
+		return
+	}
+}
+
+// BeforeSave can allocate or remove an optional embedded group. Compare
+// missing fields as typed zero values, including nil for nullable columns.
+func hookField(row reflect.Value, b binding) reflect.Value {
+	field, err := row.FieldByIndexErr(b.index)
+	if err != nil {
+		return reflect.Zero(b.typ)
+	}
+	return field
+}
+
+func (s *store[T]) beforeSave(ctx context.Context, op resource.Operation, row *T, target db.Values) error {
+	before := reflect.ValueOf(*row)
+	after := reflect.ValueOf(row).Elem()
+	detachHookFields(after, s.mappedCols)
+	if err := s.options.BeforeSave(writeAuthorityContext(ctx), op, row); err != nil {
+		return err
+	}
+	if target != nil {
+		for col, b := range s.mappedCols {
+			value := hookField(after, b).Interface()
+			if !fieldValuesEqual(hookField(before, b).Interface(), value) {
+				target[col] = value
+			}
 		}
 	}
+	return nil
 }
 
 func (s *store[T]) notify(ctx context.Context, operation resource.Operation, row T) error {

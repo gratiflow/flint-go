@@ -18,6 +18,12 @@ starts the React and Vue clients with separate disposable SQLite databases.
 It signs in as a demo owner, checks the page language and captures these
 files in `docs/`. The regular test suite leaves them untouched.
 
+The token scenario creates a scoped entry in each disposable database. It
+replaces the issued value with `demo-token-for-documentation-only` before
+rendering the React example. Check that the Vue administrator list shows
+the same example name and no token value. To refresh only these two files,
+run `npm --prefix examples/starter/web run docs:screenshots -- --grep "English API token settings"`.
+
 | Screen | React | Vue |
 | --- | --- | --- |
 | Sign in | [Desktop](../docs/starter-login-react.png) | [Mobile](../docs/starter-login-mobile-vue.png) |

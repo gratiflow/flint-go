@@ -55,21 +55,21 @@ func (h *routes) issue(r *web.Request) *web.Response {
 	if err != nil {
 		// The client proved possession. A replay must still revoke an
 		// earlier bearer when live rights have changed or are unavailable.
-		if closeErr := h.ledger.RejectCode(r.Context(), code); closeErr != nil {
-			return failure(closeErr)
-		}
-		return invalidCode(err)
+		return h.rejectExchange(r, code, err)
 	}
 	token := secret()
 	now := h.v.now()
 	ttl := h.v.cfg.TokenTTL
 	issued, err := h.ledger.Exchange(r.Context(), code, h.key(tokenPurpose, token), now, now.Add(ttl))
+	if r.Context().Err() != nil {
+		return h.rejectExchange(r, code, r.Context().Err())
+	}
 	if err != nil {
 		return invalidCode(err)
 	}
 	if !h.matches(issued, q) || issued.Grant.CredentialID != grant.CredentialID || issued.Grant.Owner != grant.Owner ||
 		issued.Grant.Epoch != grant.Epoch || !slices.Equal(issued.Grant.Scopes, grant.Scopes) {
-		return invalidCode(ErrInvalidGrant)
+		return h.rejectExchange(r, code, ErrInvalidGrant)
 	}
 	return web.JSON(map[string]any{
 		"access_token": token, "token_type": "Bearer",
@@ -80,4 +80,11 @@ func (h *routes) issue(r *web.Request) *web.Response {
 func (h *routes) matches(in Intent, q url.Values) bool {
 	return h.registered(in) && in.Grant.ClientID == q.Get(clientParam) && in.RedirectURI == q.Get(redirectParam) &&
 		in.Challenge == oauth2.S256ChallengeFromVerifier(q.Get("code_verifier"))
+}
+
+func (h *routes) rejectExchange(r *web.Request, code string, err error) *web.Response {
+	if closeErr := h.rejectCode(r.Context(), code); closeErr != nil {
+		return failure(closeErr)
+	}
+	return invalidCode(err)
 }

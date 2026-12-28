@@ -673,3 +673,53 @@ func TestImportUniqueScopeNarrowsOnlyLookup(t *testing.T) {
 			AssertOK().AssertJSONPath("update", 1)
 	}
 }
+
+func TestImportResolverContract(t *testing.T) {
+	t.Parallel()
+	for _, resolver := range []bool{true, false} {
+		cfg := transferAPI()
+		res := transferResource()
+		if resolver {
+			res.Import.UniqueResolver(func(context.Context, string, []any) ([]string, error) { return []string{"invalid-id"}, nil })
+		} else {
+			res.Import.UniqueScope(func(_ context.Context, q *model.Builder[article]) *model.Builder[article] { return q })
+		}
+		cfg.Resources[0] = flint.Model(res)
+		if _, err := api.New(cfg); err == nil {
+			t.Fatal("accepted a lookup without unique fields")
+		}
+
+		res.Import.Unique("note")
+		cfg.Resources[0] = flint.Model(res)
+		alice := transferApp(t, cfg).WithToken("alice")
+		response := alice.Upload(previewPath, url.Values{"format": {"csv"}}, transferFile("name,note\nIncoming,new value\n"))
+		if resolver {
+			response.AssertInternalServerError().AssertDontSee("invalid-id").AssertJSONMissingPath("confirmation")
+		} else {
+			response.AssertOK().AssertJSONPath("create", 1)
+		}
+	}
+}
+
+func TestImportUniqueRechecksNewConflictOnApply(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("note")
+	cfg.Resources[0] = flint.Model(res)
+	app := transferApp(t, cfg)
+	alice := app.WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	file := transferFile("name,note\nIncoming,available\nAnother,different\n")
+	proof := confirmation(alice.Upload(previewPath, form, file).AssertJSONPath("create", 2).AssertJSONPath("conflicts", 0))
+	if _, err := db.Exec(app.Context(), "UPDATE articles SET note = 'available' WHERE id = 2"); err != nil {
+		t.Fatal(err)
+	}
+	alice.Upload(previewPath, form, file).AssertOK().AssertJSONPath("conflicts", 1).
+		AssertJSONPath("create", 1).AssertJSONMissingPath("confirmation")
+	form.Set("confirmation", proof)
+	alice.Upload(applyPath, form, file).AssertConflict().AssertJSONMissingPath("created")
+	for _, name := range []string{"Incoming", "Another"} {
+		app.AssertDatabaseMissing("articles", db.Values{"name": name})
+	}
+}

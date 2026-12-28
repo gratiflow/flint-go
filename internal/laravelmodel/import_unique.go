@@ -3,6 +3,8 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +15,10 @@ import (
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/resource"
 )
+
+// ErrInvalidResolverID marks a malformed host response, retaining the query
+// error classification for Go callers while distinguishing it from user input.
+var ErrInvalidResolverID = fmt.Errorf("import: invalid unique resolver ID: %w", resource.ErrInvalidQuery)
 
 // Leave room for resource predicates under driver parameter limits.
 const uniqueBatchSize = 512
@@ -48,22 +54,6 @@ func (seen importSeen) collectUnique(batch []*importLine, matches [][]any, key b
 	}
 }
 
-// Bind native scalars, including named types with display methods. A hook
-// may clear a field, so NULL must be distinct from empty text, false and zero.
-func uniqueScalar(value reflect.Value) any {
-	v := reflect.Indirect(value)
-	switch v.Kind() {
-	case reflect.Invalid:
-		return nil
-	case reflect.String:
-		return v.String()
-	case reflect.Bool:
-		return v.Bool()
-	default:
-		return v.Int()
-	}
-}
-
 // File duplicates and stored matches must use the same value after BeforeSave.
 // On updates the change set omits inputs that retained their original value.
 func (line *importLine) uniqueValue(column *importColumn) (any, bool) {
@@ -71,7 +61,7 @@ func (line *importLine) uniqueValue(column *importColumn) (any, bool) {
 	if !ok {
 		value, ok = line.values[column.field.Column]
 	}
-	return uniqueScalar(reflect.ValueOf(value)), ok
+	return storedColumnValue(reflect.ValueOf(value)), ok
 }
 
 func (c *uniqueCheck) add(key any, target uniqueTarget) {
@@ -166,11 +156,14 @@ func (s *store[T]) resolvedUniqueRows(
 	wanted := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if !s.validBatchID(id) {
-			return resource.ErrInvalidQuery
+			return ErrInvalidResolverID
 		}
 		wanted[id] = true
 	}
 	rows, err := s.rowsByID(ctx, q.WhereIn(s.key.field.Column, ids))
+	if errors.Is(err, resource.ErrInvalidQuery) {
+		return ErrInvalidResolverID
+	}
 	if err != nil {
 		return err
 	}
@@ -180,13 +173,22 @@ func (s *store[T]) resolvedUniqueRows(
 			return err
 		}
 		if !wanted[id] {
-			return resource.ErrInvalidQuery
+			return ErrInvalidResolverID
 		}
 	}
 	return s.compareUniqueRows(ctx, check, values, rows)
 }
 
 func (s *store[T]) compareUniqueRows(ctx context.Context, check *uniqueCheck, values []any, rows []T) error {
+	if len(rows) == 0 {
+		return ctx.Err()
+	}
+	// Resolve the schema once per page, while checking access to every
+	// matching row even after the last pending conflict has been found.
+	schema, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return err
+	}
 	page := make([]reflect.Value, len(rows))
 	for i := range rows {
 		if err := ctx.Err(); err != nil {
@@ -196,7 +198,7 @@ func (s *store[T]) compareUniqueRows(ctx context.Context, check *uniqueCheck, va
 		if err := s.authorize(ctx, resource.List, row); err != nil {
 			return err
 		}
-		fp, err := s.effectiveFieldPolicy(ctx, row)
+		fp, err := s.recordFieldPolicy(ctx, schema, *row)
 		if err != nil {
 			return err
 		}
@@ -257,7 +259,10 @@ func (c *uniqueCheck) compare(ctx context.Context, drv *importDriver, values []a
 	var text []string
 	var ids []any
 	for _, row := range page {
-		value := uniqueScalar(row.FieldByIndex(c.column.index))
+		// A nil embedded parent yields an invalid field, which storedColumnValue
+		// treats as NULL just like a nil scalar pointer.
+		field, _ := row.FieldByIndexErr(c.column.index)
+		value := storedColumnValue(field)
 		id := row.FieldByIndex(drv.key.index).Interface()
 		if str, ok := value.(string); ok {
 			text = append(text, str)
@@ -279,14 +284,17 @@ func (c *uniqueCheck) compare(ctx context.Context, drv *importDriver, values []a
 func (c *uniqueCheck) compareText(ctx context.Context, drv *importDriver, candidates, text []string, ids []any) error {
 	// Only the database knows the text column's equality rules. Pass plain
 	// strings from this page, never a second query over live model data.
-	input := textValueTable(ctx)
-	fileLimit, pageLimit := uniqueBatchSize, uniqueBatchSize
-	if input == "" {
-		fileLimit, pageLimit = importBatchSize, importBatchSize
-	}
 	empty, args, err := drv.emptyCollation(ctx, c.column.field.Column)
 	if err != nil {
 		return err
+	}
+	input, err := textValueTable(ctx, empty, args)
+	if err != nil {
+		return err
+	}
+	fileLimit, pageLimit := uniqueBatchSize, uniqueBatchSize
+	if input == "" {
+		fileLimit, pageLimit = importBatchSize, importBatchSize
 	}
 	for values := range slices.Chunk(candidates, fileLimit) {
 		start := 0

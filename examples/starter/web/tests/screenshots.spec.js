@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { field, signInDirectory } from './support.js';
+import { field, fulfillModified, signInDirectory } from './support.js';
 
 test.use({ locale: 'en-US', deviceScaleFactor: 1, reducedMotion: 'reduce' });
 
@@ -160,15 +160,35 @@ test('English dashboard, collection, product and profile documentation', async (
 test('English API token settings documentation', async ({ page }, { project }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await signInDirectory(page);
+  const url = '/panel/settings/api-tokens';
+  const demo = 'demo-token-for-documentation-only';
+  await page.goto(url);
+  await button(page, 'Create token').click();
+  const form = page.getByRole('form', { name: 'Create API token' });
+  await form.getByLabel('Token name', { exact: true }).fill('Catalog reader');
+  await form.getByRole('checkbox', { name: /Read catalog/ }).check();
+  await form.getByLabel('Current password', { exact: true }).fill('directory-fixture-password');
+  // Seed the disposable store, but give the browser only the example value.
+  await page.route(url, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(201);
+    const { record } = await response.json();
+    await fulfillModified(route, response, { json: { token: demo, record } });
+  });
+  await button(form, 'Create token').click();
+  const secret = page.locator('.flint-api-token-secret');
+  await expect(secret).toHaveText(demo);
+  const item = page.locator('.flint-api-token-item', { hasText: 'Catalog reader' });
+  await expect(item).toBeVisible();
   if (project.name === 'vue') {
+    await button(page, 'Close').click();
+    await expect(secret).toHaveCount(0);
     await page.goto('/panel/settings/admin-api-tokens');
     await expect(page.getByRole('heading', { name: 'Administrator API tokens', exact: true })).toBeVisible();
+    await expect(item).toBeVisible();
     await capture(page, 'admin-api-tokens-vue');
     return;
   }
-  await page.goto('/panel/settings/api-tokens');
-  await button(page, 'Create token').click();
-  await page.getByLabel('Token name', { exact: true }).fill('Catalog reader');
-  await page.getByRole('checkbox', { name: /Read catalog/ }).check();
   await capture(page, 'api-tokens-react');
 });

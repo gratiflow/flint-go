@@ -41,3 +41,17 @@ func TestIndependentAPITokensClientCapability(t *testing.T) {
 		}
 	}
 }
+
+func TestMissingAuthenticationPageDiagnostic(t *testing.T) {
+	t.Parallel()
+	cfg := apitokens.Config{Scopes: []apitokens.Scope{{Key: "catalog:read"}}}
+	ctx := &compileContext{module: apitokens.IndependentModule(cfg)}
+	ctx.bundle.IndependentAPITokens = true
+	for _, check := range []func(*compileContext) error{compileIndependentAfter, compileHostTwoFactorAfter, compileAPITokensAfter} {
+		err := check(ctx)
+		if err == nil || !strings.Contains(err.Error(), `requires page "Flint/`) ||
+			!strings.Contains(err.Error(), "SDK") || strings.Contains(err.Error(), "pagesDir") {
+			t.Errorf("unexpected page diagnostic: %v", err)
+		}
+	}
+}

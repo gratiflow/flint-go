@@ -35,13 +35,13 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L149)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L150)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
 ### ObserveResponses
 
-`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L37)
+`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L36)
 
 ObserveResponses puts the API response observer outside middleware that may replace a response. Register installs it automatically. Hosts that prepend global middleware or rebuild the stack should call this last.
 
@@ -107,16 +107,17 @@ Endpoint selects a resource capability. Key names a relation manager, registered
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Kind`](../../api/endpoints.go#L60) | `Operation` |
-| [`Key`](../../api/endpoints.go#L61) | `string` |
-| [`Fields`](../../api/endpoints.go#L62) | `[]string` |
-| [`Handle`](../../api/endpoints.go#L66) | `func(context.Context, Record) (map[string]any, error)` Handle computes the projected result of CustomRead or the patch for CustomUpdate. For JobStart it computes a deferred result from the projected row. Updates and jobs must be retry-safe. |
+| [`Queue`](../../api/endpoints.go#L61) | `string` Queue selects a named Laravel queue for JobStart only. |
+| [`Kind`](../../api/endpoints.go#L62) | `Operation` |
+| [`Key`](../../api/endpoints.go#L63) | `string` |
+| [`Fields`](../../api/endpoints.go#L64) | `[]string` |
+| [`Handle`](../../api/endpoints.go#L68) | `func(context.Context, Record) (map[string]any, error)` Handle computes the projected result of CustomRead or the patch for CustomUpdate. For JobStart it computes a deferred result from the projected row. Updates and jobs must be retry-safe. |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AccessFields`](../../api/endpoints.go#L90) | `AccessFields() []string` AccessFields returns a fresh field ceiling including the explicit marker for an operation without fields. Empty persisted field sets always deny. |
-| [`Operation`](../../api/endpoints.go#L81) | `Operation() Operation` Operation returns the stable permission and route name for this endpoint. |
-| [`Paged`](../../api/endpoints.go#L98) | `Paged() bool` Paged reports whether PageSize caps the page or selection. |
+| [`AccessFields`](../../api/endpoints.go#L92) | `AccessFields() []string` AccessFields returns a fresh field ceiling including the explicit marker for an operation without fields. Empty persisted field sets always deny. |
+| [`Operation`](../../api/endpoints.go#L83) | `Operation() Operation` Operation returns the stable permission and route name for this endpoint. |
+| [`Paged`](../../api/endpoints.go#L100) | `Paged() bool` Paged reports whether PageSize caps the page or selection. |
 
 ### Identity
 
@@ -135,66 +136,93 @@ Identity is returned by a trusted verifier. Principal identifies the owner in it
 
 ### Job
 
-`type Job struct` · [Source](../../api/jobs.go#L30)
+`type Job struct` · [Source](../../api/jobs.go#L32)
 
-Job is the durable command kept by the application. Only ID travels through the queue. Protect the payload and result at rest.
+Job is the durable command. Only ID and delivery options travel through the queue. Protect the payload and result at rest.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../api/jobs.go#L31) | `string` |
-| [`Status`](../../api/jobs.go#L32) | `string` |
-| [`Attempt`](../../api/jobs.go#L33) | `int64` |
-| [`Publication`](../../api/jobs.go#L34) | `string` |
-| [`Resource`](../../api/jobs.go#L35) | `string` |
-| [`Key`](../../api/jobs.go#L36) | `string` |
-| [`Version`](../../api/jobs.go#L37) | `string` |
-| [`RecordID`](../../api/jobs.go#L38) | `string` |
-| [`Revision`](../../api/jobs.go#L39) | `string` |
-| [`InputDigest`](../../api/jobs.go#L40) | `string` |
-| [`Owner`](../../api/jobs.go#L41) | `JobOwner` |
-| [`Fields`](../../api/jobs.go#L42) | `[]string` |
-| [`Result`](../../api/jobs.go#L43) | `[]byte` |
+| [`ID`](../../api/jobs.go#L33) | `string` |
+| [`Status`](../../api/jobs.go#L34) | `string` |
+| [`Attempt`](../../api/jobs.go#L35) | `int64` |
+| [`Publication`](../../api/jobs.go#L36) | `string` |
+| [`Resource`](../../api/jobs.go#L37) | `string` |
+| [`Key`](../../api/jobs.go#L38) | `string` |
+| [`Version`](../../api/jobs.go#L39) | `string` |
+| [`RecordID`](../../api/jobs.go#L40) | `string` |
+| [`Revision`](../../api/jobs.go#L41) | `string` |
+| [`InputDigest`](../../api/jobs.go#L42) | `string` |
+| [`Owner`](../../api/jobs.go#L43) | `JobOwner` |
+| [`Fields`](../../api/jobs.go#L44) | `[]string` |
+| [`Result`](../../api/jobs.go#L45) | `[]byte` |
+| [`Options`](../../api/jobs.go#L47) | `queue.Options` Options preserves the selected queue and retry budget across restarts. |
+
+### JobDeferrer
+
+`type JobDeferrer interface` · [Source](../../api/jobs.go#L64)
+
+JobDeferrer is an optional JobStore capability. Defer must verify the running attempt and lease atomically. Both Pending and Claim must respect the delay. Stores without it recover via lease expiry and RedispatchJobs.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Defer`](../../api/jobs.go#L65) | `Defer(ctx context.Context, job Job, delay time.Duration) error` |
 
 ### JobOwner
 
-`type JobOwner struct` · [Source](../../api/jobs.go#L21)
+`type JobOwner struct` · [Source](../../api/jobs.go#L23)
 
 JobOwner identifies a previously verified credential or an isolated guest. GuestID is a digest of the host's trusted visitor identifier.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Principal`](../../api/jobs.go#L22) | `flint.Principal` |
-| [`CredentialID`](../../api/jobs.go#L23) | `string` |
-| [`ApplicationID`](../../api/jobs.go#L24) | `string` |
-| [`GuestID`](../../api/jobs.go#L25) | `string` |
+| [`Principal`](../../api/jobs.go#L24) | `flint.Principal` |
+| [`CredentialID`](../../api/jobs.go#L25) | `string` |
+| [`ApplicationID`](../../api/jobs.go#L26) | `string` |
+| [`GuestID`](../../api/jobs.go#L27) | `string` |
+
+### JobRetry
+
+`type JobRetry struct` · [Source](../../api/jobs.go#L69)
+
+JobRetry controls failures before the business handler starts.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Tries`](../../api/jobs.go#L71) | `int` Tries includes the initial attempt. One disables retries, zero inherits. |
+| [`Backoff`](../../api/jobs.go#L73) | `[]time.Duration` Backoff repeats its last entry. Nil inherits, an empty slice retries immediately. |
+| [`ShouldRetry`](../../api/jobs.go#L75) | `func(ctx context.Context, attempt int64, err error) bool` ShouldRetry replaces transient error classification. Denials never reach it. |
+| [`RetryJitter`](../../api/jobs.go#L77) | `func(attempt int64, backoff time.Duration) time.Duration` RetryJitter adds a nonnegative duration to the selected delay once per retry. |
 
 ### JobStore
 
-`type JobStore interface` · [Source](../../api/jobs.go#L49)
+`type JobStore interface` · [Source](../../api/jobs.go#L53)
 
 JobStore persists operations on the host's writer. Claim must be atomic and increment Attempt, including when reclaiming an expired lease. Finish must reject stale or expired attempts. Pending includes abandoned work.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Add`](../../api/jobs.go#L50) | `Add(ctx context.Context, job Job) error` |
-| [`Claim`](../../api/jobs.go#L52) | `Claim(ctx context.Context, id string, lease time.Duration) (Job, bool, error)` |
-| [`Finish`](../../api/jobs.go#L53) | `Finish(ctx context.Context, job Job) error` |
-| [`Get`](../../api/jobs.go#L51) | `Get(ctx context.Context, id string) (Job, error)` |
-| [`Pending`](../../api/jobs.go#L54) | `Pending(ctx context.Context, limit int) ([]string, error)` |
+| [`Add`](../../api/jobs.go#L54) | `Add(ctx context.Context, job Job) error` |
+| [`Claim`](../../api/jobs.go#L56) | `Claim(ctx context.Context, id string, lease time.Duration) (Job, bool, error)` |
+| [`Finish`](../../api/jobs.go#L57) | `Finish(ctx context.Context, job Job) error` |
+| [`Get`](../../api/jobs.go#L55) | `Get(ctx context.Context, id string) (Job, error)` |
+| [`Pending`](../../api/jobs.go#L58) | `Pending(ctx context.Context, limit int) ([]string, error)` |
 
 ### Jobs
 
-`type Jobs struct` · [Source](../../api/jobs.go#L62)
+`type Jobs struct` · [Source](../../api/jobs.go#L85)
 
 Jobs connects a publication to the host's durable store and queue. Restore must reverify the exact credential and its current permissions. For a guest it validates GuestID and returns an empty Identity. Version identifies the deployment's job contract, including guest policy. Change it when a handler, audience or credential binding is replaced.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Store`](../../api/jobs.go#L63) | `JobStore` |
-| [`Version`](../../api/jobs.go#L64) | `string` |
-| [`Restore`](../../api/jobs.go#L65) | `func(ctx context.Context, owner JobOwner) (Identity, error)` |
-| [`Binding`](../../api/jobs.go#L68) | `func(ctx context.Context, resource string, id string) (string, error)` Binding optionally identifies a tenant or record generation when record IDs can be reused. It must remain stable for the life of a job. |
-| [`Dispatch`](../../api/jobs.go#L70) | `func(ctx context.Context, id string) error` Dispatch hands an ID to a durable queue without running it inline. |
+| [`Queue`](../../api/jobs.go#L87) | `string` Queue defaults to the Laravel connection's queue. A JobStart endpoint can override it. |
+| [`Retry`](../../api/jobs.go#L89) | `JobRetry` Retry defaults to two attempts, thirty seconds apart, with no jitter. |
+| [`Queues`](../../api/jobs.go#L91) | `map[string]JobRetry` Queues overrides the default policy by queue name. Unset fields inherit. |
+| [`Store`](../../api/jobs.go#L92) | `JobStore` |
+| [`Version`](../../api/jobs.go#L93) | `string` |
+| [`Restore`](../../api/jobs.go#L94) | `func(ctx context.Context, owner JobOwner) (Identity, error)` |
+| [`Binding`](../../api/jobs.go#L97) | `func(ctx context.Context, resource string, id string) (string, error)` Binding optionally identifies a tenant or record generation when record IDs can be reused. It must remain stable for the life of a job. |
+| [`Dispatch`](../../api/jobs.go#L99) | `func(ctx context.Context, id string) error` Dispatch hands an ID to a durable queue without running it inline. |
 
 ### Operation
 
@@ -204,8 +232,8 @@ Operation identifies one capability in a publication.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Extended`](../../api/endpoints.go#L113) | `Extended() bool` Extended reports whether the name has a supported endpoint shape. Actual availability still requires a matching declaration on the publication. |
-| [`Paged`](../../api/endpoints.go#L101) | `Paged() bool` Paged reports whether a permission requires a positive size ceiling. |
+| [`Extended`](../../api/endpoints.go#L115) | `Extended() bool` Extended reports whether the name has a supported endpoint shape. Actual availability still requires a matching declaration on the publication. |
+| [`Paged`](../../api/endpoints.go#L103) | `Paged() bool` Paged reports whether a permission requires a positive size ceiling. |
 
 ### Publication
 
@@ -238,17 +266,17 @@ Publication exposes only named operations. Path is relative to Laravel's APIPref
 
 ### Record
 
-`type Record struct` · [Source](../../api/endpoints.go#L71)
+`type Record struct` · [Source](../../api/endpoints.go#L73)
 
 Record supplies only authorized values to a custom handler. Values contains the current projection. Input holds the caller's proposed update.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`JobID`](../../api/endpoints.go#L73) | `string` JobID identifies a durable background execution across retries. |
-| [`ID`](../../api/endpoints.go#L74) | `string` |
-| [`Revision`](../../api/endpoints.go#L75) | `string` |
-| [`Values`](../../api/endpoints.go#L76) | `map[string]any` |
-| [`Input`](../../api/endpoints.go#L77) | `map[string]json.RawMessage` |
+| [`JobID`](../../api/endpoints.go#L75) | `string` JobID identifies a durable background execution across retries. |
+| [`ID`](../../api/endpoints.go#L76) | `string` |
+| [`Revision`](../../api/endpoints.go#L77) | `string` |
+| [`Values`](../../api/endpoints.go#L78) | `map[string]any` |
+| [`Input`](../../api/endpoints.go#L79) | `map[string]json.RawMessage` |
 
 ### Restrictions
 
@@ -269,7 +297,7 @@ Restrictions can only narrow a publication. A nil slice inherits the Go ceiling.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Covers`](../../api/endpoints.go#L134) | `Covers(op Operation) bool` Covers checks a complete enrolled grant before it is intersected with live policy. An absent grant is never a wildcard. |
+| [`Covers`](../../api/endpoints.go#L136) | `Covers(op Operation) bool` Covers checks a complete enrolled grant before it is intersected with live policy. An absent grant is never a wildcard. |
 
 ### Server
 
@@ -279,9 +307,9 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`RedispatchJobs`](../../api/job_worker.go#L91) | `RedispatchJobs(ctx context.Context, limit int) error` RedispatchJobs republishes pending and abandoned IDs. Call this from the host scheduler to recover after a stopped worker or queue outage. |
-| [`Register`](../../api/api.go#L295) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
-| [`RunJob`](../../api/job_worker.go#L123) | `RunJob(ctx context.Context, id string) error` RunJob consumes a single ID outside an existing transaction. A stopped worker leaves an expiring lease. Callers must make external effects idempotent by Record.JobID because retry is at least once. |
+| [`RedispatchJobs`](../../api/job_worker.go#L115) | `RedispatchJobs(ctx context.Context, limit int) error` RedispatchJobs republishes pending and abandoned IDs. Call this from the host scheduler to recover after a stopped worker or queue outage. |
+| [`Register`](../../api/api.go#L303) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`RunJob`](../../api/job_worker.go#L165) | `RunJob(ctx context.Context, id string) error` RunJob consumes a single ID outside an existing transaction. A stopped worker leaves an expiring lease. Callers must make external effects idempotent by Record.JobID because retry is at least once. |
 
 ## Constants
 
@@ -367,15 +395,15 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 ### JobDenied
 
-`const JobDenied = "denied"` · [Source](../../api/jobs.go#L16)
+`const JobDenied = "denied"` · [Source](../../api/jobs.go#L18)
 
 ### JobFailed
 
-`const JobFailed = "failed"` · [Source](../../api/jobs.go#L15)
+`const JobFailed = "failed"` · [Source](../../api/jobs.go#L17)
 
 ### JobQueued
 
-`const JobQueued = "queued"` · [Source](../../api/jobs.go#L12)
+`const JobQueued = "queued"` · [Source](../../api/jobs.go#L14)
 
 ### JobResult
 
@@ -383,7 +411,7 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 ### JobRunning
 
-`const JobRunning = "running"` · [Source](../../api/jobs.go#L13)
+`const JobRunning = "running"` · [Source](../../api/jobs.go#L15)
 
 ### JobStart
 
@@ -395,7 +423,7 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 ### JobSucceeded
 
-`const JobSucceeded = "succeeded"` · [Source](../../api/jobs.go#L14)
+`const JobSucceeded = "succeeded"` · [Source](../../api/jobs.go#L16)
 
 ### List
 

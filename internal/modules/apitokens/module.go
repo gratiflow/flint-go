@@ -112,6 +112,12 @@ type ManagementConfig struct {
 	// Authorize supplies an explicit host policy when Access RBAC is not installed,
 	// or narrows Access RBAC when both are configured.
 	Authorize func(ctx context.Context, action Action) error
+	// AuthorizeOwnerRevoke optionally lets a non-owner revoke an independent
+	// panel owner's tokens after ordinary revoke authorization. Return nil to
+	// allow the target account. Keep this check read-only: it runs once per
+	// distinct owner on list pages and again in the revocation transaction.
+	// It does not apply to host user tokens or personal self-service.
+	AuthorizeOwnerRevoke func(ctx context.Context, ownerID int64) error
 }
 
 // Config configures personal self-service API tokens (and optional admin management).

@@ -266,6 +266,20 @@ test "$2" != "$FAIL_TARGET"
                     self.assertIn(f'-test.run=^{name}$', calls.read_text())
                     self.assertNotIn('serve --host', calls.read_text())
 
+    def test_browser_static_checks_supplement_root_checks_and_propagate_failure(self):
+        for check, flag in ((go_modules.cmd_vet, '-tags=flintbrowser'),
+                            (go_modules.cmd_lint, '--build-tags=flintbrowser')):
+            with self.subTest(flag=flag), patch('go_modules.run_step') as run:
+                run.side_effect = lambda cmd, cwd, env: (int(flag in cmd), '')
+                self.assertEqual(check({'FLINT_MODULES': '.'}, workers=1), 1)
+                ordinary, tagged = [call.args[0] for call in run.call_args_list]
+                self.assertIn('.', ordinary)
+                self.assertNotIn(flag, ordinary)
+                self.assertEqual(tagged[-2:], ['./api/settings', './api/servicekeys'])
+                run.reset_mock()
+                self.assertEqual(check({'FLINT_MODULES': 'examples/health'}, workers=1), 0)
+                run.assert_called_once()
+
     def test_go_modules_keeps_shared_db_packages_and_authhub_serial(self):
         self.assertEqual(go_modules.worker_count({'FLINT_TEST_SERIAL': '1'}), 1)
         self.assertGreaterEqual(go_modules.worker_count({}), 2)
@@ -275,6 +289,7 @@ test "$2" != "$FAIL_TARGET"
             CORE + '/api/delegation/internal/sqltest',
             CORE + '/api/jobstore/internal/sqltest',
             CORE + '/api/servicekeys/internal/sqltest',
+            CORE + '/api/settings/internal/sqltest',
             CORE + '/e2etest',
             CORE + '/internal/adminauth',
             CORE + '/internal/rbacsql',

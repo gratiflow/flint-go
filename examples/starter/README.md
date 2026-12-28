@@ -74,8 +74,9 @@ Use `make check-all-docker` for disposable PostgreSQL, MySQL and Redis after
 building the clients. A release maintainer runs `make verify-release` on
 a clean commit, which already includes these full checks.
 
-[CI](../../CONTRIBUTING.md#what-ci-checks) runs the fast suite for code
-and adds the UI build for Starter web changes. Full browser profiles select
+[CI](../../CONTRIBUTING.md#what-ci-checks) runs `make test-ci` on pull requests
+to `main`. This covers five Go packages. Run the Starter build, UI checks
+and browser tests locally with the commands above. Full browser profiles select
 both clients even if a focused run used `FLINT_TEST_CLIENTS=vue`. The
 [release procedure](../../maintainers/local-release.md) is separate from
 running or deploying the Starter. The application needs no release token.

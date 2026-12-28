@@ -27,6 +27,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/panel"
 	"github.com/gratiflow/flint-go/internal/panelstore"
 	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/internal/rbacsql"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -39,7 +40,7 @@ const (
 func tokenFixture(t *testing.T) (*laraveltest.Client, context.Context, independentOwner, *web.Request) {
 	t.Helper()
 	module := NewIndependent(Config{Scopes: []Scope{{Key: tokenTestScope}}})
-	migrations := slices.Concat(adminauth.Migrations(), module.Migrations)
+	migrations := slices.Concat(adminauth.Migrations(), rbacsql.AdminSetupMigrations(), module.Migrations)
 	for i, migration := range migrations {
 		migrations[i].Run = func(ctx context.Context) error {
 			return migration.Run(panelstore.WithPrefix(ctx, tokenTestPrefix))

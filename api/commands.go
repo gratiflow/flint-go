@@ -270,7 +270,7 @@ func (e endpoint) custom(r *web.Request) (result, error) {
 	if err = input(r, &in); err != nil {
 		return result{}, err
 	}
-	revision, err := precondition(r, in.Revision)
+	revision, err := in.revision(r)
 	if err != nil || revision == "" {
 		return result{}, resource.ErrInvalidQuery
 	}

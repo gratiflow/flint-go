@@ -51,19 +51,19 @@ Uncommitted edits are excluded. To run just the proposed installation matrix,
 choose a fresh directory outside the checkout.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.1
-export FLINT_CANDIDATE_RC=4
+export FLINT_SDK_VERSION=1.0.0-rc.2
+export FLINT_CANDIDATE_RC=2
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
 make ui-build
-make rehearse-rc FLINT_CANDIDATE_RC=4
+make rehearse-rc
 ```
 
-The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for all eight
+This example proposes `v1.0.0-rc.2` for core and `v0.1.0-rc.2` for all eight
 adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`,
 `notifyhub`, `oidc`). By default `next_candidate` proposes one number above the
-highest known RC across these nine series; pass `FLINT_CANDIDATE_RC=3` (or
-`--candidate-rc 3`) when rehearsing `v1.0.0-rc.3` locally without creating any
-artificial intermediate tags. If any selected module already has its stable tag,
+highest known RC across these nine series. For a future candidate, set
+`FLINT_CANDIDATE_RC` to a higher number and update `FLINT_SDK_VERSION` to match.
+If any selected module already has its stable tag,
 update the proposed series in `versions.json` before rehearsing another RC.
 The rehearsal does not reserve versions. The runner creates
 tags in a temporary clone after removing its remote. It computes the module
@@ -107,10 +107,12 @@ a trusted local image, as described in the [fixture guide](../examples/starter/V
 
 ```sh
 export FLINT_REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flint-reports.XXXXXXXX")"
-make verify-release VERSION=1.0.0-rc.1
+make verify-release VERSION=1.0.0-rc.2
 ```
 
-The current default is RC.4. Select a later RC with `VERSION`. The runner
+Without a version override, local RC verification selects the next number
+after the highest locally known RC tag across core and all adapters.
+Fetch tags before verifying. An explicit RC must also be newer. The runner
 sets the SDK and candidate versions together and rejects conflicting
 overrides. React and Vue must agree with each other and with their compiled
 archives and manifests. The command builds and tests the standalone assets,
@@ -126,7 +128,7 @@ The two coverage profiles and the other Go-only checks can run concurrently
 with this suite. In `check-all.json`, read `result.timings.stages` for each
 target's status, start offset and duration. All stages and Go modules must
 be present when the report is read again. The `test-ui` stage requires a single
-complete summary with all tests passing. The RC.3 minimum is 564. Check
+complete summary with at least 564 tests, all passing. Check
 `result.uiPassed` when reviewing the retained bundle. The shared `test-orders` stage requires
 one successful `TestOrders` subtest per client. Its results are in
 `result.orders`. The documentation stage runs only the remaining Go tutorials.
@@ -193,12 +195,21 @@ decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
 Up to 19 configuration-specific skips are allowed. In `check-all.json`,
-inspect `result.browser.required` for the six passing cases and
+inspect `result.browser.required` for all 24 required Playwright cases and
 `result.browser.alternatePasses` for all 13 distinct alternatives, even when
 there are no skips. Each entry in `result.browser.alternatives` pairs an
 actual skip with a pass and records each profile, project, spec and title.
 For example, the same notification test can run with host login and
 independent login. The profile distinguishes those executions.
+
+The same file records eight Go publication browser cases in `result.publications`.
+Each combination of client, authentication mode and locale must pass once
+in the accounts stage. In `check-api.json`, `result.requiredPackages` identifies
+the required Resource API, administrator token, Analytics and SDK packages.
+In `test-api-consumers.json`, `result.starterTokenUpgrade` confirms that the
+original Laravel token survived the Starter upgrade and was then revoked.
+Regenerate reports that lack these checks.
+
 `result.browser.profiles` lists the pass counts for each run by profile and
 project. The total must agree with the browser summary. Every profile needs
 both clients, including each of the three translation configurations. The
@@ -222,27 +233,27 @@ do not authenticate a report from an unknown source.
 Publication is a separate maintainer action. Publish core (and standalone
 `locks`) first, then the six core-dependent adapters (`analytics`, `authhub`,
 `gouploads`, `mcp`, `notifyhub`, `oidc`), then `mediaresizer` in dependency
-order and fetch all nine tags. Start on the exact tagged core commit. The
-following command verifies a published release candidate across all nine modules:
+order and fetch all nine tags. Start on the exact tagged core commit.
+After RC.2 is published, verify all nine modules together.
 
 ```sh
 unset FLINT_CANDIDATE_RC FLINT_RC_REPORT
-export FLINT_SDK_VERSION=1.0.0-rc.3
+export FLINT_SDK_VERSION=1.0.0-rc.2
 make ui-build
 make release-check FLINT_RELEASE_MODE=published \
-  FLINT_RELEASE=v1.0.0-rc.3 \
-  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.3 \
-  FLINT_ANALYTICS_VERSION=v0.1.0-rc.3 \
-  FLINT_MCP_VERSION=v0.1.0-rc.3 \
-  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.3 \
-  FLINT_AUTHHUB_VERSION=v0.1.0-rc.3 \
-  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.3 \
-  FLINT_OIDC_VERSION=v0.1.0-rc.3 \
-  FLINT_LOCKS_VERSION=v0.1.0-rc.3
+  FLINT_RELEASE=v1.0.0-rc.2 \
+  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.2 \
+  FLINT_ANALYTICS_VERSION=v0.1.0-rc.2 \
+  FLINT_MCP_VERSION=v0.1.0-rc.2 \
+  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.2 \
+  FLINT_AUTHHUB_VERSION=v0.1.0-rc.2 \
+  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.2 \
+  FLINT_OIDC_VERSION=v0.1.0-rc.2 \
+  FLINT_LOCKS_VERSION=v0.1.0-rc.2
 ```
 
 Before tagging, `make verify-release` performs the local rehearsal once.
-Use `make rehearse-rc FLINT_CANDIDATE_RC=3` only to investigate an installation.
+Use the [module rehearsal](#rehearse-the-module-set) only to investigate an installation.
 Use `make release-check` for the narrower release checks or published mode.
 
 The official-template install runs external `go get` for the tag. Separate
@@ -282,14 +293,13 @@ release criteria before announcing support.
 Keep the existing prefix and key. Independent sign-in includes a
 [provider migration](../docs/admin-auth.md#upgrade-existing-sso-links). Stop old
 writers before migrating and retain a restorable database backup.
-For older installations,
-review the [migration examples](../CHANGELOG.md) and the
-[upgrade from #177](upgrade-from-177.md) before changing dependencies.
+Before changing dependencies, review the [upgrade guide](../docs/upgrading.md)
+and the [migration examples](../CHANGELOG.md) for the installed version.
 
 | Scope | What to verify before opening traffic |
 | --- | --- |
 | Host and panel | Review `go run . migrate:status` for the exact enabled modules. Run the host's migrations including queue tables and the [operations execution migration](../internal/modules/operations/execution_migration.go) if applicable. |
-| Separate business writers | Apply [import receipts, store identity and execution records](../internal/importing/store.go) via `flint.ImportMigrations(prefix)` and the journal migrations on each participating writer. |
+| Separate business writers | Apply [import receipts, store identity and execution records](../internal/importing/store.go) via [`operations.ImportMigrations(prefix)`](../operations/operations.go) and the journal migrations on each participating writer. |
 | Starter only | Check [Starter migrations](../examples/starter/database/migrations/migrations.go), including the demo seller slug. Host applications own their own product data. |
 | Optional adapters | Review their schema and storage requirements for the selected versions. Strict panel diagnostics cover only registered checks. |
 
@@ -303,7 +313,7 @@ On mismatch keep traffic closed and follow the [recovery procedure](consumer-upg
 
 ## Local `flint-assets` and npm release
 
-Use `make release-build VERSION=1.0.0-rc.3` for a preview in a fresh directory.
+Use `make release-build VERSION=1.0.0-rc.2` for a preview in a fresh directory.
 The previous `release-assets-local` command requires an empty staging directory.
 The manual GitHub Actions workflow builds and tests the release artifacts. See
 [local publication from macOS](local-release.md) for one-time GitHub SSH

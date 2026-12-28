@@ -93,13 +93,29 @@
 .flint-mcp-resources input { flex: none; }
 .flint-mcp-resources p { padding-inline-start: 1.7rem; }
 .flint-mcp-grants:not(:empty) { display: grid; gap: .35rem; margin: .5rem 0 0 1.7rem; }
-.flint-mcp-token {
-  background: var(--flint-surface-muted);
-  border-radius: var(--flint-control-radius);
-  padding: .75rem;
-  user-select: all;
-  min-width: 0;
+.flint-mcp-issue-fields {
+  display: grid;
+  gap: var(--flint-form-gap);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
+.flint-one-time-secret > :is(h3, p) { margin-block: 0; }
+.flint-api-token-secret {
+  display: block;
+  min-inline-size: 0;
+  padding: .75rem .9rem;
+  border: 1px solid var(--flint-border);
+  border-radius: var(--flint-control-radius);
+  background: var(--flint-surface-muted);
+  font-family: var(--flint-mono-font, ui-monospace, monospace);
+  font-size: .92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .flint-mcp-list { list-style: none; padding: 0; }
 .flint-mcp-list li { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: var(--flint-panel-padding); }
 .flint-mcp-list li + li { border-top: 1px solid var(--flint-border); }

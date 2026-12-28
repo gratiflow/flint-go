@@ -26,16 +26,40 @@ const (
 type (
 	jobRunner struct{ server *Server }
 	runJob    struct {
-		ID string `json:"id"`
+		ID      string        `json:"id"`
+		Options queue.Options `json:"options,omitzero"`
 	}
 )
 
-func (runJob) JobName() string           { return "flint.resource-api.job" }
-func (runJob) JobOptions() queue.Options { return queue.Options{Tries: 1, Timeout: jobTimeout} }
+func (runJob) JobName() string { return "flint.resource-api.job" }
+func (j runJob) JobOptions() queue.Options {
+	if j.Options.Tries == 0 {
+		// Older deliveries carried only the ID.
+		return queue.Options{Tries: 2, Timeout: jobTimeout, Backoff: []time.Duration{30 * time.Second}}
+	}
+	return j.Options
+}
 
 func (j runJob) Handle(ctx context.Context) error {
 	worker := laravel.ServicesOf[*jobRunner](ctx)
-	return worker.server.RunJob(ctx, j.ID)
+	err := worker.server.RunJob(ctx, j.ID)
+	if failure, ok := errors.AsType[*jobDeliveryError](err); ok {
+		if failure.retry {
+			return queue.Release(failure.delay)
+		}
+		if failure.deferredToScheduler {
+			// The durable lease is still active. Only the host scheduler
+			// can redeliver this job after it expires.
+			return nil
+		}
+		return queue.Fail(nil)
+	}
+	if err != nil {
+		// Laravel records worker errors in logs and failed_jobs. Keep host
+		// details and queue control errors inside the direct RunJob call.
+		return errors.New("api: background job delivery failed")
+	}
+	return nil
 }
 
 func (s *Server) registerJobs(app *laravel.Registrar) error {
@@ -78,11 +102,11 @@ func (j *Jobs) checkQueue(ctx context.Context) error {
 	return nil
 }
 
-func (j *Jobs) dispatch(ctx context.Context, id string) error {
+func (j *Jobs) dispatch(ctx context.Context, id string, options queue.Options) error {
 	if j.Dispatch != nil {
 		return j.Dispatch(ctx, id)
 	}
-	_, err := queue.From(ctx).Dispatch(queueEnvelope(ctx), runJob{ID: id})
+	_, err := queue.From(ctx).Dispatch(queueEnvelope(ctx), runJob{ID: id, Options: options})
 	return err
 }
 
@@ -110,11 +134,29 @@ func (s *Server) RedispatchJobs(ctx context.Context, limit int) error {
 		if !validJobID(id) {
 			return resource.ErrInvalidQuery
 		}
-		if err = s.jobs.dispatch(ctx, id); err != nil && first == nil {
+		if err = s.jobs.redispatch(ctx, id); err != nil && first == nil {
 			first = err
 		}
 	}
 	return first
+}
+
+func (j *Jobs) redispatch(ctx context.Context, id string) error {
+	if j.Dispatch != nil {
+		return j.Dispatch(ctx, id)
+	}
+	job, err := j.Store.Get(db.ReadFromWriter(ctx), id)
+	if err != nil {
+		return err
+	}
+	if job.ID != id {
+		return resource.ErrForbidden
+	}
+	options := job.Options
+	if options.Tries == 0 {
+		options = j.options("")
+	}
+	return j.dispatch(ctx, id, options)
 }
 
 // RunJob consumes a single ID outside an existing transaction. A stopped
@@ -134,31 +176,42 @@ func (s *Server) RunJob(ctx context.Context, id string) error {
 	}
 	work, cancel := context.WithTimeout(ctx, jobTimeout)
 	defer cancel()
-	job.Status, job.Result = s.executeJob(work, job)
+	status, result, preflightErr := s.executeJob(work, job)
 	if err = work.Err(); err != nil {
 		return err
 	}
+	if preflightErr != nil {
+		return s.jobs.beforeHandlerFailure(ctx, job, preflightErr)
+	}
+	job.Status, job.Result = status, result
 	return s.jobs.Store.Finish(ctx, job)
 }
 
-func (s *Server) executeJob(ctx context.Context, job Job) (string, []byte) {
+func (s *Server) executeJob(ctx context.Context, job Job) (string, []byte, error) {
 	for _, e := range s.routes {
 		if e.ext.Kind == JobStart && e.matchesJob(job) {
 			return e.computeJob(ctx, job)
 		}
 	}
-	return JobDenied, nil
+	return JobDenied, nil, nil
 }
 
-func (e endpoint) computeJob(ctx context.Context, job Job) (string, []byte) {
+func (e endpoint) computeJob(ctx context.Context, job Job) (string, []byte, error) {
 	ctx, e, err := e.restoreJob(ctx, job.Owner)
 	if err != nil {
-		return JobDenied, nil
+		return "", nil, err
 	}
 	row, err := e.savedRecord(ctx, job)
 	if err != nil {
-		return JobDenied, nil
+		return "", nil, err
 	}
+	status, result := e.runJobHandler(ctx, row)
+	return status, result, nil
+}
+
+// Once the handler has started, its errors are terminal. Replaying it may
+// repeat a side effect even when encoding the result was the only failure.
+func (e endpoint) runJobHandler(ctx context.Context, row Record) (string, []byte) {
 	data, err := e.handle(ctx, row)
 	if err != nil {
 		return JobFailed, nil

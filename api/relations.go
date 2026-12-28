@@ -95,28 +95,15 @@ func (e endpoint) listRelation(r *web.Request, m laravelmodel.APIManager) (resul
 }
 
 func (e endpoint) writeRelation(r *web.Request, m laravelmodel.Manager) (result, error) {
-	var in payload
-	if err := input(r, &in); err != nil || len(in.Values) == 0 {
-		return result{}, resource.ErrInvalidQuery
+	mutation, err := mutationInput(r, e.ext.Fields, e.ext.Kind == RelationCreate)
+	if err != nil {
+		return result{}, err
 	}
-	for key := range in.Values {
-		if !slices.Contains(e.ext.Fields, key) {
-			return result{}, &resource.ValidationError{}
-		}
-	}
-	revision, err := precondition(r, in.Revision)
-	if err != nil || e.ext.Kind == RelationUpdate && revision == "" {
-		return result{}, resource.ErrInvalidQuery
-	}
-	mutation := resource.Mutation{Values: in.Values, Revision: revision}
 	id := r.PathValue("id")
 	var row resource.Record
 	status := http.StatusOK
 	switch e.ext.Kind {
 	case RelationCreate:
-		if revision != "" {
-			return result{}, resource.ErrInvalidQuery
-		}
 		row, err = m.Create(r.Context(), id, mutation)
 		status = http.StatusCreated
 	case RelationUpdate:

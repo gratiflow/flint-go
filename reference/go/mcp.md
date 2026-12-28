@@ -429,19 +429,19 @@ Reader is bound to one panel and credential. It never caches an authorization de
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Catalog`](../../internal/modules/mcp/module.go#L390) | `Catalog(ctx context.Context) ([]CatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
+| [`Catalog`](../../internal/modules/mcp/module.go#L391) | `Catalog(ctx context.Context) ([]CatalogEntry, error)` Catalog reports accessible operations without fetching any model rows. |
 | [`CheckRemote`](../../internal/modules/mcp/remote.go#L244) | `CheckRemote(ctx context.Context) error` CheckRemote repeats admission and the resource policies for this request's buffered response. Ordinary reads check row visibility during the query. Proposal snapshots also require a current review of the record and relations. |
 | [`CommandTool`](../../internal/modules/mcp/write_permissions.go#L172) | `CommandTool() bool` |
 | [`Create`](../../internal/modules/mcp/create.go#L65) | `Create(ctx context.Context, key string, requestID string, values map[string]any) (Proposal, error)` Create requests an explicitly authorized insert. A mixed grant needs a single approval. ProposeCreate always requires approval, even on this key. |
 | [`CreateCommandTool`](../../internal/modules/mcp/create.go#L61) | `CreateCommandTool() bool` CreateCommandTool reports whether the separate create command is available. |
 | [`DiscloseProposalTools`](../../internal/modules/mcp/permissions.go#L383) | `DiscloseProposalTools()` DiscloseProposalTools includes the advertised operations in CheckRemote. Registering tools for a request does not itself disclose their schemas. |
-| [`List`](../../internal/modules/mcp/module.go#L470) | `List(ctx context.Context, key string, query resource.Query) (Page, error)` List reads a page of visible records using only approved query controls. |
+| [`List`](../../internal/modules/mcp/module.go#L471) | `List(ctx context.Context, key string, query resource.Query) (Page, error)` List reads a page of visible records using only approved query controls. |
 | [`ProposalScopeRequired`](../../internal/modules/mcp/remote_proposals.go#L127) | `ProposalScopeRequired(operation string, resourceKey string) bool` ProposalScopeRequired reports whether the requested operation would be available if this HTTP caller obtained the additional OAuth scope. |
 | [`ProposalStatus`](../../internal/modules/mcp/proposals.go#L327) | `ProposalStatus(ctx context.Context, id string) (ProposalStatus, error)` ProposalStatus reveals no historical values, action URL or browser proof. |
 | [`ProposalTools`](../../internal/modules/mcp/permissions.go#L377) | `ProposalTools() (create bool, update bool)` ProposalTools reports the tools to register at transport startup. Each call independently checks the current permissions and row policies. |
 | [`ProposeCreate`](../../internal/modules/mcp/proposals.go#L48) | `ProposeCreate(ctx context.Context, key string, values map[string]any, requestID string) (Proposal, error)` ProposeCreate prepares one candidate. Only an authenticated panel decision can insert it. |
 | [`ProposeUpdate`](../../internal/modules/mcp/proposals.go#L55) | `ProposeUpdate(ctx context.Context, key string, id string, values map[string]any, requestID string) (Proposal, error)` ProposeUpdate prepares one patch, leaving the original record untouched. |
-| [`Read`](../../internal/modules/mcp/module.go#L490) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
+| [`Read`](../../internal/modules/mcp/module.go#L491) | `Read(ctx context.Context, key string, id string) (map[string]any, error)` Read returns only the declared detail values of a visible active row. |
 | [`RemoteGrantID`](../../internal/modules/mcp/remote.go#L234) | `RemoteGrantID() string` RemoteGrantID is an opaque audit identifier. Local readers have no remote grant. |
 | [`Summary`](../../internal/modules/mcp/summary.go#L41) | `Summary(ctx context.Context, key string, filters map[string]string) (SummaryResult, error)` |
 | [`SummaryTool`](../../internal/modules/mcp/summary.go#L17) | `SummaryTool() bool` SummaryTool indicates whether this connection can discover the tool. A tool invocation always loads a fresh decision. |

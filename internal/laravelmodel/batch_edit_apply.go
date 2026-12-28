@@ -92,15 +92,14 @@ func (s *store[T]) applyBatchEditTx(
 	var writtenRow T
 	plan := s.batchPlan(tx, "batch_edit")
 	plan.onWritten = func(row T) { writtenRow = row }
-	ops := s.batchEditOperations(plan)
-
 	revisions := make(map[string]string, len(evaluated))
 	updatedIDs := make([]string, 0, len(evaluated))
 	updatedRecords := make([]T, 0, len(evaluated))
 
 	for _, item := range evaluated {
+		ops := s.batchEditOperations(plan, item.plan)
 		validate := func(T) (map[string]any, error) {
-			return maps.Clone(item.changes), nil
+			return maps.Clone(item.decoded), nil
 		}
 		outcome, err := recordupdate.Run(tx, ops, item.input.ID, item.input.Revision, validate)
 		if err != nil {
@@ -132,16 +131,42 @@ func (s *store[T]) applyBatchEditTx(
 	}, nil
 }
 
-func (s *store[T]) batchEditOperations(plan writePlan[T]) recordupdate.Store[T] {
+func (s *store[T]) batchEditOperations(plan writePlan[T], expected batchconfirm.RowPlan) recordupdate.Store[T] {
 	ops := s.operationsFor(resource.Mutation{}, plan)
 	ops.Lock = s.lockBulkUpdate
 	ops.Project = s.project
 	ops.Prepare = func(ctx context.Context, row T, changes map[string]any) (func(context.Context, T) error, error) {
-		_, err := s.evaluateUpdateCandidate(ctx, row, changes, candidateOptions[T]{
+		if s.options.AccessScopes != nil {
+			scope, err := s.exactScope(ctx, row)
+			if err != nil {
+				return nil, err
+			}
+			if scope != expected.Scope {
+				return nil, resource.ErrInvalidConfirmation
+			}
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, &row)
+		if err != nil {
+			return nil, err
+		}
+		if fp.restricted {
+			for _, b := range s.batchEdit {
+				if _, edited := changes[b.field.Column]; edited && (!fp.canRead(b.field) || !fp.canUpdate(b.field)) {
+					return nil, resource.ErrForbidden
+				}
+			}
+		}
+		candidate, err := s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, fp), row, changes, candidateOptions[T]{
 			Fields:        s.batchEdit,
 			SkipUnchanged: true,
 			IsPatch:       true,
 		})
+		if err != nil {
+			return nil, err
+		}
+		if !maps.EqualFunc(batchPlanChanges(candidate.Changes), expected.Changes, fieldValuesEqual) {
+			err = resource.ErrInvalidConfirmation
+		}
 		return nil, err
 	}
 	return ops

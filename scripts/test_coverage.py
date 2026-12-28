@@ -1,12 +1,33 @@
 """Regression tests for statement arithmetic. Run with python3 -B scripts/test_coverage.py."""
 from collections import Counter
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import coverage as profile
+import go_modules
 
 
 class CoverageTotals(unittest.TestCase):
+    def test_full_coverage_ignores_tmp_in_both_worker_modes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "go.mod").write_text(f"module {profile.PACKAGE}\n\ngo 1.22\n")
+            for name in (".", "e2etest", "tmp"):
+                (root / name).mkdir(exist_ok=True)
+                (root / name / "sample.go").write_text("package sample\n")
+            patterns = go_modules.root_package_patterns(root)
+            for workers in ("1", "2"):
+                env = dict(os.environ, GOWORK="off", FLINT_TEST_SERIAL="0", FLINT_INNER_WORKERS=workers)
+                with self.subTest(workers=workers), patch.object(go_modules, "ROOT", root), \
+                        patch.object(go_modules, "root_package_patterns", return_value=patterns), \
+                        patch.object(profile, "collect_slice", side_effect=lambda mod, *a, **kw: (mod, 1, [], False, {})) as collect:
+                    profile.collect_all("full", env, root, {"modules": {}, "redisFanout": False}, Counter())
+                    targets = [pkg for call in collect.call_args_list if call.args[0] == "." for pkg in call.args[1]]
+                    self.assertCountEqual(targets, [profile.PACKAGE, profile.PACKAGE + "/e2etest"])
+
     def test_changed_checkout_invalidates_coverage_even_when_root_sources_match(self):
         report = {"commit": "a", "sourceSHA256": "before"}
         with patch.object(profile, "revision", return_value="a") as head, \

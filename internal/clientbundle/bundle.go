@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/panelweb"
@@ -205,8 +206,8 @@ func (b Bundle) Check(req Requirements) error {
 		)
 	}
 	for _, page := range slices.Sorted(maps.Keys(req.Pages)) {
-		if !slices.Contains(b.Pages, page) {
-			return missingRegistration(req.Pages[page], "page", page, "pagesDir or pages")
+		if err := b.RequirePages(req.Pages[page], page); err != nil {
+			return err
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(req.Slots)) {
@@ -225,6 +226,24 @@ func (b Bundle) Check(req Requirements) error {
 		}
 	}
 
+	return nil
+}
+
+// RequirePages checks a module's pages in declaration order.
+func (b Bundle) RequirePages(owner string, pages ...string) error {
+	if b.DevHMR {
+		return nil
+	}
+	for _, page := range pages {
+		if slices.Contains(b.Pages, page) {
+			continue
+		}
+		if strings.HasPrefix(page, "Flint/") {
+			return fmt.Errorf("%s requires page %q in the selected client. "+
+				"Check the SDK version and built-in pages in flintBuild, then rebuild the client", owner, page)
+		}
+		return missingRegistration(owner, "page", page, "pagesDir or pages")
+	}
 	return nil
 }
 

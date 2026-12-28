@@ -243,8 +243,8 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 	if err != nil {
 		return err
 	}
-	factor, err := adminauth.FactorControls(r.Context(), s.security, account.ID)
-	if err != nil || factor.Locked {
+	ready, err := s.confirmationOptions(r, account.ID, screen)
+	if err != nil || !ready {
 		return err
 	}
 	screen.partition, err = s.partition(ctx, actor)
@@ -275,12 +275,28 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 		screen.Resources = append(screen.Resources, option)
 	}
 	screen.CanIssue = len(screen.Resources) > 0
-	if hasPwd, pwdErr := adminauth.HasPassword(r.Context(), account.ID); pwdErr == nil && !hasPwd {
+	return nil
+}
+
+func (s *Service) confirmationOptions(r *web.Request, id int64, screen *mcpScreen) (bool, error) {
+	useSSO, err := adminauth.UseSSOConfirmation(r.Context(), id, s.ssoOnly)
+	if err != nil {
+		return false, err
+	}
+	if useSSO {
+		screen.needsMFA, err = adminauth.RequiresSessionMFA(r.Context(), s.security, id)
+		if err != nil {
+			return false, err
+		}
 		screen.SSOReauth = true
-		freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
-		screen.SSOFresh = adminauth.AuthorizeFreshSSO(r.Context(), freshAt) == nil
-		screen.SSOReauthURL = ssoReauthURL(r)
-		return nil
+		sso := adminauth.SessionSSO(r)
+		screen.SSOFresh = adminauth.AuthorizeFreshSSO(r.Context(), sso.FreshAt) == nil
+		screen.SSOReauthURL = ssoReauthURL(r, sso)
+		return true, nil
+	}
+	factor, err := adminauth.FactorControls(r.Context(), s.security, id)
+	if err != nil || factor.Locked {
+		return false, err
 	}
 	if factor.CodeLabel != "" {
 		screen.needsMFA = true
@@ -289,18 +305,14 @@ func (s *Service) issuanceOptions(r *web.Request, account adminauth.Account, scr
 	if factor.SendCode {
 		screen.SendCodeURL = requestURL(r, mcpCode)
 	}
-	return nil
+	return true, nil
 }
 
-func ssoReauthURL(r *web.Request) string {
-	binding, ok := r.Session().Value[struct {
-		Provider string
-		Social   bool
-	}](adminauth.SSOSessionKey)
-	if ok && binding.Social && binding.Provider != "" {
+func ssoReauthURL(r *web.Request, binding adminauth.SSOConfirmation) string {
+	if binding.Social && binding.Provider != "" {
 		return requestURL(r, "/auth/social/"+url.PathEscape(binding.Provider)+"?fresh=1")
 	}
-	if ok && binding.Provider != "" && binding.Provider != adminauth.DefaultSSOProvider {
+	if binding.Provider != "" && binding.Provider != adminauth.DefaultSSOProvider {
 		return requestURL(r, "/auth/sso?fresh=1&provider="+url.QueryEscape(binding.Provider))
 	}
 	return requestURL(r, "/auth/sso?fresh=1")
@@ -340,16 +352,29 @@ func (s *Service) create(r *web.Request) *web.Response {
 	if err != nil {
 		return mcpError(r, err)
 	}
-	freshAt, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
-	key, token, err := s.issueWithFreshSSO(ctx, a, generation, form, freshAt)
+	key, token, err := s.issueWithFreshSSO(ctx, a, generation, form, adminauth.SessionSSO(r))
 	if err != nil {
 		return mcpError(r, err)
 	}
 	// The new item can displace the last key on page one. Supply a location
 	// for that item without counting or reloading the user's key history.
 	return web.JSON(map[string]any{
-		"token": token, "key": key.view(r, a, nil), "nextUrl": requestURL(r, mcpSettings) + "?page=2",
+		"token": token, "key": s.issuedView(r, a, key), "nextUrl": requestURL(r, mcpSettings) + "?page=2",
 	}).WithHeader("Cache-Control", "private, no-store")
+}
+
+// Keep the one-time response available even when a status read fails.
+func (s *Service) issuedView(r *web.Request, account adminauth.Account, key mcpKey) mcpKeyView {
+	view := key.view(r, account, nil)
+	if view.Status == mcpActive && !key.VerifiedMFA {
+		required, err := adminauth.RequiresSessionMFA(r.Context(), s.security, account.ID)
+		if err != nil {
+			view.Status = mcpUnavailable
+		} else if required {
+			view.Status = mcpSuspended
+		}
+	}
+	return view
 }
 
 func (s *Service) sendCode(r *web.Request) *web.Response {
@@ -372,6 +397,9 @@ func (s *Service) sendMCPCode(r *web.Request, remote bool) *web.Response {
 		return failure
 	}
 	ctx, _, err := s.issuanceContext(r, a)
+	if err == nil && !remote && s.ssoOnly {
+		err = resource.ErrForbidden
+	}
 	if err == nil && remote {
 		err = s.remotePermission(ctx)
 	}

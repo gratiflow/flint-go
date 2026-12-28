@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import patch
 
 import release_check as gate
+import release_evidence as evidence
 from parallel_browser import REQUIRED
 from release_modules import DEPENDENCIES
 from release_policy import PINS, SERIES, CHECKPOINT, BASELINE, matrix_source, shared_dependencies, stable_sources, supported
@@ -23,6 +24,23 @@ from release_evidence import (ANALYTICS, ARCHIVES, DIRECTORY_CASES, LEGACY_SSO_B
                               video_restarts)
 from upgrade_client import archive_proof
 from upgrade_mcp import RC1
+
+
+PUBLICATIONS = [f'{client}/{auth}/{language}' for client in ('react', 'vue')
+                for auth in ('laravel', 'independent') for language in ('en', 'ru')]
+PUBLIC_API = sorted([MODULE + '/' + path for path in (
+    'api', 'api/cache', 'api/delegation', 'api/jobstore', 'api/keystore', 'api/servicekeys',
+    'api/settings', 'apitokens', 'integrations/analytics')] + list(ARCHIVES))
+
+
+def api_result(name, packages):
+    result = dict(packageBase=PACKAGE_BASE, archives=packages)
+    if name == 'check-api':
+        result.update(packages=47, compatibility='additive', requiredPackages=PUBLIC_API)
+    else:
+        result.update(starterTokenUpgrade=True, grid=['react', 'vue', 'layout.columns', 'narrowMode'],
+                      browser=dict(passed=10, skipped=0, optional=[], skipReason=None))
+    return result
 
 
 def browser_log(skip_count=19):
@@ -135,7 +153,7 @@ class ReleaseTest(unittest.TestCase):
         cls.browser = browser(browser_log(), True)
         timings = dict(jobs=3, seconds=1, stages={name: dict(status='pass', startSeconds=0, seconds=1)
                                                   for name in gate.CHECK_STAGES})
-        cls.full = dict(browser=cls.browser, modules=list(MODULES), timings=timings, uiPassed=564,
+        cls.full = dict(browser=cls.browser, modules=list(MODULES), timings=timings, uiPassed=564, publications=PUBLICATIONS,
                         sectionPasses={'react': 7, 'vue': 7}, orders=['react', 'vue'], sections=2, actionForms=2,
                         actionFormClients=['react', 'vue'], analytics=ANALYTICS, videoRestarts=VIDEO_CASES,
                         extensions=panel_extensions(extension_stages()))
@@ -167,7 +185,7 @@ class ReleaseTest(unittest.TestCase):
                 for name, archive in self.archives.items():
                     proof = dict(**archive, sourceSHA256='a' * 64, lockSHA256='b' * 64, browser=True)
                     packages[name] = dict(status='compatible', before=proof, after=proof)
-                result = dict(packageBase=PACKAGE_BASE, archives=packages)
+                result = api_result(row['name'], packages)
             gate.write(path, dict(name=row['name'], commit='a', result=result))
             row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -200,6 +218,68 @@ class ReleaseTest(unittest.TestCase):
         self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
         self.rows.pop()
         self.assertRaises(Invalid, gate.verify_files, self.report, self.directory)
+
+    def test_publication_matrix_requires_each_case_in_accounts(self):
+        stage = 'check-browser-ACCOUNTS'
+        lines = ['--- PASS: TestPublicationSettingsBrowser (9.01s)']
+        lines += [f'    --- PASS: TestPublicationSettingsBrowser/{case} (1.23s)' for case in PUBLICATIONS]
+        lines += ['PASS', f'ok  {MODULE}/api/settings  9.2s']
+        log = '\n'.join(lines)
+        self.assertEqual(evidence.publication_cases({stage: log}), PUBLICATIONS)
+        for case in lines[1:9]:
+            for replacement in ('', lines[1] if case != lines[1] else lines[2],
+                                case.replace('PASS', 'SKIP'), case.replace('PASS', 'FAIL'), case[:-2]):
+                with self.subTest(case=case, replacement=replacement), self.assertRaises(Invalid):
+                    evidence.publication_cases({stage: log.replace(case, replacement), 'test': log})
+        for broken in (log + '\n' + lines[1], '\n'.join(lines[1:]), '\n'.join(lines[:-1])):
+            self.assertRaises(Invalid, evidence.publication_cases, {stage: broken})
+
+    def test_api_requires_named_packages_and_token_upgrade(self):
+        packages = {name: {'status': 'compatible'} for name in PUBLIC_API + [str(i) for i in range(40)]}
+        data = dict(head='a', base='b', dirty=False, status='additive', packages=packages,
+                    catalogBase='b', grid=['react', 'vue', 'layout.columns', 'narrowMode'])
+        with patch.object(evidence, 'sdk_archives', return_value={}):
+            result = evidence.api('check-api', '', data, self.report)
+            self.assertEqual(result['requiredPackages'], PUBLIC_API)
+            for name in PUBLIC_API:
+                subset = {k: v for k, v in packages.items() if k != name}
+                with self.subTest(name=name), self.assertRaises(Invalid):
+                    evidence.api('check-api', '', dict(data, packages=subset), self.report)
+            for changed in (dict(head='old'), dict(base='old'), dict(dirty=True), dict(status='unverified')):
+                self.assertRaises(Invalid, evidence.api, 'check-api', '', dict(data, **changed), self.report)
+            marker = 'PASS Starter kept the original Laravel token and revoked it after upgrade'
+            run = 'Running 10 tests using 2 workers\n  10 passed (1s)\n'
+            result = evidence.api('test-api-consumers', run + marker, data, self.report)
+            self.assertIs(result['starterTokenUpgrade'], True)
+            for invalid in ('', marker[:-1], 'prefix ' + marker, marker + '\n' + marker):
+                self.assertRaises(Invalid, evidence.api, 'test-api-consumers', run + invalid, data, self.report)
+
+    def test_saved_publication_and_api_proofs_are_rechecked(self):
+        for stage, field in [('check-all', 'publications'), ('check-api', 'requiredPackages'),
+                             ('test-api-consumers', 'starterTokenUpgrade'), ('test-api-consumers', 'grid'),
+                             ('test-api-consumers', 'browser')]:
+            row = next(row for row in self.rows if row['name'] == stage)
+            path = self.directory / row['evidence'][0]
+            original = path.read_bytes()
+            for missing in (True, False):
+                record = json.loads(original)
+                result = record['result']
+                if missing:
+                    del result[field]
+                elif field == 'browser':
+                    result[field]['skipped'] = 1
+                elif field == 'starterTokenUpgrade':
+                    result[field] = 1
+                else:
+                    result[field][-1] = result[field][0]
+                gate.write(path, record)
+                row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+                with self.subTest(stage=stage, field=field, missing=missing), \
+                        patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision), \
+                        self.assertRaises(Invalid):
+                    gate.verify_files(self.report, self.directory)
+            path.write_bytes(original)
+            row['sha256'] = hashlib.sha256(original).hexdigest()
 
     def test_evidence_tamper(self):
         path = self.directory / self.rows[0]['evidence'][0]
@@ -1104,7 +1184,7 @@ class ReleaseTest(unittest.TestCase):
                                 p = {**archive, 'version': '1.0.0-rc.3', 'sourceSHA256': 'a' * 64,
                                      'lockSHA256': 'b' * 64, 'browser': True}
                                 packages[name] = dict(status='compatible', before=p, after=p)
-                            result = dict(packageBase=PACKAGE_BASE, archives=packages)
+                            result = api_result(row['name'], packages)
                         elif row['name'] == 'test-first-login':
                             result = dict(version=label)
                         elif row['name'] == 'test-integrations':

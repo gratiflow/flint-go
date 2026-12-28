@@ -25,6 +25,12 @@ LEGACY_SSO_BASE = '8b1978c456c7afb114dffb3ab6be4d541a2f57ce'
 ARCHIVES = {f'@gratiflow/flint-{client}{suffix}': f'ui/sdk/flint-{client}{suffix}.tgz'
             for client in CLIENTS for suffix in ('', '-components')}
 ENGINES = ('sqlite', 'postgres', 'mysql')
+PUBLICATION_CASES = [f'{client}/{auth}/{language}' for client in CLIENTS
+                     for auth in ('laravel', 'independent') for language in ('en', 'ru')]
+REQUIRED_PACKAGES = sorted(set(ARCHIVES) | {MODULE + '/' + path for path in (
+    'api', 'api/cache', 'api/delegation', 'api/jobstore', 'api/keystore', 'api/servicekeys',
+    'api/settings', 'apitokens', 'integrations/analytics')})
+TOKEN_UPGRADE = 'PASS Starter kept the original Laravel token and revoked it after upgrade'
 MODULES = ('.', 'examples/starter', *ADAPTER_DIRS)
 CHECK_STAGES = tuple(name for batch in plan(sql=True, video=True) for name in batch)
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
@@ -372,10 +378,24 @@ def stage_timings(data):
     return dict(jobs=jobs, seconds=elapsed, stages=safe)
 
 
+def publication_cases(stages):
+    # Go subtests run after Playwright in the accounts stage. A package-level
+    # success cannot establish which clients, authentication modes or locales ran.
+    log = stages.get('check-browser-ACCOUNTS', '')
+    suite = 'TestPublicationSettingsBrowser'
+    results = re.findall(r'^[ \t]*--- (PASS|SKIP|FAIL): (' + suite + r'(?:/\S+)?) \(\d+(?:\.\d+)?s\)$', log, re.M)
+    names = [suite, *(suite + '/' + case for case in PUBLICATION_CASES)]
+    require(Counter(results) == Counter(('PASS', name) for name in names)
+            and re.search(r'^ok[ \t]+' + re.escape(MODULE) + r'/api/settings[ \t]+\d+(?:\.\d+)?s$', log, re.M),
+            'Incomplete publication browser evidence')
+    return PUBLICATION_CASES
+
+
 def verify_full_browser(result):
     require(isinstance(result, dict) and type(result.get('uiPassed')) is int and result['uiPassed'] >= MIN_FULL_UI,
             'Incomplete UI suite')
     verify_browser_evidence(result.get('browser'))
+    require(result.get('publications') == PUBLICATION_CASES, 'Incomplete publication browser evidence')
     require(result.get('orders') == list(CLIENTS), 'Incomplete TestOrders browser evidence')
     require(result.get('videoRestarts') == VIDEO_CASES and result.get('analytics') == ANALYTICS
             and type(result['analytics']['outboundAfterRestart']) is int
@@ -430,7 +450,7 @@ def full(log, timings):
                 'Missing action forms')
     sections = section_counts(stages.get('check-browser-SECTIONS', ''))
     result = dict(uiPassed=ui, browser=browser(log, True), modules=list(MODULES), orders=list(CLIENTS),
-                  timings=stage_timings(timings),
+                  timings=stage_timings(timings), publications=publication_cases(stages),
                   sections=len(sections), sectionPasses=sections, actionForms=len(CLIENTS),
                   actionFormClients=list(CLIENTS), videoRestarts=video_restarts(stages.get('check-browser-VIDEO', '')),
                   analytics=analytics_restart(stages.get('test-analytics', '')), extensions=panel_extensions(stages))
@@ -587,20 +607,36 @@ def sdk_archives(data, report, installing, log=None, historical=False):
     return dict(packageBase=baseline, archives=checked)
 
 
+def verify_api_result(name, result):
+    if name == 'test-api-consumers':
+        require(result.get('starterTokenUpgrade') is True, 'Missing Starter token upgrade')
+        require(result.get('grid') == ['react', 'vue', 'layout.columns', 'narrowMode'], 'Incomplete previous clients')
+        suite = result.get('browser')
+        require(isinstance(suite, dict) and type(suite.get('passed')) is int and suite['passed'] >= 10
+                and suite == dict(passed=suite['passed'], skipped=0, optional=[], skipReason=None)
+                and type(suite['skipped']) is int, 'Incomplete previous Catalog tests')
+    else:
+        require(result.get('requiredPackages') == REQUIRED_PACKAGES
+                and type(result.get('packages')) is int and result['packages'] >= 19
+                and result.get('compatibility') in ('compatible', 'additive'), 'Missing public API')
+
+
 def api(name, log, data, report):
     require(data['head'] == report['commit'] and data['base'] == report['base'] and data['dirty'] is False
             and data['status'] in ('compatible', 'additive'), 'Incompatible or stale API evidence')
     sdk = sdk_archives(data, report, name == 'test-api-consumers', log)
     if name == 'test-api-consumers':
-        require(data['catalogBase'] == report['base'] and
-                data['grid'] == ['react', 'vue', 'layout.columns', 'narrowMode'], 'Incomplete previous clients')
-        result = browser(log)
-        require(result['passed'] >= 10, 'Incomplete previous Catalog tests')
-        return dict(grid=data['grid'], browser=result, **sdk)
-    packages = data['packages']
-    require(MODULE + '/integrations/analytics' in packages and len(packages) >= 19 and set(ARCHIVES).issubset(packages)
-            and all(p['status'] in ('compatible', 'additive') for p in packages.values()), 'Missing public API')
-    return dict(packages=len(packages), compatibility=data['status'], **sdk)
+        require(data['catalogBase'] == report['base'], 'Incorrect Catalog baseline')
+        require(log.splitlines().count(TOKEN_UPGRADE) == 1, 'Missing or duplicate Starter token upgrade')
+        result = dict(grid=data.get('grid'), browser=browser(log), starterTokenUpgrade=True, **sdk)
+    else:
+        packages = data.get('packages')
+        require(isinstance(packages, dict) and all(isinstance(p, dict) and p.get('status') in ('compatible', 'additive')
+                                                   for p in packages.values()), 'Missing public API')
+        result = dict(packages=len(packages), requiredPackages=sorted(packages.keys() & set(REQUIRED_PACKAGES)),
+                      compatibility=data['status'], **sdk)
+    verify_api_result(name, result)
+    return result
 
 
 def integration_set(data, report, rehearsal=False):

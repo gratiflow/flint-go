@@ -1,6 +1,7 @@
 package delegation
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -179,25 +180,57 @@ func (h *routes) decide(r *web.Request, owner panel.Principal) *web.Response {
 	if err != nil {
 		return failure(err)
 	}
+	approved := false
 	if !h.registered(in) || in.Grant.Owner != owner {
-		return failure(ErrInvalid)
+		err = ErrInvalid
+	} else if key != "" {
+		approved, err = h.completeConsent(r.Context(), in.Grant)
 	}
-	if *decision.Allow {
-		grant, check := h.v.current(r.Context(), in.Grant)
-		switch {
-		case errors.Is(check, ErrInvalidGrant), errors.Is(check, resource.ErrForbidden):
-			code = ""
-		case check != nil:
-			return failure(check)
-		case !slices.Equal(in.Grant.Scopes, grant.Scopes):
-			code = ""
-		case h.v.cfg.OnConsent != nil:
-			if err = h.v.cfg.OnConsent(r.Context(), grant); err != nil {
-				return failure(err)
-			}
+	if !approved && key != "" {
+		if closeErr := h.rejectCode(r.Context(), key); closeErr != nil {
+			return failure(closeErr)
 		}
+		code = ""
+	}
+	if err != nil {
+		return failure(err)
 	}
 	return redirect(in, code)
+}
+
+// Only cleanup may outlive a canceled request. Keep the host database
+// context and bound the wait even when the caller has disconnected.
+func (h *routes) rejectCode(ctx context.Context, key string) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return h.ledger.RejectCode(cleanup, key)
+}
+
+func (h *routes) completeConsent(ctx context.Context, original Grant) (bool, error) {
+	granted := func() (bool, error) {
+		grant, err := h.v.current(ctx, original)
+		if errors.Is(err, ErrInvalidGrant) || errors.Is(err, resource.ErrForbidden) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if err = ctx.Err(); err != nil {
+			return false, err
+		}
+		return slices.Equal(original.Scopes, grant.Scopes), nil
+	}
+	ok, err := granted()
+	enroll := h.v.cfg.OnConsent
+	if !ok || enroll == nil {
+		return ok, err
+	}
+	grant := original
+	grant.Scopes = slices.Clone(original.Scopes)
+	if err = enroll(ctx, grant); err != nil {
+		return false, err
+	}
+	return granted()
 }
 
 func redirect(in Intent, code string) *web.Response {
@@ -221,9 +254,17 @@ type connection struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+func (h *routes) currentGrants(ctx context.Context, owner panel.Principal) ([]Grant, error) {
+	cfg := h.v.cfg
+	if store, ok := h.ledger.(*Store); ok {
+		return store.grants(ctx, cfg.Issuer, cfg.Audience, owner, h.v.now(), h.registered)
+	}
+	return h.ledger.Grants(ctx, cfg.Issuer, cfg.Audience, owner, h.v.now())
+}
+
 func (h *routes) connections(r *web.Request, owner panel.Principal) *web.Response {
 	cfg := h.v.cfg
-	grants, err := h.ledger.Grants(r.Context(), cfg.Issuer, cfg.Audience, owner, h.v.now())
+	grants, err := h.currentGrants(r.Context(), owner)
 	if err != nil {
 		return failure(err)
 	}
@@ -239,8 +280,12 @@ func (h *routes) connections(r *web.Request, owner panel.Principal) *web.Respons
 		if g.Owner != owner || g.Issuer != cfg.Issuer || g.Audience != cfg.Audience {
 			return failure(ErrInvalidGrant)
 		}
-		if g.Epoch == rights.Epoch {
-			out = append(out, connection{g.ClientID, h.v.clients[g.ClientID].Name, g.Scopes, g.ExpiresAt})
+		client, active := h.v.clients[g.ClientID]
+		if !active || g.Epoch != rights.Epoch || !h.v.now().Before(g.ExpiresAt) {
+			continue
+		}
+		if scopes := effective(g.Scopes, client, rights); len(scopes) > 0 {
+			out = append(out, connection{g.ClientID, client.Name, scopes, g.ExpiresAt})
 		}
 	}
 	return web.JSON(map[string][]connection{"connections": out})

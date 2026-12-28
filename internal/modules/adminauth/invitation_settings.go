@@ -60,7 +60,7 @@ func (i *InvitationPanel) settingsPage(
 	return inertia.Render(invitationSettingsPage, inertia.Props{
 		"invitationSettings": screen, panelweb.SettingsItemsProp: items, "settingsFormActions": []string{screen.RowAction},
 	}).
-		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", "no-referrer")
+		WithHeader("Cache-Control", "private, no-store").WithHeader("Referrer-Policy", noReferrer)
 }
 
 func isInvitationInertia(r *web.Request) bool { return r.Header.Get("X-Inertia") == "true" }

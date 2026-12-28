@@ -355,19 +355,16 @@ func decodeBatchEditValues(
 	return validated, nil
 }
 
-type evaluatedBatchRow[T any] struct {
-	input       resource.BatchEditRecordInput
-	row         T
-	changes     map[string]any
-	previewRow  resource.BatchEditPreviewRow
-	plan        batchconfirm.RowPlan
-	changed     bool
-	planChanges map[string]any
+type evaluatedBatchRow struct {
+	input      resource.BatchEditRecordInput
+	decoded    map[string]any
+	previewRow resource.BatchEditPreviewRow
+	plan       batchconfirm.RowPlan
 }
 
 func (s *store[T]) evaluateBatchRows(
 	ctx context.Context, records []resource.BatchEditRecordInput, loaded map[string]T, schemaFP resolvedFieldPolicy,
-) ([]evaluatedBatchRow[T], int, error) {
+) ([]evaluatedBatchRow, int, error) {
 	if err := s.verifyBatchRowsAuthorized(ctx, records, loaded); err != nil {
 		return nil, 0, err
 	}
@@ -376,7 +373,7 @@ func (s *store[T]) evaluateBatchRows(
 	}
 
 	var (
-		evaluated      []evaluatedBatchRow[T]
+		evaluated      []evaluatedBatchRow
 		unchangedCount int
 		valCollector   batchValidationCollector
 	)
@@ -443,40 +440,41 @@ func (s *store[T]) checkBatchRowRevisionsFor(
 
 func (s *store[T]) evaluateSingleBatchRow(
 	ctx context.Context, rec resource.BatchEditRecordInput, row T, schemaFP resolvedFieldPolicy,
-) (evaluatedBatchRow[T], bool, error) {
+) (evaluatedBatchRow, bool, error) {
 	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
 	if err != nil {
-		return evaluatedBatchRow[T]{}, false, err
+		return evaluatedBatchRow{}, false, err
 	}
 	decoded, err := s.decodeBatchEditValuesFor(rec.Values, rowFP)
 	if err != nil {
-		return evaluatedBatchRow[T]{}, false, err
+		return evaluatedBatchRow{}, false, err
 	}
+	// Replay only submitted edits that survived preflight. BeforeSave derives
+	// the confirmed values again on the locked row just before writing.
+	s.dropUnchanged(row, decoded)
 	candidate, err := s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), row, decoded, candidateOptions[T]{
-		Fields:           s.batchEdit,
-		CloneChanges:     true,
-		DiscardUnchanged: true,
-		SkipUnchanged:    true,
-		IsPatch:          true,
+		Fields:        s.batchEdit,
+		CloneChanges:  true,
+		SkipUnchanged: true,
+		IsPatch:       true,
 	})
 	if err != nil {
-		return evaluatedBatchRow[T]{}, false, err
+		return evaluatedBatchRow{}, false, err
 	}
 	if !candidate.Changed {
-		return evaluatedBatchRow[T]{}, false, nil
+		return evaluatedBatchRow{}, false, nil
 	}
-	previewChanges, planChanges := s.diffBatchEditRow(row, candidate.Changes)
+	previewChanges := diffBatchEditValues(s.batchEdit, reflect.ValueOf(row), candidate.Changes, rowFP)
 	scope := ""
 	if s.options.AccessScopes != nil {
 		scope, err = s.exactScope(ctx, row)
 		if err != nil {
-			return evaluatedBatchRow[T]{}, false, err
+			return evaluatedBatchRow{}, false, err
 		}
 	}
-	return evaluatedBatchRow[T]{
+	return evaluatedBatchRow{
 		input:   rec,
-		row:     row,
-		changes: candidate.Changes,
+		decoded: decoded,
 		previewRow: resource.BatchEditPreviewRow{
 			ID:       rec.ID,
 			Revision: rec.Revision,
@@ -486,10 +484,8 @@ func (s *store[T]) evaluateSingleBatchRow(
 			ID:       rec.ID,
 			Revision: rec.Revision,
 			Scope:    scope,
-			Changes:  planChanges,
+			Changes:  batchPlanChanges(candidate.Changes),
 		},
-		changed:     true,
-		planChanges: planChanges,
 	}, true, nil
 }
 
@@ -530,31 +526,32 @@ func (c *batchValidationCollector) err() error {
 	return &resource.BatchEditValidationError{Rows: c.rows, Codes: c.codes}
 }
 
-func (s *store[T]) diffBatchEditRow(
-	original T, changes map[string]any,
-) (map[string]resource.BatchEditChange, map[string]any) {
-	return diffBatchEditValues(s.batchEdit, reflect.ValueOf(original), changes)
+// Bind every database change, including columns derived by BeforeSave
+// that are not part of the public batch editor.
+func batchPlanChanges(changes map[string]any) map[string]any {
+	plan := make(map[string]any, len(changes))
+	for column, value := range changes {
+		plan[column] = storedColumnValue(reflect.ValueOf(value))
+	}
+	return plan
 }
 
 func diffBatchEditValues(
-	batchEdit []binding, origVal reflect.Value, changes map[string]any,
-) (map[string]resource.BatchEditChange, map[string]any) {
+	batchEdit []binding, origVal reflect.Value, changes map[string]any, fp resolvedFieldPolicy,
+) map[string]resource.BatchEditChange {
 	diff := make(map[string]resource.BatchEditChange, len(changes))
-	plan := make(map[string]any, len(changes))
 	for _, b := range batchEdit {
 		nextRaw, ok := changes[b.field.Column]
-		if !ok {
+		if !ok || (fp.restricted && (!fp.canRead(b.field) || !fp.canUpdate(b.field))) {
 			continue
 		}
 		var fromVal any
 		if fieldVal, err := origVal.FieldByIndexErr(b.index); err == nil {
 			fromVal = b.initialFormValue(fieldVal.Interface())
 		}
-		toVal := b.initialFormValue(nextRaw)
-		diff[b.field.Key] = resource.BatchEditChange{From: fromVal, To: toVal}
-		plan[b.field.Key] = toVal
+		diff[b.field.Key] = resource.BatchEditChange{From: fromVal, To: b.initialFormValue(nextRaw)}
 	}
-	return diff, plan
+	return diff
 }
 
 // PreviewBatchEdit evaluates candidate edits in a single query with zero side effects and returns a signed confirmation.

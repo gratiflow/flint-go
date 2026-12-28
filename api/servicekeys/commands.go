@@ -39,6 +39,12 @@ type reply struct {
 	Replayed bool   `json:"replayed,omitempty"`
 }
 
+func commandResponse(result reply) *web.Response {
+	return web.JSON(result).
+		WithHeader("Cache-Control", "private, no-store").
+		WithHeader("Referrer-Policy", "no-referrer")
+}
+
 func failure(err error) *web.Response {
 	code := http.StatusServiceUnavailable
 	switch {
@@ -49,7 +55,7 @@ func failure(err error) *web.Response {
 	case errors.Is(err, keys.ErrForbidden), errors.Is(err, keys.ErrUnauthorized):
 		code = http.StatusForbidden
 	}
-	return web.JSON(reply{}).WithStatus(code).WithHeader("Cache-Control", "private, no-store")
+	return commandResponse(reply{}).WithStatus(code)
 }
 
 func (h screen) submit(r *web.Request) *web.Response {
@@ -65,7 +71,7 @@ func (h screen) submit(r *web.Request) *web.Response {
 	if err != nil {
 		return failure(err)
 	}
-	return web.JSON(result).WithHeader("Cache-Control", "private, no-store")
+	return commandResponse(result)
 }
 
 func (s *Service) execute(ctx context.Context, in command) (reply, error) {

@@ -162,9 +162,9 @@ func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web
 	if err != nil {
 		return web.Fail(err)
 	}
-	referrer := "strict-origin"
+	referrer := strictOrigin
 	if opts.PrivateReferrer {
-		referrer = "no-referrer"
+		referrer = noReferrer
 	}
 	mw := inertia.Middleware{RootView: "flint::app"}
 	res := mw.Handle(guest, func(req *web.Request) *web.Response {
@@ -326,9 +326,9 @@ func guestAuthPage(
 	if err != nil {
 		return web.Fail(err)
 	}
-	referrer := "strict-origin"
+	referrer := strictOrigin
 	if privateReferrer {
-		referrer = "no-referrer"
+		referrer = noReferrer
 	}
 	middleware := inertia.Middleware{RootView: "flint::app"}
 	return middleware.Handle(guest, func(r *web.Request) *web.Response {

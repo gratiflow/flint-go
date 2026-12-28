@@ -27,6 +27,7 @@ Store persists jobs for one installation. Use New and register Migration.
 | --- | --- |
 | [`Add`](../../api/jobstore/store.go#L113) | `Add(ctx context.Context, job api.Job) error` Add inserts a fresh job. Duplicate IDs cannot replace an existing job. |
 | [`Claim`](../../api/jobstore/store.go#L167) | `Claim(ctx context.Context, id string, lease time.Duration) (api.Job, bool, error)` Claim reserves a queued or abandoned job. Concurrent deliveries see at most one successful claim per attempt. |
+| [`Defer`](../../api/jobstore/store.go#L204) | `Defer(ctx context.Context, job api.Job, delay time.Duration) error` Defer returns the unchanged live attempt to the queue. Only a subsequent claim at or after the retry time increments the attempt. |
 | [`Finish`](../../api/jobstore/store.go#L193) | `Finish(ctx context.Context, job api.Job) error` Finish writes only the terminal status and result of the current live attempt. |
 | [`Get`](../../api/jobstore/store.go#L151) | `Get(ctx context.Context, id string) (api.Job, error)` Get reads the job from the writer, including any surrounding host transaction. |
 | [`Migration`](../../api/jobstore/store.go#L52) | `Migration() db.Migration` Migration creates the job table and dispatch cursor. Repeating it preserves both jobs and the current position after partially committed MySQL DDL. |

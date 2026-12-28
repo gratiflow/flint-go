@@ -3,8 +3,6 @@ package flint
 import (
 	"context"
 	"errors"
-	"fmt"
-	"slices"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/auth"
@@ -82,12 +80,7 @@ func compileAPITokensAfter(ctx *compileContext) error {
 		return errors.New("flint: apitokens.IndependentModule requires independentApiTokens capability in the selected client. " +
 			"Rebuild the client with the bundled SDK")
 	}
-	for _, page := range feature.Pages {
-		if !slices.Contains(ctx.bundle.Pages, page) {
-			return fmt.Errorf("flint: apitokens requires page %q in the selected client", page)
-		}
-	}
-	return nil
+	return ctx.bundle.RequirePages("flint: apitokens", feature.Pages...)
 }
 
 // VerifyAdminToken verifies a raw administrator token from IndependentModule

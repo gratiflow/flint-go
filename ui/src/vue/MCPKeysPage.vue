@@ -5,9 +5,11 @@ import { computed, shallowRef, watch } from 'vue'
 import type { ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
 import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys.ts'
+import { vFocusOnMount } from './focusOnMount.ts'
 import { useLocale } from './locale.ts'
 import MCPDuration from './MCPDuration.vue'
 import MCPResources from './MCPResources.vue'
+import OneTimeSecret from './OneTimeSecret.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { mcpKeys: MCPKeysScreen }>()
@@ -40,24 +42,26 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
       </div>
       <form v-if="state.creating" class="flint-panel flint-form" method="post" :action="mcpKeys.issueUrl" autocomplete="off"
         :aria-label="t('Create key')" @submit.prevent="controller.submit($event.currentTarget, $event.submitter)">
-        <div class="flint-field">
-          <label for="mcp-name">{{ t('Key name') }}</label>
-          <input id="mcp-name" name="name" maxlength="80" required autofocus>
-        </div>
-        <MCPDuration v-if="mcpKeys.lifetime" :policy="mcpKeys.lifetime" />
-        <MCPResources :options="mcpKeys.resources" :state="state" :select="controller.select" />
-        <div v-if="mcpKeys.ssoReauth && !mcpKeys.ssoFresh && mcpKeys.ssoReauthUrl" class="flint-field">
-          <p class="flint-field-hint">{{ t('Re-authenticate with SSO to issue a new MCP key.') }}</p>
-          <a class="flint-button flint-button-secondary" :href="mcpKeys.ssoReauthUrl">{{ t('Re-authenticate with SSO') }}</a>
-        </div>
-        <div v-else-if="!mcpKeys.ssoReauth" class="flint-field">
-          <label for="mcp-current">{{ t('Current password') }}</label>
-          <input id="mcp-current" name="current" type="password" required autocomplete="current-password">
-        </div>
-        <div v-if="mcpKeys.codeLabel" class="flint-field">
-          <label for="mcp-code">{{ localized(locale.language, mcpKeys.codeLabel, mcpKeys.codeLabels) }}</label>
-          <input id="mcp-code" name="code" required maxlength="32" autocomplete="one-time-code">
-        </div>
+        <fieldset class="flint-mcp-issue-fields" :disabled="state.busy">
+          <div class="flint-field">
+            <label for="mcp-name">{{ t('Key name') }}</label>
+            <input id="mcp-name" name="name" maxlength="80" required v-focus-on-mount="true">
+          </div>
+          <MCPDuration v-if="mcpKeys.lifetime" :policy="mcpKeys.lifetime" />
+          <MCPResources :options="mcpKeys.resources" :state="state" :select="controller.select" />
+          <div v-if="mcpKeys.ssoReauth && !mcpKeys.ssoFresh && mcpKeys.ssoReauthUrl" class="flint-field">
+            <p class="flint-field-hint">{{ t('Re-authenticate with SSO to issue a new MCP key.') }}</p>
+            <a class="flint-button flint-button-secondary" :href="mcpKeys.ssoReauthUrl">{{ t('Re-authenticate with SSO') }}</a>
+          </div>
+          <div v-else-if="!mcpKeys.ssoReauth" class="flint-field">
+            <label for="mcp-current">{{ t('Current password') }}</label>
+            <input id="mcp-current" name="current" type="password" required autocomplete="current-password">
+          </div>
+          <div v-if="mcpKeys.codeLabel" class="flint-field">
+            <label for="mcp-code">{{ localized(locale.language, mcpKeys.codeLabel, mcpKeys.codeLabels) }}</label>
+            <input id="mcp-code" name="code" required maxlength="32" autocomplete="one-time-code">
+          </div>
+        </fieldset>
         <div class="flint-actions">
           <button type="submit" class="flint-button" :disabled="state.busy || (mcpKeys.ssoReauth && !mcpKeys.ssoFresh)">{{ t('Create key') }}</button>
           <button v-if="mcpKeys.sendCodeUrl" type="submit" class="flint-button flint-button-secondary" name="sendCode"
@@ -65,17 +69,7 @@ const idle = computed(() => !state.value.creating && !state.value.token && !stat
           <button type="button" class="flint-button flint-button-secondary" :disabled="state.busy" @click="controller.close">{{ t('Cancel') }}</button>
         </div>
       </form>
-      <section v-if="state.token" class="flint-panel flint-form" aria-labelledby="mcp-issued">
-        <h3 id="mcp-issued">{{ t('Save your key now') }}</h3>
-        <p>{{ t('You can only see this key once. Store it in your MCP client’s secret manager.') }}</p>
-        <code class="flint-mcp-token" dir="ltr">{{ state.token }}</code>
-        <p class="flint-field-hint">{{ t('Set {variable} for the process that runs {command}.',
-          { variable: 'FLINT_MCP_TOKEN', command: 'flint:mcp' }) }}</p>
-        <div class="flint-actions">
-          <button class="flint-button" type="button" autofocus @click="controller.copy">{{ t('Copy key') }}</button>
-          <button class="flint-button flint-button-secondary" type="button" @click="controller.close">{{ t('Close') }}</button>
-        </div>
-      </section>
+      <OneTimeSecret v-if="state.token" kind="mcp" :state="state" :on-copy="controller.copy" :on-close="controller.close" />
       <p v-if="state.error" class="flint-field-error" role="alert">{{ t(state.error) }}</p>
       <p v-else-if="state.notice" role="status">{{ t(state.notice) }}</p>
       <ul v-if="rows.length" class="flint-panel flint-mcp-list">

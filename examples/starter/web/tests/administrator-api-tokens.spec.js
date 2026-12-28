@@ -5,7 +5,7 @@ const base = '/panel';
 
 // Run on a fresh server. The directory scenarios already consume all eight
 // login attempts per minute from the same IP, including the failed password.
-test('independent administrators issue a catalog token and revoke it in project settings', async ({ page }) => {
+test('independent administrators issue a catalog token and revoke it in project settings', async ({ page, request }) => {
   await signIn(page);
   await page.goto(base + '/settings/user-api-tokens');
   const toolbar = page.locator('.flint-api-tokens__toolbar');
@@ -27,8 +27,8 @@ test('independent administrators issue a catalog token and revoke it in project 
   await expect(secret).toBeVisible();
   const token = (await secret.innerText()).trim();
   const headers = { Authorization: 'Bearer ' + token, Accept: 'application/json' };
-  expect((await page.request.get('/api/catalog/sellers', { headers })).status()).toBe(200);
-  expect((await page.request.get('/api/me', { headers })).status()).toBe(401);
+  expect((await request.get('/api/catalog/sellers', { headers })).status()).toBe(200);
+  expect((await request.get('/api/me', { headers })).status()).toBe(401);
   expect(await page.evaluate(value => JSON.stringify(history.state).includes(value), token)).toBe(false);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(secret).toHaveCount(0);
@@ -37,5 +37,5 @@ test('independent administrators issue a catalog token and revoke it in project 
   await row.getByRole('button', { name: 'Revoke Directory reader' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Revoke', exact: true }).click();
   await expect(row).toHaveCount(0);
-  expect((await page.request.get('/api/catalog/sellers', { headers })).status()).toBe(401);
+  expect((await request.get('/api/catalog/sellers', { headers })).status()).toBe(401);
 });

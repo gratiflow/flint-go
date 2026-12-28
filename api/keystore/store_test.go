@@ -439,3 +439,35 @@ func TestDeclinedIssueAndScopeReduction(t *testing.T) {
 		t.Fatalf("banned: %v", err)
 	}
 }
+
+func TestRotationReplayUsesEffectivePolicy(t *testing.T) {
+	t.Parallel()
+	ctx, f := setup(t)
+	policy := keystore.Policy{Strategy: keystore.OnConfirmation, Timeout: time.Minute}
+	receipt, applied, err := f.rotate(ctx, policy, "waiting")
+	if err != nil || !applied {
+		t.Fatalf("initial rotation: %v %v", applied, err)
+	}
+	spec := api.OperationSpec{ID: receipt.ID, Fingerprint: receipt.Fingerprint}
+	_, applied, err = f.RotateOnce(ctx, spec, f.cred.ID, 1, api.SecretVersion{}, time.Hour, 30*time.Minute)
+	if !errors.Is(err, api.ErrConflict) || applied {
+		t.Fatalf("omitted policy under write lock: %v %v", applied, err)
+	}
+	policy.Confirmation, policy.Fallback = keystore.Explicit, keystore.Rollback
+	replay, err := f.Operation(keystore.WithRotation(ctx, policy), receipt.ID)
+	if err != nil || replay.Version.ID != receipt.Version.ID {
+		t.Fatalf("normalized policy: %v", err)
+	}
+}
+
+func TestImmediateRotationAcceptsOmittedPolicy(t *testing.T) {
+	t.Parallel()
+	ctx, f := setup(t)
+	receipt, applied, err := f.rotate(ctx, keystore.Policy{Confirmation: keystore.Immediate}, "immediate")
+	if err != nil || !applied {
+		t.Fatalf("initial rotation: %v %v", applied, err)
+	}
+	if replay, err := f.Operation(ctx, receipt.ID); err != nil || replay.Version.ID != receipt.Version.ID {
+		t.Fatalf("ordinary rotation: %v", err)
+	}
+}

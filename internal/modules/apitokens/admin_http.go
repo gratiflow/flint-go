@@ -2,6 +2,7 @@ package apitokens
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -181,20 +182,10 @@ func (h *adminHandler) list(r *web.Request) *web.Response {
 		page = 1
 	}
 
-	var matchedOwners []string
-	if term != "" && h.cfg.SearchOwners != nil {
-		ids, searchErr := h.cfg.SearchOwners(r.Context(), term)
-		if searchErr != nil {
-			r.Report(searchErr)
-		} else {
-			matchedOwners = ids
-		}
-	}
-
 	now := date.Now(r)
 	filter := ListFilter{
 		Query:           term,
-		MatchedOwnerIDs: matchedOwners,
+		MatchedOwnerIDs: h.searchOwners(r, term),
 		Status:          status,
 		UserID:          userID,
 		Page:            page,
@@ -243,6 +234,10 @@ func (h *adminHandler) list(r *web.Request) *web.Response {
 		screen.NextURL = buildFilterURL(baseURL, term, status, userID, result.Page+1)
 	}
 
+	revocable, err := h.pageRevocations(r.Context(), canRevoke, owners)
+	if err != nil {
+		return web.Fail(err)
+	}
 	for _, row := range result.Rows {
 		rowStatus := statusActive
 		if row.ExpiresAt != nil && !row.ExpiresAt.After(now) {
@@ -273,7 +268,7 @@ func (h *adminHandler) list(r *web.Request) *web.Response {
 			ExpiresAt:  row.ExpiresAt,
 			Status:     rowStatus,
 		}
-		if canRevoke {
+		if canRevoke && (!h.independent || revocable[row.UserID]) {
 			item.RevokeURL = panelweb.MutationURL(r.Context(), h.adminURL(r, "/"+idStr+"/revoke"))
 			item.RevokeAllOwnerU = panelweb.MutationURL(
 				r.Context(), h.adminURL(r, "/owners/"+url.PathEscape(row.UserID)+"/revoke-all"),
@@ -288,6 +283,18 @@ func (h *adminHandler) list(r *web.Request) *web.Response {
 		"apiTokensAdmin":           screen,
 		panelweb.SettingsItemsProp: items,
 	}).WithHeader("Cache-Control", "private, no-store")
+}
+
+func (h *adminHandler) searchOwners(r *web.Request, term string) []string {
+	if term == "" || h.cfg.SearchOwners == nil {
+		return nil
+	}
+	ids, err := h.cfg.SearchOwners(r.Context(), term)
+	if err != nil {
+		r.Report(err)
+		return nil
+	}
+	return ids
 }
 
 func (s *adminScreenView) links(items []panelweb.SettingItem, canMutate bool) {
@@ -332,10 +339,13 @@ func (h *adminHandler) revoke(r *web.Request) *web.Response {
 		return res
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
+	if err != nil || id <= 0 || h.independent && r.PathValue("id") != strconv.FormatInt(id, 10) {
 		return panelweb.ResponseError(r, http.StatusNotFound, "Token not found.")
 	}
 	meta, deleted, err := h.deleteToken(r.Context(), id)
+	if errors.Is(err, resource.ErrForbidden) {
+		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -360,7 +370,15 @@ func (h *adminHandler) revokeAllForOwner(r *web.Request) *web.Response {
 	if userID == "" {
 		return panelweb.ResponseError(r, http.StatusBadRequest, "Owner ID is required.")
 	}
+	if h.independent {
+		if _, valid := canonicalAdminID(r.PathValue("userId")); !valid {
+			return panelweb.ResponseError(r, http.StatusBadRequest, "Invalid owner ID.")
+		}
+	}
 	revoked, err := h.deleteOwnerTokens(r.Context(), userID)
+	if errors.Is(err, resource.ErrForbidden) {
+		return panelweb.ResponseError(r, http.StatusForbidden, "Access denied.")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}

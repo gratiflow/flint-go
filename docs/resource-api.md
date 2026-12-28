@@ -53,6 +53,14 @@ Pass the options to the usual Laravel Go application. This server registers no a
 
 Paths are relative to Laravel's API prefix. Update and delete require a revision column. A response formatter in `Respond` receives only the projected success result. Search and sorting stop at the declared list fields. When read permissions vary per record the compiler rejects filters and sorting, since the database would otherwise evaluate hidden values. Use a SQL scope to exclude unavailable rows before pagination. A rejected row policy fails the page.
 
+For ordinary CRUD routes, Laravel Go matches a static path such as `GET /articles/featured` before `GET /articles/{id}` in either registration order. The static publication's access rules apply even if they deny the request. Flint rejects same-method overlaps between an extended endpoint and another publication at startup.
+
+The API returns 403 for `access.ErrDenied` and 503 for `access.ErrUnavailable`. Return a non-nil response from `Respond`. A nil result produces a generic 500 after the operation has run.
+
+For JSON writes, send a single `Content-Type: application/json` header and at most 1 MiB. Property names are case-sensitive and must be unique. Omit revisions on create. For updates, use `revision`, a quoted `If-Match`, or both with matching values. Delete requires `If-Match`. Invalid input format returns 400, stale revisions return 409 and validation errors return 422.
+
+Before the first bulk update hook, Flint checks every selected field on every record, including relationships. These writes cannot declare `Gallery` or `ActionFile` fields.
+
 REST lists, including relations and trash, fetch one extra row to compute `hasNext` when the panel uses counted pagination. The API skips the total count. Bulk commands lock the selected IDs together, then recheck each write after any preceding hooks.
 
 The API and its settings manager both default to 25 rows per page. Set `Publication.PageSize` for each audience. Changing the page size in the panel does not change the limit for an existing API credential.
@@ -73,6 +81,10 @@ personal := apitokens.IndependentModule(apitokens.Config{
 Run the host migrations and rebuild both clients. In the same process use `Authenticate: api.Bearer(panel.VerifyAdminToken)` and `BindAccess: panel.BindResourceAccess` to apply fresh staff and resource permissions. Configure Access or an explicit `flint.Config.Authorize` policy for this binding. If independent login is the only panel module providing admission, omit `BindAccess` and check resource access in the host. Check the required scope in `Authorize`. In a separate process adapt `apitokens.VerifyAdminToken(ctx, raw, verifier)` through `api.Bearer`. Set `apitokens.AdminVerifier` to the matching table prefix, security policy, scopes and a live admission callback. Use `api.WithAccess` in `BindAccess` for a host-supplied grant decision. Models with scoped RBAC require a decision. Keep account namespace and subject together.
 
 Choose **Settings → Personal settings → API tokens** to create or revoke your own token. Independent tokens require explicit scopes and a finite lifetime. Confirm with your current credentials and any required second factor or a fresh supported SSO login. Copy the secret once. Project settings offer separate metadata and revocation screens for administrator tokens and [host user tokens](host-application.md). A manager cannot issue another user's secret. Disabling these screens leaves the host's routes and data intact.
+
+For independent administrator tokens and local MCP keys, Flint records whether the confirmation actually included a second factor. With fresh SSO the evidence comes from the provider. If you used a development build that recorded local enrollment as SSO verification, revoke and reissue affected credentials before relying on a stricter MFA policy. The stored flag cannot reconstruct the original sign-in.
+
+An administrator with `apitokens.AdminRevoke` can revoke a panel owner's tokens only if the administrator is also an owner or the host explicitly allows it. Set `ManagementConfig.AuthorizeOwnerRevoke` to a read-only function that returns nil for a permitted owner ID. Flint checks ordinary permissions first, then calls the function when listing actions and again in the revocation transaction. An error denies the operation. This covers single and bulk revocation. Personal settings and Laravel user tokens keep their own rules.
 
 ![Personal token issuance in React](starter-api-tokens-react.png)
 
@@ -145,7 +157,7 @@ options.Packages = append(options.Packages, panel)
 Supply `authorizeServiceKeys(context.Context, servicekeys.Permission) error` to check the current operator. Require `servicekeys.View` to read and both `View` and `Manage` to make changes. Deny unauthorized operators with `resource.ErrForbidden`. Deploy React or Vue assets containing `Flint/Settings/ServiceKeys`. The screen requires `MaxTTL` of at least one day.
 
 1. Open **Settings → Project settings → Service keys** and select **Create client**.
-2. Choose the client's scopes, then select **Issue key**. Set a name, scopes and lifetime in whole days. Copy the secret before closing the dialog.
+2. Choose the client's scopes, then select **Issue key**. Set a name, scopes and lifetime in whole days. Copy the secret from the page before selecting **Close** or leaving the page.
 3. Use **Rotate key** to replace a secret. Switch the integration before confirming a pending rotation. Disabling a client suspends access and discards pending versions. Enabling it restores only valid, unrevoked keys. Revoking a key permanently disables all its versions.
 
 ![The Warehouse key awaits confirmation in the React test application](service-keys-react.png)
@@ -178,13 +190,13 @@ func rotationPlan(_ context.Context, cred keys.Credential) (servicekeys.Plan, er
 
 An empty `Plan` uses the 24-hour confirmation default. Set a positive `Timeout` for any other plan that expects confirmation. The standard SQLite driver starts immediate transactions. Keep that guarantee if replacing the driver.
 
-The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` carries event metadata. Check the stored operation and rotation state after interruptions.
+The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` is a best-effort callback for event metadata after commit. Configure durable audit logging and request throttling in the host. Successful key issuance, rotation and receipt responses include `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. The new secret stays on the page until you close it or leave the page. Escape and clicks outside the key do not dismiss it. Check the stored operation and rotation state after interruptions.
 
 Call `Dispatch`, `Tick` and `Sweep` outside a surrounding transaction. They return `keys.ErrConflict` inside one. Manual rotation and confirmation defer notifications to the outer commit. Delivery and decision callbacks must respect context cancellation. Treat notifications as best effort and deduplicate by operation, event kind and state.
 
 For `FirstSuccess`, keep the API package's response observer outside any middleware that can replace the response. Append such middleware to the Laravel stack. If you prepend global middleware, call `api.ObserveResponses(m)` last in the host middleware configuration. Change the existing response in place. A replacement object, even another 2xx, leaves rotation pending. The signal means the application produced a successful response. It cannot prove network delivery or a fleet-wide rollout. Prefer explicit confirmation for clients with multiple instances.
 
-- **Lost response.** Read `svc.Manager().Operation(ctx, operationID)` or retry the same request with the same ID and generation. A missing receipt can mean the operation is still in flight. A replay returns only the receipt. If the secret is lost, revoke the unusable key or cancel a pending rotation before issuing a replacement.
+- **Lost response.** Retry `svc.Rotate(ctx, job)` with the same ID, generation and effective rotation policy. Omitting the low-level policy requests immediate rotation and conflicts with a pending plan. To inspect a rotation receipt, load `r, err := store.Rotation(ctx, operationID)`. On success call `svc.Manager().Operation(keystore.WithRotation(ctx, r.Policy), operationID)`. A missing receipt can mean the operation is still in flight. A replay returns only the receipt. If the secret is lost, revoke the unusable key or cancel a pending rotation before issuing a replacement.
 - **Delivery failure.** `servicekeys.ErrDelivery` leaves delivery uncertain. Check `store.Rotation(ctx, operationID)` and the integration. A trusted host can discard a pending version with `store.Resolve(ctx, operationID, versionID, keystore.Cancel)`. A retry cannot redeliver the secret.
 - **Expired rotation.** Run `svc.Sweep(ctx)` or use **Roll back expired rotation** after the hard deadline. Only one pending rotation is allowed per key. Reload its generation before starting another rotation. Rollback never decreases it.
 
@@ -241,11 +253,15 @@ Use the same issuer, audience, registrations and primary database in each proces
 | --- | --- |
 | `GET /oauth/authorize` | Send `response_type=code`, `client_id`, exact `redirect_uri`, space-separated `scope`, fresh unpredictable `state` (8–1000 visible ASCII characters), `code_challenge` and `code_challenge_method=S256`. Register HTTPS callbacks or an exact HTTP loopback IP for a native client. |
 | `POST /oauth/authorize` | Use the web CSRF stack. Submit a form with `requestId`, `allow=true` or `allow=false` and `_token`, or JSON with a boolean and CSRF header. The browser follows a 303 to the registered callback. Verify `state` and `iss` before accepting a code or handling `access_denied`. |
-| `POST /oauth/token` | Send a form with `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` and `code_verifier`. Use `oauth2.AuthStyleInParams` in Go. The response contains a bearer token. A verified replay during the code lifetime revokes that token. |
-| `GET /oauth/connections` | List unexpired connections for the signed-in owner, with scopes and expiry. |
+| `POST /oauth/token` | Send a form with `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` and `code_verifier`. Use `oauth2.AuthStyleInParams` in Go. The response contains a bearer token. The first exchange must precede code expiry. A verified replay revokes the associated active token even after code expiry. Other grants remain valid. |
+| `GET /oauth/connections` | List active connections to registered clients for the signed-in owner, with their currently available scopes and expiry. |
 | `POST /oauth/revoke` | Send `{"clientId":"reader"}` with CSRF. The next request from this app is denied. Pending prompts and codes for it are canceled too. Other owners and clients keep their connections. |
 
 The prompt, code and access token last five minutes, one minute and one hour by default. Configure `ConsentTTL`, `CodeTTL` (at most ten minutes) and `TokenTTL`. Run `ledger.Prune(ctx, now, limit)` in batches of 1–1000. Keep token exchange outside host transactions so a rejected replay can commit revocation. Use a new client ID after a transfer of ownership. See the [consent tests](../api/delegation/flow_test.go) and [standalone API test](../api/delegation/process_test.go).
+
+If confirmation or enrollment fails, Flint closes the code. Start a new consent request. Make `OnConsent` idempotent per grant. Custom `Ledger` implementations must retain the redeemed code binding until token expiry and return the original code expiry from `Code`. Filter replaced client registrations in `Grants`. Flint allows up to five seconds to close a rejected code even after request cancellation.
+
+Register exact callback URLs without IPv6 zone identifiers. Apply rate limits and request deadlines to the consent route in the host. The built-in store serializes prompt creation with revocation and finishes its transaction before calling `Render`. When overriding system time for an external provider, use the same clock for `IntrospectionConfig.Now` and `Config.Now`.
 
 ## External OAuth provider and token introspection
 
@@ -378,6 +394,8 @@ Run the journal migrations and `operations.ImportMigrations(prefix)` on the mode
 
 Use `Import.Unique` for batched `WHERE IN` lookups. Only matching records, including matches in the trash, need list and field access. A denial for a hidden match may reveal that a value exists. For sensitive fields, deny comparisons up front in the host. `UniqueScope` adds conditions. `UniqueResolver` supplies candidate IDs. Both work in the panel and standalone API. See [import performance](actions-and-data.md#import-performance).
 
+Declare `UniqueScope` and `UniqueResolver` together with `Unique` in any order. An invalid ID from a host resolver returns 500. Malformed requests still return 400. The target column determines equality for stored matches and duplicates within the file.
+
 1. POST `multipart/form-data` to `/api/partner/products/-/import-preview` with one `file`, `format` (`csv` or `xlsx`) and optional `mapping` such as `{"sku":1,"stock":2}`. Column numbers start at one. Omitting the mapping enables header matching. The response includes the effective mapping and counts. `ready` describes the mapping. Only a clean, complete preview can return `confirmation`.
 2. POST the same file, format, mapping and `confirmation` to `/-/import-apply` under the same publication. The first write must start within 15 minutes. On a lost response repeat that request to retrieve the committed counts for up to 24 hours. A changed plan requires another preview. Retries recheck access.
 3. POST `{"format":"xlsx","fields":["sku","stock"]}` as JSON to `/-/export` under that publication. Omit `fields` for all permitted export columns. The file covers the scoped collection independently of pagination. Keep row policies free of database queries while the export cursor is open. The generated download bypasses `Respond` and the buffered-response hook `AfterSuccess`.
@@ -388,6 +406,8 @@ Imports require a verified `Identity.CredentialID` or, for an explicitly enabled
 
 Use a named job for work on a revisioned record. The host supplies the computation and the identity resolver. Synchronous routes work without `api.Jobs`, a queue, a worker or any job tables. This example uses an existing order publication and `laravel.Options`. Import [api/jobstore](../api/jobstore/README.md) for the optional Laravel Go SQL adapter.
 
+The example uses `errors`, `time`, `math/rand/v2` as `rand` and `github.com/gratiflow/flint-go/access`. The host implements `summaries.CreateOrGet`. Give the summary table a unique `job_id`. In one transaction insert the summary under `row.JobID` or return the saved value if that key already exists. If a worker stops after committing the summary, the next delivery returns the same result.
+
 ```go
 store, err := jobstore.New("order_jobs")
 if err != nil {
@@ -397,12 +417,29 @@ options.Migrations = append(options.Migrations, store.Migration())
 cfg.Jobs = &api.Jobs{
     Store: store, Version: "orders-v1",
     Restore: restoreOwner,
+    Queue: "orders",
+    Retry: api.JobRetry{Tries: 1},
+    Queues: map[string]api.JobRetry{
+        "summaries": {
+            Tries: 3, Backoff: []time.Duration{4 * time.Second, 8 * time.Second},
+            ShouldRetry: func(_ context.Context, _ int64, err error) bool {
+                return errors.Is(err, access.ErrUnavailable)
+            },
+            RetryJitter: func(_ int64, backoff time.Duration) time.Duration {
+                return rand.N(backoff/4 + 1)
+            },
+        },
+    },
 }
 publication.Endpoints = append(publication.Endpoints,
     api.Endpoint{
-        Kind: api.JobStart, Key: "summary", Fields: []string{"name"},
+        Kind: api.JobStart, Key: "summary", Queue: "summaries", Fields: []string{"name"},
         Handle: func(ctx context.Context, row api.Record) (map[string]any, error) {
-            return summarize(ctx, row.JobID, row.Values)
+            name, err := summaries.CreateOrGet(ctx, row.JobID, row.Values["name"])
+            if err != nil {
+                return nil, err
+            }
+            return map[string]any{"name": name}, nil
         },
     },
     api.Endpoint{Kind: api.JobStatus, Key: "summary"},
@@ -420,6 +457,8 @@ Implement `restoreOwner(ctx context.Context, owner api.JobOwner) (api.Identity, 
 
 Declare each route and check its exact operation name in `Authorize`. Status and result routes require the matching start declaration. Rechecking the start permission prevents someone who lost it from reading old results.
 
+For guests, list the start operation and each allowed retrieval operation in `Guest`. When polling or reading results, Flint checks the requested operation and the original start operation independently for the same visitor. Each `Decide` call can return restrictions specific to its operation.
+
 | Request | Response |
 | --- | --- |
 | `POST /api/orders/7/-/job-start.summary` with `{"revision":"4"}` | HTTP 202 and a receipt with `id` and `status`. |
@@ -430,9 +469,27 @@ The callback receives visible field values and returns a nonempty subset of thei
 
 For guest jobs and imports, declare the relevant `Guest` operations and supply `Publication.GuestID` from a verified visitor session. The resolver runs on every guest route in this publication. Reject missing or untrusted sessions and publish anonymous lists separately. Use `api.Visitor(ctx)` to scope rows. For a guest job, revalidate the publication-specific digest in `owner.GuestID` and return an empty identity. Use a new `Jobs.Version` when changing identity rules or replacing a handler. Disabling the routes leaves stored data intact.
 
-Register the same package, migrations, application key and durable Laravel queue in both processes. For the database driver, install Laravel's queue tables with `queue.CreateTables` if the host has not already done so. Run `queue:work`. Do not override the configured connection with a discard driver. Laravel reports discarded messages as sent. Monitor pending jobs and worker health. Alternatively supply `Jobs.Dispatch` and have the consumer call `server.RunJob(ctx, id)` in a clean application context outside a transaction. A custom `api.JobStore` can replace SQL. Register one built-in queue handler per application.
+### Queues and retries
 
-The receipt confirms durable storage. Only the ID is sent to the queue. Schedule `server.RedispatchJobs(ctx, 100)` to recover from dispatch failures and expired leases. Repeated delivery is possible. Use `row.JobID` for idempotent effects. The worker deadline is five minutes and the lease lasts six minutes. A failed callback ends the attempt with `failed`. A failed access check records `denied`. The host controls retention. See the [worker restart test](../api/jobs_process_test.go) and [access and recovery tests](../api/jobs_test.go).
+Only `JobStart` accepts `Endpoint.Queue`. It takes precedence over `Jobs.Queue`. Leave both empty to use the Laravel connection's default queue. To apply a `Jobs.Queues` override, name the queue explicitly. Each unset field inherits from `Jobs.Retry`. Use one queue name of up to 255 characters, without commas, control characters or leading or trailing whitespace.
+
+By default Flint allows **two attempts in total**, with a 30-second delay and no jitter. It retries only temporary failures **before `Handle` starts**, while restoring access or reading and checking the record. These include `access.ErrUnavailable`, database deadlocks, lock timeouts, lost connections, `driver.ErrBadConn` and `context.DeadlineExceeded` from a dependency while the worker context is still active.
+
+- `Tries: 1` disables these retries, as for `orders` above. Zero inherits the attempt limit. `Backoff` repeats its last delay. A `nil` slice inherits the delays and an empty slice sets the base delay to zero.
+- `ShouldRetry(ctx, attempt, err)` replaces the default classification. Attempts start at one. In the example only `access.ErrUnavailable` qualifies on `summaries`. Access denials (return `resource.ErrForbidden` for a revoked credential) and record conflicts end in `denied` without calling this function. Errors from `Handle`, invalid results, nonretryable errors and exhausted retries end in `failed`.
+- `RetryJitter(attempt, backoff)` is optional. Return a nonnegative **addition** to the base delay. The example adds up to 25%, so the two delays are 4–5 and 8–10 seconds. Each delay starts when the store defers the failed attempt.
+
+### Delivery and recovery
+
+Register the same package, migrations, application key and durable queue in both processes. Install missing database queue tables with `queue.CreateTables`. Register one built-in queue handler per application and run `queue:work` for every selected queue. Avoid `sync` and `discard` drivers.
+
+HTTP 202 confirms that the job was saved. Poll its ID even if dispatch failed. Repeating the POST creates a new job. The native queue carries only the ID and `queue.Options`. Flint saves the queue name, attempt limit, backoff and five-minute timeout in `Job.Options` for redispatch. Older jobs without options use current defaults on redispatch. The worker supplies the current callbacks. A custom `Jobs.Dispatch(ctx, id)` receives only the ID. Its consumer calls `server.RunJob(ctx, id)` in a clean application context outside a transaction.
+
+Schedule `server.RedispatchJobs(ctx, 100)` periodically outside transactions (batch size 1–1000). It republishes undelivered jobs, due retries and jobs with expired leases. Monitor scheduler errors and pending jobs. `RunJob` can return the original error even when a retry is scheduled. Read the stored status to distinguish `queued` from `failed`. The host controls retention. The native worker reports failures to Laravel without including the underlying error message. A host that needs the original error can observe it in its own `RunJob` consumer.
+
+The SQL store implements `api.JobDeferrer`. It returns a deferred job to `queued` and blocks early claims and redispatch until the delay expires. Upgrade all workers and schedulers together because older versions treat every `queued` job as ready. If a custom `api.JobStore` lacks `JobDeferrer`, an attempt eligible for retry stays `running` until its six-minute lease expires. Recovery then depends on redispatch.
+
+A stopped worker, cancellation or a failed final write can also leave a job `running` until its lease expires. Even with `Tries: 1`, the handler may run again. Use `row.JobID` as the idempotency key for external effects. See the [retry tests](../api/job_retry_test.go), [worker restart test](../api/jobs_process_test.go) and [access and recovery tests](../api/jobs_test.go).
 
 ## Manage publications from the panel
 
@@ -465,5 +522,7 @@ The API reads committed rules on every request. A missing managed row or unavail
 Direct checks are the default. A separate process reads the committed rules on its next request, even if a notification was lost. When delayed revocation is acceptable, configure one `github.com/gratiflow/flint-go/api/cache` instance per publication. Choose `cache.ARC`, `cache.RCU` or `cache.Custom`. Supply authoritative settings, a grant reader for managed credentials, and a rights callback that reports the oldest observation used. Assign `publication.Decide = decisions.Decide` and call `decisions.Close()` on shutdown. Keep `Authenticate` and `Authorize` on each request.
 
 The earliest upstream observation starts the `MaxAge` window. An earlier absolute expiry still applies. A stale result cannot authorize a request if refresh fails. Invalidation can shorten the window. Work already in progress may finish.
+
+For guests, the cache calls `Settings` and `Rights` on every request. `Rights` receives a zero `api.Identity`. Both sets of restrictions apply, including the freshness limits on rights. Guest requests skip the credential grant and never use the decision store.
 
 See the [cache configuration example](../api/cache/README.md) for the lifetime of decisions and custom storage requirements.

@@ -10,6 +10,7 @@ import Badge from './Badge.vue'
 import Button from './Button.vue'
 import { useLocale } from './locale.ts'
 import Modal from './Modal.vue'
+import OneTimeSecret from './OneTimeSecret.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { serviceKeys: ServiceKeysScreen }>()
@@ -34,10 +35,11 @@ function submit(event: Event) {
     <div class="flint-settings-stack flint-api-tokens flint-service-keys">
       <div class="flint-api-tokens__toolbar">
         <p class="flint-field-hint">{{ t('Service clients use API keys to access resources without a user account.') }}</p>
-        <Button v-if="serviceKeys.canManage" aria-haspopup="dialog" @click="controller.open('create')">
+        <Button v-if="serviceKeys.canManage" :disabled="state.busy || !!state.token" aria-haspopup="dialog" @click="controller.open('create')">
           {{ t(serviceActions.create) }}
         </Button>
       </div>
+      <OneTimeSecret v-if="state.token" kind="service" :state="state" :on-copy="controller.copy" :on-close="controller.close" />
       <p v-if="!serviceKeys.clients.length" class="flint-panel flint-section">{{ t('No service clients yet.') }}</p>
       <section v-for="client in serviceKeys.clients" :key="client.id" class="flint-panel" :aria-label="client.name">
         <div class="flint-api-token-item">
@@ -53,7 +55,7 @@ function submit(event: Event) {
             </div>
           </div>
           <div class="flint-api-token-item__actions">
-            <Button v-for="action in controller.clientActions(client)" :key="action" aria-haspopup="dialog"
+            <Button v-for="action in controller.clientActions(client)" :key="action" :disabled="state.busy || !!state.token" aria-haspopup="dialog"
               :variant="action === 'issue' ? 'primary' : 'secondary'" :aria-label="t(serviceActions[action]) + ' · ' + client.name"
               @click="controller.open(action, client)">{{ t(serviceActions[action]) }}</Button>
           </div>
@@ -80,7 +82,7 @@ function submit(event: Event) {
               </div>
             </div>
             <div class="flint-api-token-item__actions">
-              <Button v-for="action in controller.keyActions(client, key)" :key="action" aria-haspopup="dialog"
+              <Button v-for="action in controller.keyActions(client, key)" :key="action" :disabled="state.busy || !!state.token" aria-haspopup="dialog"
                 :variant="action === 'revoke' ? 'danger' : 'secondary'" :aria-label="t(serviceActions[action]) + ' · ' + key.name"
                 @click="controller.open(action, client, key)">{{ t(serviceActions[action]) }}</Button>
             </div>
@@ -135,18 +137,6 @@ function submit(event: Event) {
           </template>
         </div>
       </form>
-    </Modal>
-    <Modal v-if="state.token" open :title="t('Save your key now')" @close="controller.close">
-      <div class="flint-api-tokens">
-        <p>{{ t('This key is shown only once. Store it securely before closing.') }}</p>
-        <code class="flint-api-token-secret" dir="ltr">{{ state.token }}</code>
-        <p v-if="state.copied" role="status">{{ t('Key copied.') }}</p>
-        <p v-if="state.error" class="flint-field-error" role="alert">{{ t(state.error) }}</p>
-        <div class="flint-actions">
-          <Button @click="controller.copy">{{ t('Copy key') }}</Button>
-          <Button variant="secondary" @click="controller.close">{{ t('Close') }}</Button>
-        </div>
-      </div>
     </Modal>
   </SettingsFrame>
 </template>

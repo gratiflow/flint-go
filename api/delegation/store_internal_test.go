@@ -5,6 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +17,8 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
+	"go.laravel.com/web"
+	"golang.org/x/oauth2"
 
 	"github.com/gratiflow/flint-go/internal/panel"
 )
@@ -298,11 +303,15 @@ func TestStoreCodeAndTokenLifetimesAreIndependent(t *testing.T) {
 			in.Challenge != f.intent.Challenge || in.RedirectURI != f.intent.RedirectURI || in.Registration != f.intent.Registration {
 			t.Fatalf("lost code binding: %v", err)
 		}
-		if _, err = f.Code(ctx, code, g.ExpiresAt); !errors.Is(err, ErrInvalidGrant) {
-			t.Fatalf("expired code readable: %v", err)
+		in, err = f.Code(ctx, code, g.ExpiresAt)
+		if code == longCode && !errors.Is(err, ErrInvalidGrant) {
+			t.Fatalf("expired code and token: %v", err)
+		}
+		if code == shortCode && (err != nil || !in.Grant.ExpiresAt.Equal(g.ExpiresAt)) {
+			t.Fatalf("lost original deadline for a live token: %v", err)
 		}
 	}
-	if _, err = f.Exchange(ctx, shortCode, storeHash("late"), g.ExpiresAt, f.now.Add(time.Hour)); !errors.Is(err, ErrInvalidGrant) {
+	if _, err = f.Exchange(ctx, longCode, storeHash("late"), g.ExpiresAt, f.now.Add(time.Hour)); !errors.Is(err, ErrInvalidGrant) {
 		t.Fatalf("expired code exchanged: %v", err)
 	}
 	f.start(t, ctx, "old-request")
@@ -316,5 +325,89 @@ func TestStoreCodeAndTokenLifetimesAreIndependent(t *testing.T) {
 	}
 	if n, err := f.Prune(ctx, f.now.Add(time.Hour), 10); err != nil || n != 1 {
 		t.Fatalf("bearer never pruned: %d %v", n, err)
+	}
+}
+
+func TestStoreCanceledConsentAndClientRegistration(t *testing.T) {
+	t.Parallel()
+	ctx, f := openStore(t)
+	g := f.intent.Grant
+	client := Client{ID: g.ClientID, Name: "App", RedirectURIs: []string{f.intent.RedirectURI}, Scopes: g.Scopes}
+	f.intent.Registration = registration(client)
+	cfg := localConfig()
+	cfg.Issuer, cfg.Audience, cfg.Clients, cfg.Now = g.Issuer, g.Audience, []Client{client}, func() time.Time { return f.now }
+	server, err := NewServer(cfg, f.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := routes{Server: server}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	pending := f.approve(t, ctx, "pending")
+	if err = h.rejectCode(canceled, pending); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Code(ctx, pending, f.now); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatalf("pending: %v", err)
+	}
+	token := f.issue(t, ctx, "active")
+	if grants, err := h.currentGrants(ctx, g.Owner); err != nil || len(grants) != 1 {
+		t.Fatalf("active: %v, %v", grants, err)
+	}
+	client.Name = "Replacement"
+	h.v.clients[client.ID] = client
+	if grants, err := h.currentGrants(ctx, g.Owner); err != nil || len(grants) != 0 {
+		t.Fatalf("replaced: %v, %v", grants, err)
+	}
+	if err = h.rejectCode(canceled, storeHash("code-active")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.Token(ctx, token, f.now); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatalf("replay: %v", err)
+	}
+}
+
+func TestConfirmedExchangeCanceledDuringRightsCheck(t *testing.T) {
+	t.Parallel()
+	ctx, f := openStore(t)
+	g := f.intent.Grant
+	cfg := localConfig()
+	client := Client{ID: g.ClientID, Name: "App", RedirectURIs: []string{f.intent.RedirectURI}, Scopes: g.Scopes}
+	cfg.Issuer, cfg.Audience, cfg.Clients, cfg.Now = g.Issuer, g.Audience, []Client{client}, func() time.Time { return f.now }
+	request, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cfg.Rights = func(context.Context, panel.Principal) (Rights, error) {
+		cancel()
+		return Rights{Epoch: g.Epoch, Scopes: g.Scopes}, nil
+	}
+	server, err := NewServer(cfg, f.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := routes{Server: server}
+	raw, verifier := secret(), oauth2.GenerateVerifier()
+	code := h.key(authCode, raw)
+	f.intent.Registration = registration(client)
+	f.intent.Challenge = oauth2.S256ChallengeFromVerifier(verifier)
+	handle := f.start(t, ctx, "confirmed")
+	if _, err = f.Decide(ctx, handle, g.Owner, code, f.now, g.ExpiresAt); err != nil {
+		t.Fatal(err)
+	}
+	token := storeHash("first")
+	if _, err = f.Exchange(ctx, code, token, f.now, f.now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{
+		"grant_type": {"authorization_code"}, "code_verifier": {verifier}, authCode: {raw},
+		clientParam: {g.ClientID}, redirectParam: {f.intent.RedirectURI},
+	}
+	req := httptest.NewRequestWithContext(request, http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+	r := web.NewRequest(req).WithContext(request)
+	r.Header.Set("Content-Type", formType)
+	if res := h.issue(r); res.Status != http.StatusInternalServerError || request.Err() == nil {
+		t.Fatalf("status %d", res.Status)
+	}
+	if _, err = f.Token(ctx, token, f.now); !errors.Is(err, ErrInvalidGrant) {
+		t.Fatalf("canceled exchange: %v", err)
 	}
 }

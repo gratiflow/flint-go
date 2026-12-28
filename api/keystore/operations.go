@@ -60,13 +60,16 @@ func (s *Store) entry(ctx context.Context, id string) (operation, error) {
 // Operation returns immutable proof of a mutation, without any secret. Policy
 // changes on a replay are rejected here as well as under the mutation lock
 // because api.Service checks this method before calling RotateOnce.
+// A missing policy requests immediate rotation. To read a receipt without
+// knowing the original policy, first call r, err := s.Rotation(ctx, id),
+// then call s.Operation(WithRotation(ctx, r.Policy), id) on success.
 func (s *Store) Operation(ctx context.Context, id string) (api.OperationReceipt, error) {
 	op, err := s.entry(ctx, id)
 	if err != nil {
 		return api.OperationReceipt{}, err
 	}
-	p, ok := RotationPolicy(ctx)
-	if ok && op.Receipt.Kind == rotate && op.Rotation.Policy != p {
+	p, _ := RotationPolicy(ctx)
+	if op.Receipt.Kind == rotate && op.Rotation.Policy != p {
 		return api.OperationReceipt{}, api.ErrConflict
 	}
 	return op.Receipt, nil

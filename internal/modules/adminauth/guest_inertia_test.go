@@ -1,9 +1,11 @@
-//nolint:testpackage // Check the allowlist without exporting the guest history helper.
+//nolint:testpackage // Exercise the internal history and response policies.
 package adminauth
 
 import (
 	"net/url"
 	"testing"
+
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/locale"
 )
@@ -52,5 +54,28 @@ func TestGuestHistoryURLUsesOnlyValidatedNavigationState(t *testing.T) {
 				t.Errorf("page URL = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPrivateAdminResponsePreservesNoReferrer(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ supplied, want string }{
+		{"", "strict-origin"},
+		{"unsafe-url", "strict-origin"},
+		{"no-referrer", "no-referrer"},
+	} {
+		response := privateAdminResponse(nil, func(*web.Request) *web.Response {
+			result := web.JSON(true)
+			if tc.supplied != "" {
+				result.WithHeader("Referrer-Policy", tc.supplied)
+			}
+			return result
+		})
+		if got := response.Header.Get("Referrer-Policy"); got != tc.want {
+			t.Errorf("handler policy %q: got %q, want %q", tc.supplied, got, tc.want)
+		}
+		if response.Header.Get("Cache-Control") != "private, no-store" || response.Header.Get("X-Frame-Options") != "DENY" {
+			t.Errorf("handler policy %q: missing private response headers", tc.supplied)
+		}
 	}
 }

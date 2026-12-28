@@ -10,19 +10,26 @@ workflow stay independent.
 ## Build or verify without credentials
 
 For a local preview, install the UI dependencies and run
-`make release-build VERSION=1.0.0-rc.1`. This builds the clients, packs the
+`make release-build VERSION=1.0.0-rc.2`. This builds the clients, packs the
 four SDKs and tests the generated Go module. The preview requires no release
-credentials. Use [the complete verification procedure](releasing.md#before-a-tag)
-for release acceptance.
+credentials.
 
-Keep the entire output directory of `make verify-release` in trusted storage,
-including the report, verified module set, three patches and real processor
-evidence. Use the same clean checkout, exact commit and built client files.
-Set `REPORT` to the absolute path of the retained `report.json`. Inspect the
-candidate patches and verify the local inputs again without publishing.
+After the reviewed changes merge into `main`, follow the
+[release prerequisites](releasing.md#before-a-tag). Verify the resulting
+commit in a clean checkout with all existing tags available.
 
 ```sh
-python3 -B scripts/local_release.py --version 1.0.0-rc.1 --report "$REPORT"
+make verify-release VERSION=1.0.0-rc.2
+```
+
+Keep the entire `flint-verify-*/` directory printed on success in trusted
+storage, including the report, verified module set, three patches and real
+processor evidence. Set `REPORT` to the absolute path of `report.json` in
+that directory. Inspect the candidate patches, then verify the local inputs
+again from the same clean checkout with the same built client files.
+
+```sh
+python3 -B scripts/local_release.py --version 1.0.0-rc.2 --report "$REPORT"
 ```
 
 This checks the release evidence and snapshots the four reviewed archives
@@ -102,7 +109,7 @@ The following command writes public, immutable versions. Check the version,
 commit, remote permissions and intended npm channel before running it.
 
 ```sh
-make release-publish VERSION=1.0.0-rc.1 REPORT="$REPORT"
+make release-publish VERSION=1.0.0-rc.2 REPORT="$REPORT"
 ```
 
 The publisher recreates the dependency-only commits in a temporary clone.

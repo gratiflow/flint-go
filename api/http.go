@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -17,9 +16,9 @@ import (
 	"go.laravel.com/cookie"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
-	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -104,6 +103,9 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 	default:
 		response = web.JSON(out.body).WithStatus(out.status)
 	}
+	if response == nil {
+		return failure(errors.New("api: nil response from publication formatter"))
+	}
 	notifySuccess(ctx, response)
 	return response.WithHeader("Cache-Control", "private, no-store")
 }
@@ -119,10 +121,14 @@ func failure(err error) *web.Response {
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
 		status = http.StatusUnauthorized
-	case errors.Is(err, resource.ErrForbidden):
+	case errors.Is(err, access.ErrUnavailable):
+		status = http.StatusServiceUnavailable
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, access.ErrDenied):
 		status = http.StatusForbidden
 	case errors.Is(err, resource.ErrNotFound):
 		status = http.StatusNotFound
+	case errors.Is(err, laravelmodel.ErrInvalidResolverID):
+		status = http.StatusInternalServerError
 	case errors.Is(err, resource.ErrInvalidQuery):
 		status = http.StatusBadRequest
 	case errors.As(err, &invalid), errors.As(err, &batchInvalid):
@@ -152,8 +158,8 @@ func (e endpoint) run(r *web.Request) (result, error) {
 			return result{}, resource.ErrInvalidQuery
 		}
 		revision, err := precondition(r, "")
-		if err != nil {
-			return result{}, err
+		if err != nil || strings.TrimSpace(revision) == "" {
+			return result{}, resource.ErrInvalidQuery
 		}
 		return result{status: http.StatusNoContent}, e.model.Delete(r.Context(), id, revision)
 	default:
@@ -163,7 +169,7 @@ func (e endpoint) run(r *web.Request) (result, error) {
 
 type payload struct {
 	Values   map[string]json.RawMessage `json:"values"`
-	Revision string                     `json:"revision"`
+	Revision json.RawMessage            `json:"revision"`
 }
 
 type receipt struct {
@@ -186,39 +192,43 @@ func precondition(r *web.Request, revision string) (string, error) {
 	return tag, nil
 }
 
+func (p payload) revision(r *web.Request) (string, error) {
+	var value string
+	if p.Revision != nil && (json.Unmarshal(p.Revision, &value) != nil || strings.TrimSpace(value) == "") {
+		return "", resource.ErrInvalidQuery
+	}
+	return precondition(r, value)
+}
+
+func mutationInput(r *web.Request, fields []string, create bool) (resource.Mutation, error) {
+	var in payload
+	if err := input(r, &in); err != nil || len(in.Values) == 0 {
+		return resource.Mutation{}, resource.ErrInvalidQuery
+	}
+	revision, err := in.revision(r)
+	if err != nil || create && revision != "" || !create && strings.TrimSpace(revision) == "" {
+		return resource.Mutation{}, resource.ErrInvalidQuery
+	}
+	for key := range in.Values {
+		if !slices.Contains(fields, key) {
+			return resource.Mutation{}, &resource.ValidationError{}
+		}
+	}
+	return resource.Mutation{Values: in.Values, Revision: revision}, nil
+}
+
 func (e endpoint) write(r *web.Request, id string) (result, error) {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" || r.URL.RawQuery != "" || r.Body == nil {
-		return result{}, resource.ErrInvalidQuery
-	}
-	in, bad := panelweb.ReadJSON[payload](r)
-	if bad != nil || len(in.Values) == 0 {
-		return result{}, resource.ErrInvalidQuery
-	}
 	fields := e.publication.Create
 	if e.operation == Update {
 		fields = e.publication.Update
 	}
-	for key := range in.Values {
-		if !slices.Contains(fields, key) {
-			return result{}, &resource.ValidationError{}
-		}
-	}
-	return e.save(r, id, in)
-}
-
-func (e endpoint) save(r *web.Request, id string, in payload) (result, error) {
-	revision, err := precondition(r, in.Revision)
+	mutation, err := mutationInput(r, fields, e.operation == Create)
 	if err != nil {
 		return result{}, err
 	}
-	mutation := resource.Mutation{Values: in.Values, Revision: revision}
 	var row resource.Record
 	status := http.StatusOK
 	if e.operation == Create {
-		if revision != "" {
-			return result{}, resource.ErrInvalidQuery
-		}
 		row, err = e.model.Create(r.Context(), mutation)
 		status = http.StatusCreated
 	} else {

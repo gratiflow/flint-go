@@ -111,8 +111,8 @@ func normalizePage(page, size int) (resolvedPage, resolvedSize int) {
 	return page, size
 }
 
-func userIDCastExpr(ctx context.Context) string {
-	if db.From(ctx).Dialect() == db.MySQL {
+func userIDCastExpr(dialect db.Dialect) string {
+	if dialect == db.MySQL || dialect == db.MariaDB {
 		return "CAST(user_id AS CHAR)"
 	}
 	return "CAST(user_id AS TEXT)"
@@ -140,7 +140,7 @@ func whereUserID(ctx context.Context, q *db.Query, userID string) *db.Query {
 	if _, ok := parsePositiveDecimalID(userID); ok && !strings.HasPrefix(userID, "0") {
 		return q.WhereEq("user_id", userID)
 	}
-	return q.WhereRaw(userIDCastExpr(ctx)+" = ?", userID)
+	return q.WhereRaw(userIDCastExpr(db.From(ctx).Dialect())+" = ?", userID)
 }
 
 func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now time.Time) *db.Query {
@@ -157,7 +157,7 @@ func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now t
 	}
 	if term := strings.TrimSpace(filter.Query); term != "" {
 		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
-		castExpr := userIDCastExpr(ctx)
+		castExpr := userIDCastExpr(db.From(ctx).Dialect())
 		ownerIDs := normalizeOwnerIDs(filter.MatchedOwnerIDs)
 		q = q.WhereGroup(func(g *db.Query) *db.Query {
 			g = g.WhereRaw("LOWER(name) LIKE ? ESCAPE '!'", pattern).

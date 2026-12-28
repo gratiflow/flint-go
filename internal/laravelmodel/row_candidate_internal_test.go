@@ -327,3 +327,111 @@ func TestEvaluateUpdateCandidateSupportsCustomOutputFields(t *testing.T) {
 		t.Fatalf("expected prospective status=archived, got observed=%q prospective=%q", observedStatus, res.Prospective.Status)
 	}
 }
+
+type batchLabel string
+
+func (batchLabel) MarshalText() ([]byte, error) { return []byte("formatted"), nil }
+
+func TestBatchPlanUsesStoredScalars(t *testing.T) {
+	t.Parallel()
+	first, second := batchLabel("first"), batchLabel("second")
+	changes := map[string]any{
+		"label": first, "derived": &second, "cleared": (*batchLabel)(nil),
+		"count": int32(0), "ratio": float32(0.5), "active": false, "units": uint8(1),
+	}
+	want := map[string]any{
+		"label": "first", "derived": "second", "cleared": nil,
+		"count": int64(0), "ratio": 0.5, "active": false, "units": uint64(1),
+	}
+	if got := batchPlanChanges(changes); !reflect.DeepEqual(got, want) {
+		t.Fatalf("plan values = %#v, want %#v", got, want)
+	}
+	if changes["label"] != first || changes["derived"] != &second {
+		t.Fatal("normalization changed the database write")
+	}
+}
+
+func TestBeforeSaveDetachesJSON(t *testing.T) {
+	t.Parallel()
+	type meta struct{ Tags []string }
+	type item struct {
+		Metadata db.JSON[meta]
+		Extra    *db.JSON[map[string]any]
+	}
+	columns, err := mappedColumns(reflect.TypeFor[item]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := store[item]{mappedCols: columns}
+	original := item{
+		Metadata: db.JSON[meta]{V: meta{Tags: []string{"old"}}},
+		Extra:    &db.JSON[map[string]any]{V: map[string]any{"list": []any{"old"}}},
+	}
+	s.options.BeforeSave = func(_ context.Context, _ resource.Operation, target *item) error {
+		target.Metadata.V.Tags[0] = "new"
+		list, ok := target.Extra.V["list"].([]any)
+		if !ok || len(list) != 1 {
+			return errors.New("unexpected JSON list")
+		}
+		list[0] = "new"
+		target.Extra.V["count"] = 1
+		return nil
+	}
+	row := original
+	changes := db.Values{}
+	if err := s.beforeSave(t.Context(), resource.Update, &row, changes); err != nil {
+		t.Fatal(err)
+	}
+	if original.Metadata.V.Tags[0] != "old" || !reflect.DeepEqual(original.Extra.V, map[string]any{"list": []any{"old"}}) {
+		t.Errorf("hook changed the original JSON: %+v, %+v", original.Metadata, original.Extra)
+	}
+	if !reflect.DeepEqual(changes, db.Values{"metadata": row.Metadata, "extra": row.Extra}) {
+		t.Fatalf("missing hook values: %v", changes)
+	}
+}
+
+func TestDetachJSONPreservesTypedReferences(t *testing.T) {
+	t.Parallel()
+	type node struct {
+		Label string
+		Owner *node `json:"-"`
+	}
+	n := &node{Label: "original"}
+	n.Owner = n
+	row := db.NewJSON([2]*node{n, n})
+	detachJSONValue(reflect.ValueOf(&row).Elem(), make(map[jsonReference]reflect.Value))
+	row.V[0].Label = "changed"
+	if n.Label != "original" || row.V[1] != row.V[0] || row.V[0].Owner != row.V[0] {
+		t.Fatal("expected independent JSON with preserved internal references")
+	}
+}
+
+func TestBeforeSaveOptionalGroup(t *testing.T) {
+	t.Parallel()
+	type group struct{ Note *string }
+	type item struct{ Meta *group }
+	s := store[item]{mappedCols: map[string]binding{"note": {index: []int{0, 0}, typ: reflect.TypeFor[*string]()}}}
+	var row item
+	changes := db.Values{}
+	value := "from hook"
+	s.options.BeforeSave = func(_ context.Context, _ resource.Operation, target *item) error {
+		if target.Meta == nil {
+			target.Meta = &group{Note: &value}
+		} else {
+			target.Meta = nil
+		}
+		return nil
+	}
+	if err := s.beforeSave(t.Context(), resource.Create, &row, changes); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := changes["note"].(*string); !ok || got == nil || *got != value {
+		t.Fatalf("initialized group: %v", changes)
+	}
+	if err := s.beforeSave(t.Context(), resource.Update, &row, changes); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := changes["note"].(*string); !ok || got != nil {
+		t.Fatalf("removed group: %v", changes)
+	}
+}

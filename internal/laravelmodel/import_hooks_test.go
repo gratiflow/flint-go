@@ -96,6 +96,81 @@ func TestImportPreservesServerOwnedFieldsFromBeforeSave(t *testing.T) {
 	}
 }
 
+func TestImportUpdateIsolatesBeforeSavePointerMutation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ input, want string }{{"x", "x!"}, {"old", "old!"}} {
+		t.Run(tc.input, func(t *testing.T) {
+			t.Parallel()
+			checkImportHookUpdate(t, tc.input, tc.want)
+		})
+	}
+}
+
+func checkImportHookUpdate(t *testing.T, input, want string) {
+	t.Helper()
+	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
+		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+	ctx, journal := journalFixture(t, panel.WithPrincipal(app.Context(), panel.Principal{Namespace: "staff", Subject: "2"}))
+	if err := importing.Migration().Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	setupBatchPriceTable(t, ctx)
+	for _, item := range []struct{ sku, note string }{{"target", "old"}, {"reserved", "x!!"}} {
+		row := batchPrice{SKU: item.sku, Note: &item.note, Revision: 1, EffDate: defaultEffDate(), Rate: mustRate("1.00")}
+		if err := model.Create(ctx, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := laravelmodel.Compile(resource.Definition[batchPrice]{
+		Key: "prices", Title: "Prices", Concurrency: resource.Concurrency{RevisionColumn: "revision"},
+		Fields: []resource.Field{
+			fields.Text("sku", "SKU", fields.Editable()), fields.Text("note", "Note", fields.Editable()),
+			fields.Integer("price", "Price", fields.Editable()),
+		},
+	}, laravelmodel.Options[batchPrice]{
+		Scope:     func(_ context.Context, q *model.Builder[batchPrice]) *model.Builder[batchPrice] { return q },
+		Authorize: func(context.Context, resource.Operation, *batchPrice) error { return nil },
+		BeforeSave: func(_ context.Context, op resource.Operation, row *batchPrice) error {
+			if op == resource.Update && row.Note != nil {
+				*row.Note += "!"
+			}
+			return nil
+		},
+		History: laravelmodel.History[batchPrice]().Fields("note"),
+		Import: laravelmodel.Import[batchPrice]().Fields("sku", "note", "price").MatchBy("sku").Unique("note").
+			AllowUpdate().AllowApply().Authorize(func(context.Context) error { return nil }),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	imp := asCap[laravelmodel.Importable](t, c)
+	preview, err := imp.PrepareImport(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply, err := imp.PrepareImportApply(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := "sku,note,price\ntarget," + input + ",20\n"
+	req := importing.Request{Format: excel.CSV, Reader: strings.NewReader(data), Size: int64(len(data))}
+	p, err := preview(req)
+	if err != nil || p.Update != 1 || p.Confirmation == "" {
+		t.Fatalf("preview: updates=%d errors=%v err=%v", p.Update, p.Errors, err)
+	}
+	app.AssertDatabaseHas("batch_prices", db.Values{"sku": "target", "note": "old", "revision": 1})
+	report, err := apply(importing.ApplyRequest{Request: req, Confirmation: p.Confirmation})
+	if err != nil || report.Updated != 1 {
+		t.Fatalf("apply: updated=%d errors=%v err=%v", report.Updated, report.Errors, err)
+	}
+	app.AssertDatabaseHas("batch_prices", db.Values{"sku": "target", "note": want, "price": 20, "revision": 2})
+	app.AssertDatabaseHas("batch_prices", db.Values{"sku": "reserved", "note": "x!!", "revision": 1})
+	event := historyEvents(t, ctx, journal, 1)[0]
+	if event.Before["note"] != "old" || event.After["note"] != want {
+		t.Fatalf("unexpected note history: before=%v after=%v", event.Before, event.After)
+	}
+}
+
 func TestImportMatchProjectionRequiresRowVisibility(t *testing.T) {
 	t.Parallel()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},

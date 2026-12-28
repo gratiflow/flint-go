@@ -57,6 +57,8 @@ const (
 // An action declares every model field it writes. Its separate form belongs
 // to the registered action. Operations without fields omit Fields.
 type Endpoint struct {
+	// Queue selects a named Laravel queue for JobStart only.
+	Queue  string
 	Kind   Operation
 	Key    string
 	Fields []string
@@ -195,7 +197,8 @@ func (ep Endpoint) recordRoute() bool {
 	}
 }
 
-// Reject a new endpoint shadowing a route in a different publication,
+// Ordinary CRUD paths use native static route precedence. Reject an
+// extended endpoint shadowing a route in a different publication,
 // including a concrete path that also matches the other route's record ID.
 func (s *Server) checkEndpointPaths() error {
 	for i := range s.routes {
@@ -247,6 +250,9 @@ func (e endpoint) extended(ep Endpoint) (endpoint, error) {
 
 func (e endpoint) validateEndpoint() error {
 	ep := e.ext
+	if ep.Queue != "" && (ep.Kind != JobStart || !validJobQueue(ep.Queue)) {
+		return errors.New("only job starts accept a queue name")
+	}
 	if (ep.Kind == CustomRead || ep.Kind == CustomUpdate || ep.Kind == JobStart) != (ep.Handle != nil) {
 		return errors.New("only custom commands and job starts require a handler")
 	}

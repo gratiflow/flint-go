@@ -130,17 +130,18 @@ type Server struct {
 }
 
 type endpoint struct {
-	jobs        *Jobs
-	ext         Endpoint
-	journal     *audit.Journal
-	operation   Operation
-	method      string
-	path        string
-	publication Publication
-	model       laravelmodel.Compiled
-	plan        laravelmodel.ReadPlan
-	settings    func(context.Context, string) (*Restrictions, error)
-	grant       func(context.Context, string, Identity) (*Restrictions, error)
+	jobs          *Jobs
+	ext           Endpoint
+	journal       *audit.Journal
+	operation     Operation
+	method        string
+	path          string
+	publication   Publication
+	declaredGuest []Operation
+	model         laravelmodel.Compiled
+	plan          laravelmodel.ReadPlan
+	settings      func(context.Context, string) (*Restrictions, error)
+	grant         func(context.Context, string, Identity) (*Restrictions, error)
 }
 
 var routePath = regexp.MustCompile(`^(/[a-zA-Z0-9_-]+)+$`)
@@ -153,8 +154,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{}
 	if cfg.Jobs != nil {
-		jobs := *cfg.Jobs
-		s.jobs = &jobs
+		jobs, err := cfg.Jobs.prepare()
+		if err != nil {
+			return nil, err
+		}
+		s.jobs = jobs
 	}
 	names, paths := map[string]bool{}, map[string]bool{}
 	for _, p := range cfg.Publications {
@@ -221,8 +225,10 @@ func (s *Server) add(cfg Config, m laravelmodel.Compiled, p Publication) error {
 	if err := normalizeLimit(&p); err != nil {
 		return err
 	}
-	base := endpoint{model: m, plan: plan, publication: p, settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal}
-	base.jobs = s.jobs
+	base := endpoint{
+		model: m, plan: plan, publication: p, declaredGuest: p.Guest,
+		settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal, jobs: s.jobs,
+	}
 	var operations []Operation
 	for _, route := range []struct {
 		op      Operation
@@ -281,7 +287,9 @@ func validateWrites(d resource.Descriptor, p Publication) error {
 		}
 		for i, k := range keys {
 			allowed := slices.ContainsFunc(d.Fields, func(f resource.Field) bool {
-				return f.Key == k && f.Upload == nil && ((op == Create && f.Create) || (op == Update && f.Update))
+				return f.Key == k && f.Upload == nil && f.Gallery == nil && f.ActionFile == nil &&
+					f.Kind != resource.Gallery && f.Kind != resource.ActionFile &&
+					((op == Create && f.Create) || (op == Update && f.Update))
 			})
 			if !allowed || slices.Contains(keys[:i], k) {
 				return fmt.Errorf("invalid %s field %q", op, k)

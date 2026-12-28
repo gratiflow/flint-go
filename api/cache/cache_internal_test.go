@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/api"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
@@ -403,5 +404,43 @@ func TestInvalidConfiguration(t *testing.T) {
 				t.Fatal("accepted invalid configuration")
 			}
 		})
+	}
+}
+
+func TestGuestRightsAreLiveAndBounded(t *testing.T) {
+	cfg := baseConfig(Custom)
+	cfg.Grant = nil
+	var store singleEntry
+	cfg.Store = &store
+	var rightsErr error
+	rights := Rights{ObservedAt: time.Now(), Limits: &api.Restrictions{
+		Fields: map[api.Operation][]string{api.List: {"id"}},
+	}}
+	cfg.Rights = func(ctx context.Context, op api.Operation, id api.Identity) (Rights, error) {
+		if op != api.List || api.PublicationName(ctx) != cfg.Publication || id.Principal.Valid() || id.CredentialID != "" {
+			return Rights{}, resource.ErrForbidden
+		}
+		return rights, rightsErr
+	}
+	app, _ := application(t, cfg)
+	guest := app.NewBrowser()
+	guest.GetJSON(path).AssertOK().AssertJSONPath("items.0.id", "1").AssertJSONMissingPath("items.0.name")
+	rights.Limits = &api.Restrictions{Disabled: true}
+	guest.GetJSON(path).AssertForbidden()
+	rights.Limits = &api.Restrictions{}
+	guest.GetJSON(path).AssertOK().AssertSee("Atlas")
+	rightsErr = access.ErrUnavailable
+	guest.GetJSON(path).AssertStatus(503)
+	rightsErr = nil
+	rights.ObservedAt = time.Time{}
+	guest.GetJSON(path).AssertForbidden()
+	rights.ObservedAt = time.Now().Add(time.Hour)
+	guest.GetJSON(path).AssertForbidden()
+	rights.ObservedAt = time.Now().Add(-cfg.MaxAge)
+	guest.GetJSON(path).AssertForbidden()
+	rights.ObservedAt, rights.ExpiresAt = time.Now(), time.Now()
+	guest.GetJSON(path).AssertForbidden()
+	if _, found, _ := store.Get(t.Context(), Key{}); found {
+		t.Fatal("guest decision was cached")
 	}
 }

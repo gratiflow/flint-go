@@ -117,10 +117,8 @@ func (a independentOwner) issue(
 	row := adminTokenRow{
 		Name: name, Scopes: db.NewJSON(scopes), CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl).Unix(),
 	}
-	mfa, err := adminauth.RequiresSessionMFA(ctx, a.security, a.account.ID)
-	if err != nil {
-		return auth.PersonalAccessToken{}, "", err
-	}
+	mfa := adminauth.ConfirmedMFA(ctx, a.account.ID)
+	var err error
 	row.ID, err = adminTokens(ctx).InsertGetID(ctx, db.Values{
 		accountColumn: a.account.ID, versionColumn: a.account.SecurityVersion, mfaColumn: mfa,
 		digestColumn: adminDigest(encoded), metaKeyName: row.Name, scopeColumn: row.Scopes,

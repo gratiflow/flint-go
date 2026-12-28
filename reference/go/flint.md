@@ -623,13 +623,13 @@ Translations maps each additional language to an explicit Laravel model column. 
 
 ### TwoFactor
 
-`func TwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) Module` · [Source](../../twofactor.go#L40)
+`func TwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) Module` · [Source](../../twofactor.go#L39)
 
 TwoFactor adds host-session two-factor authentication management (Settings -&#62; Two-factor authentication) backed by go.laravel.com/auth.
 
 ### TwoFactorChallenge
 
-`func TwoFactorChallenge[U auth.TwoFactorAuthenticatable](panel *Panel, opts ...TwoFactorChallengeOptions) TwoFactorChallengeHandlers` · [Source](../../twofactor.go#L58)
+`func TwoFactorChallenge[U auth.TwoFactorAuthenticatable](panel *Panel, opts ...TwoFactorChallengeOptions) TwoFactorChallengeHandlers` · [Source](../../twofactor.go#L57)
 
 TwoFactorChallenge creates branded Flint/Guest GET and POST handlers for the host application's "two-factor.challenge" route.
 
@@ -671,13 +671,13 @@ Version displays the version of the installed Flint module.
 
 ### WithAPITokenManagement
 
-`func WithAPITokenManagement(cfg apitokens.ManagementConfig) PresetOption` · [Source](../../apitokens.go#L37)
+`func WithAPITokenManagement(cfg apitokens.ManagementConfig) PresetOption` · [Source](../../apitokens.go#L35)
 
 WithAPITokenManagement enables admin management of personal&#95;access&#95;tokens inside &#91;BaseModules&#93; or &#91;FullModules&#93;. Works in both host-auth and independent-auth panels.
 
 ### WithAPITokens
 
-`func WithAPITokens[U auth.Authenticatable](cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L20)
+`func WithAPITokens[U auth.Authenticatable](cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L18)
 
 WithAPITokens enables personal self-service API tokens (and optional admin token management) inside &#91;BaseModules&#93; or &#91;FullModules&#93;.
 
@@ -707,7 +707,7 @@ WithInbox customizes the installed Inbox module inside a preset.
 
 ### WithIndependentAPITokens
 
-`func WithIndependentAPITokens(cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L28)
+`func WithIndependentAPITokens(cfg apitokens.Config) PresetOption` · [Source](../../apitokens.go#L26)
 
 WithIndependentAPITokens adds personal API tokens to an adminauth panel. Config.Management, when set, manages administrator tokens only.
 
@@ -755,7 +755,7 @@ WithSQLInspector enables the built-in SQL Inspector with flint.inspector.view an
 
 ### WithTwoFactor
 
-`func WithTwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) PresetOption` · [Source](../../twofactor.go#L50)
+`func WithTwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) PresetOption` · [Source](../../twofactor.go#L49)
 
 WithTwoFactor enables host-session two-factor authentication inside &#91;BaseModules&#93; or &#91;FullModules&#93;.
 
@@ -1695,7 +1695,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | --- | --- |
 | [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
 | [`Appearance`](../../operations.go#L167) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
-| [`Auth`](../../independent_auth.go#L225) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
+| [`Auth`](../../independent_auth.go#L223) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
@@ -1707,7 +1707,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
 | [`URL`](../../panel_path.go#L13) | `URL(path string) string` URL returns the configured URL of a panel-relative route, for example panel.URL("/settings/profile"). An empty path or "/" returns the panel home. |
-| [`VerifyAdminToken`](../../apitokens.go#L96) | `VerifyAdminToken(ctx context.Context, raw string) (Principal, []string, error)` VerifyAdminToken verifies a raw administrator token from IndependentModule against this installation and its current admission policy. The caller must still check the returned scopes and authorize the requested operation. |
+| [`VerifyAdminToken`](../../apitokens.go#L89) | `VerifyAdminToken(ctx context.Context, raw string) (Principal, []string, error)` VerifyAdminToken verifies a raw administrator token from IndependentModule against this installation and its current admission policy. The caller must still check the returned scopes and authorize the requested operation. |
 
 ### PanelAction
 
@@ -2236,7 +2236,7 @@ Slot installs a client component in a panel position.
 
 ### TwoFactorChallengeHandlers
 
-`type TwoFactorChallengeHandlers struct` · [Source](../../twofactor.go#L33)
+`type TwoFactorChallengeHandlers struct` · [Source](../../twofactor.go#L32)
 
 TwoFactorChallengeHandlers provides GET and POST handlers for the host application's "two-factor.challenge" route.
 
@@ -2247,18 +2247,18 @@ TwoFactorChallengeHandlers provides GET and POST handlers for the host applicati
 
 ### TwoFactorChallengeOptions
 
-`type TwoFactorChallengeOptions struct` · [Source](../../twofactor.go#L21)
+`type TwoFactorChallengeOptions struct` · [Source](../../twofactor.go#L20)
 
 TwoFactorChallengeOptions customizes the branded login challenge handlers returned by &#91;TwoFactorChallenge&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RedirectTo`](../../twofactor.go#L25) | `string` RedirectTo is the fallback destination after completing the two-factor challenge when no intended URL is stored in the session. Defaults to the panel root URL. |
-| [`LoginURL`](../../twofactor.go#L28) | `string` LoginURL is the redirect destination when no active two-factor challenge is present or the challenge expired. Defaults to the panel's LoginURL. |
+| [`RedirectTo`](../../twofactor.go#L24) | `string` RedirectTo is the fallback destination after completing the two-factor challenge when no intended URL is stored in the session. Defaults to the panel root URL. |
+| [`LoginURL`](../../twofactor.go#L27) | `string` LoginURL is the redirect destination when no active two-factor challenge is present or the challenge expired. Defaults to the panel's LoginURL. |
 
 ### TwoFactorConfig
 
-`type TwoFactorConfig struct` · [Source](../../twofactor.go#L17)
+`type TwoFactorConfig struct` · [Source](../../twofactor.go#L16)
 
 TwoFactorConfig configures host-session two-factor authentication in Flint.
 
