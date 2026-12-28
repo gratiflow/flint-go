@@ -54,22 +54,6 @@ func (seen importSeen) collectUnique(batch []*importLine, matches [][]any, key b
 	}
 }
 
-// Bind native scalars, including named types with display methods. A hook
-// may clear a field, so NULL must be distinct from empty text, false and zero.
-func uniqueScalar(value reflect.Value) any {
-	v := reflect.Indirect(value)
-	switch v.Kind() {
-	case reflect.Invalid:
-		return nil
-	case reflect.String:
-		return v.String()
-	case reflect.Bool:
-		return v.Bool()
-	default:
-		return v.Int()
-	}
-}
-
 // File duplicates and stored matches must use the same value after BeforeSave.
 // On updates the change set omits inputs that retained their original value.
 func (line *importLine) uniqueValue(column *importColumn) (any, bool) {
@@ -77,7 +61,7 @@ func (line *importLine) uniqueValue(column *importColumn) (any, bool) {
 	if !ok {
 		value, ok = line.values[column.field.Column]
 	}
-	return uniqueScalar(reflect.ValueOf(value)), ok
+	return storedColumnValue(reflect.ValueOf(value)), ok
 }
 
 func (c *uniqueCheck) add(key any, target uniqueTarget) {
@@ -275,10 +259,10 @@ func (c *uniqueCheck) compare(ctx context.Context, drv *importDriver, values []a
 	var text []string
 	var ids []any
 	for _, row := range page {
-		// A nil embedded parent yields an invalid field, which uniqueScalar
+		// A nil embedded parent yields an invalid field, which storedColumnValue
 		// treats as NULL just like a nil scalar pointer.
 		field, _ := row.FieldByIndexErr(c.column.index)
-		value := uniqueScalar(field)
+		value := storedColumnValue(field)
 		id := row.FieldByIndex(drv.key.index).Interface()
 		if str, ok := value.(string); ok {
 			text = append(text, str)

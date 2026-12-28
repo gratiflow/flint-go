@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -165,8 +164,7 @@ func (s *store[T]) batchEditOperations(plan writePlan[T], expected batchconfirm.
 		if err != nil {
 			return nil, err
 		}
-		_, actual := diffBatchEditValues(s.batchEdit, reflect.ValueOf(row), candidate.Changes, fp)
-		if !maps.EqualFunc(actual, expected.Changes, fieldValuesEqual) {
+		if !maps.EqualFunc(batchPlanChanges(candidate.Changes), expected.Changes, fieldValuesEqual) {
 			err = resource.ErrInvalidConfirmation
 		}
 		return nil, err

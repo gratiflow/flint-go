@@ -511,6 +511,7 @@ func StorePriceBatchEdit(policy StorePricePolicy) flint.Registration {
    - Loads targeted rows in **one SQL query** inside `Scope` and `AccessScopeQuery`.
    - Verifies `Authorize(List)`, `Authorize(Update, &row)`, `AuthorizeEdit`, revisions (`409` with fresh authorized values), decoding, `DiscardUnchanged`, and `ValidateUpdate` (`422` per row and cell) without saving rows or calling `AfterWrite`. A `BeforeSave` hook can run during preview and again during apply. Keep it deterministic and free of external effects. The preview shows only readable, editable columns.
    - Signs a short-lived (15 min) HMAC-SHA256 confirmation token (`internal/batchconfirm`) bound to principal, table prefix/partition, optional scope, resource key, and sorted normalized changes (never embedding business values). Empty diffs return no token.
+   - Confirmation covers all columns changed by `BeforeSave`, including columns outside the editor. If the hook produces different values at apply time, the batch rolls back. Request a new preview after upgrading the application or changing the hook.
 2. **Apply (`POST /<base>/<resource>/batch-edit/apply`)**:
    - Authenticates `confirmation` before opening a transaction (`400` on tampering/expiry).
    - Opens one transaction on the resource connection, locks rows in deterministic sorted ID order, re-validates the full batch against the confirmation digest, and executes `recordupdate.Run` per changed row (re-checking authorization, revision, validation, audit history, and `AfterWrite` under the row lock).

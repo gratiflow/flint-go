@@ -464,7 +464,7 @@ func (s *store[T]) evaluateSingleBatchRow(
 	if !candidate.Changed {
 		return evaluatedBatchRow{}, false, nil
 	}
-	previewChanges, planChanges := diffBatchEditValues(s.batchEdit, reflect.ValueOf(row), candidate.Changes, rowFP)
+	previewChanges := diffBatchEditValues(s.batchEdit, reflect.ValueOf(row), candidate.Changes, rowFP)
 	scope := ""
 	if s.options.AccessScopes != nil {
 		scope, err = s.exactScope(ctx, row)
@@ -484,7 +484,7 @@ func (s *store[T]) evaluateSingleBatchRow(
 			ID:       rec.ID,
 			Revision: rec.Revision,
 			Scope:    scope,
-			Changes:  planChanges,
+			Changes:  batchPlanChanges(candidate.Changes),
 		},
 	}, true, nil
 }
@@ -526,30 +526,32 @@ func (c *batchValidationCollector) err() error {
 	return &resource.BatchEditValidationError{Rows: c.rows, Codes: c.codes}
 }
 
+// Bind every database change, including columns derived by BeforeSave
+// that are not part of the public batch editor.
+func batchPlanChanges(changes map[string]any) map[string]any {
+	plan := make(map[string]any, len(changes))
+	for column, value := range changes {
+		plan[column] = storedColumnValue(reflect.ValueOf(value))
+	}
+	return plan
+}
+
 func diffBatchEditValues(
 	batchEdit []binding, origVal reflect.Value, changes map[string]any, fp resolvedFieldPolicy,
-) (map[string]resource.BatchEditChange, map[string]any) {
+) map[string]resource.BatchEditChange {
 	diff := make(map[string]resource.BatchEditChange, len(changes))
-	plan := make(map[string]any, len(changes))
 	for _, b := range batchEdit {
 		nextRaw, ok := changes[b.field.Column]
-		if !ok {
-			continue
-		}
-		// Keep server-derived changes in the private plan. A hook may
-		// change fields the operator cannot inspect or edit.
-		toVal := b.initialFormValue(nextRaw)
-		plan[b.field.Key] = toVal
-		if fp.restricted && (!fp.canRead(b.field) || !fp.canUpdate(b.field)) {
+		if !ok || (fp.restricted && (!fp.canRead(b.field) || !fp.canUpdate(b.field))) {
 			continue
 		}
 		var fromVal any
 		if fieldVal, err := origVal.FieldByIndexErr(b.index); err == nil {
 			fromVal = b.initialFormValue(fieldVal.Interface())
 		}
-		diff[b.field.Key] = resource.BatchEditChange{From: fromVal, To: toVal}
+		diff[b.field.Key] = resource.BatchEditChange{From: fromVal, To: b.initialFormValue(nextRaw)}
 	}
-	return diff, plan
+	return diff
 }
 
 // PreviewBatchEdit evaluates candidate edits in a single query with zero side effects and returns a signed confirmation.

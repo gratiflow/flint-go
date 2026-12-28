@@ -864,6 +864,18 @@ func TestBatchEditReplaysInputBeforeSave(t *testing.T) {
 
 func TestBatchEditRechecksInputAfterEarlierWrite(t *testing.T) {
 	t.Parallel()
+	t.Run("unchanged input", func(t *testing.T) {
+		t.Parallel()
+		checkBatchEditEarlierWrite(t, true)
+	})
+	t.Run("derived column outside batch", func(t *testing.T) {
+		t.Parallel()
+		checkBatchEditEarlierWrite(t, false)
+	})
+}
+
+func checkBatchEditEarlierWrite(t *testing.T, includeNote bool) {
+	t.Helper()
 	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
 	ctx := withBatchConfirmCtx(t, app.Context())
@@ -894,8 +906,9 @@ func TestBatchEditRechecksInputAfterEarlierWrite(t *testing.T) {
 		return []rbac.ScopeRef{{Kind: "tier", ID: row.Tier}}, nil
 	}
 	opts.AccessScopeQuery = func(context.Context, []rbac.ScopeRef) (*db.Query, error) { return nil, resource.ErrForbidden }
+	suffix := "!"
 	opts.BeforeSave = func(_ context.Context, _ resource.Operation, row *batchPrice) error {
-		*row.Note += "!"
+		*row.Note += suffix
 		return nil
 	}
 	opts.AuthorizeRecordFields = func(_ context.Context, row batchPrice) (resource.FieldPolicy, error) {
@@ -904,19 +917,34 @@ func TestBatchEditRechecksInputAfterEarlierWrite(t *testing.T) {
 		}
 		return resource.AllFields(), nil
 	}
-	compiled, err := laravelmodel.Compile(batchPriceDefinition(), opts)
+	def := batchPriceDefinition()
+	if !includeNote {
+		def.BatchEdit = []string{"price"}
+	}
+	compiled, err := laravelmodel.Compile(def, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	batch := asCap[laravelmodel.BatchEditable](t, compiled)
 	records := []resource.BatchEditRecordInput{
 		{ID: "7", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "12500")}},
+		{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "14000")}},
+	}
+	if includeNote {
 		// The unchanged note must not overwrite a value set by the first row's hook.
-		{ID: "9", Revision: "1", Values: map[string]json.RawMessage{"price": rawJSON(t, "14000"), "note": rawJSON(t, "old")}},
+		records[1].Values["note"] = rawJSON(t, "old")
 	}
 	preview, err := batch.PreviewBatchEdit(ctx, records)
 	if err != nil || len(preview.Rows) != 2 || preview.Confirmation == "" {
 		t.Fatalf("preview: %+v, %v", preview, err)
+	}
+	if !includeNote {
+		assertNoBatchNote(t, preview)
+		suffix = "?"
+		if _, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation); !errors.Is(err, resource.ErrInvalidConfirmation) {
+			t.Fatalf("changed hook output since preview: %v", err)
+		}
+		suffix = "!"
 	}
 	for _, tc := range []struct {
 		note string
@@ -929,6 +957,21 @@ func TestBatchEditRechecksInputAfterEarlierWrite(t *testing.T) {
 		}
 		for _, id := range []int64{7, 9} {
 			app.AssertDatabaseHas("batch_prices", db.Values{"id": id, "price": 11000, "note": "old", "tier": "std", "revision": 1})
+		}
+	}
+	nextNote = "old"
+	result, err := batch.ApplyBatchEdit(ctx, records, preview.Confirmation)
+	if err != nil || result.Updated != 2 {
+		t.Fatalf("unchanged hook output: %+v, %v", result, err)
+	}
+	app.AssertDatabaseHas("batch_prices", db.Values{"id": 9, "note": "old!", "revision": 2})
+}
+
+func assertNoBatchNote(t *testing.T, preview resource.BatchEditPreview) {
+	t.Helper()
+	for _, row := range preview.Rows {
+		if _, exposed := row.Changes["note"]; exposed {
+			t.Fatal("preview exposed a column outside the batch")
 		}
 	}
 }

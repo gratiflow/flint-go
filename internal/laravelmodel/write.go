@@ -426,6 +426,29 @@ func dropUnchangedBindings(fields, morphCols []binding, current reflect.Value, v
 	}
 }
 
+// Keep NULL distinct from zero and use the underlying scalar even when a
+// model's marshaler formats different values identically. Structured types
+// such as dates, decimals and JSON retain their native representation.
+func storedColumnValue(value reflect.Value) any {
+	v := reflect.Indirect(value)
+	switch {
+	case !v.IsValid():
+		return nil
+	case v.Kind() == reflect.String:
+		return v.String()
+	case v.Kind() == reflect.Bool:
+		return v.Bool()
+	case v.CanInt():
+		return v.Int()
+	case v.CanUint():
+		return v.Uint()
+	case v.CanFloat():
+		return v.Float()
+	default:
+		return value.Interface()
+	}
+}
+
 func fieldValuesEqual(a, b any) bool {
 	switch left := a.(type) {
 	case numeric.Decimal:
@@ -595,6 +618,86 @@ func detachHookFields(row reflect.Value, columns map[string]binding) {
 			}
 			parent = field
 		}
+		if isDBJSONType(parent.Type()) {
+			detachJSONValue(parent, make(map[jsonReference]reflect.Value))
+		}
+	}
+}
+
+type jsonReference struct {
+	typ reflect.Type
+	ptr uintptr
+	len int
+}
+
+// Detach mutable parts of db.JSON[T] without a marshal round trip, which
+// could change concrete interface types or drop empty values. Remember
+// references so shared nodes and back-pointers retain their identity.
+func detachJSONValue(v reflect.Value, seen map[jsonReference]reflect.Value) {
+	if v.IsZero() {
+		return
+	}
+	switch v.Kind() {
+	case reflect.Map, reflect.Slice, reflect.Pointer:
+		ref := jsonReference{typ: v.Type(), ptr: v.Pointer()}
+		if v.Kind() == reflect.Slice {
+			ref.len = v.Len()
+		}
+		if copied, ok := seen[ref]; ok {
+			v.Set(copied)
+			return
+		}
+		detachJSONReference(v, ref, seen)
+	case reflect.Interface:
+		copied := reflect.New(v.Elem().Type()).Elem()
+		copied.Set(v.Elem())
+		detachJSONValue(copied, seen)
+		v.Set(copied)
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if field := v.Field(i); field.CanSet() {
+				detachJSONValue(field, seen)
+			}
+		}
+	case reflect.Array:
+		for i := range v.Len() {
+			detachJSONValue(v.Index(i), seen)
+		}
+	default:
+		// Scalar values already belong to the copy.
+		return
+	}
+}
+
+func detachJSONReference(v reflect.Value, ref jsonReference, seen map[jsonReference]reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		copied := reflect.New(v.Type().Elem())
+		seen[ref] = copied
+		copied.Elem().Set(v.Elem())
+		detachJSONValue(copied.Elem(), seen)
+		v.Set(copied)
+	case reflect.Slice:
+		copied := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+		seen[ref] = copied
+		reflect.Copy(copied, v)
+		for i := range copied.Len() {
+			detachJSONValue(copied.Index(i), seen)
+		}
+		v.Set(copied)
+	case reflect.Map:
+		copied := reflect.MakeMapWithSize(v.Type(), v.Len())
+		seen[ref] = copied
+		iter := v.MapRange()
+		for iter.Next() {
+			item := reflect.New(v.Type().Elem()).Elem()
+			item.SetIterValue(iter)
+			detachJSONValue(item, seen)
+			copied.SetMapIndex(iter.Key(), item)
+		}
+		v.Set(copied)
+	default:
+		return
 	}
 }
 
