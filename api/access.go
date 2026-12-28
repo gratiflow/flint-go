@@ -23,6 +23,7 @@ type (
 	requestKey   struct{}
 	requestState struct {
 		name     string
+		visitor  string
 		identity Identity
 	}
 )
@@ -46,19 +47,12 @@ func (e endpoint) admit(r *web.Request) (context.Context, endpoint, error) {
 	ctx := panel.WithPrincipal(r.Context(), panel.Principal{})
 	state := requestState{name: e.publication.Name}
 	ctx = context.WithValue(ctx, requestKey{}, state)
-	requireGrant := false
-	if e.settings != nil {
-		rules, err := e.settings(ctx, state.name)
-		if err != nil {
-			return ctx, e, err
-		}
-		if rules == nil {
-			return ctx, e, resource.ErrForbidden
-		}
-		requireGrant = rules.RequireGrant
-		if err = e.narrow(rules); err != nil {
-			return ctx, e, err
-		}
+	if e.ext.freshAccess() {
+		ctx = withFreshDecision(ctx)
+	}
+	requireGrant, err := e.liveSettings(ctx)
+	if err != nil {
+		return ctx, e, err
 	}
 	p := e.publication
 	if slices.Contains(p.Guest, e.operation) && len(r.Header.Values("Authorization")) == 0 &&
@@ -66,9 +60,23 @@ func (e endpoint) admit(r *web.Request) (context.Context, endpoint, error) {
 		if auth.ID(ctx) != "" {
 			return ctx, e, ErrUnauthenticated
 		}
-		return e.authorize(ctx)
+		return e.admitGuest(r.WithContext(ctx), state)
 	}
 	return e.admitIdentity(ctx, r, state, requireGrant)
+}
+
+func (e *endpoint) liveSettings(ctx context.Context) (bool, error) {
+	if e.settings == nil {
+		return false, nil
+	}
+	rules, err := e.settings(ctx, e.publication.Name)
+	if err != nil {
+		return false, err
+	}
+	if rules == nil {
+		return false, resource.ErrForbidden
+	}
+	return rules.RequireGrant, e.narrow(rules)
 }
 
 func (e endpoint) admitIdentity(
@@ -82,18 +90,21 @@ func (e endpoint) admitIdentity(
 	if err != nil {
 		return ctx, e, err
 	}
+	return e.admitVerified(ctx, identity, state, requireGrant)
+}
+
+func (e endpoint) admitVerified(
+	ctx context.Context, identity Identity, state requestState, requireGrant bool,
+) (context.Context, endpoint, error) {
+	p := e.publication
+	var err error
 	if !matchesPrincipal(ctx, identity.Principal) {
 		return ctx, e, ErrUnauthenticated
 	}
 	state.identity = identity
 	ctx = panel.WithPrincipal(context.WithValue(ctx, requestKey{}, state), identity.Principal)
-	if err = e.narrow(identity.Restrictions); err != nil {
+	if err = e.credentialPolicy(ctx, identity, requireGrant); err != nil {
 		return ctx, e, err
-	}
-	if requireGrant {
-		if err = e.applyGrant(ctx, identity); err != nil {
-			return ctx, e, err
-		}
 	}
 	if p.BindAccess != nil {
 		ctx, err = p.BindAccess(ctx)
@@ -104,7 +115,8 @@ func (e endpoint) admitIdentity(
 			return nil, e, resource.ErrForbidden
 		}
 		principal, _ := panel.PrincipalFrom(ctx)
-		if principal != identity.Principal || !matchesPrincipal(ctx, principal) || PublicationName(ctx) != state.name {
+		if principal != identity.Principal || !matchesPrincipal(ctx, principal) || PublicationName(ctx) != state.name ||
+			e.ext.freshAccess() && !RequiresFreshDecision(ctx) {
 			return nil, e, resource.ErrForbidden
 		}
 	}
@@ -118,7 +130,10 @@ func matchesPrincipal(ctx context.Context, verified panel.Principal) bool {
 	return verified.Valid() && (id == "" || verified == (panel.Principal{Namespace: panel.LaravelNamespace, Subject: id}))
 }
 
-func (e *endpoint) applyGrant(ctx context.Context, identity Identity) error {
+func (e *endpoint) credentialPolicy(ctx context.Context, identity Identity, requireGrant bool) error {
+	if err := e.narrow(identity.Restrictions); err != nil || !requireGrant {
+		return err
+	}
 	if e.grant == nil || identity.CredentialID == "" {
 		return resource.ErrForbidden
 	}

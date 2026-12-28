@@ -41,6 +41,15 @@ const (
 	RestoreVersion  Operation = "restore-version"
 	CustomRead      Operation = "custom-read"
 	CustomUpdate    Operation = "custom-update"
+	FileDownload    Operation = "file-download"
+	FileUpload      Operation = "file-upload"
+	FileDelete      Operation = "file-delete"
+	ImportPreview   Operation = "import-preview"
+	ImportApply     Operation = "import-apply"
+	Export          Operation = "export"
+	JobStart        Operation = "job-start"
+	JobStatus       Operation = "job-status"
+	JobResult       Operation = "job-result"
 )
 
 // Endpoint selects a resource capability. Key names a relation manager,
@@ -52,13 +61,16 @@ type Endpoint struct {
 	Key    string
 	Fields []string
 	// Handle computes the projected result of CustomRead or the patch for
-	// CustomUpdate. An update runs under the model lock and must be retry-safe.
+	// CustomUpdate. For JobStart it computes a deferred result from the
+	// projected row. Updates and jobs must be retry-safe.
 	Handle func(context.Context, Record) (map[string]any, error)
 }
 
 // Record supplies only authorized values to a custom handler. Values contains
 // the current projection. Input holds the caller's proposed update.
 type Record struct {
+	// JobID identifies a durable background execution across retries.
+	JobID    string
 	ID       string
 	Revision string
 	Values   map[string]any
@@ -106,6 +118,10 @@ func (op Operation) Extended() bool {
 	switch Operation(kind) {
 	case RelationList, RelationCreate, RelationUpdate, RelationAttach, RelationDetach, Action, BulkAction, CustomRead, CustomUpdate:
 		return hasKey
+	case JobStart, JobStatus, JobResult:
+		return hasKey
+	case FileDownload, FileUpload, FileDelete, ImportPreview, ImportApply, Export:
+		return !hasKey
 	case BulkUpdate, BulkDelete, Trash, Restore, ForceDelete, BulkRestore, BulkForceDelete, History, Compare, RestoreVersion:
 		return !hasKey
 	default:
@@ -140,7 +156,7 @@ func normalizeLimit(p *Publication) error {
 
 func (ep Endpoint) readOnly() bool {
 	switch ep.Kind {
-	case RelationList, Trash, History, Compare, CustomRead:
+	case RelationList, Trash, History, Compare, CustomRead, FileDownload, JobStatus, JobResult:
 		return true
 	default:
 		return false
@@ -154,17 +170,29 @@ func (ep Endpoint) route(base string) (method, path string) {
 		method = http.MethodGet
 	case ep.Kind == RelationUpdate || ep.Kind == CustomUpdate:
 		method = http.MethodPatch
-	case ep.Kind == ForceDelete:
+	case ep.Kind == ForceDelete || ep.Kind == FileDelete:
 		method = http.MethodDelete
 	}
-	if !ep.Paged() || ep.Kind == RelationList || ep.Kind == History {
+	if ep.recordRoute() {
 		base += "/{id}"
 	}
 	path = base + "/-/" + string(ep.Operation())
 	if ep.Kind == RelationUpdate || ep.Kind == RelationAttach || ep.Kind == RelationDetach {
 		path += "/{child}"
 	}
+	if ep.Kind == JobStatus || ep.Kind == JobResult {
+		path += "/{job}"
+	}
 	return method, path
+}
+
+func (ep Endpoint) recordRoute() bool {
+	switch ep.Kind {
+	case ImportPreview, ImportApply, Export:
+		return false
+	default:
+		return !ep.Paged() || ep.Kind == RelationList || ep.Kind == History
+	}
 }
 
 // Reject a new endpoint shadowing a route in a different publication,
@@ -219,8 +247,11 @@ func (e endpoint) extended(ep Endpoint) (endpoint, error) {
 
 func (e endpoint) validateEndpoint() error {
 	ep := e.ext
-	if (ep.Kind == CustomRead || ep.Kind == CustomUpdate) != (ep.Handle != nil) {
-		return errors.New("only custom operations require a handler")
+	if (ep.Kind == CustomRead || ep.Kind == CustomUpdate || ep.Kind == JobStart) != (ep.Handle != nil) {
+		return errors.New("only custom commands and job starts require a handler")
+	}
+	if ep.privateArtifact() && slices.Contains(e.publication.Guest, e.operation) && e.publication.GuestID == nil {
+		return errors.New("guest artifacts require GuestID")
 	}
 	for i, f := range ep.Fields {
 		if !identifier.Field.MatchString(f) || slices.Contains(ep.Fields[:i], f) {
@@ -228,7 +259,7 @@ func (e endpoint) validateEndpoint() error {
 		}
 	}
 	switch ep.Kind {
-	case RelationAttach, RelationDetach, BulkDelete, Restore, ForceDelete, BulkRestore, BulkForceDelete:
+	case RelationAttach, RelationDetach, BulkDelete, Restore, ForceDelete, BulkRestore, BulkForceDelete, JobStatus:
 		if ep.Fields != nil {
 			return errors.New("operation does not take fields")
 		}
@@ -246,6 +277,12 @@ func (e endpoint) validateEndpoint() error {
 		return e.validateRelation()
 	case History, Compare, RestoreVersion:
 		return e.validateHistory()
+	case FileDownload, FileUpload, FileDelete:
+		return e.validateFile()
+	case ImportPreview, ImportApply, Export:
+		return e.validateTransfer()
+	case JobStart, JobStatus, JobResult:
+		return e.validateJob()
 	default:
 		return e.validateCommand()
 	}
@@ -274,6 +311,12 @@ func (e endpoint) runEndpoint(r *web.Request) (result, error) {
 		return e.runRelation(r)
 	case History, Compare, RestoreVersion:
 		return e.runHistory(r)
+	case FileDownload, FileUpload, FileDelete:
+		return e.runFile(r)
+	case ImportPreview, ImportApply, Export:
+		return e.runTransfer(r)
+	case JobStart, JobStatus, JobResult:
+		return e.runJob(r)
 	default:
 		return e.runCommand(r)
 	}

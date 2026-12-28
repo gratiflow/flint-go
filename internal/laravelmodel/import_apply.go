@@ -196,7 +196,8 @@ func (m *modelImporter) parseImport(
 }
 
 func (m *modelImporter) importProofContext(ctx context.Context) (context.Context, error) {
-	if m.drv.connection == nil {
+	// API proofs bind the installation even on the default writer.
+	if m.drv.connection == nil && !m.cfg.api {
 		return ctx, nil
 	}
 	bound, err := importing.BindStore(ctx)
@@ -256,8 +257,9 @@ func (m *modelImporter) transactImport(
 // Only the receipt contains internal record IDs. Use them to check the
 // original operation against the current caller's scope on each replay.
 type importReceipt struct {
-	Report importing.Report `json:"report"`
-	IDs    []string         `json:"ids"`
+	Report importing.Report  `json:"report"`
+	IDs    []string          `json:"ids"`
+	Access []apiImportAccess `json:"access,omitempty"`
 }
 
 func (m *modelImporter) commitImport(
@@ -343,10 +345,11 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 	if err := json.Unmarshal(data, &receipt); err != nil {
 		return importing.Report{}, err
 	}
-	if len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) {
+	if len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) ||
+		m.cfg.api && len(lines) != len(receipt.Access) {
 		return importing.Report{}, importing.ErrStale
 	}
-	_, allowed, err := m.importSchemaFor(ctx)
+	schemaFP, allowed, err := m.importSchemaFor(ctx)
 	if err != nil {
 		return importing.Report{}, err
 	}
@@ -368,6 +371,11 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 		created := receipt.Report.Rows[i].Status == importCreated
 		if (created && !m.cfg.create) || (!created && !m.cfg.update) {
 			return resource.ErrForbidden
+		}
+		if m.cfg.api {
+			if err := m.authorizeAPIReceipt(ctx, row, lines[i], schemaFP, created, receipt.Access[i]); err != nil {
+				return err
+			}
 		}
 		if created {
 			if err := m.drv.authorizeOp(ctx, resource.Create); err != nil {

@@ -11,9 +11,10 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/access`](go/access.md) | 59 | 33 | 75 |
 | [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
-| [`flint/api`](go/api.md) | 43 | 9 | 48 |
+| [`flint/api`](go/api.md) | 63 | 16 | 73 |
 | [`flint/api/cache`](go/api-cache.md) | 11 | 5 | 11 |
 | [`flint/api/delegation`](go/api-delegation.md) | 23 | 22 | 53 |
+| [`flint/api/jobstore`](go/api-jobstore.md) | 2 | 6 | 0 |
 | [`flint/api/keystore`](go/api-keystore.md) | 29 | 28 | 20 |
 | [`flint/api/servicekeys`](go/api-servicekeys.md) | 18 | 32 | 17 |
 | [`flint/api/settings`](go/api-settings.md) | 14 | 9 | 3 |

@@ -53,6 +53,7 @@ type importConfig struct {
 	lengths               []importLength
 	create, update, apply bool
 	queue                 bool
+	api                   bool
 	createMatches         []importAlias
 	formats               []excel.Format
 	policy                func(context.Context) error
@@ -469,9 +470,28 @@ func (s *store[T]) importValidateCreate(
 			return err
 		}
 		s.syncBeforeSave(beforeHook, candidate, line.values)
+		// Keep the host's fully initialized row for this validation pass.
+		// Reconstructing it from writable inputs loses server-owned fields
+		// such as the tenant used by Scope. Preview discards it per batch.
+		line.candidate = candidate
+	}
+	if cfg.api {
+		rowFP, err := s.recordFieldPolicy(ctx, schemaFP, candidate)
+		if err != nil {
+			return err
+		}
+		if err := checkFieldWrite(op, nil, line.values, rowFP); err != nil {
+			return err
+		}
 	}
 	for _, permission := range []resource.Operation{resource.List, resource.Import, op} {
-		if err := s.checkAccess(ctx, permission, &candidate); err != nil {
+		var err error
+		if cfg.api {
+			err = s.authorizeImportRow(ctx, permission, &candidate)
+		} else {
+			err = s.checkAccess(ctx, permission, &candidate)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -536,7 +556,11 @@ func (s *store[T]) importWriteCreate(
 	}
 	var row T
 	target := reflect.ValueOf(&row).Elem()
-	s.assign(target, line.values, resource.Create, false)
+	if candidate, ok := line.candidate.(T); ok {
+		row = candidate
+	} else {
+		s.assign(target, line.values, resource.Create, false)
+	}
 	cfg.initializeMatchValue(target, line)
 	target.FieldByIndex(s.revision.index).SetInt(1)
 	if err := plan.checkScope(tx, &row); err != nil {

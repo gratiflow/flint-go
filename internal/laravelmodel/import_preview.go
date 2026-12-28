@@ -29,13 +29,15 @@ const (
 
 type importLine struct {
 	importing.Row
-	problems []importing.Problem
-	values   db.Values
-	keys     map[string]string
-	id       string
-	revision int64
-	digest   [32]byte
-	stored   [32]byte
+	problems  []importing.Problem
+	values    db.Values
+	keys      map[string]string
+	candidate any
+	writes    []string
+	id        string
+	revision  int64
+	digest    [32]byte
+	stored    [32]byte
 }
 
 func (l *importLine) problem(field, code, message string) *importing.Problem {
@@ -92,7 +94,8 @@ func (m *modelImporter) previewImportFor(
 			return err
 		}
 		for i, line := range batch {
-			line.values, line.keys = nil, nil
+			line.values, line.keys, line.candidate = nil, nil, nil
+			line.writes = nil
 			if start+i >= 50 {
 				line.Values = nil
 			}
@@ -371,6 +374,9 @@ func (m *modelImporter) checkImportCandidateFor(
 	l.Status = string(op)
 	if o.apply {
 		l.digest = o.lineDigestFor(m.drv.descriptorFields, l, schemaFP)
+		if o.api {
+			l.writes = m.apiImportWrites(l, existing)
+		}
 	}
 	return nil
 }

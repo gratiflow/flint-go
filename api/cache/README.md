@@ -48,6 +48,11 @@ Settings: func(context.Context, string) (*api.Restrictions, error) {
 
 ## What expires
 
+File operations, imports, exports and jobs bypass cached approvals. The
+adapter reads the current settings, grants and rights for these requests,
+including job execution and retrieval. Honor `api.RequiresFreshDecision(ctx)`
+in custom providers and consult the authoritative source.
+
 - The deadline is the earliest of the first local read plus `MaxAge`, `Rights.ObservedAt` plus `MaxAge`, and any nonzero `Rights.ExpiresAt`. A hit never moves it. Include the oldest observation across upstream permission caches in `ObservedAt`. Use the earliest expiration across their decisions. If either is unknown for a time-limited grant, return an error.
 - `Settings` and `Grant` must read authoritative state directly. A managed publication requires a complete credential grant. Supply a non-nil `Rights.Limits`, using `&api.Restrictions{}` only when no further restriction applies. A missing or future observation, an expired decision or a failed refresh blocks access. Stale data cannot serve as a fallback.
 - The host still verifies the credential, expiration and MFA on every request. `BindAccess`, `Authorize` and resource policies remain live. Check external roles there directly or include them in the timestamped rights decision. Other caches in those callbacks need their own freshness checks. Keep request-specific checks such as IP and row policies outside the cache.

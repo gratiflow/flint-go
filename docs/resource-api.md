@@ -78,6 +78,16 @@ Choose **Settings → Personal settings → API tokens** to create or revoke you
 
 A guest operation requires an explicit entry in `Guest`. For a public submission form enable only `Create`, supply its allowed fields and omit list and detail. An `Authorization` header always selects authentication. If the host accepts other credentials, set `HasCredentials` to detect their presence, including empty and malformed values. For example, return `len(r.Header.Values("X-API-Key")) > 0`. Check the actual value in `Authenticate` and reject ambiguous sources. Failed authentication cannot fall back to guest access. When Laravel has already identified a user, the verified principal must match that user in both namespace and ID. If configured, `Authorize` also runs for guests. Enforce request limits in the host.
 
+### Try a personal token in Starter
+
+Keep `FLINT_DEMO_API_TOKENS=true` and `FLINT_DEMO_CATALOG=true`. The paths below assume the default panel prefix.
+
+1. Open **Settings → Personal settings → API tokens** at `/admin/settings/api-tokens`. Create a token with **Read catalog** (`catalog:read`), confirm and copy it once.
+2. Send `GET /api/catalog/sellers` with `Authorization: Bearer <token>`. Expect 200. An independent administrator token cannot open the host's `/api/me`.
+3. In project settings, open **Administrator API tokens** (`/admin/settings/admin-api-tokens`) and revoke the token. Repeat the catalog request and expect 401.
+
+**User API tokens** (`/admin/settings/user-api-tokens`) lists host user tokens. **Prune expired** removes expired entries. Only the personal page issues your own token. With `FLINT_INDEPENDENT_AUTH=false`, sign in as a host administrator, issue a Laravel Go personal token with the same scope and revoke it in **User API tokens**. See the [Starter example](../examples/starter/README.md#demo-api-and-personal-access-tokens).
+
 ## Service keys for integrations
 
 Use a service client when an integration needs its own credentials independently of a staff or site account. A client can have several named keys. Each key keeps its ID when its secret changes.
@@ -325,6 +335,98 @@ Configure history on the model and pass the host journal in `api.Config.Journal`
 | `RestoreVersion` | `POST /api/orders/7/-/restore-version` with `{"version":"11","revision":"4","fields":["name"]}` restores only explicitly selected fields. Both history and current write policies apply. |
 
 For managed endpoints, select `operation:field` pairs in **Allowed operations**, or the operation name alone for a fieldless command. Removing the last field blocks access. Registering a new endpoint does not add it to existing managed grants. See [journal and external history tests](../api/history_test.go) and [managed endpoint settings](../api/settings/README.md).
+
+## Record files
+
+Enable each operation separately for an optional `manual` field declared with `fields.File` or `fields.FileFromProfile`. Pass any [shared upload profiles](./files-and-richtext.md#shared-upload-profiles) in `api.Config.UploadProfiles`.
+
+```go
+publication.Endpoints = append(publication.Endpoints,
+    api.Endpoint{Kind: api.FileDownload, Fields: []string{"manual"}},
+    api.Endpoint{Kind: api.FileUpload, Fields: []string{"manual"}},
+    api.Endpoint{Kind: api.FileDelete, Fields: []string{"manual"}},
+)
+```
+
+| Request | Behavior |
+| --- | --- |
+| `GET /api/products/42/-/file-download?field=manual` | Streams the current attachment with `Cache-Control: private, no-store`. Bypasses `Respond`. |
+| `POST /api/products/42/-/file-upload?field=manual` | Send one `multipart/form-data` part named `file`. The multipart profile limits size and detected MIME type. |
+| `DELETE /api/products/42/-/file-delete?field=manual` | Send an empty body to detach an optional file. Further downloads return 404. |
+
+For downloads and uploads configure a private Laravel disk. Local disks must be private, S3 and Cloud disks must omit the public URL, and both disks behind a read-through disk must be private. The host enforces bucket permissions.
+
+Both writes require a revision column and a quoted `If-Match` value such as `"3"`. They return the record ID and new revision. Reload on 409. Each request checks the publication, row and field. The server selects the disk and object key. Database rollback preserves the old reference. The host manages retention and cleanup of stored objects, including replaced, detached and uncommitted uploads. See the [HTTP API tests](../api/files_test.go).
+
+## Import and export CSV or XLSX
+
+Enable either direction independently. On the resource, configure `operations.Import[T]()` or `operations.Export[T]()` with the permitted fields, formats, policy and row and byte limits. For example, publish the following endpoints for a partner whose resource accepts `sku` and `stock` and matches by SKU. Authorize each operation separately in the publication.
+
+```go
+publications[1].Endpoints = append(publications[1].Endpoints,
+    api.Endpoint{Kind: api.ImportPreview, Fields: []string{"sku", "stock"}},
+    api.Endpoint{Kind: api.ImportApply, Fields: []string{"sku", "stock"}},
+    api.Endpoint{Kind: api.Export, Fields: []string{"sku", "stock"}},
+)
+```
+
+Preview alone issues no confirmation. To enable writes, publish both import endpoints with the same field set. Include every match key and required input. Enable `AllowApply()` and the intended create or update operations on the importer. Use a unique database constraint for the match key within its scope, revisions, resource history and `api.Config.Journal`. Run the journal migrations and `operations.ImportMigrations("")` on the model's writer, including the default connection. The latter uses the `flint_` prefix. Keep the application's signing key stable across instances.
+
+1. POST `multipart/form-data` to `/api/partner/products/-/import-preview` with one `file`, `format` (`csv` or `xlsx`) and optional `mapping` such as `{"sku":1,"stock":2}`. Column numbers start at one. Omitting the mapping enables header matching. The response includes the effective mapping and counts. `ready` describes the mapping. Only a clean, complete preview can return `confirmation`.
+2. POST the same file, format, mapping and `confirmation` to `/-/import-apply` under the same publication. The first write must start within 15 minutes. On a lost response repeat that request to retrieve the committed counts for up to 24 hours. A changed plan requires another preview. Retries recheck access.
+3. POST `{"format":"xlsx","fields":["sku","stock"]}` as JSON to `/-/export` under that publication. Omit `fields` for all permitted export columns. The file covers the scoped collection independently of pagination. Keep row policies free of database queries while the export cursor is open. The generated download bypasses `Respond` and the buffered-response hook `AfterSuccess`.
+
+Imports require a verified `Identity.CredentialID` or, for an explicitly enabled guest, a trusted `Publication.GuestID` callback. Confirmations bind the source, mapping, database, publication, resource and caller, including the application and credential. The API omits cell values and validation messages from import responses. See the [HTTP tests](../api/transfer_test.go).
+
+## Background operations
+
+Use a named job for work on a revisioned record. The host supplies the computation and the identity resolver. Synchronous routes work without `api.Jobs`, a queue, a worker or any job tables. This example uses an existing order publication and `laravel.Options`. Import [api/jobstore](../api/jobstore/README.md) for the optional Laravel Go SQL adapter.
+
+```go
+store, err := jobstore.New("order_jobs")
+if err != nil {
+    return err
+}
+options.Migrations = append(options.Migrations, store.Migration())
+cfg.Jobs = &api.Jobs{
+    Store: store, Version: "orders-v1",
+    Restore: restoreOwner,
+}
+publication.Endpoints = append(publication.Endpoints,
+    api.Endpoint{
+        Kind: api.JobStart, Key: "summary", Fields: []string{"name"},
+        Handle: func(ctx context.Context, row api.Record) (map[string]any, error) {
+            return summarize(ctx, row.JobID, row.Values)
+        },
+    },
+    api.Endpoint{Kind: api.JobStatus, Key: "summary"},
+    api.Endpoint{Kind: api.JobResult, Key: "summary", Fields: []string{"name"}},
+)
+cfg.Publications = append(cfg.Publications, publication)
+server, err := api.New(cfg)
+if err != nil {
+    return err
+}
+options.Packages = append(options.Packages, server)
+```
+
+Implement `restoreOwner(ctx context.Context, owner api.JobOwner) (api.Identity, error)` using the host's current credential and account directory. Verify the credential ID, expiry, revocation, subject, application and current scopes. A stored ID alone never proves access. An installation that only stores token hashes needs a server-side lookup by a nonsecret reference supplied at issuance. Never enqueue a bearer token. Use `api.Current` in resource policies, including in workers, which have no HTTP session.
+
+Declare each route and check its exact operation name in `Authorize`. Status and result routes require the matching start declaration. Rechecking the start permission prevents someone who lost it from reading old results.
+
+| Request | Response |
+| --- | --- |
+| `POST /api/orders/7/-/job-start.summary` with `{"revision":"4"}` | HTTP 202 and a receipt with `id` and `status`. |
+| `GET /api/orders/7/-/job-status.summary/{job}` | One of `queued`, `running`, `succeeded`, `failed` or `denied`. |
+| `GET /api/orders/7/-/job-result.summary/{job}` | The projected `data` and revision after success. A pending or failed result returns 409. |
+
+The callback receives visible field values and returns a nonempty subset of their keys, up to 1 MiB of JSON. Only declared result fields are returned. Never place sensitive data under a public key. Flint checks the publication, job version, record, revision, owner, application, credential and **every original input field** at execution and retrieval. A changed input invalidates the job even at the same revision. If IDs can be reused, set `Jobs.Binding` to return a stable, unique tenant and record generation for the authorized row. A new generation must have a different binding even when all fields match.
+
+For guest jobs and imports, declare the relevant `Guest` operations and supply `Publication.GuestID` from a verified visitor session. The resolver runs on every guest route in this publication. Reject missing or untrusted sessions and publish anonymous lists separately. Use `api.Visitor(ctx)` to scope rows. For a guest job, revalidate the publication-specific digest in `owner.GuestID` and return an empty identity. Use a new `Jobs.Version` when changing identity rules or replacing a handler. Disabling the routes leaves stored data intact.
+
+Register the same package, migrations, application key and durable Laravel queue in both processes. For the database driver, install Laravel's queue tables with `queue.CreateTables` if the host has not already done so. Run `queue:work`. Do not override the configured connection with a discard driver. Laravel reports discarded messages as sent. Monitor pending jobs and worker health. Alternatively supply `Jobs.Dispatch` and have the consumer call `server.RunJob(ctx, id)` in a clean application context outside a transaction. A custom `api.JobStore` can replace SQL. Register one built-in queue handler per application.
+
+The receipt confirms durable storage. Only the ID is sent to the queue. Schedule `server.RedispatchJobs(ctx, 100)` to recover from dispatch failures and expired leases. Repeated delivery is possible. Use `row.JobID` for idempotent effects. The worker deadline is five minutes and the lease lasts six minutes. A failed callback ends the attempt with `failed`. A failed access check records `denied`. The host controls retention. See the [worker restart test](../api/jobs_process_test.go) and [access and recovery tests](../api/jobs_test.go).
 
 ## Manage publications from the panel
 

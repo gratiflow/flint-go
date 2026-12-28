@@ -163,22 +163,22 @@ ImportOptions declares one resource's allowed inputs, matching rules and policy.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`AllowApply`](../../internal/laravelmodel/import.go#L140) | `AllowApply() *ImportOptions[T]` AllowApply opts into confirmed, transactional writes. The model must have revisions, history and database uniqueness for the declared match key. |
-| [`AllowCreate`](../../internal/laravelmodel/import.go#L127) | `AllowCreate() *ImportOptions[T]` AllowCreate permits predicting a create when there is no match. |
-| [`AllowQueue`](../../internal/laravelmodel/import.go#L147) | `AllowQueue() *ImportOptions[T]` AllowQueue enables background previews and, with AllowApply, confirmed writes. Separate writers need the execution table from ImportMigrations. |
-| [`AllowUpdate`](../../internal/laravelmodel/import.go#L133) | `AllowUpdate() *ImportOptions[T]` AllowUpdate permits predicting an update for a single authorized match. |
-| [`Authorize`](../../internal/laravelmodel/import.go#L166) | `Authorize(policy func(context.Context) error) *ImportOptions[T]` Authorize adds a host policy. This is required when Access is absent. |
-| [`CreateMatchField`](../../internal/laravelmodel/import.go#L154) | `CreateMatchField(key string, column string) *ImportOptions[T]` CreateMatchField initializes the nullable text column underlying a read-only MatchField projection on creation only. It never enables general form writes. |
-| [`DecimalMoney`](../../internal/laravelmodel/import.go#L89) | `DecimalMoney(keys ...string) *ImportOptions[T]` DecimalMoney opts the listed minor-unit currency integer fields into exact decimal parsing (for example "1250.50" -&#62; 125050) during spreadsheet import. |
-| [`Fields`](../../internal/laravelmodel/import.go#L82) | `Fields(keys ...string) *ImportOptions[T]` Fields declares required public input keys in display order. |
-| [`Formats`](../../internal/laravelmodel/import.go#L160) | `Formats(formats ...excel.Format) *ImportOptions[T]` Formats restricts the input formats. The default accepts CSV and XLSX. |
-| [`Limits`](../../internal/laravelmodel/import.go#L172) | `Limits(rows int, size int64) *ImportOptions[T]` Limits sets the maximum number of data rows and encoded file bytes. |
-| [`MatchBy`](../../internal/laravelmodel/import.go#L107) | `MatchBy(keys ...string) *ImportOptions[T]` MatchBy identifies one existing record by the combined values of these keys. |
-| [`MatchField`](../../internal/laravelmodel/import.go#L95) | `MatchField(key string, projection string) *ImportOptions[T]` MatchField binds a match-only key to a readable has&#95;one text projection. |
-| [`MaxLength`](../../internal/laravelmodel/import.go#L119) | `MaxLength(chars int, keys ...string) *ImportOptions[T]` MaxLength limits one or more text inputs by character count after normalization. |
-| [`Observe`](../../internal/laravelmodel/import.go#L76) | `Observe(observer telemetry.ImportObserver) *ImportOptions[T]` Observe measures reads, batch validation and writes for this import. |
-| [`ResolveBy`](../../internal/laravelmodel/import.go#L101) | `ResolveBy(key string, target string, field string) *ImportOptions[T]` ResolveBy looks up an explicit belongs-to field by an exact, readable text field of the target resource. |
-| [`Unique`](../../internal/laravelmodel/import.go#L113) | `Unique(keys ...string) *ImportOptions[T]` Unique requires each listed field to be individually unique, including records in the trash. |
+| [`AllowApply`](../../internal/laravelmodel/import.go#L141) | `AllowApply() *ImportOptions[T]` AllowApply opts into confirmed, transactional writes. The model must have revisions, history and database uniqueness for the declared match key. |
+| [`AllowCreate`](../../internal/laravelmodel/import.go#L128) | `AllowCreate() *ImportOptions[T]` AllowCreate permits predicting a create when there is no match. |
+| [`AllowQueue`](../../internal/laravelmodel/import.go#L148) | `AllowQueue() *ImportOptions[T]` AllowQueue enables background previews and, with AllowApply, confirmed writes. Separate writers need the execution table from ImportMigrations. |
+| [`AllowUpdate`](../../internal/laravelmodel/import.go#L134) | `AllowUpdate() *ImportOptions[T]` AllowUpdate permits predicting an update for a single authorized match. |
+| [`Authorize`](../../internal/laravelmodel/import.go#L167) | `Authorize(policy func(context.Context) error) *ImportOptions[T]` Authorize adds a host policy. This is required when Access is absent. |
+| [`CreateMatchField`](../../internal/laravelmodel/import.go#L155) | `CreateMatchField(key string, column string) *ImportOptions[T]` CreateMatchField initializes the nullable text column underlying a read-only MatchField projection on creation only. It never enables general form writes. |
+| [`DecimalMoney`](../../internal/laravelmodel/import.go#L90) | `DecimalMoney(keys ...string) *ImportOptions[T]` DecimalMoney opts the listed minor-unit currency integer fields into exact decimal parsing (for example "1250.50" -&#62; 125050) during spreadsheet import. |
+| [`Fields`](../../internal/laravelmodel/import.go#L83) | `Fields(keys ...string) *ImportOptions[T]` Fields declares required public input keys in display order. |
+| [`Formats`](../../internal/laravelmodel/import.go#L161) | `Formats(formats ...excel.Format) *ImportOptions[T]` Formats restricts the input formats. The default accepts CSV and XLSX. |
+| [`Limits`](../../internal/laravelmodel/import.go#L173) | `Limits(rows int, size int64) *ImportOptions[T]` Limits sets the maximum number of data rows and encoded file bytes. |
+| [`MatchBy`](../../internal/laravelmodel/import.go#L108) | `MatchBy(keys ...string) *ImportOptions[T]` MatchBy identifies one existing record by the combined values of these keys. |
+| [`MatchField`](../../internal/laravelmodel/import.go#L96) | `MatchField(key string, projection string) *ImportOptions[T]` MatchField binds a match-only key to a readable has&#95;one text projection. |
+| [`MaxLength`](../../internal/laravelmodel/import.go#L120) | `MaxLength(chars int, keys ...string) *ImportOptions[T]` MaxLength limits one or more text inputs by character count after normalization. |
+| [`Observe`](../../internal/laravelmodel/import.go#L77) | `Observe(observer telemetry.ImportObserver) *ImportOptions[T]` Observe measures reads, batch validation and writes for this import. |
+| [`ResolveBy`](../../internal/laravelmodel/import.go#L102) | `ResolveBy(key string, target string, field string) *ImportOptions[T]` ResolveBy looks up an explicit belongs-to field by an exact, readable text field of the target resource. |
+| [`Unique`](../../internal/laravelmodel/import.go#L114) | `Unique(keys ...string) *ImportOptions[T]` Unique requires each listed field to be individually unique, including records in the trash. |
 
 ### ImportPreview
 

@@ -38,6 +38,16 @@ in managed publications and enroll a new credential if a caller needs more
 access. Existing grants keep their ceilings. External history sources must
 respect `Query.Limit` and return the requested version ID from `Find`.
 
+Use private storage for uploads and downloads, and a revision column for
+uploads and detachments. Before
+enabling import writes, migrate the journal and import receipts on the model's
+writer and review relation lookup permissions. Guest imports and jobs require
+a trusted `Publication.GuestID`. Only background operations need a worker.
+If using `api/jobstore`, register its migration, share the application key
+and configure the same durable queue in both processes. Custom authorization
+caches must bypass stored decisions when `api.RequiresFreshDecision(ctx)`
+is true. See [background operations](resource-api.md#background-operations).
+
 ## Record the running version
 
 Run these checks in your application module and store the output alongside your

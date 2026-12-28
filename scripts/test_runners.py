@@ -273,6 +273,7 @@ test "$2" != "$FAIL_TARGET"
             CORE,
             CORE + '/datagrid',
             CORE + '/api/delegation/internal/sqltest',
+            CORE + '/api/jobstore/internal/sqltest',
             CORE + '/api/servicekeys/internal/sqltest',
             CORE + '/e2etest',
             CORE + '/internal/adminauth',
