@@ -289,6 +289,7 @@ test "$2" != "$FAIL_TARGET"
             CORE + '/api/delegation/internal/sqltest',
             CORE + '/api/jobstore/internal/sqltest',
             CORE + '/api/servicekeys/internal/sqltest',
+            CORE + '/api/settings/internal/sqltest',
             CORE + '/e2etest',
             CORE + '/internal/adminauth',
             CORE + '/internal/rbacsql',

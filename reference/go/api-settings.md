@@ -50,7 +50,7 @@ Manager holds immutable Go ceilings. It never caches a stored decision.
 | [`Resource`](../../api/settings/settings.go#L174) | `Resource() flint.Registration` Resource registers the optional api-publications CRUD screen. Only previously seeded rows can be edited. |
 | [`RevokeGrant`](../../api/settings/grants.go#L50) | `RevokeGrant(ctx context.Context, name string, identity api.Identity) error` RevokeGrant permanently invalidates this credential for one publication. A new issuance needs a different credential ID. |
 | [`Seed`](../../api/settings/store.go#L80) | `Seed(ctx context.Context) error` Seed initializes new managed publications to the explicitly declared ceiling. Running it again preserves disabled state and all edits. |
-| [`Settings`](../../api/settings/store.go#L136) | `Settings(ctx context.Context, name string) (*api.Restrictions, error)` Settings is an api.Config.Settings callback. Missing managed rows and unavailable storage fail closed. A code-only publication has no SQL lookup. |
+| [`Settings`](../../api/settings/store.go#L140) | `Settings(ctx context.Context, name string) (*api.Restrictions, error)` Settings is an api.Config.Settings callback. Missing managed rows and unavailable storage fail closed. A code-only publication has no SQL lookup. |
 | [`Update`](../../api/settings/settings.go#L185) | `Update(ctx context.Context, name string, cmd resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the same scope, field checks and revision guard as the panel. |
 
 ## Constants

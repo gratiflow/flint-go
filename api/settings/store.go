@@ -81,7 +81,9 @@ func (m *Manager) Seed(ctx context.Context) error {
 	if !accesscheck.AllowsMutation(ctx) {
 		return resource.ErrForbidden
 	}
-	return db.Transaction(ctx, func(tx context.Context) error {
+	// Concurrent first boots can deadlock when InnoDB scans a small table
+	// for validation. Retry only transient lock failures, as a whole transaction.
+	return db.TransactionWithAttempts(db.Writer(ctx), 3, func(tx context.Context) error {
 		// Each row binds 14 parameters. Keep even a full batch below 999.
 		for names := range slices.Chunk(m.managedNames(), 64) {
 			if err := m.seedBatch(tx, names); err != nil {
@@ -111,7 +113,9 @@ func (m *Manager) seedBatch(ctx context.Context, names []string) error {
 		return err
 	}
 	// An ignored insert does not prove a matching, readable row exists.
-	rows, err := table.WhereIn("id", ids).Get[row[defaultPrefix]](db.Writer(ctx))
+	// A locking read sees concurrent commits even if a previous batch
+	// established a repeatable-read snapshot. Validation only needs a shared lock.
+	rows, err := table.WhereIn("id", ids).SharedLock().Get[row[defaultPrefix]](db.Writer(ctx))
 	if err != nil {
 		return err
 	}
