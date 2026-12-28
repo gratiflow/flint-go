@@ -33,7 +33,7 @@ run the following commands. If you already followed [Installation](installation.
 keep your application, key and account and [add the table](#add-the-posts-table).
 
 ```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git newsroom
+git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git newsroom
 cd newsroom
 cp .env.example .env
 ```
@@ -43,15 +43,13 @@ with `sqlite.Driver` added in `bootstrap/app.go` as shown in
 [Installation](installation.md#new-project-without-a-site-login)) or an empty
 PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
 `SESSION_DRIVER=database`, generate the application key once and install Flint
-and its prebuilt client assets. These commands use the published RC.1 with
-Laravel Go `v0.5.0`. After RC.2 is published, use the [matching template and
-module versions](installation.md#new-project-without-a-site-login) for RC.2.
+and its prebuilt client assets. Use Flint `v1.0.0-rc.2` with Laravel Go `v0.7.0`.
 
 ```sh
 go mod tidy
 go run . key:generate
-go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
 ```
 
 Replace `main.go` with this entry point.

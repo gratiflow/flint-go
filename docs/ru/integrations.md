@@ -21,16 +21,20 @@ API, протокол TUS или SDK сторонних сервисов. Все
 ## Установка согласованных версий
 
 Устанавливайте ядро, ассеты и только нужные адаптеры из одного канала релизов
-(предрелизный кандидат `v1.0.0-rc.1` для `flint-go` и `flint-go-assets`,
-`v0.1.0-rc.1` для всех адаптеров):
+(предрелизный кандидат `v1.0.0-rc.2` для `flint-go` и `flint-go-assets`,
+`v0.1.0-rc.2` для всех адаптеров). В примере подключены OIDC и Locks.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.1
-go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.1
-go mod tidy
+go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.2
+go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.2
 ```
+
+Добавьте импорты нужных пакетов в приложение и только потом выполните
+`go mod tidy`. Проверьте версии командой `go list -m all`.
+В [стартере](../../examples/starter/go.mod) используются временные версии
+и локальные директивы `replace`. В приложении укажите опубликованные версии.
 
 ## Границы и безопасность адаптеров
 
@@ -44,4 +48,5 @@ go mod tidy
   БД, подключения и учётные данные провайдеров.
 
 Подробные инструкции по каждому адаптеру см. в [Integrations (EN)](../integrations.md)
-и файлах `README.md` внутри каталогов `integrations/*`.
+и файлах `README.md` внутри каталогов `integrations/*`. Если в примерах
+из README указана более ранняя версия, используйте версию с этой страницы.

@@ -1,7 +1,7 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.1` (pre-release candidate on Go 1.27.5 and
-Laravel Go `v0.5.0`). Record your running versions and take a verified database
+These steps target Flint `v1.0.0-rc.2` (pre-release candidate on Go 1.27.5 and
+Laravel Go `v0.7.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
 > **Version alignment (`v1.0.0-rc.1` and `v1.0.0-rc.2`):**
@@ -17,8 +17,8 @@ backup before modifying dependencies.
 
 | Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
-| Published RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Previous RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
+| Current RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
 ## Optional Resource API modules
 
@@ -138,8 +138,8 @@ MCP packages have distinct roles:
 
 - `github.com/gratiflow/flint-go/mcp` (part of the core module) holds the public
   projection, proposal and developer-metadata types (`mcp.Developer*`).
-- `github.com/gratiflow/flint-go/integrations/mcp` (separate optional adapter at
-  `v0.1.0-rc.1`) provides the stdio and Remote OAuth 2.1 MCP server module
+- `github.com/gratiflow/flint-go/integrations/mcp` is an optional adapter.
+  It provides the stdio and Remote OAuth 2.1 MCP server module
   (`flintmcp.New`, `flintmcp.Remote`, `flint:mcp`).
 
 Call `*flint.Panel` operations through its seven sub-facades (`Records()`,
@@ -235,17 +235,14 @@ the full command list and breaking-change migration notes.
 
 ## Update the Go modules
 
-1. The commands below install published RC.1. To upgrade to RC.2 after
-   publication, use `@v0.7.0` for Laravel Go and `@v1.0.0-rc.2` for both Flint
-   modules.
+1. Install Laravel Go and both Flint modules together.
    ```sh
-   go get go.laravel.com@v0.5.0
-   go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+   go get go.laravel.com@v0.7.0
+   go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
    ```
 2. Update the [optional adapters](integrations.md#install-matching-versions)
-   your application uses to `v0.1.0-rc.1` for RC.1 or `v0.1.0-rc.2` for RC.2
-   after publication. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   your application uses to `v0.1.0-rc.2`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
    migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -284,14 +281,13 @@ from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.1
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.1`.
-Once RC.2 is published and installed, use `@gratiflow/flint-react@1.0.0-rc.2`
-or `@gratiflow/flint-vue@1.0.0-rc.2`. If you import a components package
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.2`.
+If you import a components package
 directly, pin it to the same version.
 
 Keep your `vite.config.ts` and custom pages, fields and widgets. You can enable

@@ -1,7 +1,7 @@
 # Обновление Flint
 
 Инструкция описывает обновление приложения до предрелизного кандидата Flint
-`v1.0.0-rc.1` и Laravel Go `v0.5.0`. Перед обновлением сделайте резервную копию
+`v1.0.0-rc.2` и Laravel Go `v0.7.0`. Перед обновлением сделайте резервную копию
 базы данных и зафиксируйте текущие версии зависимостей.
 
 > **Согласованность версий (`v1.0.0-rc.1` и `v1.0.0-rc.2`):**
@@ -17,8 +17,8 @@
 
 | Канал | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
-| Опубликованный RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Готовящийся RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Предыдущий RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
+| Текущий RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
 ## Подключаемые модули API
 
@@ -94,18 +94,16 @@ go run . flint:upgrade --json
 
 ## 2. Обновите Go-модули
 
-Команды ниже устанавливают опубликованный RC.1. При переходе на RC.2 после
-его публикации укажите `@v0.7.0` для Laravel Go и `@v1.0.0-rc.2` для обоих
-модулей Flint.
+Обновите Laravel Go и оба модуля Flint.
 
 ```sh
-go get go.laravel.com@v0.5.0
-go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go get go.laravel.com@v0.7.0
+go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
 ```
 
 Обновите [подключённые адаптеры](integrations.md#установка-согласованных-версий)
-до `v0.1.0-rc.1` для RC.1 или до `v0.1.0-rc.2` для RC.2 после публикации.
+до `v0.1.0-rc.2`.
 Затем проверьте зависимости и убедитесь, что в `go.mod` нет локальных замен
 `replace` для Flint.
 
@@ -145,7 +143,7 @@ go mod verify
 - **Единый `flint.Resource[T]` и разделение MCP:** опции модели
   задаются прямо в `flint.Resource[T]` (без `ModelOptions`). Пакет `github.com/gratiflow/flint-go/mcp`
   содержит публичные проекции, контракты и типы `mcp.Developer*`, а
-  `github.com/gratiflow/flint-go/integrations/mcp` (`v0.1.0-rc.1`) — опциональный
+  `github.com/gratiflow/flint-go/integrations/mcp` — опциональный
   stdio/Remote OAuth 2.1 сервер.
 - **Семь подфасадов `*flint.Panel`:** используйте `panel.Records()`,
   `panel.Access()`, `panel.Auth()`, `panel.Operations()`, `panel.Appearance()`,
@@ -217,14 +215,13 @@ import { createWriteState, type WriteEngine } from '@gratiflow/flint-react/contr
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.1
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.1`.
-После публикации и установки RC.2 выберите `@gratiflow/flint-react@1.0.0-rc.2`
-или `@gratiflow/flint-vue@1.0.0-rc.2`. Если вы напрямую используете пакет
+Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.2`.
+Если вы напрямую используете пакет
 компонентов, зафиксируйте ту же версию для него.
 
 Новые клиентские каталоги поддерживают `npm run dev` (Vite HMR в `APP_ENV=local`) и

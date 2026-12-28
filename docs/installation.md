@@ -1,13 +1,12 @@
 # Installation
 
-The installation commands use published Flint `v1.0.0-rc.1` with Laravel Go
-`v0.5.0`. The [source preview](#try-flint-locally) on `main` uses Laravel Go
-`v0.7.0` for the upcoming [RC.2](upgrading.md).
+Use Flint `v1.0.0-rc.2` with Laravel Go `v0.7.0`. If you already run Flint,
+follow the [upgrade guide](upgrading.md).
 
 | Component | Tested version |
 | --- | --- |
 | Go | `1.27.5` |
-| Laravel Go (`go.laravel.com`) | `v0.5.0` |
+| Laravel Go (`go.laravel.com`) | `v0.7.0` |
 | Node.js (for custom clients) | `24` |
 | Vite (for custom clients) | `8` (`^8.0.0`) |
 
@@ -38,7 +37,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-You can also pass `--branch v1.0.0-rc.1` to `git clone` to check out the published RC.1 tag.
+You can also pass `--branch v1.0.0-rc.2` to `git clone` to check out the published RC.2 tag.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -64,23 +63,10 @@ to keep your current authentication and sessions.
 
 ### New project without a site login
 
-For this 5-minute SQLite walkthrough, choose **one** template. For published
-RC.1, clone [Laravel Go v0.5.0](https://github.com/laravel/go/tree/v0.5.0).
-
-```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/laravel/go.git shop
-```
-
-For RC.2 after publication, use [Laravel Go v0.7.0](https://github.com/laravel/go/tree/v0.7.0).
-This is also the template used by `make test-first-login` on `main`.
+Start this 5-minute SQLite walkthrough with the [Laravel Go v0.7.0 template](https://github.com/laravel/go/tree/v0.7.0).
 
 ```sh
 git clone --branch v0.7.0 --depth 1 https://github.com/laravel/go.git shop
-```
-
-Continue with the selected template.
-
-```sh
 cd shop
 cp .env.example .env
 ```
@@ -118,19 +104,17 @@ go run . key:generate
 
 #### Install the Go module
 
-The commands below install RC.1 with prebuilt React and Vue assets on Laravel
-Go `v0.5.0`. For Laravel Go `v0.7.0`, use `@v1.0.0-rc.2` in **both** commands
-once RC.2 is published. Until then, [preview the source checkout](#try-flint-locally).
+Install Flint and its prebuilt React and Vue clients at the same version.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.1
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.1
+go get github.com/gratiflow/flint-go@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-For RC.1, expect `github.com/gratiflow/flint-go v1.0.0-rc.1` and
-`go.laravel.com v0.5.0`. Install only the [optional adapters](integrations.md#install-matching-versions)
-you need, at `v0.1.0-rc.1` for RC.1 or `v0.1.0-rc.2` after RC.2 is published.
+Expect `github.com/gratiflow/flint-go v1.0.0-rc.2` and
+`go.laravel.com v0.7.0`. Install only the [optional adapters](integrations.md#install-matching-versions)
+you need, at `v0.1.0-rc.2`.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -253,11 +237,18 @@ Next, [add your first section](host-application.md#declare-a-section-once) or
 
 ### Reproduce the first login
 
-With Docker and Playwright installed, run `make docs-test-install` from the
-Flint `v1.0.0-rc.1` checkout to test the published version with a fresh Laravel
-Go template and an empty module cache. On `main`, run `make test-first-login`
-to test the current commit with Laravel Go `v0.7.0` via a local file proxy
-without `replace`.
+To verify the published version in a fresh Laravel Go application with an
+empty module cache, start Docker and run these commands from the root of
+the Flint checkout that contains this guide.
+
+```sh
+make deps ui-build browser-install
+docker pull postgres:17-alpine
+make docs-test-install
+```
+
+To test the checked-out commit via a local file proxy without `replace`,
+use `make test-first-login` for the last step.
 
 ## Choose how to extend the panel
 
@@ -306,14 +297,12 @@ page or capability, update your npm SDK package and rebuild:
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.1
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.1`.
-Once RC.2 is published and installed, pin `@gratiflow/flint-react@1.0.0-rc.2`
-or `@gratiflow/flint-vue@1.0.0-rc.2` to match the Go module.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.2`.
 Deploy the complete `dist` directory alongside the matching Go binary. Inspect
 `info` in
 `go run . flint:doctor --json` (`goModuleVersion`, `sdkVersion`,
