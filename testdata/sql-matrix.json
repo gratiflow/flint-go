@@ -1,0 +1,126 @@
+{
+  "api/delegation/internal/sqltest": {
+    "TestDelegationSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "api/jobstore/internal/sqltest": {
+    "TestJobStoreSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "api/servicekeys/internal/sqltest": {
+    "TestServiceKeysDeliverySQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestServiceKeysSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "api/settings/internal/sqltest": {
+    "TestSeedConcurrentMySQL": {"local": [], "external": {"": []}}
+  },
+  "datagrid/laravel": {
+    "TestModelSourceScopesBeforeFilteringAndPaging": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "e2etest": {
+    "TestAdministratorDirectoryDatabases": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestAdministratorInvitationHTTP": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestBackgroundOperations": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestDoctorStrictIndependentLogin": {"local": ["sqlite"], "external": {"mysql": ["FLINT_TEST_DOCTOR_MYSQL_URL"], "postgres": ["FLINT_TEST_DOCTOR_POSTGRES_URL"]}},
+    "TestDormantPermissionsSurviveRoleEdit": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestFileUploadSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestInboxStorage": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestIndependentProfileEditor": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestIndependentTokenImportWithPanelPrefix": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestLocalSessionDeadlines": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestMCPAccess": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestMCPProposals": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestMCPQueueAccountRace": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestNotificationPreferenceStorage": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestProjectAppearanceSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestQueueJobControl": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestQueueMonitorDatabases": {"local": [], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestQueuedBusinessImport": {"local": ["SQLITE"], "external": {"MYSQL": [], "POSTGRES": [], "SQLITE_MYSQL": ["FLINT_TEST_IMPORT_MIXED_MYSQL_URL"], "SQLITE_POSTGRES": ["FLINT_TEST_IMPORT_MIXED_POSTGRES_URL"]}},
+    "TestQueuedImportExplicitPanelPool": {"local": ["SQLITE"], "external": {"MYSQL": ["FLINT_TEST_IMPORT_SHARED_MYSQL_URL"], "POSTGRES": ["FLINT_TEST_IMPORT_SHARED_POSTGRES_URL"]}},
+    "TestRelationsTagsSoftDeleteSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRemoteMCPGrant": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRemoteMCPMixedBudget": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRemoteMCPProposals": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRemoteMCPReadOnlyStdio": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestResourceAPIIndependentTokensSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestResourceConnectionDeleteRestore": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestResourceConnectionHistory": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestResourceConnectionImport": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRichTextSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestRolePreviewRetainsViewerRecordScopeAndBlocksCRUDWrites": {"local": ["sqlite"], "external": {"mysql": ["FLINT_TEST_PREVIEW_MYSQL_URL"], "postgres": ["FLINT_TEST_PREVIEW_POSTGRES_URL"]}},
+    "TestSocialCallbackSupersededDuringExchange": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestTypedAccessRoleOperations": {"local": ["sqlite"], "external": {"mysql": ["FLINT_TEST_ROLE_API_MYSQL_URL"], "postgres": ["FLINT_TEST_ROLE_API_POSTGRES_URL"]}},
+    "TestWorkflowMonitorHTTP": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestWorkflowMonitorSummary": {"local": ["SQLite"], "external": {"MySQL": ["FLINT_TEST_WORKFLOW_SUMMARY_MYSQL_URL"], "PostgreSQL": ["FLINT_TEST_WORKFLOW_SUMMARY_POSTGRES_URL"]}},
+    "TestWorkspacePreferencesSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "examples/laravel-resource": {
+    "TestResourceNameSearchDatabases": {"local": [], "external": {"MYSQL": ["FLINT_TEST_RESOURCE_EXAMPLE_MYSQL_URL"], "POSTGRES": ["FLINT_TEST_RESOURCE_EXAMPLE_POSTGRES_URL"]}}
+  },
+  "integrations/analytics": {
+    "TestReportSQL": {"local": [], "external": {"MYSQL": [], "POSTGRES": []}}
+  },
+  "integrations/authhub": {
+    "TestProviderStoreMigrations": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "integrations/locks": {
+    "TestLaravelRedisCoordinatesApplications": {"local": [], "external": {"": ["FLINT_TEST_LOCKS_REDIS_URL"]}}
+  },
+  "integrations/notifyhub": {
+    "TestNativeQueueWorker": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "internal/adminauth": {
+    "TestConcurrentEmailConfirmationProtectsUniqueAddress": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestConcurrentSSOLinksHaveOneOwner": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestConcurrentTOTPConsumeAndAtomicOwnerRecovery": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestEmailReauthenticationExhaustionKeepsAccountUnchanged": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestNativeAuthMailLifecycle": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestOutboxActiveIndexesUseInstallationPrefix": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestPruneExpiredProofsBoundsEachBatch": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestSSOLinkIdentityIndexMigration": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestSSOProviderMigration": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestStaleRehashCannotOverwriteAccount": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestStoredRecoveryCodesWorkWhenEmailFactorDeliveryDisabled": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestVerificationMigrationAndModes": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "internal/importing": {
+    "TestExecutionRecovery": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "internal/laravelmodel": {
+    "TestActionDescriptorDatabases": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestBackgroundImportCompletionAndReadOnlyReport": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestBatchEditDatabasesConcurrentOverlapAndSingleQueryPreview": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestConcurrentSections": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestConnectedRelationSnapshot": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestExportFilteredOrders": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestExportInvalidPostgresUUIDPreservesTransaction": {"local": [], "external": {"": []}},
+    "TestExportMatchesExactStringKeys": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestExportPostgresNarrowIDPreservesTransaction": {"local": [], "external": {"": []}},
+    "TestFieldMapWriters": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestGalleryReorderCoverConflictAndUniqueConstraint": {"local": ["app", "business/sqlite"], "external": {"business/mysql": [], "business/postgres": []}},
+    "TestHistoryCreateTrashRestoreAndScopeMove": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestImportUniqueMySQLAndMariaDBColumnEquality": {"local": [], "external": {"": []}},
+    "TestImportUniquePostgresColumnEquality": {"local": [], "external": {"": []}},
+    "TestInitialStringChoiceIgnoresInvalidPostgresUUID": {"local": [], "external": {"": []}},
+    "TestManySelectionInvalidPostgresUUIDPreservesTransaction": {"local": [], "external": {"": []}},
+    "TestPostgresBulkUpdateIDOverflow": {"local": [], "external": {"": []}},
+    "TestPostgresLookupOverflowAndOptionalUniqueField": {"local": [], "external": {"": []}},
+    "TestProposalInvalidPostgresUUID": {"local": [], "external": {"": []}},
+    "TestRecordDetailInvalidPostgresUUIDPreservesTransaction": {"local": [], "external": {"": []}},
+    "TestUpdateUsesDecodedFieldValues": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "internal/rbacredis": {
+    "TestRedisFanoutBetweenProcesses": {"local": [], "external": {"": ["FLINT_TEST_REDIS_SOCKET"]}}
+  },
+  "internal/rbacsql": {
+    "TestAdminSetupAndOwnerInvariant": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestAdminTrashPreservesMembershipAndFencesAdmission": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestSnapshotUsesPrimary": {"local": [], "external": {"": ["FLINT_TEST_RBAC_PRIMARY_URL", "FLINT_TEST_RBAC_STALE_URL"]}},
+    "TestStore": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "otp": {
+    "TestConcurrentConsumeAppliesOneHostOperation": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  },
+  "workflows/admininvite": {
+    "TestInvitationRunsOnLaravelWorkers": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+  }
+}

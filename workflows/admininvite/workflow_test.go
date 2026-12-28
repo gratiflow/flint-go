@@ -5,17 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/schema"
@@ -79,32 +74,6 @@ func createFixtureTables(ctx context.Context) error {
 		table.String("dedupe_key").Primary()
 		table.String("invite_id")
 	})
-}
-
-func TestInvitationRunsOnLaravelWorkers(t *testing.T) {
-	if testing.Short() {
-		t.Skip("full suite")
-	}
-	fixtures := []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{"sqlite", "", sqlite.Driver},
-		{"postgres", "FLINT_TEST_INVITE_WORKFLOW_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_INVITE_WORKFLOW_MYSQL_URL", mysql.Driver},
-	}
-	for _, fixture := range fixtures {
-		t.Run(fixture.name, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "invitations.sqlite")
-			if fixture.env != "" {
-				dsn = os.Getenv(fixture.env)
-				if dsn == "" {
-					t.Skip("set " + fixture.env + " to a disposable empty database")
-				}
-			}
-			exerciseInvitation(t, dsn, fixture.driver)
-		})
-	}
 }
 
 func exerciseInvitation(t *testing.T, dsn string, driver db.Driver) {

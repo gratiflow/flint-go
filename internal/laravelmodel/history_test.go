@@ -370,10 +370,6 @@ func TestHistoryRelationsWriteEventsWithoutVersions(t *testing.T) {
 	}
 }
 
-func TestHistoryCreateTrashRestoreAndScopeMove(t *testing.T) {
-	resourceDatabases(t, checkHistoryTransitions)
-}
-
 func checkHistoryTransitions(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{driver}}, laraveltest.Env(map[string]string{

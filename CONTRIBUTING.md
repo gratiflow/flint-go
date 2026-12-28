@@ -107,6 +107,21 @@ requires an explicit local command on macOS.
   Keep pure Starter logic in a package below the executable. The executable,
   E2E, benchmarks and application demos run in the full suite. The full
   commands use fresh Go tests without the fast build tag.
+- Put tests requiring PostgreSQL, MySQL or Redis in neighboring
+  `*_sql_integration_test.go` files. In a table with multiple dialects,
+  call `t.Skip` inside the individual subtest when its fixture is absent.
+  Keep the SQLite case runnable without external services. Never silently
+  omit a case when a DSN is missing.
+- Record each SQL test in `testdata/sql-matrix.json`. Use exact subtest
+  paths relative to its Go test name. An empty path means the whole test.
+  List local cases under `local`. Map each external case to an empty array
+  for required services or to the optional fixture variables it needs.
+  The ordinary Go stage must pass the local cases and report each external
+  case as skipped. The SQL stage must run those external cases. Only an
+  explicitly missing optional service permits a skip in that stage.
+  Use `make check-local-matrix` for the isolated local run and
+  `make test-sql` for external cases alone with configured fixtures.
+  Standalone `make test-integration-db` still runs all dialects.
 - `make check` and `make verify-release` run `TestOrders` explicitly because
   Go skips the `testdata/docs/orders` directory during package discovery.
   Both React and Vue must pass. Use `make test-orders` to reproduce a failure.

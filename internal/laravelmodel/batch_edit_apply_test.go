@@ -12,7 +12,6 @@ import (
 	"time"
 
 	laravel "go.laravel.com"
-	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
@@ -356,37 +355,6 @@ func TestBatchEditExternalUpdatePreservedAndRollsBack(t *testing.T) {
 		t.Fatalf("external change on row #9 must be preserved: %+v, err=%v", row9, err)
 	}
 	historyEvents(t, ctx, journal, 0)
-}
-
-// Mandatory first test #3 + 100-row single-query preview + unchanged/tamper checks across SQLite/Postgres/MySQL.
-func TestBatchEditDatabasesConcurrentOverlapAndSingleQueryPreview(t *testing.T) {
-	if testing.Short() {
-		t.Skip("full suite")
-	}
-	resourceDatabases(t, func(t *testing.T, dsn string, driver db.Driver) {
-		t.Helper()
-		var queries atomic.Int32
-		conn, err := db.Open(db.Config{URL: dsn, Listener: func(context.Context, db.ExecutedQuery) { queries.Add(1) }}, driver)
-		if err != nil {
-			t.Fatalf("db.Open: %v", err)
-		}
-		t.Cleanup(func() { _ = conn.Close() })
-		app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}}, laraveltest.Env(map[string]string{
-			"DATABASE_URL": "sqlite:" + filepath.Join(t.TempDir(), "crypt-host.sqlite"),
-			"APP_KEY":      crypt.GenerateKey(crypt.AES256CBC),
-		}))
-		ctx := withBatchConfirmCtx(t, conn.Context(app.Context()))
-		seed100BatchPrices(t, ctx)
-
-		compiled, err := laravelmodel.Compile(batchPriceDefinition(), batchPriceOptions(nil))
-		if err != nil {
-			t.Fatalf("Compile: %v", err)
-		}
-		batch := asCap[laravelmodel.BatchEditable](t, compiled)
-
-		assertBatchSingleQueryPreview(t, ctx, batch, &queries)
-		assertBatchConcurrentOverlap(t, ctx, batch)
-	})
 }
 
 func seed100BatchPrices(t *testing.T, ctx context.Context) {

@@ -116,18 +116,6 @@ func (backend sessionBackend) socialBrowser(t *testing.T, panel *flint.Panel) *l
 	return startPolicyBrowser(t, options, true)
 }
 
-func TestLocalSessionDeadlines(t *testing.T) {
-	const rememberLife = 4 * 24 * time.Hour
-	for _, backend := range sessionDatabases() {
-		t.Run(backend.name, func(t *testing.T) {
-			panel := flint.New(flint.Config{}, flintadminauth.Module(flintadminauth.Config{
-				Security: flintadminauth.SecurityConfig{RememberDuration: rememberLife},
-			}))
-			verifyLocalSessionDeadlines(t, startPolicyBrowser(t, backend.options(t, panel), true), rememberLife)
-		})
-	}
-}
-
 func verifyLocalSessionDeadlines(t *testing.T, app *laraveltest.Client, rememberLife time.Duration) {
 	t.Helper()
 	client := app.Client.WithoutRedirects().WithHeader("Sec-Fetch-Mode", "navigate")

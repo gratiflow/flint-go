@@ -213,7 +213,12 @@ def run_batch(names, env, work, report, start, allocated):
                 child = stage_env(env, name, work, allocated)
                 # The ordinary stage owns local fixtures only when this batch
                 # requires both stages to pass, including in serial mode.
-                target = 'check-sql-companion' if name == 'test-integration-db' and 'test' in names else name
+                target = name
+                if 'test' in names and 'test-integration-db' in names:
+                    if name == 'test':
+                        target = 'check-local-matrix'
+                    elif name == 'test-integration-db':
+                        target = 'test-sql'
                 print('Starting stage', name, flush=True)
                 before = time.monotonic()
                 with (work / (name + '.log')).open('wb') as log:

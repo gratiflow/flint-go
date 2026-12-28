@@ -4,15 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 
 	"github.com/gratiflow/flint-go"
@@ -29,34 +26,6 @@ func historyBusiness(t *testing.T, enabled bool) (historyFixture, context.Contex
 	t.Cleanup(func() { _ = conn.Close() })
 	h := historyFixtureOn(t, enabled, conn)
 	return h, conn.Context(h.actor())
-}
-
-func TestResourceConnectionHistory(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) {
-		h, business := historyBusiness(t, true)
-		checkBusinessHistory(h.actor(), business, t, h)
-	})
-	for _, backend := range []struct {
-		name, variable string
-		driver         db.Driver
-	}{
-		{"postgres", "FLINT_TEST_RESOURCE_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_RESOURCE_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(backend.name, func(t *testing.T) {
-			dsn := os.Getenv(backend.variable)
-			if dsn == "" {
-				t.Skip("set " + backend.variable + " to a disposable database")
-			}
-			conn, err := db.Open(db.Config{URL: dsn}, backend.driver)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = conn.Close() })
-			h := historyFixtureOn(t, true, conn)
-			checkBusinessHistory(h.actor(), conn.Context(h.actor()), t, h)
-		})
-	}
 }
 
 func checkBusinessHistory(ctx, business context.Context, t *testing.T, h historyFixture) {

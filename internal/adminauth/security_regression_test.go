@@ -286,15 +286,6 @@ func TestPasswordResetReplacesOnlyDefinitivelyFailedDelivery(t *testing.T) {
 	}
 }
 
-func TestConcurrentTOTPConsumeAndAtomicOwnerRecovery(t *testing.T) {
-	forEachSecurityDB(t, func(t *testing.T, dsn string, driver db.Driver) {
-		t.Helper()
-		s := Settings{MFA: Required, RecoveryEmail: securityTestEmail, RecoveryToken: strings.Repeat("9a", 32)}
-		_, ctx, account := setupSecurityDB(t, s, dsn, driver)
-		checkFactorRaces(t, ctx, s, account)
-	})
-}
-
 func forEachSecurityDB(t *testing.T, check func(*testing.T, string, db.Driver)) {
 	t.Helper()
 	if testing.Short() {
@@ -409,10 +400,6 @@ func testSecurityOTP(t *testing.T, seed string, at time.Time) string {
 	offset := int(sum[len(sum)-1] & 15)
 	code := (binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff) % 1000000
 	return fmt.Sprintf("%06d", code)
-}
-
-func TestConcurrentEmailConfirmationProtectsUniqueAddress(t *testing.T) {
-	forEachSecurityDB(t, checkConcurrentEmailConfirmation)
 }
 
 func checkConcurrentEmailConfirmation(t *testing.T, dsn string, driver db.Driver) {

@@ -232,10 +232,6 @@ func checkImportFirstWrite(t *testing.T, rows string, started bool) {
 	historyEvents(t, ctx, journal, 0)
 }
 
-func TestBackgroundImportCompletionAndReadOnlyReport(t *testing.T) {
-	resourceDatabases(t, checkBackgroundImport)
-}
-
 func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 	t.Helper()
 	client := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{driver}}, laraveltest.Env(map[string]string{

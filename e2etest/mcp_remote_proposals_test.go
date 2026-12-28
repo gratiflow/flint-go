@@ -14,7 +14,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
-	"go.laravel.com/schema"
 
 	"github.com/gratiflow/flint-go/ext"
 	"github.com/gratiflow/flint-go/mcp"
@@ -111,26 +110,6 @@ func runRemoteProposalDBs(
 			check(t, proposalFixtureFor(t, dsn, tc.driver, cfg))
 		})
 	}
-}
-
-func TestRemoteMCPProposals(t *testing.T) {
-	t.Parallel()
-	runRemoteProposalDBs(t, "FLINT_TEST_MCP_REMOTE_PROPOSALS", proposalRemoteConfig(), func(t *testing.T, f *mcpProposalFixture) {
-		t.Helper()
-		if exists, err := schema.HasTable(f.app.Context(), "guard_mcp_keys"); err != nil || exists {
-			t.Fatal("HTTP-only installed personal keys", err)
-		}
-		_, token := f.proposalToken(t, "stock", grantsBoth)
-		f.reader = f.connectRemote(t, token, true, true)
-		id := f.checkRemoteCreation(t, token)
-		f.checkValidationWithdrawal(t, id)
-		f.checkUpdate(t, id)
-		f.checkConflicts(t, id)
-		if db.From(f.app.Context()).Dialect() != db.SQLite {
-			f.checkLockDeadline(t, id)
-		}
-		f.checkRemoteReissue(t, id)
-	})
 }
 
 func (f *mcpProposalFixture) checkRemoteCreation(t *testing.T, token mcp.Identity) string {
@@ -287,13 +266,6 @@ func TestRemoteMCPProposalDeadline(t *testing.T) {
 	}
 }
 
-func TestRemoteMCPMixedBudget(t *testing.T) {
-	t.Parallel()
-	cfg := proposalRemoteConfig()
-	cfg.Stdio = true
-	runRemoteProposalDBs(t, "FLINT_TEST_MCP_MIXED_PROPOSALS", cfg, checkMixedBudget)
-}
-
 func checkMixedBudget(t *testing.T, f *mcpProposalFixture) {
 	t.Helper()
 	ctx := f.app.Context()
@@ -350,13 +322,6 @@ func (f *mcpProposalFixture) checkValidationWithdrawal(t *testing.T, id string) 
 	f.post(t, f.cookie, card.ApplyURL, card.decision()).AssertStatus(http.StatusForbidden)
 	f.denyUpdate = false
 	f.check(t, 149900, 1, 1)
-}
-
-func TestRemoteMCPReadOnlyStdio(t *testing.T) {
-	t.Parallel()
-	cfg := proposalRemoteConfig()
-	cfg.Stdio, cfg.StdioReadOnly = true, []string{exportKey}
-	runRemoteProposalDBs(t, "FLINT_TEST_MCP_READ_ONLY_STDIO", cfg, checkReadOnlyStdio)
 }
 
 func checkReadOnlyStdio(t *testing.T, f *mcpProposalFixture) {

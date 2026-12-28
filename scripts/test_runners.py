@@ -181,8 +181,8 @@ test "$2" != "$FAIL_TARGET"
             env['FAIL_TARGET'] = 'check-browser-POSTS'
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
             calls = (root / 'make.calls').read_text().splitlines()
-            expected = ['check-sql-companion' if name == 'test-integration-db' else name for name in stages]
-            self.assertCountEqual(calls, preflight + build + expected)
+            paired = {'test': 'check-local-matrix', 'test-integration-db': 'test-sql'}
+            self.assertCountEqual(calls, preflight + build + [paired.get(n, n) for n in stages])
             self.assertEqual(calls[len(preflight)], 'check-starter')
             report = json.loads((root / 'check-all-timings.json').read_text())
             self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
@@ -192,9 +192,11 @@ test "$2" != "$FAIL_TARGET"
     def test_sql_companion_requires_ordinary_stage_and_propagates_both_failures(self):
         with tempfile.TemporaryDirectory() as folder:
             work = Path(folder)
-            for names, fail in ((['test-integration-db'], 'test-integration-db'),
-                                (['test', 'test-integration-db'], 'test'),
-                                (['test', 'test-integration-db'], 'check-sql-companion')):
+            for names, fail, expected in (
+                    (['test-integration-db'], 'test-integration-db', ['test-integration-db']),
+                    (['test'], 'test', ['test']),
+                    (['test', 'test-integration-db'], 'check-local-matrix', ['check-local-matrix', 'test-sql']),
+                    (['test-integration-db', 'test'], 'test-sql', ['test-sql', 'check-local-matrix'])):
                 calls = []
 
                 def start(cmd, **kwargs):
@@ -202,12 +204,14 @@ test "$2" != "$FAIL_TARGET"
                     rc = int(cmd[-1] == fail)
                     return Mock(returncode=rc, **{'poll.return_value': rc})
 
-                report = {'jobs': 1, 'stages': {}}
-                with self.subTest(fail=fail), patch('subprocess.Popen', side_effect=start), \
-                        patch('sys.stdout', new_callable=io.StringIO):
-                    self.assertFalse(check_all.run_batch(names, {}, work, report, 0, set()))
-                    self.assertEqual(calls, names if len(names) == 1 else ['test', 'check-sql-companion'])
-                    self.assertCountEqual(report['stages'], names)
+                for jobs in (1, 4):
+                    calls.clear()
+                    report = {'jobs': jobs, 'stages': {}}
+                    with self.subTest(fail=fail, jobs=jobs), patch('subprocess.Popen', side_effect=start), \
+                            patch('sys.stdout', new_callable=io.StringIO):
+                        self.assertFalse(check_all.run_batch(names, {}, work, report, 0, set()))
+                        self.assertEqual(calls, expected)
+                        self.assertCountEqual(report['stages'], names)
 
     def test_go_suites_reject_ambient_test_filters(self):
         for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c', '-n', '--n=true'):
@@ -348,35 +352,108 @@ test "$2" != "$FAIL_TARGET"
         for cmd in shared_cmds:
             self.assertIn('-p=1', cmd)
 
-    def test_only_paired_sql_omits_reviewed_local_fixtures(self):
-        for workers in (1, 2):
-            for paired in (True, False):
-                commands = []
-                with self.subTest(workers=workers, paired=paired), \
-                        patch('go_modules.root_package_split', return_value=(['shared'], ['other'])), \
-                        patch('go_modules.run_step', side_effect=lambda c, *_: (commands.append(c) or 0, '')), \
-                        patch('sys.stdout', new_callable=io.StringIO):
-                    rc = go_modules.cmd_test_integration_db({}, workers, paired=paired)
-                    self.assertEqual(rc, 0)
-                    modules = set()
-                    for cmd in commands:
-                        module = cmd[2] if cmd[1] == '-C' else '.'
-                        modules.add(module)
-                        filters = [f for f in cmd if f.startswith('-skip=')]
-                        self.assertEqual(filters, go_modules.sql_test_flags(module, paired))
-                        if not paired:
-                            self.assertEqual(filters, [])
-                    self.assertEqual(modules, set(go_modules.TEST_MODULES))
+    def test_direct_local_matrix_cannot_inherit_external_fixtures(self):
+        with patch.object(sys, 'argv', ['go_modules.py', 'test-local-matrix']), \
+                patch.dict(os.environ, FLINT_TEST_REDIS_SOCKET='host', FLINT_TEST_MYSQL_URL='host',
+                           FLINT_TEST_ADMIN_POSTGRES_URL='host', FLINT_TEST_SERIAL='1'), \
+                patch('go_modules.ensure_unfiltered'), patch('go_modules.cmd_test', return_value=0) as run:
+            self.assertEqual(go_modules.main(), 0)
+            env, workers = run.call_args.args
+            self.assertEqual(workers, 1)
+            self.assertEqual({k for k in env if k.startswith('FLINT_TEST_')}, {'FLINT_TEST_SERIAL'})
 
-        # Go matches each slash-separated component independently.
-        pattern = go_modules.sql_test_flags('.', True)[0].removeprefix('-skip=').replace('$/^', '/')
-        for name in ('TestJobStoreSQLDialects/sqlite', 'TestBackgroundOperations/SQLite',
-                     'TestQueuedBusinessImport/SQLITE', 'TestResourceModules'):
-            self.assertRegex(name, pattern)
-        for name in ('TestNewTable/sqlite', 'TestJobStoreSQLDialects/mysql',
-                     'TestQueuedBusinessImport/SQLITE_POSTGRES', 'TestBackgroundOperations/business/sqlite',
-                     'TestResourceModulesExtended'):
-            self.assertNotRegex(name, pattern)
+    def test_sql_inventory_requires_each_dialect_and_every_package(self):
+        local, external = go_modules.sql_matrix()
+        results = dict.fromkeys(local, 'pass')
+        results.update({(pkg, ''): 'pass' for pkg, _ in external})
+        results.update(dict.fromkeys(external, 'skip'))
+        results[CORE, 'TestRedisProfile'] = 'skip'
+        go_modules.check_local_cases(results)
+        pkg = CORE + '/datagrid/laravel'
+        table = 'TestModelSourceScopesBeforeFilteringAndPaging'
+        for suffix in ('sqlite', 'mysql', 'postgres'):
+            incomplete = results.copy()
+            del incomplete[pkg, table + '/' + suffix]
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, suffix):
+                go_modules.check_local_cases(incomplete)
+        with self.assertRaisesRegex(ValueError, 'datagrid/laravel'):
+            go_modules.check_local_cases({k: v for k, v in results.items() if k[0] != pkg})
+        results[pkg, 'TestUnclassified'] = 'skip'
+        with self.assertRaisesRegex(ValueError, 'TestUnclassified'):
+            go_modules.check_local_cases(results)
+
+    def test_sql_selector_preserves_complete_paths_and_escapes_regexp(self):
+        cases = [(CORE, 'TestGallery/business/mysql'), (CORE, 'TestGallery/business/postgres'),
+                 (CORE, 'TestMySQL'), (CORE, 'TestSQL/a.b+x')]
+        self.assertEqual(go_modules.sql_selector(cases),
+                         r'-run=^TestGallery$/^business$/^mysql$|^TestGallery$/^business$/^postgres$|^TestMySQL$|^TestSQL$/^a\.b\+x$')
+        local, external = go_modules.sql_matrix()
+        pkg = CORE + '/e2etest'
+        self.assertIn((pkg, 'TestQueuedBusinessImport/SQLITE'), local)
+        self.assertEqual(external[pkg, 'TestAdministratorDirectoryDatabases/mysql'], [])
+        self.assertEqual(external[pkg, 'TestQueuedBusinessImport/SQLITE_POSTGRES'],
+                         ['FLINT_TEST_IMPORT_MIXED_POSTGRES_URL'])
+
+    @staticmethod
+    def go_events(pkg, name, result='pass'):
+        return '\n'.join(json.dumps(dict(Package=pkg, Test=t, Action=a))
+                         for t, a in [('', 'start'), (name, 'run'), (name, result), ('', 'pass')])
+
+    def test_incomplete_skipped_failed_and_cached_sql_results_fail(self):
+        name = 'TestTable/mysql'
+        good = self.go_events(CORE, name)
+        cached = json.dumps(dict(Package=CORE, Action='output', Output='ok  pkg (cached)'))
+        for bad in ['', good.rsplit('\n', 1)[0], self.go_events(CORE, 'TestTable'),
+                    self.go_events(CORE, name, 'skip'), self.go_events(CORE, name, 'fail'),
+                    self.go_events(CORE + '/different', name), good + '\n' + cached,
+                    good + '\n' + self.go_events(CORE + '/different', name)]:
+            with self.subTest(bad=bad), patch('go_modules.run_step', return_value=(0, bad)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
+                self.assertNotEqual(rc, 0)
+
+    def test_optional_sql_skip_only_for_its_own_missing_service(self):
+        pkg, name = CORE + '/integrations/locks', 'TestLaravelRedisCoordinatesApplications'
+        cases = {(pkg, name): ['FLINT_TEST_LOCKS_REDIS_URL']}
+        for result, env, success in (
+                (self.go_events(pkg, name, 'skip'), {}, True),
+                (self.go_events(pkg, name, 'skip'), {'FLINT_TEST_LOCKS_REDIS_URL': 'set'}, False),
+                (self.go_events(pkg, 'TestOther', 'skip'), {}, False),
+                (self.go_events(pkg, name, 'fail'), {}, False)):
+            with self.subTest(env=env, success=success), patch('go_modules.run_step', return_value=(0, result)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [pkg], cases, env)
+                self.assertEqual(rc == 0, success)
+
+    def test_paired_sql_only_runs_selected_packages_and_serializes_shared_databases(self):
+        shared, auth = go_modules.SHARED_DB_PACKAGES[0], CORE + '/integrations/authhub'
+        cases = {(shared, 'TestMySQL'): [], (CORE + '/otp', 'TestCode/postgres'): [], (auth, 'TestAuth/mysql'): []}
+        with patch('go_modules.sql_matrix', return_value=(set(), cases)), patch('sys.stdout', new_callable=io.StringIO):
+            for workers in (1, 2):
+                commands = []
+
+                def run(cmd, *_):
+                    commands.append(cmd)
+                    self.assertIn('-count=1', cmd)
+                    selected = [(pkg, name) for pkg, name in cases if pkg in cmd]
+                    self.assertIn(go_modules.sql_selector(selected), cmd)
+                    return 0, '\n'.join(self.go_events(*case) for case in selected)
+
+                with self.subTest(workers=workers), patch('go_modules.run_step', side_effect=run):
+                    self.assertEqual(go_modules.cmd_test_integration_db({}, workers, paired=True), 0)
+                    shared_commands = [cmd for cmd in commands if shared in cmd or auth in cmd]
+                    self.assertEqual(len(shared_commands), 2)
+                    self.assertIn(shared, shared_commands[0])
+                    self.assertIn(auth, shared_commands[1])
+                    self.assertTrue(all('-p=1' in cmd for cmd in shared_commands))
+                    self.assertEqual(len(commands), 2 if workers == 1 else 3)
+
+    def test_standalone_sql_never_filters(self):
+        for workers in (1, 2):
+            commands = []
+            with self.subTest(workers=workers), patch('go_modules.root_package_split', return_value=(['s'], ['d'])), \
+                    patch('go_modules.run_step', side_effect=lambda c, *_: (commands.append(c) or 0, '')):
+                self.assertEqual(go_modules.cmd_test_integration_db({}, workers), 0)
+                self.assertEqual({c[2] if c[1] == '-C' else '.' for c in commands}, set(go_modules.TEST_MODULES))
+                self.assertFalse(any(arg.startswith(('-skip', '-run')) for c in commands for arg in c))
 
     def test_selected_modules_preserves_canonical_order_and_rejects_invalid(self):
         self.assertEqual(go_modules.selected_modules({}), go_modules.CHECK_MODULES)

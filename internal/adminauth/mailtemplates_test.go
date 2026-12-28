@@ -275,15 +275,6 @@ func TestRecipientLanguageSurvivesOutboxRestart(t *testing.T) {
 	}
 }
 
-func TestNativeAuthMailLifecycle(t *testing.T) {
-	forEachSecurityDB(t, func(t *testing.T, dsn string, driver db.Driver) {
-		t.Helper()
-		for _, language := range []string{"en", "ru"} {
-			t.Run(language, func(t *testing.T) { checkNativeAuthMailLifecycle(t, dsn, driver, language) })
-		}
-	})
-}
-
 func checkNativeAuthMailLifecycle(t *testing.T, dsn string, driver db.Driver, language string) {
 	t.Helper()
 	var deliveries []Delivery

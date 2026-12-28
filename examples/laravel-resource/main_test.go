@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,18 +31,6 @@ func TestResourceExample(t *testing.T) {
 	for _, ui := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(ui), func(t *testing.T) {
 			checkResourceExample(t, ui, "")
-		})
-	}
-}
-
-func TestResourceNameSearchDatabases(t *testing.T) {
-	for _, engine := range []string{"POSTGRES", "MYSQL"} {
-		t.Run(engine, func(t *testing.T) {
-			dsn := os.Getenv("FLINT_TEST_RESOURCE_EXAMPLE_" + engine + "_URL")
-			if dsn == "" {
-				t.Skip("requires a disposable database")
-			}
-			checkResourceExample(t, flint.React, dsn)
 		})
 	}
 }
