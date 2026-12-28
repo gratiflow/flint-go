@@ -7,7 +7,6 @@ import unittest
 from unittest.mock import patch
 
 import check_all
-import ci_scope
 import verify_release as verify
 from release_evidence import Invalid
 from release_modules import CORE
@@ -15,160 +14,40 @@ from release_policy import PINS, SERIES
 
 
 class VerificationTests(unittest.TestCase):
-    def test_ci_checks_share_one_pinned_runtime_and_local_entry_points(self):
+    def test_pr_ci_is_one_read_only_unit_job(self):
         workflow = (verify.ROOT / '.github/workflows/fast.yml').read_text()
-        self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", workflow)
-        for match in re.finditer(r'uses:\s*([^\s]+)', workflow):
-            self.assertRegex(match.group(1), r'^[^@]+@[0-9a-f]{40}$', match.group(1))
+        triggers = workflow.split('\non:\n')[1].split('\npermissions:')[0].strip()
+        self.assertEqual(triggers, 'pull_request:\n    branches: [main]\n  workflow_dispatch:')
+        self.assertIn('permissions:\n  contents: read', workflow)
+        self.assertIn('group: ci-${{ github.ref }}\n  cancel-in-progress: true', workflow)
         jobs = workflow.split('\njobs:\n')[1]
-        expected_jobs = [
-            'scope',
-            'go-test-core',
-            'go-test-starter',
-            'go-test-integrations',
-            'go-lint-core',
-            'go-lint-starter',
-            'go-lint-integrations',
-            'ui',
-            'scripts',
-            'docs',
-        ]
-        self.assertEqual(re.findall(r'^  ([\w-]+):$', jobs, re.M), expected_jobs)
-        self.assertNotIn('continue-on-error', jobs)
-        for command in ('make check-all', 'make verify-release', 'make test-integration-db',
-                        'npm --prefix ui run check', 'upload-artifact', 'download-artifact', 'secrets.', ': write'):
-            self.assertNotIn(command, jobs)
+        self.assertEqual(re.findall(r'^  ([\w-]+):$', jobs, re.M), ['unit'])
+        self.assertIn('timeout-minutes: 2', jobs)
+        actions = re.findall(r'uses:\s*([^\s]+)', jobs)
+        self.assertEqual([a.split('@')[0] for a in actions], ['actions/checkout', 'actions/setup-go'])
+        for action in actions:
+            self.assertRegex(action, r'^[^@]+@[0-9a-f]{40}$')
+        self.assertIn('persist-credentials: false', jobs)
+        self.assertIn('go-version-file: go.mod\n          cache: false', jobs)
+        self.assertEqual(re.findall(r'\brun:\s*([^\n]+)', jobs), ['make test-ci'])
+        for key in ('continue-on-error:', 'matrix:', 'if:', 'secrets.', ': write'):
+            self.assertNotIn(key, workflow)
 
-        blocks = {}
-        parts = re.split(r'^  ([\w-]+):$', jobs, flags=re.M)
-        for name, body in zip(parts[1::2], parts[2::2]):
-            blocks[name] = body
-
-        for name in ('ui', 'scripts', 'docs'):
-            self.assertRegex(
-                blocks[name],
-                re.compile(r'uses: actions/setup-node@[0-9a-f]{40}.*\n        with:\n          node-version: 24$', re.M),
-            )
-        for name in expected_jobs[1:]:
-            self.assertRegex(
-                blocks[name],
-                re.compile(
-                    r'uses: actions/setup-go@[0-9a-f]{40}.*\n        with:\n          go-version-file: go\.mod\n          cache: false$',
-                    re.M,
-                ),
-            )
-
-        self.assertIn("if: needs.scope.outputs.go_core == 'true'", blocks['go-test-core'])
-        self.assertIn("if: needs.scope.outputs.go_starter == 'true'", blocks['go-test-starter'])
-        self.assertIn("if: needs.scope.outputs.go_integrations != ''", blocks['go-test-integrations'])
-        self.assertIn("if: needs.scope.outputs.go_core == 'true'", blocks['go-lint-core'])
-        self.assertIn("if: needs.scope.outputs.go_starter == 'true'", blocks['go-lint-starter'])
-        self.assertIn("if: needs.scope.outputs.go_integrations != ''", blocks['go-lint-integrations'])
-        self.assertIn("if: needs.scope.outputs.assets == 'true'", blocks['ui'])
-        self.assertIn("if: needs.scope.outputs.scripts == 'true'", blocks['scripts'])
-        self.assertIn("if: needs.scope.outputs.docs == 'true'", blocks['docs'])
-
-        self.assertIn('run: python3 -B scripts/test-fast.py', blocks['go-test-core'])
-        self.assertIn('run: python3 -B scripts/test-fast.py --boundary-only', blocks['go-test-core'])
-        self.assertIn('run: python3 -B scripts/test-fast.py', blocks['go-test-starter'])
-        self.assertIn('run: python3 -B scripts/test-fast.py', blocks['go-test-integrations'])
-        self.assertIn(
-            "if: needs.scope.outputs.go_core != 'true' && contains(format(',{0},', needs.scope.outputs.go_integrations), ',integrations/analytics,')",
-            blocks['go-test-integrations'],
-        )
-        self.assertIn('run: python3 -B scripts/test-fast.py --boundary-only', blocks['go-test-integrations'])
-
-        for name in ('go-lint-core', 'go-lint-starter', 'go-lint-integrations'):
-            self.assertIn('run: make lint-install', blocks[name])
-            self.assertIn('run: make fmt-check', blocks[name])
-            self.assertIn('run: make lint', blocks[name])
-            self.assertIn('run: make vet', blocks[name])
-        self.assertNotIn("if: needs.scope.outputs.go_core != 'true'", blocks['go-lint-core'])
-        self.assertIn("if: needs.scope.outputs.go_core != 'true'", blocks['go-lint-starter'])
-        self.assertIn(
-            "if: needs.scope.outputs.go_core != 'true' && needs.scope.outputs.go_starter != 'true'",
-            blocks['go-lint-integrations'],
-        )
-
-        ui_block = blocks['ui']
-        self.assertLess(ui_block.index('npm --prefix ui ci'), ui_block.index('path: ui/node_modules/.cache'))
-        self.assertLess(ui_block.index('run: make ui-build'), ui_block.index('run: make test-ui'))
-        self.assertLess(ui_block.index('run: make ui-build'), ui_block.index('python3 -B scripts/test_flint_assets.py'))
-        self.assertIn("FLINT_UI_INCREMENTAL_TS: '1'", ui_block)
-
-        scripts_block = blocks['scripts']
-        self.assertLess(scripts_block.index('run: make ui-build'), scripts_block.index('run: make check-scripts'))
-
-        docs_block = blocks['docs']
-        self.assertLess(docs_block.index('actions/setup-go@'), docs_block.index('make docs-deps docs-check-links'))
-
-        docs = (verify.ROOT / '.github/workflows/docs.yml').read_text()
-        self.assertNotIn('  pull_request:', docs)
-        self.assertNotIn('  push:', docs)
-        self.assertIn('  workflow_dispatch:', docs)
+    def test_maintenance_workflows_require_manual_dispatch(self):
+        workflows = verify.ROOT / '.github/workflows'
+        for name in ('docs', 'context7', 'release-assets'):
+            with self.subTest(name=name):
+                workflow = (workflows / (name + '.yml')).read_text()
+                triggers = workflow.split('\non:\n')[1].split('\npermissions:')[0]
+                self.assertEqual(re.findall(r'^  (\S+):', triggers, re.M), ['workflow_dispatch'])
+        docs = (workflows / 'docs.yml').read_text()
         self.assertIn("inputs.publish && github.ref == 'refs/heads/main'", docs)
-
-    def test_ci_scope_handles_mixed_changes_renames_and_unknown_bases(self):
-        all_integrations = ','.join(ci_scope.INTEGRATION_MODULES)
-        everything = dict(
-            go_core=True,
-            go_starter=True,
-            go_integrations=all_integrations,
-            assets=True,
-            scripts=True,
-            docs=True,
-        )
-        all_go = dict(
-            go_core=True,
-            go_starter=True,
-            go_integrations=all_integrations,
-            assets=False,
-            scripts=False,
-            docs=False,
-        )
-
-        def expected(**overrides):
-            result = dict(go_core=False, go_starter=False, go_integrations='', assets=False, scripts=False, docs=False)
-            result.update(overrides)
-            return result
-
-        cases = (
-            (['panel.go'], all_go),
-            (['examples/starter/main.go'], expected(go_starter=True)),
-            (['integrations/oidc/module.go'], expected(go_starter=True, go_integrations='integrations/oidc')),
-            (['integrations/gouploads/module.go'], expected(
-                go_starter=True,
-                go_integrations='integrations/gouploads,integrations/mediaresizer',
-            )),
-            (['examples/health/main.go'], expected(go_integrations='examples/health')),
-            (['integrations/.gitattributes'], all_go),
-            (['ui/src/shared/editor.ts'], expected(assets=True)),
-            (['ui/scaffold/react/package.json'], {**all_go, 'assets': True}),
-            (['ui/src/native/csrf-native.js'], {**all_go, 'assets': True}),
-            (['examples/starter/web/test-server.sh'], expected(assets=True, scripts=True)),
-            (['examples/starter/web/testdata/consumer/reviews.go'], expected(go_starter=True, assets=True)),
-            (['testdata/release/versions.json'], expected(assets=True, scripts=True)),
-            (['testdata/release/optional.json'], expected(assets=True, scripts=True)),
-            (['scripts/test_runners.py'], {**all_go, 'assets': True, 'scripts': True}),
-            (['.golangci.yml'], all_go),
-            (['examples/starter/README.md', 'site/content.mjs'], expected(docs=True)),
-            (['docs/ru/installation.md', 'ui/tools/check.mjs'], expected(assets=True, scripts=True, docs=True)),
-            (['.github/workflows/fast.yml'], everything),
-            (['Makefile'], everything),
-            ([], everything),
-        )
-        for paths, want in cases:
-            with self.subTest(paths=paths):
-                self.assertEqual(ci_scope.scope(paths), want)
-        for base in ('', '0' * 40, '--help'):
-            self.assertEqual(ci_scope.scope(ci_scope.changed_paths(base)), everything)
-        with patch('ci_scope.subprocess.run') as run:
-            run.return_value.returncode = 1
-            self.assertEqual(ci_scope.scope(ci_scope.changed_paths('1' * 40)), everything)
-            run.return_value.returncode = 0
-            run.return_value.stdout = b'ui/src/old.ts\0docs/new\nfile.md\0'
-            self.assertEqual(ci_scope.scope(ci_scope.changed_paths('1' * 40)), expected(assets=True, docs=True))
-            self.assertIn('--no-renames', run.call_args.args[0])
+        assets = (workflows / 'release-assets.yml').read_text()
+        self.assertIn('RAW_TAG: ${{ inputs.tag }}', assets)
+        self.assertLess(assets.index('[[ "$RAW_TAG" =~'), assets.index('uses: actions/checkout@'))
+        checkout = assets.split('uses: actions/checkout@')[1].split('uses:')[0]
+        self.assertIn('ref: refs/tags/${{ inputs.tag }}', checkout)
+        self.assertIn('export FLINT_SDK_VERSION="${RAW_TAG#v}"', assets)
 
     def test_go_dry_run_cannot_stage_assets_or_run_full_checks(self):
         with patch.dict(verify.os.environ, GOENV='off', GOFLAGS='-n'), \

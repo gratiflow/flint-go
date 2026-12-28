@@ -7,11 +7,12 @@ import unittest
 from unittest.mock import patch
 
 
-check = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))['check']
+runner = runpy.run_path(str(Path(__file__).with_name('test-fast.py')))
+check = runner['check']
 
 
 class FastGoCounts(unittest.TestCase):
-    def result(self, *tests):
+    def result(self, *tests, ci=False, paths=None, cached=False):
         events = []
         packages = set()
         for package, name, action in tests:
@@ -22,10 +23,22 @@ class FastGoCounts(unittest.TestCase):
                 action = 'skip'
             events.append(dict(Package=package, Test=name, Action=action))
         for package in sorted(packages):
+            if cached:
+                events.append(dict(Package=package, Action='output', Output=f'ok {package} (cached)\n'))
             events.append(dict(Package=package, Action='pass'))
         result = subprocess.CompletedProcess([], 0, '\n'.join(map(json.dumps, events)))
         with patch('subprocess.run', return_value=result):
-            return check('.', sorted(packages), {})
+            return check('.', paths or sorted(packages), {}, ci=ci)
+
+    def test_pr_suite_requires_fresh_tests_in_each_package(self):
+        paths = runner['CI_PACKAGES']
+        self.assertEqual([name.removeprefix(runner['CORE'] + '/') for name in paths],
+                         ['datagrid', 'form', 'internal/apicheck', 'internal/panel', 'internal/rbac'])
+        passing = [(pkg, 'TestUnit', 'pass') for pkg in paths]
+        self.assertEqual(self.result(*passing, ci=True, paths=paths)[0], 0)
+        self.assertNotEqual(self.result(*passing[:-1], ci=True, paths=paths)[0], 0)
+        self.assertNotEqual(self.result(*passing, ci=True, paths=paths, cached=True)[0], 0)
+        self.assertNotEqual(self.result(*passing, (paths[0], 'TestOther', 'full'), ci=True, paths=paths)[0], 0)
 
     def test_all_skipped_children_do_not_pass_an_empty_module(self):
         status, log = self.result(('analytics', 'TestSiteAccess/react', 'full'),

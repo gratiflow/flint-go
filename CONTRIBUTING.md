@@ -73,36 +73,25 @@ publishing.
 
 ### What CI checks
 
-[Flint checks](.github/workflows/fast.yml) runs read-only Linux jobs in parallel on
-pull requests targeting `main` and pushes to `main`. A small `scope` job compares the
-PR merge tree with its base commit or a push with its previous tip. On `main`, runs
-never cancel each other so they finish warming shared caches for future pull requests.
+[CI checks](.github/workflows/fast.yml) runs one read-only Linux job on pull
+requests to `main`. Run the same job locally with `make test-ci`. New commits
+cancel superseded runs on the same PR. The job has a two-minute limit.
+Merging a PR or pushing a tag does not start another run.
 
-Go jobs share a module download cache (`GOMODCACHE`) and keep isolated per-job build
-and lint caches (`GOCACHE`, `GOLANGCI_LINT_CACHE`). `go-lint-*` runs `golangci-lint`
-from the verified prebuilt binary and then `make vet` against the same build cache.
-The `ui` job runs `make ui-build`, incremental full UI checks (`FLINT_UI_INCREMENTAL_TS=1 make test-ui`),
-and `scripts/test_flint_assets.py` once, restoring `ui/node_modules/.cache` after `npm ci`.
+The job runs Go unit tests in `datagrid`, `form`, `internal/panel`,
+`internal/rbac` and `internal/apicheck`. These packages use only the Go
+standard library. After Go setup the job disables module downloads and
+the Go test result cache. It requires passing tests in every listed package
+and rejects skips. Keep the list in [the fast runner](scripts/test-fast.py)
+small enough for a cold runner.
 
-| Changes | Jobs and checks |
-| --- | --- |
-| Core Go, embedded UI (`ui/scaffold/`, `ui/src/native/`), `.golangci.yml` or scripts | `go-test-core` (fast tests + Analytics boundary) and `go-lint-core` (`fmt-check`, `lint`, `vet`) |
-| Starter Go or any adapter | `go-test-starter` and `go-lint-starter` |
-| Integrations or `examples/health` | `go-test-integrations` (affected modules + dependent adapters, plus Analytics boundary when Analytics changes) and `go-lint-integrations` |
-| UI, Starter web, packaging and release inputs | `ui` (`make ui-build`, `FLINT_UI_INCREMENTAL_TS=1 make test-ui`, `scripts/test_flint_assets.py`) |
-| Runner scripts, release policy fixtures, Starter web shell scripts, UI tools or package manifests | `scripts` (`make ui-build` and `make check-scripts` with Node 24 against all four archives) |
-| Documentation and site sources | `docs` (`make docs-deps docs-check-links`, including both languages and `gofmt`) |
-
-[The path selector](scripts/ci_scope.py) combines matching groups, includes
-both sides of renames and runs all jobs for a workflow or Makefile change,
-manual dispatch or an unavailable comparison. Documentation alone skips code
-and UI jobs. The SQL/Redis matrix, browser journeys, accessibility, coverage,
-clean installs and upgrade rehearsal stay in local verification.
-Tag checks use the same `make test-ui` entry point as a local build.
-[Publication](maintainers/local-release.md) requires an explicit local
-command on macOS. The publisher uses SSH for both GitHub repositories and
-reads the npm token from Keychain only when packages need uploading.
-Development, verification and CI need no publishing credentials.
+Run `make check-fast` during development and `make check` before submitting.
+The local checks cover Starter, integrations, UI, SDKs, lint, vet and runner
+scripts. Keep using the [local release checks](maintainers/releasing.md#before-a-tag)
+for SQL, upgrades, coverage and installation. The separate documentation,
+Context7 and [release assets](.github/workflows/release-assets.yml) workflows
+require manual dispatch. [Package publication](maintainers/local-release.md)
+requires an explicit local command on macOS.
 
 ### Adding tests
 
@@ -186,8 +175,8 @@ Use Node 24, Go from `go.mod` and Python 3. From the repository root, run
 This runs the guide and example checks locally. The
 [Documentation workflow](https://github.com/gratiflow/flint-go/actions/workflows/docs.yml)
 runs on manual dispatch. It runs `make docs-check`, browser and accessibility
-checks, `make docs-test-site` and a clean installation. Automatic
-[CI checks](#what-ci-checks) validate changed documentation sources.
+checks, `make docs-test-site` and a clean installation. Run
+`make docs-check-links` locally when changing documentation sources.
 Opening or merging a pull request leaves the public site unchanged.
 
 | Check | What it covers |
@@ -308,7 +297,7 @@ For a one-time refresh, sign in to Context7 and open
 Wait for processing to finish and check a recently changed example.
 This path requires no GitHub secret. Context7 also checks public libraries
 for [automatic updates](https://context7.com/docs/library-updates) when
-someone requests them. Use the workflow below to refresh on each change.
+someone requests them. Use the workflow below to request a refresh manually.
 
 Run `make docs-context7-sample` from the checkout you published. It reads
 the [public sample](https://context7.com/gratiflow/flint-go/llms.txt) without
@@ -335,12 +324,10 @@ To manage the library and enable updates from GitHub Actions, follow these steps
    Check the recorded update time and the retrieval report. An accepted
    refresh request alone gives no guarantee that a page is searchable.
 
-The [workflow](.github/workflows/context7.yml) also requests a refresh on
-pushes to `main` that touch the configuration or documentation paths.
-Queries run only on manual dispatch. Forks and pull requests cannot run
-the synchronization job. Without a secret, the configuration job records
-a notice and the synchronization job is skipped. Setting the secret
-does not replay previous events. Dispatch the workflow after adding it.
+The [workflow](.github/workflows/context7.yml) runs only on manual dispatch
+on `main` in the upstream repository. A push does not refresh the index.
+Without a secret, the configuration job records a notice and the
+synchronization job is skipped. Dispatch the workflow after adding the secret.
 
 ### Test the published index
 

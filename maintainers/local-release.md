@@ -1,7 +1,9 @@
 # Publish a verified release from macOS
 
-GitHub Actions builds and tests the SDKs and standalone assets on version tags
-and on manual dispatch. Only a maintainer running the local publication command
+To check a tag in GitHub Actions, manually run [Verify npm SDKs and flint-assets](../.github/workflows/release-assets.yml).
+Run the workflow from `main` and enter an existing version tag. It checks out
+that tag and uses the same version for the SDKs.
+Pushing a tag does not start the workflow. Only a maintainer running the local publication command
 can publish through this procedure. The regular CI and manual documentation
 workflow stay independent.
 
