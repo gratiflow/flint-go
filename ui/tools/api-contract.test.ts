@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { checkPackedSDK, checkSDK, compare, referenceVersion } from './api-contract.mjs'
+import { checkPackedSDK, checkSDK, compare, manifest, referenceVersion } from './api-contract.mjs'
 
 const ui = fileURLToPath(new URL('..', import.meta.url))
 
@@ -59,77 +59,81 @@ function fixturePair(t: TestContext, ownArchive?: 'base/ui' | 'candidate') {
   return work
 }
 
-test('previous React and Vue callers accept optional props and reject a changed prop type', t => {
-  const work = fixturePair(t)
-  for (const client of ['react', 'vue']) {
-    fixture(join(work, 'candidate'), 'title: string, label?: string')
-    const ok = checkSDK(work, ui, client).result
-    assert.equal(ok.status, 'compatible', ok.diagnostics?.join('\n'))
+// Keep verbose component errors separate from the other probes: checkSDK
+// retains only the first 24 diagnostic lines.
+for (const client of ['react', 'vue']) {
+  test(client + ' rejects a changed component prop type', t => {
+    const work = fixturePair(t)
     fixture(join(work, 'candidate'), 'title: number')
-    const broken = checkSDK(work, ui, client).result
-    assert.equal(broken.status, 'breaking', client + ' did not reject title: number')
-    assert.match(broken.diagnostics.join('\n'), /title/)
-  }
-})
+    const { result } = checkSDK(work, ui, client)
+    assert.equal(result.status, 'breaking')
+    assert.match(result.diagnostics.join('\n'), /property 'title'/)
+  })
 
-test('previous build calls still accept their argument tuples', t => {
-  const work = fixturePair(t)
-  const before = join(work, 'base/ui/tools/build.d.mts')
-  const after = join(work, 'candidate/tools/build.d.mts')
-  writeFileSync(before, 'export declare function build(client: string, options?: object): void')
-  writeFileSync(after, 'export declare function build(client: string, options?: object, debug?: boolean): void')
-  const ok = checkSDK(work, ui, 'react').result
-  assert.equal(ok.status, 'compatible', ok.diagnostics?.join('\n'))
-  writeFileSync(after, 'export declare function build(client: string): void')
-  const broken = checkSDK(work, ui, 'react').result
-  assert.equal(broken.status, 'breaking')
-  assert.match(broken.diagnostics.join('\n'), /options/)
-})
+  for (const broken of [false, true]) {
+    test(client + (broken ? ' rejects incompatible build and payload types' : ' accepts compatible SDK extensions'), t => {
+      const work = fixturePair(t)
+      const base = join(work, 'base/ui')
+      const next = join(work, 'candidate')
+      if (!broken) fixture(next, 'title: string, label?: string')
+      writeFileSync(join(base, 'tools/build.d.mts'), 'export declare function build(client: string, options?: object): void')
+      writeFileSync(join(next, 'tools/build.d.mts'), broken
+        ? 'export declare function build(client: string): void'
+        : 'export declare function build(client: string, options?: object, debug?: boolean): void')
+
+      const file = client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts'
+      const payload = client === 'react' ? 'CustomWidgetProps' : 'PageProps'
+      appendFileSync(join(base, file), '\nexport interface ' + payload + '<T> { data?: T }')
+      appendFileSync(join(next, file), '\nexport interface ' + payload + '<T> { data?: ' + (broken ? 'T | string' : 'T') + ' }')
+      if (client === 'react') {
+        appendFileSync(join(base, file), '\nexport interface PageProps<T = null> { data: T }')
+        appendFileSync(join(next, file), broken
+          ? '\nexport interface PageProps<T> { data: T }'
+          : '\nexport interface PageProps<T = null, U = string> { data: T, hint?: U }')
+      }
+
+      const { result } = checkSDK(work, ui, client)
+      const diagnostics = result.diagnostics?.join('\n') ?? ''
+      assert.equal(result.status, broken ? 'breaking' : 'compatible', diagnostics)
+      if (broken) {
+        assert.match(diagnostics, /options\?: object/)
+        assert.match(diagnostics, /property 'data'/)
+        if (client === 'react') assert.match(diagnostics, /PageProps.*requires/)
+      }
+    })
+  }
+}
+
+function updateBundle(work: string, client: string, breaking: boolean) {
+  const file = join(work, 'candidate/dist', client, 'flint-manifest.json')
+  const bundle = JSON.parse(readFileSync(file, 'utf8'))
+  bundle.slugEditor = true
+  if (breaking) {
+    bundle.client = client === 'vue' ? 'react' : 'vue'
+    delete bundle.treePicker
+    bundle.htmlEditor = false
+  }
+  writeFileSync(file, JSON.stringify(bundle))
+}
 
 test('client identity and previously enabled manifest capabilities are preserved', t => {
   const work = fixturePair(t)
-  const file = join(work, 'candidate/dist/vue/flint-manifest.json')
-  const bundle = JSON.parse(readFileSync(file, 'utf8'))
-  bundle.slugEditor = true
-  writeFileSync(file, JSON.stringify(bundle))
-  const added = checkSDK(work, ui, 'vue').result
+  const previous = manifest(join(work, 'base/ui'), 'vue')
+  assert.deepEqual(previous.problems, [])
+  const compareBundle = () => {
+    const current = manifest(join(work, 'candidate'), 'vue')
+    assert.deepEqual(current.problems, [])
+    return compare(previous.keys, current.keys)
+  }
+  updateBundle(work, 'vue', false)
+  const added = compareBundle()
   assert.equal(added.status, 'additive')
   assert.deepEqual(added.added, ['capability:slugEditor'])
-  bundle.client = 'react'
-  delete bundle.treePicker
-  bundle.htmlEditor = false
-  writeFileSync(file, JSON.stringify(bundle))
-  const broken = checkSDK(work, ui, 'vue').result
+  updateBundle(work, 'vue', true)
+  const broken = compareBundle()
   assert.equal(broken.status, 'breaking')
   assert.deepEqual(broken.removed.sort(), ['capability:htmlEditor', 'capability:treePicker'])
   assert.deepEqual(broken.changed, ['client'])
-})
-
-test('a generic page preserves default arguments and accepts additional optional parameters', t => {
-  const work = fixturePair(t)
-  const before = join(work, 'base/ui/src/react/index.tsx')
-  const after = join(work, 'candidate/src/react/index.tsx')
-  writeFileSync(before, 'export interface PageProps<T = null> { data: T }')
-  writeFileSync(after, 'export interface PageProps<T = null, U = string> { data: T, hint?: U }')
-  const ok = checkSDK(work, ui, 'react').result
-  assert.equal(ok.status, 'compatible', ok.diagnostics?.join('\n'))
-  writeFileSync(after, 'export interface PageProps<T> { data: T }')
-  const broken = checkSDK(work, ui, 'react').result
-  assert.equal(broken.status, 'breaking')
-  assert.match(broken.diagnostics.join('\n'), /PageProps.*requires/)
-})
-
-test('typed widgets and pages keep their consumer payload type', t => {
-  const work = fixturePair(t)
-  for (const client of ['react', 'vue']) {
-    const file = client === 'react' ? 'src/react/index.tsx' : 'src/vue/index.ts'
-    const name = client === 'react' ? 'CustomWidgetProps' : 'PageProps'
-    appendFileSync(join(work, 'base/ui', file), '\nexport interface ' + name + '<T> { data?: T }')
-    appendFileSync(join(work, 'candidate', file), '\nexport interface ' + name + '<T> { data?: T | string }')
-    const { result } = checkSDK(work, ui, client)
-    assert.equal(result.status, 'breaking', name + ' accepted a widened payload')
-    assert.match(result.diagnostics.join('\n'), /data/)
-  }
 })
 
 test('adding the standalone form entry supports earlier SDKs without form sources', t => {
@@ -146,8 +150,10 @@ test('adding the standalone form entry supports earlier SDKs without form source
     delete sdk.exports['./form']
     writeFileSync(pkg, JSON.stringify(sdk))
     execFileSync('tar', ['-czf', join(base, 'sdk', file), '--exclude=package/form', '-C', unpacked, 'package'])
+    updateBundle(work, client, false)
     const { result } = checkSDK(work, ui, client)
     assert.equal(result.status, 'additive', result.diagnostics?.join('\n'))
+    assert.ok(result.added.includes('capability:slugEditor'))
     assert.ok(result.added.includes('./form:FormProps'))
     assert.ok(result.added.includes('exports:./form:types'))
   }
@@ -163,17 +169,20 @@ test('a declared SDK entry must resolve inside its own archive', t => {
     execFileSync('tar', ['-xzf', join(ui, 'sdk', file), '-C', unpacked])
     const pkg = join(unpacked, 'package/package.json')
     const sdk = JSON.parse(readFileSync(pkg, 'utf8'))
-    // Keep both standalone mappings untouched but omit their files.
+    // Keep the mappings but omit their targets from this specific archive.
     sdk.exports['./build'].types = sdk.exports['.'].types
     writeFileSync(pkg, JSON.stringify(sdk))
-    execFileSync('tar', ['-czf', join(next, 'sdk', file), '--exclude=package/datagrid', '--exclude=package/form', '-C', unpacked, 'package'])
+    execFileSync('tar', ['-czf', join(next, 'sdk', file), '--exclude=package/datagrid',
+      '--exclude=package/form', `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
     const { result } = checkSDK(work, ui, client)
-    assert.equal(result.status, 'breaking', client + ' accepted a missing DataGrid entry')
+    assert.equal(result.status, 'breaking')
     assert.deepEqual(result.changed, ['exports:./build:types'])
-    assert.match(result.diagnostics.join('\n'), /datagrid.*types/)
-    assert.match(result.diagnostics.join('\n'), /datagrid.*import/)
-    assert.match(result.diagnostics.join('\n'), /form.*types/)
-    assert.match(result.diagnostics.join('\n'), /form.*import/)
+    for (const entry of ['datagrid', 'form', 'controllers']) {
+      for (const condition of ['types', 'import']) {
+        assert.ok(result.diagnostics.some(problem => problem.includes('./' + entry + ' ' + condition + ' target')))
+        assert.ok(result.removed.includes('exports:./' + entry + ':' + condition))
+      }
+    }
   }
 })
 
@@ -246,30 +255,33 @@ test('removing or breaking the controllers entry is reported as breaking', t => 
     delete sdk.exports['./controllers']
     writeFileSync(pkg, JSON.stringify(sdk))
     execFileSync('tar', ['-czf', join(next, 'sdk', file), `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
+    updateBundle(work, client, true)
     const removed = checkSDK(work, ui, client).result
+    assert.deepEqual(removed.changed, ['client'])
+    assert.ok(removed.removed.includes('capability:htmlEditor'))
+    assert.ok(removed.removed.includes('capability:treePicker'))
     assert.equal(removed.status, 'breaking', client + ' accepted removing ./controllers')
     assert.ok(removed.removed.includes('./controllers:createWriteState'))
     assert.ok(removed.removed.includes('exports:./controllers:types'))
     assert.ok(removed.removed.includes('exports:./controllers:import'))
 
-    writeFileSync(pkg, originalPkg)
-    execFileSync('tar', ['-czf', join(next, 'sdk', file), `--exclude=package/${client}/controllers*`, '-C', unpacked, 'package'])
-    const missingTargets = checkSDK(work, ui, client).result
-    assert.equal(missingTargets.status, 'breaking', client + ' accepted missing ./controllers files')
-    assert.match(missingTargets.diagnostics.join('\n'), /controllers.*types/)
-    assert.match(missingTargets.diagnostics.join('\n'), /controllers.*import/)
-
+    writeFileSync(join(next, 'dist', client, 'flint-manifest.json'),
+      readFileSync(join(work, 'base/ui/dist', client, 'flint-manifest.json')))
     const brokenSpec = JSON.parse(originalPkg)
     brokenSpec.exports['./controllers'].types = './missing/controllers.d.ts'
     brokenSpec.exports['./controllers'].import = './missing/controllers.js'
     writeFileSync(pkg, JSON.stringify(brokenSpec))
     execFileSync('tar', ['-czf', join(next, 'sdk', file), '-C', unpacked, 'package'])
-    const badTargets = checkSDK(work, ui, client).result
+    const original = manifest(join(work, 'base/ui'), client)
+    assert.deepEqual(original.problems, [])
+    const invalid = manifest(next, client)
+    const badTargets = compare(original.keys, invalid.keys)
+    assert.deepEqual(badTargets.changed, [])
     assert.equal(badTargets.status, 'breaking', client + ' accepted invalid ./controllers targets')
     assert.ok(badTargets.removed.includes('exports:./controllers:types'))
     assert.ok(badTargets.removed.includes('exports:./controllers:import'))
-    assert.match(badTargets.diagnostics.join('\n'), /controllers.*types/)
-    assert.match(badTargets.diagnostics.join('\n'), /controllers.*import/)
+    assert.match(invalid.problems.join('\n'), /controllers.*types/)
+    assert.match(invalid.problems.join('\n'), /controllers.*import/)
   }
 })
 
