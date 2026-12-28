@@ -448,3 +448,98 @@ func TestTransferWithLaravelPersonalToken(t *testing.T) {
 	}
 	client.Upload(applyPath, form, file).AssertUnauthorized().AssertJSONMissingPath("created")
 }
+
+func TestImportUniqueRequiresReadableComparisonSet(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("note")
+	deny := "field"
+	res.AuthorizeRecordFields = func(_ context.Context, row article) (resource.FieldPolicy, error) {
+		if deny == "field" && row.Name == "Atlas" {
+			return resource.AllFields().Hide("note"), nil
+		}
+		return resource.AllFields(), nil
+	}
+	res.Authorize = func(_ context.Context, op resource.Operation, row *article) error {
+		if deny == "row" && op == resource.List && row != nil && row.Name == "Atlas" {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	cfg.Resources[0] = flint.Model(res)
+	app := transferApp(t, cfg)
+	alice := app.WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	duplicate := transferFile("name,note\nIncoming,sealed note\n")
+	fresh := transferFile("name,note\nIncoming,original\n")
+	for _, reason := range []string{"field", "row"} {
+		deny = reason
+		for _, file := range []webtest.File{duplicate, fresh} {
+			alice.Upload(previewPath, form, file).AssertForbidden().AssertJSONMissingPath("conflicts").
+				AssertJSONMissingPath("confirmation").AssertDontSee("sealed")
+		}
+	}
+	deny = ""
+	alice.Upload(previewPath, form, duplicate).AssertOK().AssertJSONPath("conflicts", 1).AssertJSONMissingPath("confirmation")
+	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, fresh)))
+	deny = "field"
+	alice.Upload(applyPath, form, fresh).AssertForbidden()
+	app.AssertDatabaseMissing("articles", db.Values{"name": "Incoming"})
+	deny = ""
+	alice.Upload(applyPath, form, fresh).AssertOK().AssertJSONPath("created", 1)
+	deny = "row"
+	alice.Upload(applyPath, form, fresh).AssertForbidden()
+}
+
+func TestImportUniqueAlsoChecksRejectedMatches(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("name")
+	res.AuthorizeRecordFields = func(_ context.Context, row article) (resource.FieldPolicy, error) {
+		if row.Name == "Atlas" {
+			return resource.AllFields().Hide("name"), nil
+		}
+		return resource.AllFields(), nil
+	}
+	cfg.Resources[0] = flint.Model(res)
+	client := transferApp(t, cfg).WithToken("alice")
+	for _, name := range []string{"Atlas", "Incoming"} {
+		file := transferFile("name,note\n" + name + ",test\n")
+		client.Upload(previewPath, url.Values{"format": {"csv"}}, file).
+			AssertForbidden().AssertJSONMissingPath("conflicts").AssertJSONMissingPath("invalid")
+	}
+}
+
+func TestImportUniqueComparesOnlyAuthorizedSnapshots(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("note")
+	inserted := false
+	res.Authorize = func(ctx context.Context, op resource.Operation, row *article) error {
+		if op != resource.List || row == nil {
+			return nil
+		}
+		if row.Name == "Later" {
+			return resource.ErrForbidden
+		}
+		if !inserted && row.Name == "Atlas" {
+			inserted = true
+			_, err := db.Exec(ctx, "INSERT INTO articles VALUES (100, 'Later', 'alice', 'draft', 'private', 'budget', 1)")
+			return err
+		}
+		return nil
+	}
+	res.AuthorizeRecordFields = nil
+	cfg.Resources[0] = flint.Model(res)
+	client := transferApp(t, cfg).WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	file := transferFile("name,note\nIncoming,private\n")
+	form.Set("confirmation", confirmation(client.Upload(previewPath, form, file).AssertJSONPath("conflicts", 0)))
+	if !inserted || form.Get("confirmation") == "" {
+		t.Fatal("expected a clean comparison of the original page")
+	}
+	client.Upload(applyPath, form, file).AssertForbidden()
+}

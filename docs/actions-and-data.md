@@ -689,6 +689,12 @@ res.Import.CreateMatchField("sku", "sku").AllowApply()
   This comparison uses JSON table functions and window functions on those
   databases. Other drivers check exact decoded values within the file.
   Use visible, unformatted list columns for scalar match and uniqueness checks.
+  Each input batch (up to 64 rows) scans the SQL scope once per unique field,
+  reading up to 64 records at a time. The caller must be able to list every
+  record in that scope and read the comparison field, including on trashed
+  records. A denied row stops the import regardless of the submitted value.
+  Receipt lookups recheck access. Narrow the scope by tenant and account for
+  this cost before enabling `Unique` on large tables.
 
 `AllowCreate` and `AllowUpdate` alone enable predictions only. To enable
 `AllowApply`, configure a revision column, [resource history](actions-and-data.md)

@@ -41,7 +41,10 @@ respect `Query.Limit` and return the requested version ID from `Find`.
 Use private storage for uploads and downloads, and a revision column for
 uploads and detachments. Before
 enabling import writes, migrate the journal and import receipts on the model's
-writer and review relation lookup permissions. Guest imports and jobs require
+writer and review relation lookup permissions. In the panel and the API,
+`Import.Unique` now requires list access and readable unique fields across
+the SQL comparison scope. Review the scope and the cost of the scan.
+Guest imports and jobs require
 a trusted `Publication.GuestID`. Only background operations need a worker.
 If using `api/jobstore`, register its migration, share the application key
 and configure the same durable queue in both processes. Custom authorization

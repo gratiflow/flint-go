@@ -264,7 +264,7 @@ func (s *store[T]) bindImport() error {
 				SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
 		},
 		matchBatch:     s.importMatchBatch,
-		uniqueField:    s.importUniqueField,
+		uniquePages:    s.importUniquePages,
 		visitRows:      s.importVisitRows,
 		validateLine:   s.importValidateLine,
 		startWritePlan: s.startImportWritePlan,
@@ -355,23 +355,6 @@ func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch 
 		}
 	}
 	return matches, nil
-}
-
-type importUniqueArm func(value, excludeID any, idx int) *db.Query
-
-func (s *store[T]) importUniqueField(ctx context.Context, column string) (importUniqueArm, error) {
-	base, err := s.importQuery(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return func(value, excludeID any, idx int) *db.Query {
-		q := base.WhereEq(column, value)
-		if excludeID != nil {
-			q = q.WhereNe(s.key.field.Column, excludeID)
-		}
-		// Arithmetic lets PostgreSQL infer an integer bind in every UNION arm.
-		return q.Select().SelectRaw("? + 0 AS input_index", idx).Distinct()
-	}, nil
 }
 
 func (s *store[T]) importVisitRows(ctx context.Context, ids []string, visit func(int, any) error) error {
@@ -1009,7 +992,7 @@ type importDriver struct {
 	lockBulkUpdate   func(context.Context, string) (any, error)
 	emptyCollation   func(context.Context, string) (string, []any, error)
 	matchBatch       func(context.Context, *importConfig, []*importLine) ([][]any, error)
-	uniqueField      func(context.Context, string) (importUniqueArm, error)
+	uniquePages      func(context.Context, *importColumn, func([]uniqueValue) error) error
 	visitRows        func(context.Context, []string, func(int, any) error) error
 	validateLine     func(
 		context.Context, resource.Operation, any, *importLine, *importConfig, resolvedFieldPolicy,

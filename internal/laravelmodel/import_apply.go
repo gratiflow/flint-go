@@ -341,6 +341,11 @@ func (m *modelImporter) checkImportPlanFor(
 }
 
 func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, data []byte) (importing.Report, error) {
+	for _, key := range m.cfg.unique {
+		if err := m.drv.uniquePages(ctx, m.cfg.columns[key], nil); err != nil {
+			return importing.Report{}, err
+		}
+	}
 	var receipt importReceipt
 	if err := json.Unmarshal(data, &receipt); err != nil {
 		return importing.Report{}, err
