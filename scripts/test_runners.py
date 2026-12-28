@@ -118,6 +118,36 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
 
+    def test_sql_batch_keeps_short_jobs_for_the_database_and_consumer(self):
+        # Stagger completions so waiting for an exclusive job can drain all
+        # short tasks before the database and consumer stages can start.
+        _, _, plan = check_all.plan(sql=True, video=True)
+        short = {'test-health', 'test-browser-minimal', 'test-analytics', 'fmt-check', 'test-datagrid'}
+        selected = short | {'test', 'lint', 'test-integration-db', 'test-consumer-matrix'}
+        stages = [name for name in plan if name in selected]
+        ticks, overlaps = {}, set()
+
+        def launch(command, **kwargs):
+            name = command[-1]
+            ticks[name] = 2 if name in short else 3
+
+            def poll():
+                if ticks.keys() & short:
+                    overlaps.update(ticks.keys() & {'test-sql', 'test-consumer-matrix'})
+                ticks[name] -= 1
+                if not ticks[name]:
+                    del ticks[name]
+                    return 0
+
+            return Mock(poll=poll, returncode=0)
+
+        with tempfile.TemporaryDirectory() as tmp, patch('check_all.subprocess.Popen', launch), \
+                patch('check_all.stage_env', return_value={}), patch('check_all.time.sleep'), \
+                patch('sys.stdout', new=io.StringIO()):
+            report = dict(jobs=2, stages={})
+            self.assertTrue(check_all.run_batch(stages, {}, Path(tmp), report, 0, set()))
+        self.assertEqual(overlaps, {'test-sql', 'test-consumer-matrix'})
+
     def test_serial_consumer_does_not_mask_nested_build_failure(self):
         path = Path(__file__).resolve().parents[1] / 'examples/starter/web/test-clean-consumer.sh'
         loop = path.read_text().split('\nclient_rc=0\n', 1)[1].split('if [ -n "${FLINT_MATRIX_RESULTS_FILE', 1)[0]

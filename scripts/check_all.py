@@ -60,8 +60,9 @@ def stage_weight(name):
 
 def plan(sql, video):
     preflight = ['check-runners']
-    # Start the longest browser profile alongside Go in the SQLite loop.
-    stages = ['test', 'lint'] if sql else [PREFIX + 'STANDARD', 'test', 'lint']
+    # With two jobs lint needs the entire weight budget. Run it first in
+    # the SQL matrix so small tasks can still overlap SQL and the consumer.
+    stages = ['lint', 'test'] if sql else [PREFIX + 'STANDARD', 'test', 'lint']
     if sql:
         preflight += ['check-go-sql-fixtures']
         stages += ['test-integration-db', 'test-consumer-matrix',
