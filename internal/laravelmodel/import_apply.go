@@ -312,7 +312,7 @@ func (m *modelImporter) checkImportPlanFor(
 			return err
 		}
 	}
-	if err := m.checkFileCollations(ctx, seen.unique); err != nil {
+	if err := m.finishImportChecks(ctx, seen, lines); err != nil {
 		return err
 	}
 	for _, line := range lines {
@@ -341,8 +341,8 @@ func (m *modelImporter) checkImportPlanFor(
 }
 
 func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, data []byte) (importing.Report, error) {
-	for _, key := range m.cfg.unique {
-		if err := m.drv.uniquePages(ctx, m.cfg.columns[key], nil); err != nil {
+	if len(m.cfg.unique) != 0 {
+		if err := m.drv.uniquePages(ctx, nil); err != nil {
 			return importing.Report{}, err
 		}
 	}

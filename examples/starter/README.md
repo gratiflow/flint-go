@@ -420,6 +420,12 @@ application key and private local disk. In **Demo orders → Export**, choose
 **My operations** to download the result for up to 24 hours. Changes to
 the selected data or your access can require a fresh export.
 
+The [product import](bootstrap/catalog.go) matches seller and SKU together.
+To try `Unique("name")`, preview a row with a new SKU and an existing
+product name. Expect a conflict. Use a fresh name and preview again.
+All input batches share [one pass over the catalogue](../../docs/actions-and-data.md#import-performance)
+for this check.
+
 In **Demo products → Import**, check **Preview in background** before
 choosing a file. Open **Review preview** in **My operations** to adjust
 column mapping or confirm a clean preview. Applying requires the demo audit

@@ -49,21 +49,11 @@ func duplicateTextIndexes(
 	column string,
 	values []string,
 ) ([]int, error) {
-	dialect := db.From(ctx).Dialect()
-	var input string
-	switch dialect {
-	case db.SQLite:
-		input = "SELECT value, key FROM json_each(?)"
-	case db.Postgres:
-		input = "SELECT value, pos - 1 FROM json_array_elements_text(?::json) WITH ORDINALITY AS src(value, pos)"
-	case db.MySQL:
-		// JSON_UNQUOTE lets the column's collation take precedence over
-		// the connection default, including for case-sensitive columns.
-		input = `SELECT JSON_UNQUOTE(item), pos - 1
-			FROM JSON_TABLE(?, '$[*]' COLUMNS(item JSON PATH '$', pos FOR ORDINALITY)) AS src`
-	default:
+	input := textValueTable(ctx)
+	if input == "" {
 		return nil, nil // Exact duplicates have already been checked.
 	}
+
 	payload, err := json.Marshal(values)
 	if err != nil {
 		return nil, err
@@ -79,4 +69,20 @@ func duplicateTextIndexes(
 		FROM (` + empty + " UNION ALL " + input + `) AS file_values
 	) AS counted WHERE occurrences > 1`
 	return db.Select[int](ctx, query, append(args, string(payload))...)
+}
+
+func textValueTable(ctx context.Context) string {
+	switch db.From(ctx).Dialect() {
+	case db.SQLite:
+		return "SELECT value, key FROM json_each(?)"
+	case db.Postgres:
+		return "SELECT value, pos - 1 FROM json_array_elements_text(?::json) WITH ORDINALITY AS src(value, pos)"
+	case db.MySQL:
+		// JSON_UNQUOTE lets the column's collation take precedence over
+		// the connection default, including for case-sensitive columns.
+		return `SELECT JSON_UNQUOTE(item), pos - 1
+			FROM JSON_TABLE(?, '$[*]' COLUMNS(item JSON PATH '$', pos FOR ORDINALITY)) AS src`
+	default:
+		return ""
+	}
 }

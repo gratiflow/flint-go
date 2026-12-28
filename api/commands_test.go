@@ -8,6 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/api"
 	"github.com/gratiflow/flint-go/resource"
@@ -131,6 +134,51 @@ func TestBulkTransactionsAndLimits(t *testing.T) {
 	alice.PostJSON(remove, current).AssertNoContent()
 	alice.GetJSON(commandPath + "2").AssertNotFound()
 	alice.GetJSON(commandPath + "4").AssertNotFound()
+}
+
+func TestBulkPreflightChecksListInTransaction(t *testing.T) {
+	t.Parallel()
+	cfg := commands(api.Endpoint{Kind: api.BulkUpdate, Fields: []string{"name"}})
+	cfg.Publications[0].PageSize = 3
+	res := articles()
+	res.Authorize = func(ctx context.Context, op resource.Operation, row *article) error {
+		if op == resource.List && row == nil && db.InTransaction(ctx) {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	cfg.Resources[0] = flint.Model(res)
+	alice := newApp(t, cfg).WithToken("alice")
+	for _, ref := range []resource.RevisionedID{{ID: "2", Revision: "7"}, {ID: "3", Revision: "1"}} {
+		in := batch()
+		in["records"] = []resource.RevisionedID{ref}
+		in["values"] = map[string]string{"name": "Edited"}
+		alice.PostJSON(selectionPath+"bulk-update", in).AssertForbidden()
+	}
+}
+
+func TestBulkPreflightReadsSelectionOnce(t *testing.T) {
+	t.Parallel()
+	cfg := commands(api.Endpoint{Kind: api.BulkUpdate, Fields: []string{"note"}})
+	cfg.Publications[0].PageSize = 3
+	var reads atomic.Int32
+	res := articles()
+	scope := res.Scope
+	res.Scope = func(ctx context.Context, q *model.Builder[article]) *model.Builder[article] {
+		reads.Add(1)
+		return scope(ctx, q)
+	}
+	cfg.Resources[0] = flint.Model(res)
+	alice := newApp(t, cfg).WithToken("alice")
+	// The last ID is outside this account. No writer should run.
+	reads.Store(0)
+	in := batch("3", "2")
+	in["values"] = map[string]string{"note": "forbidden"}
+	alice.PostJSON(selectionPath+"bulk-update", in).AssertNotFound()
+	if n := reads.Load(); n != 1 {
+		t.Fatalf("got %d preflight scope queries, want one", n)
+	}
+	alice.GetJSON(commandPath+"2").AssertOK().AssertJSONPath("revision", "1")
 }
 
 func TestBulkRechecksVisibilityAfterEachWrite(t *testing.T) {

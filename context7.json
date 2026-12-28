@@ -40,7 +40,7 @@
     "Select api.Publication.Endpoints for relations, record and bulk actions, trash, custom handlers and history. Use Endpoint.Operation for exact permissions, explicit field lists, record revisions and the host audit journal.",
     "Use api/delegation for user consent with authorization code and PKCE S256 or an external provider. Check issuer, audience, application, epoch and live rights. Register issuer.Routes only on the login host.",
     "Pair flint.GetGrid with flint.RenderGrid or flint.GetForm with flint.RenderForm. Keep Laravel requests, validation, DTOs and use cases in the host. Register CRUD only for model-backed resource operations.",
-    "Scope reads and authorize each mutation on the server. Hidden controls and client-side validation are not security boundaries.",
+    "Scope reads, check fields in Go and authorize writes on the server. Hidden controls and client validation cannot enforce access. Import.Unique shares one pass across fields and batches per phase. Keep database uniqueness constraints.",
     "Use github.com/gratiflow/flint-go-assets/{react,vue} for prebuilt embedded clients, or install @gratiflow/flint-{react,vue} from npm when building custom pages, fields or widgets."
   ],
   "excludeFiles": [

@@ -150,50 +150,95 @@ func (h screen) load(ctx context.Context, data *screenData, q url.Values) error 
 	if q.Get("client") != "" || q.Get("after") != "" {
 		data.BackToClientsURL = data.URL
 	}
+	if len(clients) == 0 {
+		return nil
+	}
 	if len(clients) > pageSize {
 		clients = clients[:pageSize]
 		data.NextURL = data.URL + "?after=" + url.QueryEscape(clients[pageSize-1].ID)
 	}
+	pages, err := h.credentialPages(ctx, clients, q.Get("afterKey"))
+	if err != nil {
+		return err
+	}
+	var ids []string
 	for _, c := range clients {
 		row := clientView{ID: c.ID, Name: c.Name, Banned: c.Banned, Scopes: append([]string{}, c.Scopes...), Keys: []keyView{}}
-		if err = h.loadKeys(ctx, &row, data.URL, q.Get("afterKey")); err != nil {
-			return err
+		creds := pages[c.ID]
+		if len(creds) > pageSize {
+			creds = creds[:pageSize]
+			row.NextKeysURL = data.URL + "?client=" + url.QueryEscape(c.ID) + "&afterKey=" + url.QueryEscape(creds[pageSize-1].ID)
+		}
+		for _, k := range creds {
+			ids = append(ids, k.ID)
+			row.Keys = append(row.Keys, keyView{
+				ID: k.ID, Name: k.Name, Scopes: append([]string{}, k.Scopes...),
+				Generation: k.Generation, Revoked: k.RevokedAt != nil,
+			})
 		}
 		data.Clients = append(data.Clients, row)
+	}
+	pending, err := h.pendingRotations(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, client := range data.Clients {
+		for i, k := range client.Keys {
+			if r, ok := pending[k.ID]; ok {
+				client.Keys[i].Pending = showPending(r, h.service.store.Now())
+			}
+		}
 	}
 	return nil
 }
 
-func (h screen) loadKeys(ctx context.Context, c *clientView, base, after string) error {
-	creds, err := h.service.manager.Credentials(ctx, c.ID, after, pageSize+1)
-	if err != nil {
-		return err
-	}
-	if len(creds) > pageSize {
-		creds = creds[:pageSize]
-		c.NextKeysURL = base + "?client=" + url.QueryEscape(c.ID) + "&afterKey=" + url.QueryEscape(creds[pageSize-1].ID)
-	}
-	for _, k := range creds {
-		row := keyView{
-			ID: k.ID, Name: k.Name, Scopes: append([]string{}, k.Scopes...),
-			Generation: k.Generation, Revoked: k.RevokedAt != nil,
+func (h screen) credentialPages(ctx context.Context, clients []keys.Client, after string) (map[string][]keys.Credential, error) {
+	// A wrapper embedding the native store may override the individual reads.
+	if store, ok := h.service.store.(*keystore.Store); ok {
+		ids := make([]string, len(clients))
+		for i, c := range clients {
+			ids[i] = c.ID
 		}
-		r, lookupErr := h.service.store.PendingForCredential(ctx, k.ID)
-		if lookupErr == nil {
-			method := r.Policy.Confirmation
-			deadline := r.HardDeadline
-			if r.Policy.Fallback == keystore.Custom {
-				deadline = r.Deadline
-			}
-			row.Pending = &pendingView{
-				OperationID: r.OperationID, VersionID: r.VersionID, Deadline: deadline,
-				Expired:    !h.service.store.Now().Before(r.HardDeadline),
-				CanConfirm: (method == keystore.Operator || method == keystore.Explicit) && h.service.store.Now().Before(deadline),
-			}
-		} else if !errors.Is(lookupErr, keys.ErrNotFound) {
-			return lookupErr
-		}
-		c.Keys = append(c.Keys, row)
+		return store.CredentialsForClients(ctx, ids, after, pageSize+1)
 	}
-	return nil
+	pages := make(map[string][]keys.Credential, len(clients))
+	for _, c := range clients {
+		creds, err := h.service.manager.Credentials(ctx, c.ID, after, pageSize+1)
+		if err != nil {
+			return nil, err
+		}
+		pages[c.ID] = creds
+	}
+	return pages, nil
+}
+
+func (h screen) pendingRotations(ctx context.Context, ids []string) (map[string]keystore.Rotation, error) {
+	if store, ok := h.service.store.(*keystore.Store); ok {
+		return store.PendingForCredentials(ctx, ids)
+	}
+	pending := make(map[string]keystore.Rotation)
+	for _, id := range ids {
+		r, err := h.service.store.PendingForCredential(ctx, id)
+		if errors.Is(err, keys.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		pending[id] = r
+	}
+	return pending, nil
+}
+
+func showPending(r keystore.Rotation, now time.Time) *pendingView {
+	method := r.Policy.Confirmation
+	deadline := r.HardDeadline
+	if r.Policy.Fallback == keystore.Custom {
+		deadline = r.Deadline
+	}
+	return &pendingView{
+		OperationID: r.OperationID, VersionID: r.VersionID, Deadline: deadline,
+		Expired:    !now.Before(r.HardDeadline),
+		CanConfirm: (method == keystore.Operator || method == keystore.Explicit) && now.Before(deadline),
+	}
 }

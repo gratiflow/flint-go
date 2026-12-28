@@ -117,7 +117,7 @@ func TestImportUpdateMatchesCRUD(t *testing.T) {
 	}
 }
 
-func TestImportUniqueScopesOncePerFieldAndBatch(t *testing.T) {
+func TestImportUniqueScopesOnceAcrossFields(t *testing.T) {
 	t.Parallel()
 	var calls int
 	scope := func(_ context.Context, q *model.Builder[importProduct]) *model.Builder[importProduct] {
@@ -146,8 +146,8 @@ func TestImportUniqueScopesOncePerFieldAndBatch(t *testing.T) {
 			t.Fatalf("unexpected %s conflict: %+v", key, problem)
 		}
 	}
-	if calls != 3 { // One match query and one uniqueness query for each field.
-		t.Fatalf("scope called %d times, want 3", calls)
+	if calls != 2 { // One match query and one comparison scope for both fields.
+		t.Fatalf("scope called %d times, want 2", calls)
 	}
 }
 

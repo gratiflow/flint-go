@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strconv"
 
+	"go.laravel.com/model"
+
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/internal/featuregate"
 	"github.com/gratiflow/flint-go/resource"
@@ -72,15 +74,21 @@ func (s *store[T]) actionRows(ctx context.Context, refs []resource.RevisionedID)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, len(ordered))
-	for i, ref := range ordered {
-		ids[i] = ref.ID
-	}
 	// These IDs came from the host's current page. Use direct record visibility,
 	// without reapplying the default filters of the built-in list.
 	q, err := s.filter(ctx, nil, false)
 	if err != nil {
 		return nil, err
+	}
+	return s.selectionRows(ctx, q, ordered)
+}
+
+func (s *store[T]) selectionRows(
+	ctx context.Context, q *model.Builder[T], refs []resource.RevisionedID,
+) (map[string]T, error) {
+	ids := make([]string, len(refs))
+	for i, ref := range refs {
+		ids[i] = ref.ID
 	}
 	found, err := s.rowsByID(ctx, q.WhereIn(s.key.field.Column, ids))
 	if err != nil {

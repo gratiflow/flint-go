@@ -111,7 +111,8 @@ func (o *ImportOptions[T]) MatchBy(keys ...string) *ImportOptions[T] {
 	return o
 }
 
-// Unique requires each listed field to be individually unique, including records in the trash.
+// Unique checks each field separately, including records in the trash.
+// All fields share one pass over the scope. Every row and checked field must be readable.
 func (o *ImportOptions[T]) Unique(keys ...string) *ImportOptions[T] {
 	o.cfg.unique = slices.Clone(keys)
 	return o
@@ -992,7 +993,7 @@ type importDriver struct {
 	lockBulkUpdate   func(context.Context, string) (any, error)
 	emptyCollation   func(context.Context, string) (string, []any, error)
 	matchBatch       func(context.Context, *importConfig, []*importLine) ([][]any, error)
-	uniquePages      func(context.Context, *importColumn, func([]uniqueValue) error) error
+	uniquePages      func(context.Context, func([]reflect.Value) error) error
 	visitRows        func(context.Context, []string, func(int, any) error) error
 	validateLine     func(
 		context.Context, resource.Operation, any, *importLine, *importConfig, resolvedFieldPolicy,

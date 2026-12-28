@@ -689,12 +689,21 @@ res.Import.CreateMatchField("sku", "sku").AllowApply()
   This comparison uses JSON table functions and window functions on those
   databases. Other drivers check exact decoded values within the file.
   Use visible, unformatted list columns for scalar match and uniqueness checks.
-  Each input batch (up to 64 rows) scans the SQL scope once per unique field,
-  reading up to 64 records at a time. The caller must be able to list every
-  record in that scope and read the comparison field, including on trashed
-  records. A denied row stops the import regardless of the submitted value.
-  Receipt lookups recheck access. Narrow the scope by tenant and account for
-  this cost before enabling `Unique` on large tables.
+
+### Import performance
+
+Flint decodes up to 64 input rows per batch. All batches and all `Unique`
+fields share one pass over the resource scope during preview. Apply and
+receipt lookup each check access again in a separate pass. Flint reads up to
+512 models at a time. Go checks list access and field visibility on each row,
+including records in the trash. A denial stops the operation regardless of
+the input values. Finding all conflicts does not end the access checks.
+
+Scope the query to the caller's tenant and index the match keys. Flint compares
+integers and booleans in Go. Text comparisons pass batches of input and
+authorized values to the database to preserve column collation. These queries
+do not reread the records. Measure the cost of your policies on large datasets
+and keep database uniqueness constraints for concurrent writes.
 
 `AllowCreate` and `AllowUpdate` alone enable predictions only. To enable
 `AllowApply`, configure a revision column, [resource history](actions-and-data.md)

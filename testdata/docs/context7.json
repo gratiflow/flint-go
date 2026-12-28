@@ -400,6 +400,21 @@
     ]
   },
   {
+    "id": "import-unique",
+    "title": "Import performance",
+    "section": "import-performance",
+    "en": "How many passes does Import.Unique need for several fields and batches, and where does Flint check field visibility?",
+    "ru": "Сколько проходов требует Import.Unique для нескольких полей и порций файла и где Flint проверяет доступ к полям?",
+    "from": [
+      "docs/actions-and-data.md",
+      "docs/resource-api.md"
+    ],
+    "evidence": [
+      "one pass over the resource scope",
+      "one pass over the comparison scope"
+    ]
+  },
+  {
     "id": "export",
     "title": "Export filtered orders",
     "en": "How do I export all filtered orders to XLSX across list pages?",

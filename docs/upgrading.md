@@ -43,7 +43,8 @@ uploads and detachments. Before
 enabling import writes, migrate the journal and import receipts on the model's
 writer and review relation lookup permissions. In the panel and the API,
 `Import.Unique` now requires list access and readable unique fields across
-the SQL comparison scope. Review the scope and the cost of the scan.
+the SQL comparison scope. All fields share one pass per phase. Existing
+import declarations work unchanged.
 Guest imports and jobs require
 a trusted `Publication.GuestID`. Only background operations need a worker.
 If using `api/jobstore`, register its migration, share the application key
