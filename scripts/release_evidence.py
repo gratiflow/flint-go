@@ -82,13 +82,18 @@ def alternatives():
 
 
 def required_cases():
-    return [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
-            for client, spec, title in sorted(REQUIRED)]
+    cases = [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
+             for client, spec, title in sorted(REQUIRED)]
+    cases.extend(browser_case('admin-tokens', client, 'administrator-api-tokens',
+                              'independent administrators issue a catalog token and revoke it in project settings')
+                 for client in CLIENTS)
+    return cases
 
 
 # Most stages run both clients once. The named configurations below share
 # a stage. SDK consumers launch one Playwright process per custom client.
 MARKED_PROFILES = {
+    'check-browser-DIRECTORY': ('directory', 'admin-tokens'),
     'check-browser-STANDARD': ('main', 'appearance'),
     'check-browser-REQUIRED': ('diagnostics', 'invitations'),
     'check-browser-NOTIFICATIONS': ('host', 'independent'),

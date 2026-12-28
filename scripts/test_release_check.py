@@ -49,6 +49,10 @@ def browser_log(skip_count=19):
     runs['main'].extend(('✓', ('vue', 'react')[i % 2], 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
     runs['appearance'].append(('✓', 'vue', 'appearance', 'vue controls'))
     runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
+    runs['directory'] = [('✓', client, 'administrator-directory', 'directory') for client in ('react', 'vue')]
+    runs['admin-tokens'] = [('✓', client, 'administrator-api-tokens',
+                             'independent administrators issue a catalog token and revoke it in project settings')
+                            for client in ('react', 'vue')]
     log = []
 
     def add_run(projects, marker=None, cases=1):
@@ -60,6 +64,7 @@ def browser_log(skip_count=19):
         log.append(f'  {len(projects) * cases} passed (3s)')
 
     for stage, profiles in [('check-browser-STANDARD', ('main', 'appearance')),
+                            ('check-browser-DIRECTORY', ('directory', 'admin-tokens')),
                             ('check-browser-ACCOUNTS', ('accounts',)),
                             ('check-browser-REQUIRED', ('diagnostics', 'invitations')),
                             ('test-clean-consumer', ('sdk', 'guest-mfa', 'composition')),
@@ -565,6 +570,10 @@ class ReleaseTest(unittest.TestCase):
                 browser(log.replace(f"[{case['project']}] › tests/{case['spec']}.spec.js:1:1 › {title}",
                                     f"[{case['project']}] › tests/{case['spec']}.spec.js:1:1 › other case"), True)
         for before, after in (('Browser profile independent', 'Browser profile host'),
+                              ('Browser profile admin-tokens', 'Browser profile directory'),
+                              ('Browser profile directory', 'Browser profile admin-tokens'),
+                              ('Browser profile admin-tokens', ''),
+                              ('tests/administrator-api-tokens.spec.js', 'tests/administrator-directory.spec.js'),
                               ('Browser profile host', 'Browser profile main'),
                               ('Browser profile diagnostics', 'Browser profile invitations'),
                               ('Browser profile guest-mfa', 'Browser profile sdk'),
@@ -648,7 +657,9 @@ class ReleaseTest(unittest.TestCase):
 
     def test_browser_report_preserves_each_skip_without_unrelated_output(self):
         self.assertNotIn('private.invalid', json.dumps(self.browser))
-        self.assertEqual(len(self.browser['required']), 6)
+        self.assertEqual(len(self.browser['required']), 8)
+        self.assertEqual([case['project'] for case in self.browser['required'] if case['profile'] == 'admin-tokens'],
+                         ['react', 'vue'])
         self.assertEqual(len(self.browser['alternatives']), 19)
         self.assertEqual([' '.join(pair['skipped'][k] for k in ('project', 'spec', 'title'))
                           for pair in self.browser['alternatives']], sorted(OPTIONAL['browser']))

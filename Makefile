@@ -39,7 +39,10 @@ BROWSER_STANDARD = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_brows
 BROWSER_REQUIRED = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py required
 ACCOUNT_SPECS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:accounts
 BROWSER_ACCOUNTS = $(ACCOUNT_SPECS) && GO="$(GO)" sh scripts/test-publications.sh
-BROWSER_DIRECTORY = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory
+BROWSER_DIRECTORY = printf '%s\n' 'Browser profile directory'; \
+	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:directory; \
+	printf '%s\n' 'Browser profile admin-tokens'; \
+	$(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:admin-tokens
 BROWSER_TRANSLATIONS = $(BROWSER_ENV) NPM="$(NPM)" python3 -B scripts/parallel_browser.py translations
 BROWSER_RELATIONS = $(BROWSER_ENV) $(NPM) --prefix examples/starter/web run test:relations
 BROWSER_WIZARD = $(BROWSER_ENV) FLINT_TEST_WIZARD=memory $(NPM) --prefix examples/starter/web run test:browser
