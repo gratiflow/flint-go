@@ -188,6 +188,15 @@ test('a numeric width pins even the current default and can be cleared without a
   assert.deepEqual(props.workspace.entries, {})
 })
 
+test('layouts saved before width overrides keep their order and hidden widgets when widths are enabled', () => {
+  const value = { order: ['actions', 'total'], hidden: ['total'] }
+  const workspace = { url: '/prefs', dashboardWidths: true, entries: { dashboard: { revision: '1', value } } }
+  const layout = dashboardLayout({ workspace }, cards)
+  assert.deepEqual(layout, { ...value, spans: {} })
+  assert.deepEqual(mergeDashboardLayout({ workspace }, resizeWidget(layout, 'total', '6')),
+    { ...value, spans: { total: 6 } })
+})
+
 test('reset clears only available overrides and keeps missing providers in their saved positions', () => {
   const value = { order: ['actions', 'removed', 'total'], hidden: ['actions', 'removed'], spans: { actions: 12, removed: 1, total: 3 } }
   const workspace = { url: '/prefs', dashboardWidths: true, entries: { dashboard: { revision: '1', value } } }

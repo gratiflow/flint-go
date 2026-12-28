@@ -446,10 +446,11 @@ test('a failed widget request focuses the error and keeps the draft for retry', 
 });
 
 test('changes widget layout across reloads and restores defaults', async ({ page }) => {
-  // A layout saved under the original widget keys must survive the new Go declarations.
+  // Unknown providers retain their slots and widths, including keys used by Vue.
+  const unavailable = { hasOwnProperty: 5, __v_isReactive: 7, constructor: 8, ['__proto__']: 2 };
   await openDashboard(page, {
-    order: ['quick-actions', 'product-count', 'category-activity', 'category-state'],
-    hidden: ['category-state'],
+    order: ['quick-actions', 'hasOwnProperty', 'product-count', 'category-activity', 'category-state'],
+    hidden: ['constructor', 'category-state'], spans: unavailable,
   });
   const headings = page.locator('.flint-widget h2');
   await expect(headings).toHaveText(['Quick actions', 'Total products', 'Recent category changes']);
@@ -473,10 +474,14 @@ test('changes widget layout across reloads and restores defaults', async ({ page
   await button('Reset widgets').click();
   await expect(width()).toHaveValue('');
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
-  await save();
+  const layout = await save();
+  expect(layout.spans).toEqual(unavailable);
+  expect(layout.order[1]).toBe('hasOwnProperty');
+  expect(layout.hidden).toEqual(['constructor']);
   await page.reload();
   await expect(headings).toHaveText(['Recent category changes', 'Total products', 'Category status', 'Quick actions']);
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
+  await writeLayout(page, { order: [], hidden: [], spans: {} });
 });
 
 test('previews, cancels and saves explicit widget widths without redundant writes', async ({ page }) => {
@@ -587,23 +592,6 @@ test('Back restores the confirmed widget layout and its revision for the next sa
   expect((await save()).spans).toEqual({});
   await page.reload();
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
-});
-
-test('resetting visible widgets preserves widths under temporarily unavailable keys', async ({ page }) => {
-  const unavailable = { hasOwnProperty: 5, __v_isReactive: 7, constructor: 8, ['__proto__']: 2 };
-  await openDashboard(page, {
-    order: ['product-count', 'hasOwnProperty', 'category-activity'],
-    hidden: ['constructor'], spans: { ...unavailable, 'product-count': 6 },
-  });
-  const { toggle, save, button } = widgetEditor(page);
-  await toggle();
-  await button('Reset widgets').click();
-  const layout = await save();
-  expect(layout.spans).toEqual(unavailable);
-  expect(layout.order[1]).toBe('hasOwnProperty');
-  expect(layout.hidden).toEqual(['constructor']);
-  await page.reload();
-  await writeLayout(page, { order: [], hidden: [], spans: {} });
 });
 
 test('a late widget save cannot lend its revision to an older draft after Back', async ({ page }) => {

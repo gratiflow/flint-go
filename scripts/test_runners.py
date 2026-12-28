@@ -77,6 +77,20 @@ class RunnerTest(unittest.TestCase):
                 sink.bind.assert_called_with(('127.0.0.1', 0))
                 sink.listen.assert_not_called()
 
+    def test_telemetry_requires_both_clients_even_without_metrics_files(self):
+        telemetry = runpy.run_path(str(Path(__file__).with_name('test-telemetry.py')))
+        title = telemetry['TELEMETRY_CASE']
+        react = f'  ✓  1 [react] › tests/operations.spec.js:1:1 › {title} (1s)\n'
+        vue = react.replace('[react]', '[vue]')
+        for mode, export in (('off', True), ('extended', False)):
+            for log in (vue + react, react, react + vue.replace('✓', '-'),
+                        react + react, react + vue + react, vue + react.replace(title, 'other')):
+                with self.subTest(mode=mode, log=log), tempfile.TemporaryDirectory() as folder, \
+                        patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, log)):
+                    rc, output = telemetry['exercise'](Path(folder), 'starter', mode, export, ['1', '2'])
+                    self.assertEqual(rc == 0, log == vue + react)
+                    self.assertEqual('passed in' in output, rc == 0)
+
     def test_browser_writers_cannot_share_a_database_with_another_suite(self):
         first = 'FLINT_TEST_SECTIONS_REACT_POSTGRES_URL'
         for other in ('FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL', 'FLINT_TEST_GRID_POSTGRES_URL'):
