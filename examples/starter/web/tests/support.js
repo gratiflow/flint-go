@@ -124,12 +124,35 @@ export async function signInDirectory(page, email = 'directory-owner@example.tes
   await expect(page).toHaveURL(/\/panel$/);
 }
 
-export async function signIn(page, email = 'admin@example.test') {
+const demoEmail = 'admin@example.test';
+const demoPassword = 'local-flint-demo';
+
+export async function signIn(page, email = demoEmail) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('local-flint-demo');
+  await page.getByLabel('Password').fill(demoPassword);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: hostHeading })).toBeVisible();
+}
+
+// Use the real host form in a fresh context when the test starts on a
+// panel page. Keep signIn for UI login and host-to-panel navigation.
+export async function openPanelPage(page, path) {
+  const form = await page.request.get('/login');
+  expect(form.status()).toBe(200);
+  const token = (await form.text()).match(/name="_token" value="([^"]+)"/)?.[1];
+  expect(Boolean(token), 'host login form has a CSRF field').toBe(true);
+  const home = await page.request.post('/login', {
+    form: { _token: token, email: demoEmail, password: demoPassword },
+  });
+  expect(home.status()).toBe(200);
+  expect(new URL(home.url()).pathname).toBe('/');
+  const data = (await home.text()).match(/<script data-page="[^"]+" type="application\/json">([\s\S]*?)<\/script>/)?.[1];
+  expect(Boolean(data), 'host home contains an Inertia page').toBe(true);
+  const { component, props } = JSON.parse(data);
+  expect(component).toBe('Host/Home');
+  expect(props.signedIn).toBe(true);
+  return page.goto(path);
 }
 
 export function field(page, name) {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, isFormSubmission, signIn, visitCategoriesWith } from './support.js';
+import { field, isFormSubmission, openPanelPage, signIn, visitCategoriesWith } from './support.js';
 
 const categoriesURL = '/admin/categories';
 const profileURL = '/admin/settings/profile';
@@ -120,8 +120,7 @@ test('desktop shell, account navigation, permissions and logout', async ({ page 
 
 test('compact rail keeps links accessible and the two header edges aligned', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 820 });
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const branch = page.locator('#flint-sidebar');
   const toggle = branch.getByRole('button', { name: 'Close navigation' });
   await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'compact');
@@ -158,8 +157,7 @@ test('compact rail keeps links accessible and the two header edges aligned', asy
 test('host layout settings keep search aligned with the content gutter', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const layout = page.locator('.flint-layout');
   await layout.evaluate(root => {
     root.style.setProperty('--flint-sidebar-width', '280px');
@@ -181,8 +179,7 @@ test.describe('touch navigation', () => {
   test.use({ hasTouch: true, viewport: { width: 1024, height: 820 } });
 
   test('long brand names leave the sidebar and drawer controls in reach', async ({ page }) => {
-    await signIn(page);
-    await page.goto('/admin');
+    await openPanelPage(page, '/admin');
     const sidebar = page.locator('#flint-sidebar');
     await sidebar.getByRole('button', { name: 'Open navigation' }).tap();
     await expect(page.locator('.flint-layout')).toHaveAttribute('data-sidebar', 'open');
@@ -248,8 +245,7 @@ test('only the matching sidebar destination is active', async ({ page }) => {
 });
 
 test('header disclosures support keyboard dismissal and outside clicks', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const locale = page.locator('.flint-locale summary');
   await locale.press('Enter');
   const english = page.getByRole('button', { name: 'English', exact: true });
@@ -276,8 +272,7 @@ test('header disclosures support keyboard dismissal and outside clicks', async (
 test('Tab follows the visible header order as quick links move into the mobile menu', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   await visitCategoriesWith(page, props => {
     props.headerLinks = [
       { id: 'home', label: 'Start', url: '/admin' },
@@ -313,8 +308,7 @@ test('Tab follows the visible header order as quick links move into the mobile m
 
 test('narrow shell groups preferences and keeps header controls separate', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const tools = page.locator('.flint-utilities > summary');
   await tools.press('Enter');
   await expect(page.locator('.flint-locale summary')).toBeVisible();
@@ -337,8 +331,7 @@ test('narrow shell groups preferences and keeps header controls separate', async
 
 test('mobile drawer closes by keyboard and navigation', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const open = page.getByRole('button', { name: 'Open navigation' });
   await open.click();
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
@@ -356,8 +349,7 @@ test('mobile drawer closes by keyboard and navigation', async ({ page }) => {
 });
 
 test('language switching translates validation and preserves the stale draft revision', async ({ page, browser, baseURL }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   await page.getByRole('row').filter({ hasText: 'Office' }).getByRole('link', { name: 'Edit' }).click();
   await expect(page.getByRole('heading', { name: 'Edit record' })).toBeVisible();
   const editURL = page.url();
@@ -393,8 +385,7 @@ test('language switching translates validation and preserves the stale draft rev
 });
 
 test('two tabs write language and filter failures render through the panel', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const other = await context.newPage();
   try {
     await other.goto(categoriesURL);
@@ -443,8 +434,7 @@ test('two tabs write language and filter failures render through the panel', asy
 });
 
 test('keeps the current language when syncing fails after a confirmed language save', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const failed = page.waitForEvent('requestfailed', isLocaleReload);
   await page.route(`**${categoriesURL}`, async route => {
     if (isLocaleReload(route.request())) await route.abort();
@@ -468,8 +458,7 @@ test('keeps the current language when syncing fails after a confirmed language s
 });
 
 test('category name validates on blur without submitting the form', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL + '/create');
+  await openPanelPage(page, categoriesURL + '/create');
   const name = field(page, 'Name');
   const validate = async value => {
     await name.fill(value);

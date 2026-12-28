@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, fulfillModified, hostHeading, isFormSubmission, signIn } from './support.js';
+import { field, fulfillModified, hostHeading, isFormSubmission, openPanelPage, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -114,8 +114,7 @@ test('sorts Category on the server and retains the selection through filters and
 });
 
 test('a scoped empty list announces neither hidden rows nor a failed refresh as a result', async ({ page }) => {
-  await signIn(page);
-  const response = await page.goto(categoriesURL + '?filter.name=Other+team&sort=-name');
+  const response = await openPanelPage(page, categoriesURL + '?filter.name=Other+team&sort=-name');
   expect(await response.text()).not.toContain('Outside the panel scope');
   const empty = page.locator('.flint-list .datagrid-empty[role="status"]');
   const message = 'No records match these filters.';
@@ -427,8 +426,7 @@ async function panelHeaders(page) {
 }
 
 test('opens a read-only row and refreshes after a stale table deletion', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const headers = await panelHeaders(page);
   const name = 'Table conflict fixture';
   expect((await page.request.post(categoriesURL, {
@@ -498,8 +496,7 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
 });
 
 test('sorted pagination survives navigation, refresh and deletion on the final page', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const headers = await panelHeaders(page);
   const name = 'Table pagination fixture';
   for (let index = 0; index < 25; index++) {
@@ -614,8 +611,7 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
 });
 
 test('reports successful table deletion if the automatic reload fails', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const name = 'Delete then reload fixture';
   expect((await page.request.post(categoriesURL, {
     headers: await panelHeaders(page), data: { values: { name } },
@@ -643,8 +639,7 @@ test('reports successful table deletion if the automatic reload fails', async ({
 });
 
 test('annotation counts Unicode and rejects strict overflow without losing the draft', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   await page.getByRole('link', { name: 'New record' }).click();
   const name = field(page, 'Name');
   const summary = field(page, 'Description');
@@ -672,8 +667,7 @@ test('annotation counts Unicode and rejects strict overflow without losing the d
 });
 
 test('Go field help is plain text and dismisses on Escape or outside touch', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const heading = page.getByRole('columnheader', { name: 'Name' }).first();
   await expect(heading).toHaveAttribute('data-flint-tooltip', 'Shown in the catalog');
   const tip = page.getByRole('tooltip');

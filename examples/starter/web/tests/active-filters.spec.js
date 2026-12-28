@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn, visitCategoriesWith } from './support.js';
+import { openPanelPage, signIn, visitCategoriesWith } from './support.js';
 
 const products = '/admin/demo-products';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -76,8 +76,7 @@ test('boolean shortcuts filter categories by deletion protection without replaci
 });
 
 test('a linked boolean badge remains clickable and inline editing blocks quick filters until cancel', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const target = '/admin/categories?filter.locked=1';
   // Model an embedding that opts into inline editing and a link on another column.
   await visitCategoriesWith(page, ({ rows }) => {
@@ -104,8 +103,7 @@ test('a linked boolean badge remains clickable and inline editing blocks quick f
 });
 
 test('applying another condition keeps an explicit false toggle from a direct link', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/categories?filter.active=0');
+  await openPanelPage(page, '/admin/categories?filter.active=0');
   const active = button(page, /^Remove filter Only active · (Yes|No)$/);
   await expect(active).toHaveText('Only active · No');
   await button(page, 'Filters 1').click();

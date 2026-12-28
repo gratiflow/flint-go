@@ -1,12 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-import { field, fulfillModified, isFormSubmission, signIn, visitWithResponse } from './support.js';
+import { field, fulfillModified, isFormSubmission, openPanelPage, signIn, visitWithResponse } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
 test('visible progress ends before the explicit refresh notification expires', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const initial = JSON.parse(await page.locator('script[data-page]').textContent());
   expect(initial.props.feedbackMessages?.['Could not refresh the list.']?.type).toBe('error');
   const onceKeys = Object.entries(initial.onceProps ?? {})
@@ -67,8 +66,7 @@ test('visible progress ends before the explicit refresh notification expires', a
 test('narrow notifications and confirmations have reachable controls with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 320, height: 568 });
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const button = name => page.getByRole('button', { name, exact: true });
   async function checkClose(name) {
     const close = button(name);
@@ -126,8 +124,7 @@ test('uses the saved-page notification verbatim without replaying it through his
 
 for (const followup of ['network error', 'forbidden redirect']) {
   test(`keeps a save unconfirmed after a ${followup} following the write`, async ({ page }) => {
-    await signIn(page);
-    await page.goto(categoriesURL);
+    await openPanelPage(page, categoriesURL);
     await page.getByRole('link', { name: 'New record' }).click();
     const name = `Unconfirmed save fixture (${followup})`;
     const save = page.getByRole('button', { name: 'Save' });

@@ -1,11 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { signIn, visitListWith } from './support.js';
+import { openPanelPage, signIn, visitListWith } from './support.js';
 
 test('styles dashboard actions and separates the wrapped return link', async ({ page }, info) => {
   await page.setViewportSize({ width: 1050, height: 900 });
   await page.emulateMedia({ colorScheme: info.project.name === 'vue' ? 'dark' : 'light' });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
   try {
@@ -41,8 +40,7 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
 });
 
 test('record search distinguishes pending, empty and unavailable responses', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const pending = Promise.withResolvers();
   await page.route('**/navigation/records?q=*', async route => {
     if (new URL(route.request().url()).searchParams.get('q') === 'missing-lamp') {
@@ -80,8 +78,7 @@ async function workspaceSaved(page, key) {
 }
 
 test('pins permitted menu links and opens authorized search results and recent records', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   // Reopening the most recent record intentionally skips the write we assert below.
   await writeLayout(page, { favoriteIDs: [], recent: [] }, 'navigation');
   const nav = page.locator('#flint-sidebar nav');
@@ -135,8 +132,7 @@ test('pins permitted menu links and opens authorized search results and recent r
 const dashboard = process.env.FLINT_BASE_PATH || '/admin';
 
 test('keyboard focus follows a moved pin, including a folded Favorites group', async ({ page }) => {
-  await signIn(page);
-  await page.goto(dashboard);
+  await openPanelPage(page, dashboard);
   const nav = page.getByRole('navigation', { name: 'Administration' });
   const button = name => nav.getByRole('button', { name, exact: true });
   const favorites = nav.getByRole('button', { name: /^favorites$/i });
@@ -181,8 +177,7 @@ test('keyboard focus follows a moved pin, including a folded Favorites group', a
 });
 
 async function openDashboard(page, value) {
-  await signIn(page);
-  await page.goto(dashboard);
+  await openPanelPage(page, dashboard);
   await writeLayout(page, value);
 }
 
@@ -801,8 +796,7 @@ test('a default sort keeps a record opened from global search in view', async ({
 });
 
 test('shortcuts and an external badge refresh leave the form draft intact', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/categories');
+  await openPanelPage(page, '/admin/categories');
   await page.getByRole('button', { name: 'Search administration' }).focus();
   await page.keyboard.press('?');
   await expect(page.locator('.flint-search-help[open]')).toBeVisible();

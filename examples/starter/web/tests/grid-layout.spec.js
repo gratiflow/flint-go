@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { openPanelPage, signIn } from './support.js';
 
 async function captureGallery(page, info, mobile = false) {
   const client = mobile ? 'vue' : 'react';
@@ -16,8 +16,7 @@ async function captureGallery(page, info, mobile = false) {
 }
 
 test('customizes and restores the product table on mobile and desktop', async ({ page, browser, baseURL }, info) => {
-  await signIn(page);
-  await page.goto('/admin/demo-products');
+  await openPanelPage(page, '/admin/demo-products');
   const button = name => page.getByRole('button', { name, exact: true });
   const drawer = page.getByRole('dialog', { name: 'Customize view' });
   const views = page.getByRole('combobox', { name: 'Saved views' });
@@ -78,8 +77,7 @@ test('customizes and restores the product table on mobile and desktop', async ({
 
 test('Tab reaches a scrollable product table only while it overflows', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await page.goto('/admin/demo-products');
+  await openPanelPage(page, '/admin/demo-products');
   const area = page.locator('.flint-list .datagrid-scroll');
   await expect(area).toHaveAttribute('tabindex', '0');
   const first = area.locator('button:enabled, a[href], input:enabled, [tabindex="0"]').filter({ visible: true }).first();
@@ -98,8 +96,7 @@ test('Tab reaches a scrollable product table only while it overflows', async ({ 
 });
 
 test('gallery preserves Unicode paste and ignores stale server choices', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const text = page.locator('#gallery-field-summary');
   const limit = page.locator('#gallery-field-summary-limit');
   const counter = page.getByRole('checkbox', { name: 'Show counter' });
@@ -160,8 +157,7 @@ test('gallery preserves Unicode paste and ignores stale server choices', async (
 test('the component gallery uses live controls without creating records', async ({ page }, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   await page.getByRole('link', { name: 'Component gallery', exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/ui-gallery$/);
   const table = page.getByRole('table', { name: 'Data table' });
@@ -229,8 +225,7 @@ test('the component gallery uses live controls without creating records', async 
 });
 
 test('Checkbox and Badge previews keep the checkbox aligned with its clickable label', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   for (const width of [1440, 360]) {
     await page.setViewportSize({ width, height: 900 });
     for (const [example, caption] of [['Checkbox', 'Email me weekly'], ['Badge', 'Reviewed']]) {
@@ -264,8 +259,7 @@ test('Checkbox and Badge previews keep the checkbox aligned with its clickable l
 
 test('the mobile component index collapses after following a section link', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const index = page.getByRole('navigation', { name: 'Component examples' });
   const button = index.getByRole('button', { name: 'Component examples' });
   const code = index.getByRole('link', { name: 'Code examples' });
@@ -280,8 +274,7 @@ test('the mobile component index collapses after following a section link', asyn
 });
 
 test('gallery keeps personal column widths only on explicit save', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const handle = page.getByRole('separator', { name: 'Resize Product', exact: true });
   const save = page.getByRole('button', { name: 'Save table layout' });
   await expect(save).toBeDisabled();
@@ -315,8 +308,7 @@ test('gallery keeps personal column widths only on explicit save', async ({ page
 });
 
 test('gallery sections preserve sibling drafts and resolve a version conflict', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const contact = page.getByRole('form', { name: 'Contact details' });
   const delivery = page.getByRole('form', { name: 'Delivery instructions' });
   await contact.getByLabel('Draft').fill('Dispatch');
@@ -333,8 +325,7 @@ test('gallery sections preserve sibling drafts and resolve a version conflict', 
 });
 
 test('gallery previews a command before updating the sample row', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const quantity = page.getByLabel('New quantity', { exact: false });
   const preview = page.getByRole('button', { name: 'Preview change' });
   await quantity.fill('101');
@@ -355,8 +346,7 @@ test('gallery previews a command before updating the sample row', async ({ page 
 });
 
 test('gallery shows table feedback and a keyboard accessible drawer on desktop and mobile', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: width === 390 ? 'dark' : 'light' });
@@ -386,8 +376,7 @@ test('gallery shows table feedback and a keyboard accessible drawer on desktop a
 });
 
 test('gallery protects both drafts on Inertia visits and Back until the last section is saved', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   await page.getByRole('link', { name: 'Component gallery', exact: true }).click();
   const contact = page.getByRole('form', { name: 'Contact details' });
   const delivery = page.getByRole('form', { name: 'Delivery instructions' });
@@ -409,8 +398,7 @@ test('gallery protects both drafts on Inertia visits and Back until the last sec
 });
 
 test('gallery retries a failed preview, reports conflicts and locks an uncertain apply', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/ui-gallery');
+  await openPanelPage(page, '/admin/ui-gallery');
   const quantity = page.getByLabel('New quantity');
   const preview = page.getByRole('button', { name: 'Preview change' });
   const apply = page.getByRole('button', { name: 'Apply change' });

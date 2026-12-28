@@ -1,6 +1,6 @@
 import { openSettingsSections } from './settings-navigation.js';
 import { expect, test } from '@playwright/test';
-import { field, hostHeading, signIn } from './support.js';
+import { field, hostHeading, openPanelPage, signIn } from './support.js';
 
 const appearanceURL = '/admin/settings/appearance';
 const interfaceURL = '/admin/settings/interface';
@@ -93,8 +93,7 @@ async function saveProject(page) {
 
 test('dashboard and settings honor system mode and isolate personal mode', async ({ page, browser, baseURL }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await signIn(page);
-  await page.goto(dashboardURL);
+  await openPanelPage(page, dashboardURL);
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(html(page)).toHaveAttribute('data-palette', 'flint');
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
@@ -160,8 +159,7 @@ test('dashboard and settings honor system mode and isolate personal mode', async
 
 test('Flint separates selection, focus, primary and danger colors in both modes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await signIn(page);
-  await page.goto('/admin/categories');
+  await openPanelPage(page, '/admin/categories');
   await expect(html(page)).toHaveAttribute('data-palette', 'flint');
   await expect(html(page)).toHaveAttribute('data-theme-mode', 'system');
   const create = page.getByRole('link', { name: 'New record' });
@@ -256,8 +254,7 @@ test('Flint separates selection, focus, primary and danger colors in both modes'
 
 test('previews all palettes, explains overriding fills and preserves inherited colors', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1024 });
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   const choices = page.getByRole('group', { name: 'Project palette' });
   await expect(choices.getByRole('radio')).toHaveCount(6);
   await expect(palette(page, 'Flint')).toBeChecked();
@@ -303,8 +300,7 @@ test('previews all palettes, explains overriding fills and preserves inherited c
 
 test('saves a gradient preset and speed, respects reduced motion and isolates preview edits', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   const animation = page.getByRole('switch', { name: 'Animate gradient' });
   const speed = page.getByRole('group', { name: 'Animation speed' });
   const primary = preview(page, 'light').locator('.flint-button');
@@ -374,8 +370,7 @@ test('accepts newer mode from another session without restoring a stale history 
 });
 
 test('reconciles a color mode already saved in another tab without a success notification', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto(dashboardURL);
+  await openPanelPage(page, dashboardURL);
   const other = await context.newPage();
   try {
     await other.goto(dashboardURL);
@@ -400,8 +395,7 @@ test('reconciles a color mode already saved in another tab without a success not
 });
 
 test('keeps the project draft through a revision conflict and applies the shared gradient', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await palette(page, 'Violet').check();
   await buttonFill(page, 'Gradient').check();
   await field(page, 'Start color').fill('#183560');
@@ -444,8 +438,7 @@ test('keeps the project draft through a revision conflict and applies the shared
 });
 
 test('accepting the current project clears a conflicting draft and its exit warning', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await palette(page, 'Violet').check();
   const other = await context.newPage();
   try {
@@ -476,8 +469,7 @@ test('accepting the current project clears a conflicting draft and its exit warn
 });
 
 test('applying a draft already saved by another tab clears it without success feedback', async ({ page, context }) => {
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await palette(page, 'Violet').check();
   const other = await context.newPage();
   try {
@@ -509,8 +501,7 @@ test('applying a draft already saved by another tab clears it without success fe
 
 test('mobile navigation supports keyboard open, escape and follow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await page.goto(dashboardURL);
+  await openPanelPage(page, dashboardURL);
   const toggle = page.getByRole('button', { name: 'Open navigation' });
   await toggle.focus();
   await page.keyboard.press('Enter');
@@ -558,8 +549,7 @@ test('project appearance is independent across starter hosts', async ({ page, br
 
 test('opens settings from the profile and applies a localized palette draft', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await signIn(page);
-  await page.goto(dashboardURL);
+  await openPanelPage(page, dashboardURL);
   await page.locator('summary[aria-label^="Profile "]').click();
   await page.locator('.flint-account').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(interfaceURL + '$'));
@@ -666,8 +656,7 @@ test('isolates the mobile preview and clears an abandoned draft after browser Ba
 });
 
 test('uses the themed confirmation when leaving changed settings from navigation', async ({ page }) => {
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await palette(page, 'Emerald').check();
   const categories = page.getByRole('link', { name: 'Categories', exact: true });
   const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
@@ -700,8 +689,7 @@ test('uses the themed confirmation when leaving changed settings from navigation
 test('preserves both gradient layers and readable settings after changing palette', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ colorScheme: 'light' });
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await setHeaderMode(page, 'system');
   await expect(palette(page, 'Flint')).toBeChecked();
   const modes = page.getByRole('group', { name: 'Colors for mode' });
@@ -762,8 +750,7 @@ test('preserves both gradient layers and readable settings after changing palett
 test('previews and persists independent backgrounds, links and accents for both modes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.emulateMedia({ colorScheme: 'light' });
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await setHeaderMode(page, 'system');
   const canvas = await html(page).evaluate(element => getComputedStyle(element).backgroundColor);
   const modes = page.getByRole('group', { name: 'Colors for mode' });
@@ -848,8 +835,7 @@ test('previews and persists independent backgrounds, links and accents for both 
 test('keeps the orange primary gradient and makes a dark blue link readable on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await setHeaderMode(page, 'system');
   await page.getByRole('group', { name: 'Colors for mode' }).getByRole('button', { name: 'Dark', exact: true }).click();
   await field(page, 'Accent color').fill('#FF7A05');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { openPanelPage, signIn } from './support.js';
 
 async function saved(page, key, act) {
   const pending = page.waitForResponse(r => r.url().endsWith('/settings/workspace') &&
@@ -84,8 +84,7 @@ test('named grid views survive reload, honor explicit filters and reset cleanly'
 });
 
 test('personal display can override and reset the shared density and text size', async ({page}) => {
-  await signIn(page);
-  await page.goto('/admin/settings/interface');
+  await openPanelPage(page, '/admin/settings/interface');
   const section = page.getByRole('group', { name: 'My display' });
   const control = name => section.getByRole('combobox', { name, exact: true });
   await saved(page, 'display', () => control('Text size').selectOption('large'));
