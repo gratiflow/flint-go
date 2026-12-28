@@ -51,6 +51,7 @@ class VerificationTests(unittest.TestCase):
 
     def test_go_dry_run_cannot_stage_assets_or_run_full_checks(self):
         with patch.dict(verify.os.environ, GOENV='off', GOFLAGS='-n'), \
+                patch.object(verify.gate, 'git', side_effect=AssertionError('preview must work without Git')), \
                 patch('sys.argv', ['verify_release.py', '--build-only']), patch('verify_release.build_assets') as build:
             for run in (verify.main, lambda: check_all.main(False), lambda: check_all.main(True)):
                 with self.assertRaisesRegex(SystemExit, 'GOFLAGS -n'):
@@ -80,6 +81,22 @@ class VerificationTests(unittest.TestCase):
                     {'VERSION': 'bad'}, {'VERSION': sdk, 'FLINT_CANDIDATE_RC': '4'},
                     {'VERSION': sdk, 'FLINT_SDK_VERSION': sdk + '-rc.4'}):
             self.assertRaises(Invalid, verify.version_for, env)
+
+    def test_candidate_before_build(self):
+        sdk = PINS['sdk']
+        tags = [SERIES[CORE] + '-rc.1', 'integrations/mcp/' + SERIES[CORE + '/integrations/mcp'] + '-rc.2']
+        self.assertEqual(verify.version_for({}, tags), sdk + '-rc.3')
+        self.assertEqual(verify.version_for({'VERSION': sdk + '-rc.5'}, tags), sdk + '-rc.5')
+        for env in ({'VERSION': sdk + '-rc.1'}, {'FLINT_CANDIDATE_RC': '2'},
+                    {'FLINT_SDK_VERSION': sdk + '-rc.2'}):
+            with self.subTest(env=env), self.assertRaises(ValueError):
+                verify.version_for(env, tags)
+        self.assertEqual(verify.version_for({'VERSION': sdk + '-rc.1'}, tags, build_only=True), sdk + '-rc.1')
+        self.assertEqual(verify.version_for({'VERSION': sdk}, tags, build_only=True), sdk)
+        self.assertEqual(verify.version_for({}, [SERIES[CORE]], build_only=True), sdk + '-rc.1')
+        self.assertRaises(ValueError, verify.version_for, {}, [SERIES[CORE]])
+        self.assertRaises(Invalid, verify.version_for, {'VERSION': sdk}, tags)
+        self.assertRaises(Invalid, verify.version_for, {'VERSION': sdk + '-rc.3', 'FLINT_RC_REPORT': 'proof'}, tags)
 
     def test_build_refuses_to_clean_existing_data(self):
         marker = self.root / 'keep'

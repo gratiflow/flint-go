@@ -94,7 +94,7 @@ help:
 	  'Compare public Go and SDK contracts: FLINT_API_BASE=<commit> check-api (test-api-consumers for browsers)' \
 	  'Client compatibility: test-client-compatibility (React/Vue, previous/current dist, read-only/editable sellers)' \
 	  'Upgrade an installed consumer: FLINT_TEST_UPGRADE_FROM=<commit> test-upgrade' \
-	  'Release verification: verify-release [VERSION=1.0.0-rc.1]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
+	  'Release verification: verify-release [VERSION=1.0.0-rc.2]. Individual suites: release-check, test-upgrade-matrix, test-integrations, test-real-media, rehearse-rc' \
 	  'Opt-in local measurements: profile (server, imports, React and Vue), profile-orders (PostgreSQL and MySQL)' \
 	  'Browser and consumer targets: test-browser-minimal, test-browser, test-browser-accounts, test-browser-directory, test-browser-relations, test-browser-orders, test-browser-actions, test-browser-batch-edit-matrix, test-browser-imports, test-browser-operations, test-telemetry, test-browser-inspector, test-browser-model-fields, test-browser-wizard, test-browser-mcp, test-browser-monitoring, test-browser-messages, test-notifications, test-datagrid, test-accessibility, test-components, test-backoffice, test-consumer' \
 	  'Optional integration checks: test-starter-uploads, test-starter-video, test-integration-db, test-realtime, test-echo' \
@@ -586,6 +586,7 @@ check-common:
 .PHONY: check-runners check-starter check-scripts
 check-scripts:
 	python3 -B scripts/test_runners.py
+	python3 -B scripts/test_coverage.py
 	python3 -B scripts/test_fast_go.py
 	python3 -B scripts/test_check_fast.py
 	python3 -B scripts/test_release_check.py

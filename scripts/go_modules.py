@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GO = os.environ.get('GO', 'go')
 TEST_MODULES = ('.', 'examples/starter', *ADAPTER_DIRS)
 CHECK_MODULES = ('.', 'examples/starter', *ADAPTER_DIRS, 'examples/health')
+BROWSER_PACKAGES = ('./api/settings', './api/servicekeys')
 
 # Packages in the root module that share FLINT_TEST_{ADMIN,RESOURCE,IMPORT}_*
 # disposable SQL fixtures and therefore must not execute concurrently with each
@@ -143,6 +144,9 @@ def cmd_vet(env, workers):
     for mod in selected_modules(env, CHECK_MODULES):
         cmd = [GO, 'vet', *root_patterns] if mod == '.' else [GO, '-C', mod, 'vet', './...']
         tasks.append((mod, lambda c=cmd: run_step(c, ROOT, env)))
+        if mod == '.':
+            tagged = [GO, 'vet', '-mod=readonly', '-tags=flintbrowser', *BROWSER_PACKAGES]
+            tasks.append(('flintbrowser', lambda: run_step(tagged, ROOT, env)))
     return execute_tasks(tasks, workers)
 
 
@@ -166,8 +170,12 @@ def cmd_lint(env, workers):
             cmd += [f'--concurrency={conc}']
         if mod in ('.', 'examples/starter'):
             cmd.append('-v')
-        cmd += ['--timeout=10m', *(root_patterns if mod == '.' else ['./...'])]
-        tasks.append((mod, lambda c=cmd, d=cwd: run_step(c, d, env)))
+        cmd.append('--timeout=10m')
+        targets = root_patterns if mod == '.' else ['./...']
+        tasks.append((mod, lambda c=cmd + targets, d=cwd: run_step(c, d, env)))
+        if mod == '.':
+            tagged = [*cmd, '--build-tags=flintbrowser', *BROWSER_PACKAGES]
+            tasks.append(('flintbrowser', lambda: run_step(tagged, ROOT, env)))
     # Bound concurrent golangci-lint instances to stay well within host RAM.
     return execute_tasks(tasks, min(workers, 2))
 

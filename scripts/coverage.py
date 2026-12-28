@@ -96,10 +96,12 @@ def collect_all(mode, env, work, report, blocks):
         blocks.update(local_blocks)
         return
 
+    shared, disjoint = root_package_split(GO, env)
     if workers <= 1:
         for index, module in enumerate(MODULES):
+            targets = shared + disjoint if module == "." else ("./...",)
             mod, passed, skipped, redis_fanout, local_blocks = collect_slice(
-                module, ("./...",), env, work / f"module-{index}.cover", pkg_parallel=1,
+                module, targets, env, work / f"module-{index}.cover", pkg_parallel=1,
             )
             if not passed:
                 sys.exit(f"No top-level tests passed in {mod}")
@@ -108,7 +110,6 @@ def collect_all(mode, env, work, report, blocks):
             blocks.update(local_blocks)
         return
 
-    shared, disjoint = root_package_split(GO, env)
     pkg_p = max(2, min(3, workers)) if env.get("FLINT_INNER_WORKERS") else max(2, (os.cpu_count() or 4) // 3)
 
     def run_shared_chain():

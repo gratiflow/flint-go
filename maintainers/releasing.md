@@ -51,14 +51,14 @@ Uncommitted edits are excluded. To run just the proposed installation matrix,
 choose a fresh directory outside the checkout.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.1
-export FLINT_CANDIDATE_RC=4
+export FLINT_SDK_VERSION=1.0.0-rc.2
+export FLINT_CANDIDATE_RC=2
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
 make ui-build
-make rehearse-rc FLINT_CANDIDATE_RC=4
+make rehearse-rc
 ```
 
-The first set proposes `v1.0.0-rc.1` for core and `v0.1.0-rc.1` for all eight
+This example proposes `v1.0.0-rc.2` for core and `v0.1.0-rc.2` for all eight
 adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`,
 `notifyhub`, `oidc`). By default `next_candidate` proposes one number above the
 highest known RC across these nine series; pass `FLINT_CANDIDATE_RC=3` (or
@@ -107,10 +107,12 @@ a trusted local image, as described in the [fixture guide](../examples/starter/V
 
 ```sh
 export FLINT_REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flint-reports.XXXXXXXX")"
-make verify-release VERSION=1.0.0-rc.1
+make verify-release VERSION=1.0.0-rc.2
 ```
 
-The current default is RC.4. Select a later RC with `VERSION`. The runner
+Without a version override, local RC verification selects the next number
+after the highest locally known RC tag across core and all adapters.
+Fetch tags before verifying. An explicit RC must also be newer. The runner
 sets the SDK and candidate versions together and rejects conflicting
 overrides. React and Vue must agree with each other and with their compiled
 archives and manifests. The command builds and tests the standalone assets,
@@ -193,12 +195,21 @@ decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
 Up to 19 configuration-specific skips are allowed. In `check-all.json`,
-inspect `result.browser.required` for the six passing cases and
+inspect `result.browser.required` for all 24 required Playwright cases and
 `result.browser.alternatePasses` for all 13 distinct alternatives, even when
 there are no skips. Each entry in `result.browser.alternatives` pairs an
 actual skip with a pass and records each profile, project, spec and title.
 For example, the same notification test can run with host login and
 independent login. The profile distinguishes those executions.
+
+The same file records eight Go publication browser cases in `result.publications`.
+Each combination of client, authentication mode and locale must pass once
+in the accounts stage. In `check-api.json`, `result.requiredPackages` identifies
+the required Resource API, administrator token, Analytics and SDK packages.
+In `test-api-consumers.json`, `result.starterTokenUpgrade` confirms that the
+original Laravel token survived the Starter upgrade and was then revoked.
+Regenerate reports that lack these checks.
+
 `result.browser.profiles` lists the pass counts for each run by profile and
 project. The total must agree with the browser summary. Every profile needs
 both clients, including each of the three translation configurations. The

@@ -27,14 +27,27 @@ STEPS = ('ui-build', 'starter-web', 'assets', 'release-check', 'sqlite-quickstar
 FILES = ('report.json', 'rehearsal.json', 'real-media.json')
 
 
-def version_for(env):
+def version_for(env, tags=(), *, build_only=False):
     rc = env.get('FLINT_CANDIDATE_RC')
-    require(not (rc and env.get('FLINT_RC_REPORT')), 'Cannot combine local RC selection with stable promotion')
-    fallback = PINS['sdk'] if env.get('FLINT_RC_REPORT') else gate.expected_sdk_version('local', None, rc or '1')
-    selected = env.get('VERSION') or env.get('FLINT_SDK_VERSION') or fallback
-    require(matches(CORE, 'v' + selected) and (not rc or selected == fallback)
+    promotion = bool(env.get('FLINT_RC_REPORT'))
+    require(not (rc and promotion), 'Cannot combine local RC selection with stable promotion')
+    selected = env.get('VERSION') or env.get('FLINT_SDK_VERSION')
+    if rc:
+        requested = gate.expected_sdk_version('local', None, rc)
+        require(not selected or selected == requested, 'Conflicting candidate RC version')
+        selected = requested
+    if not selected and not promotion and not build_only:
+        return rehearsal_versions(tags)[CORE].removeprefix('v')
+    if not selected:
+        # A build-only preview also works from a source archive without Git tags.
+        selected = PINS['sdk'] if promotion else gate.expected_sdk_version('local', None, '1')
+    require(matches(CORE, 'v' + selected)
             and (not env.get('FLINT_SDK_VERSION') or env['FLINT_SDK_VERSION'] == selected),
             'Set a single matching VERSION, FLINT_CANDIDATE_RC and FLINT_SDK_VERSION')
+    if not build_only:
+        require(('-rc.' in selected) != promotion, 'Stable requires FLINT_RC_REPORT. Do not supply it for an RC.')
+        # Reject reused numbers across core and adapters before building either client.
+        rehearsal_versions(tags, selected.partition('-rc.')[2] or None, promotion=promotion)
     return selected
 
 
@@ -200,7 +213,8 @@ def main():
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     os.chdir(ROOT)
-    version = version_for(os.environ)
+    tags = () if args.build_only else gate.git('tag', '--list').splitlines()
+    version = version_for(os.environ, tags, build_only=args.build_only)
     ensure_unfiltered(os.environ)
     os.environ['FLINT_SDK_VERSION'] = version
     if '-rc.' in version:
