@@ -211,10 +211,13 @@ def run_batch(names, env, work, report, start, allocated):
                 if not runnable(name, running, report['jobs']):
                     continue
                 child = stage_env(env, name, work, allocated)
+                # The ordinary stage owns local fixtures only when this batch
+                # requires both stages to pass, including in serial mode.
+                target = 'check-sql-companion' if name == 'test-integration-db' and 'test' in names else name
                 print('Starting stage', name, flush=True)
                 before = time.monotonic()
                 with (work / (name + '.log')).open('wb') as log:
-                    proc = subprocess.Popen(['make', '-j1', name], env=child, stdout=log,
+                    proc = subprocess.Popen(['make', '-j1', target], env=child, stdout=log,
                                             stderr=subprocess.STDOUT, start_new_session=True)
                 running[name] = proc, before
                 pending.remove(name)

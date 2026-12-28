@@ -469,6 +469,11 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	  done; \
 	  test "$$missing" -eq 0
 
+# Internal to the combined matrix. The public target always runs every dialect.
+.PHONY: check-sql-companion
+check-sql-companion: check-go-sql-fixtures
+	GO="$(GO)" python3 -B scripts/go_modules.py test-sql-companion
+
 test-integration-db: check-go-sql-fixtures
 	GO="$(GO)" python3 -B scripts/go_modules.py test-integration-db
 

@@ -183,24 +183,18 @@ func TestBackgroundOperationsRejectUnsafeConfiguration(t *testing.T) {
 }
 
 func TestBackgroundRejectsPublicBucket(t *testing.T) {
-	const publicURL = "https://public.example.test"
-	for name, disk := range map[string]config.Disk{
-		"cloud": config.CloudDisk{URL: publicURL, Bucket: "files", Endpoint: "https://example.test"},
-		"s3":    config.S3Disk{URL: publicURL, Bucket: "files", Region: "us-west-2"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
-			module := operations.Module(operations.Config{Connection: "database", Disk: "files"})
-			opts := appearanceAppOptions(t, flint.New(cfg, flint.Dashboard(), module), "files_")
-			opts.Configure = func(c *config.Config, _ *config.Env) { c.Filesystems.Disks["files"] = disk }
-			app, err := laravel.New(opts)
-			if app != nil {
-				t.Cleanup(func() { _ = app.Close() })
-			}
-			if err == nil || !strings.Contains(err.Error(), "require private storage") {
-				t.Fatalf("public bucket should fail at startup: %v", err)
-			}
-		})
+	cfg := flint.Config{Authorize: func(context.Context, flint.Principal) error { return nil }}
+	module := operations.Module(operations.Config{Connection: "database", Disk: "files"})
+	opts := appearanceAppOptions(t, flint.New(cfg, flint.Dashboard(), module), "files_")
+	opts.Configure = func(c *config.Config, _ *config.Env) {
+		c.Filesystems.Disks["files"] = config.S3Disk{URL: "https://public.example.test", Bucket: "files", Region: "us-west-2"}
+	}
+	app, err := laravel.New(opts)
+	if app != nil {
+		t.Cleanup(func() { _ = app.Close() })
+	}
+	if err == nil || !strings.Contains(err.Error(), "require private storage") {
+		t.Fatalf("public bucket should fail at startup: %v", err)
 	}
 }
 

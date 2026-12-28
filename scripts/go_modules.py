@@ -190,35 +190,92 @@ def cmd_test(env, workers):
     return execute_tasks(tasks, workers)
 
 
-def cmd_test_integration_db(env, workers):
+# Only opt in verified first-level dialect tables. Newly added tests, mixed
+# connections, and nested sqlite cases must still run with the SQL fixtures.
+LOCAL_DIALECT_TABLES = {
+    '.': """
+        ActionDescriptorDatabases AdminSetupAndOwnerInvariant
+        AdminTrashPreservesMembershipAndFencesAdmission AdministratorDirectoryDatabases
+        AdministratorInvitationHTTP BackgroundImportCompletionAndReadOnlyReport BackgroundOperations
+        BatchEditDatabasesConcurrentOverlapAndSingleQueryPreview
+        ConcurrentConsumeAppliesOneHostOperation ConcurrentEmailConfirmationProtectsUniqueAddress
+        ConcurrentSSOLinksHaveOneOwner ConcurrentSections ConcurrentTOTPConsumeAndAtomicOwnerRecovery
+        ConnectedRelationSnapshot DelegationSQLDialects DoctorStrictIndependentLogin
+        DormantPermissionsSurviveRoleEdit DuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount
+        EmailReauthenticationExhaustionKeepsAccountUnchanged ExecutionRecovery ExportFilteredOrders
+        ExportMatchesExactStringKeys FieldMapWriters FileUploadSQLDialects
+        HistoryCreateTrashRestoreAndScopeMove InboxStorage IndependentProfileEditor
+        IndependentTokenImportWithPanelPrefix InvitationRunsOnLaravelWorkers JobStoreSQLDialects
+        LocalSessionDeadlines MCPAccess MCPProposals MCPQueueAccountRace
+        ModelSourceScopesBeforeFilteringAndPaging NativeAuthMailLifecycle NotificationPreferenceStorage
+        OutboxActiveIndexesUseInstallationPrefix ProjectAppearanceSQLDialects
+        PruneExpiredProofsBoundsEachBatch QueueJobControl QueuedBusinessImport
+        QueuedImportExplicitPanelPool RelationsTagsSoftDeleteSQLDialects RemoteMCPGrant
+        RemoteMCPMixedBudget RemoteMCPProposals RemoteMCPReadOnlyStdio
+        ResourceAPIIndependentTokensSQLDialects ResourceConnectionDeleteRestore
+        ResourceConnectionHistory ResourceConnectionImport RichTextSQLDialects
+        RolePreviewRetainsViewerRecordScopeAndBlocksCRUDWrites SSOLinkIdentityIndexMigration
+        SSOProviderMigration ServiceKeysDeliverySQLDialects ServiceKeysSQLDialects
+        SocialCallbackSupersededDuringExchange StaleRehashCannotOverwriteAccount Store
+        StoredRecoveryCodesWorkWhenEmailFactorDeliveryDisabled TypedAccessRoleOperations
+        UpdateUsesDecodedFieldValues VerificationMigrationAndModes WorkflowMonitorHTTP
+        WorkflowMonitorSummary WorkspacePreferencesSQLDialects
+    """.split(),
+    SHARED_DB_ADAPTER: ['ProviderStoreMigrations'],
+    'integrations/notifyhub': ['NativeQueueWorker'],
+}
+
+
+def sql_test_flags(module, paired):
+    if not paired:
+        return []
+    if module == 'examples/starter':
+        # These fixtures always create a local SQLite file, even with SQL URLs set.
+        return ['-skip=^TestStarter(DemoCatalogDatabases|PausesVideoProcessingWithoutTUS|'
+                'ManagedMediaSurvivesEndpointMove|SavedVideoAfterDisablingTUS|PhotoWorkerEnablesVideoLater|'
+                'TrashedPostRevokesManagedSource|DeveloperMCP|MCPStdio|MCPProposals|RemoteMCP|RemoteMCPProposals)$']
+    if module in LOCAL_DIALECT_TABLES:
+        names = '|'.join(LOCAL_DIALECT_TABLES[module])
+        pattern = f'^Test({names})$/^(?i:sqlite)$'
+        if module == '.':
+            pattern += '|^TestResourceModules$'
+        return ['-skip=' + pattern]
+    return []
+
+
+def cmd_test_integration_db(env, workers, *, paired=False):
+    def run(module, parallel, *targets):
+        prefix = [GO] if module == '.' else [GO, '-C', module]
+        return run_step([*prefix, 'test', '-count=1', f'-p={parallel}',
+                         *sql_test_flags(module, paired), *targets], ROOT, env)
+
     shared, disjoint = root_package_split(GO, env)
     if workers <= 1:
-        root_patterns = root_package_patterns()
-        tasks = [('.', lambda: run_step([GO, 'test', '-count=1', '-p=1', *root_patterns], ROOT, env))]
+        tasks = [('.', lambda: run('.', 1, *root_package_patterns()))]
         for mod in TEST_MODULES[1:]:
-            tasks.append((mod, lambda m=mod: run_step([GO, '-C', m, 'test', '-count=1', '-p=1', './...'], ROOT, env)))
+            tasks.append((mod, lambda m=mod: run(m, 1, './...')))
         return execute_tasks(tasks, 1)
 
     pkg_p = str(max(2, min(4, workers)))
 
     def run_shared_chain():
-        rc1, out1 = run_step([GO, 'test', '-count=1', '-p=1', *shared], ROOT, env)
-        rc2, out2 = run_step([GO, '-C', SHARED_DB_ADAPTER, 'test', '-count=1', '-p=1', './...'], ROOT, env)
+        rc1, out1 = run('.', 1, *shared)
+        rc2, out2 = run(SHARED_DB_ADAPTER, 1, './...')
         return (rc1 or rc2), out1 + out2
 
     tasks = [('root-shared+authhub', run_shared_chain)]
     if disjoint:
-        tasks.append(('root-disjoint', lambda: run_step([GO, 'test', '-count=1', f'-p={pkg_p}', *disjoint], ROOT, env)))
+        tasks.append(('root-disjoint', lambda: run('.', pkg_p, *disjoint)))
     for mod in TEST_MODULES[1:]:
         if mod == SHARED_DB_ADAPTER:
             continue
-        tasks.append((mod, lambda m=mod: run_step([GO, '-C', m, 'test', '-count=1', f'-p={pkg_p}', './...'], ROOT, env)))
+        tasks.append((mod, lambda m=mod: run(m, pkg_p, './...')))
     return execute_tasks(tasks, workers)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=('vet', 'lint', 'test', 'test-integration-db'))
+    parser.add_argument('command', choices=('vet', 'lint', 'test', 'test-integration-db', 'test-sql-companion'))
     args = parser.parse_args()
     env = dict(os.environ)
     ensure_unfiltered(env)
@@ -228,6 +285,7 @@ def main():
         'lint': cmd_lint,
         'test': cmd_test,
         'test-integration-db': cmd_test_integration_db,
+        'test-sql-companion': lambda e, w: cmd_test_integration_db(e, w, paired=True),
     }
     return dispatch[args.command](env, workers)
 

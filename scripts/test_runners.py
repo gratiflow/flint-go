@@ -10,7 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import check_all
 import go_modules
@@ -167,12 +167,33 @@ test "$2" != "$FAIL_TARGET"
             env['FAIL_TARGET'] = 'check-browser-POSTS'
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
             calls = (root / 'make.calls').read_text().splitlines()
-            self.assertCountEqual(calls, preflight + build + stages)
+            expected = ['check-sql-companion' if name == 'test-integration-db' else name for name in stages]
+            self.assertCountEqual(calls, preflight + build + expected)
             self.assertEqual(calls[len(preflight)], 'check-starter')
             report = json.loads((root / 'check-all-timings.json').read_text())
             self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
             self.assertEqual(report['stages']['check-browser-VIDEO']['status'], 'pass')
             self.assertEqual(report['stages']['test-ui']['status'], 'pass')
+
+    def test_sql_companion_requires_ordinary_stage_and_propagates_both_failures(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            for names, fail in ((['test-integration-db'], 'test-integration-db'),
+                                (['test', 'test-integration-db'], 'test'),
+                                (['test', 'test-integration-db'], 'check-sql-companion')):
+                calls = []
+
+                def start(cmd, **kwargs):
+                    calls.append(cmd[-1])
+                    rc = int(cmd[-1] == fail)
+                    return Mock(returncode=rc, **{'poll.return_value': rc})
+
+                report = {'jobs': 1, 'stages': {}}
+                with self.subTest(fail=fail), patch('subprocess.Popen', side_effect=start), \
+                        patch('sys.stdout', new_callable=io.StringIO):
+                    self.assertFalse(check_all.run_batch(names, {}, work, report, 0, set()))
+                    self.assertEqual(calls, names if len(names) == 1 else ['test', 'check-sql-companion'])
+                    self.assertCountEqual(report['stages'], names)
 
     def test_go_suites_reject_ambient_test_filters(self):
         for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c', '-n', '--n=true'):
@@ -312,6 +333,36 @@ test "$2" != "$FAIL_TARGET"
         self.assertEqual(len(shared_cmds), 2)
         for cmd in shared_cmds:
             self.assertIn('-p=1', cmd)
+
+    def test_only_paired_sql_omits_reviewed_local_fixtures(self):
+        for workers in (1, 2):
+            for paired in (True, False):
+                commands = []
+                with self.subTest(workers=workers, paired=paired), \
+                        patch('go_modules.root_package_split', return_value=(['shared'], ['other'])), \
+                        patch('go_modules.run_step', side_effect=lambda c, *_: (commands.append(c) or 0, '')), \
+                        patch('sys.stdout', new_callable=io.StringIO):
+                    rc = go_modules.cmd_test_integration_db({}, workers, paired=paired)
+                    self.assertEqual(rc, 0)
+                    modules = set()
+                    for cmd in commands:
+                        module = cmd[2] if cmd[1] == '-C' else '.'
+                        modules.add(module)
+                        filters = [f for f in cmd if f.startswith('-skip=')]
+                        self.assertEqual(filters, go_modules.sql_test_flags(module, paired))
+                        if not paired:
+                            self.assertEqual(filters, [])
+                    self.assertEqual(modules, set(go_modules.TEST_MODULES))
+
+        # Go matches each slash-separated component independently.
+        pattern = go_modules.sql_test_flags('.', True)[0].removeprefix('-skip=').replace('$/^', '/')
+        for name in ('TestJobStoreSQLDialects/sqlite', 'TestBackgroundOperations/SQLite',
+                     'TestQueuedBusinessImport/SQLITE', 'TestResourceModules'):
+            self.assertRegex(name, pattern)
+        for name in ('TestNewTable/sqlite', 'TestJobStoreSQLDialects/mysql',
+                     'TestQueuedBusinessImport/SQLITE_POSTGRES', 'TestBackgroundOperations/business/sqlite',
+                     'TestResourceModulesExtended'):
+            self.assertNotRegex(name, pattern)
 
     def test_selected_modules_preserves_canonical_order_and_rejects_invalid(self):
         self.assertEqual(go_modules.selected_modules({}), go_modules.CHECK_MODULES)

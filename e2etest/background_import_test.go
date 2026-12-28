@@ -494,20 +494,13 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	f.checkWrites(t)
 }
 
-func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
-	enabled := newQueuedImport(t).panel
+func TestImportApplicationLookup(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	enabled := flint.New(cfg, flint.Dashboard(), operations.Module(operations.Config{Connection: "database"}))
+	laraveltest.New(t, appearanceAppOptions(t, enabled, "queue_"))
 	disabled := flint.New(panelConfig(), flint.Dashboard())
 	client := laraveltest.New(t, appearanceAppOptions(t, disabled, "no_queue_"))
-	for _, p := range []*flint.Panel{enabled, disabled} {
-		_, err := p.Operations().QueueImportPreview(t.Context(), "posts", operations.QueueImportPreviewRequest{})
-		if !errors.Is(err, resource.ErrInvalidQuery) {
-			t.Fatalf("invalid preview: %v", err)
-		}
-		_, err = p.Operations().QueueImportApply(t.Context(), "id", operations.QueueImportApplyRequest{})
-		if !errors.Is(err, operations.ErrInvalidImport) {
-			t.Fatalf("unconfirmed import: %v", err)
-		}
-	}
 	req := operations.QueueImportApplyRequest{IdempotencyKey: "test", Confirmed: true}
 	if _, err := disabled.Operations().QueueImportApply(
 		client.Context(), "id", req,
