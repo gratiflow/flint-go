@@ -403,15 +403,14 @@
     "id": "import-unique",
     "title": "Import performance",
     "section": "import-performance",
-    "en": "How many passes does Import.Unique need for several fields and batches, and where does Flint check field visibility?",
-    "ru": "Сколько проходов требует Import.Unique для нескольких полей и порций файла и где Flint проверяет доступ к полям?",
+    "en": "How does Import.Unique use WHERE IN and how can I narrow or replace candidate lookups with UniqueScope or UniqueResolver?",
+    "ru": "Как Import.Unique ищет совпадения через WHERE IN и как изменить поиск через UniqueScope или UniqueResolver?",
     "from": [
       "docs/actions-and-data.md",
       "docs/resource-api.md"
     ],
     "evidence": [
-      "one pass over the resource scope",
-      "one pass over the comparison scope"
+      "UniqueResolver"
     ]
   },
   {

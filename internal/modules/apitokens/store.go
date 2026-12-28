@@ -135,8 +135,10 @@ func parsePositiveDecimalID(raw string) (int64, bool) {
 }
 
 func whereUserID(ctx context.Context, q *db.Query, userID string) *db.Query {
-	if id, ok := parsePositiveDecimalID(userID); ok {
-		return q.WhereEq("user_id", id)
+	// A canonical decimal can use the BIGINT index. Bind the original string
+	// because the host may store text IDs and "013" is distinct from "13".
+	if _, ok := parsePositiveDecimalID(userID); ok && !strings.HasPrefix(userID, "0") {
+		return q.WhereEq("user_id", userID)
 	}
 	return q.WhereRaw(userIDCastExpr(ctx)+" = ?", userID)
 }
@@ -156,17 +158,12 @@ func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now t
 	if term := strings.TrimSpace(filter.Query); term != "" {
 		pattern := "%" + escapeLike(strings.ToLower(term)) + "%"
 		castExpr := userIDCastExpr(ctx)
-		numIDs, strIDs := splitOwnerIDs(filter.MatchedOwnerIDs)
+		ownerIDs := normalizeOwnerIDs(filter.MatchedOwnerIDs)
 		q = q.WhereGroup(func(g *db.Query) *db.Query {
 			g = g.WhereRaw("LOWER(name) LIKE ? ESCAPE '!'", pattern).
 				OrWhereRaw("LOWER("+castExpr+") LIKE ? ESCAPE '!'", pattern)
-			if len(numIDs) > 0 {
-				g = g.OrWhereGroup(func(sub *db.Query) *db.Query {
-					return sub.WhereIn("user_id", numIDs)
-				})
-			}
-			for _, sid := range strIDs {
-				g = g.OrWhereRaw(castExpr+" = ?", sid)
+			if len(ownerIDs) > 0 {
+				g = g.OrWhereRaw(castExpr+" IN (?)", db.In(ownerIDs))
 			}
 			return g
 		})
@@ -174,27 +171,22 @@ func applyAdminFilter(ctx context.Context, q *db.Query, filter ListFilter, now t
 	return q
 }
 
-func splitOwnerIDs(rawIDs []string) (numeric []any, text []string) {
-	if len(rawIDs) == 0 {
-		return nil, nil
-	}
-	seen := make(map[string]bool, len(rawIDs))
+func normalizeOwnerIDs(rawIDs []string) []string {
+	limit := min(len(rawIDs), maxSearchedOwnerIDs)
+	ids := make([]string, 0, limit)
+	seen := make(map[string]bool, limit)
 	for _, raw := range rawIDs {
 		id := strings.TrimSpace(raw)
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
-		if len(seen) > maxSearchedOwnerIDs {
+		ids = append(ids, id)
+		if len(ids) == maxSearchedOwnerIDs {
 			break
 		}
-		if n, ok := parsePositiveDecimalID(id); ok {
-			numeric = append(numeric, n)
-		} else {
-			text = append(text, id)
-		}
 	}
-	return numeric, text
+	return ids
 }
 
 func escapeLike(s string) string {
@@ -213,7 +205,7 @@ func ListTokens(ctx context.Context, table string, now time.Time, filter ListFil
 		return ListPage{}, err
 	}
 
-	rows, err := applyAdminFilter(ctx, db.Table(tbl), filter, now).
+	rows, err := base.
 		Select("id", "user_id", "name", "scopes", "created_at", "last_used_at", "expires_at").
 		OrderByDesc("id").
 		Limit(size + 1).

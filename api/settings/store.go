@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
@@ -81,24 +82,53 @@ func (m *Manager) Seed(ctx context.Context) error {
 		return resource.ErrForbidden
 	}
 	return db.Transaction(ctx, func(tx context.Context) error {
-		for _, name := range m.managedNames() {
-			e := m.entries[name]
-			values := db.Values{
-				"id": recordID(name), "publication": name, "resource": e.resource,
-				Disabled: false, PageSize: e.pageSize, "revision": 1,
-			}
-			for _, column := range optionColumns {
-				values[column.key] = db.NewJSON(append([]string{}, e.options[column.key]...))
-			}
-			if _, err := db.Table(m.table).InsertOrIgnore(tx, values); err != nil {
-				return err
-			}
-			if _, err := m.Settings(tx, name); err != nil {
+		// Each row binds 14 parameters. Keep even a full batch below 999.
+		for names := range slices.Chunk(m.managedNames(), 64) {
+			if err := m.seedBatch(tx, names); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (m *Manager) seedBatch(ctx context.Context, names []string) error {
+	ids := make([]string, len(names))
+	values := make([]db.Values, len(names))
+	for i, name := range names {
+		e := m.entries[name]
+		ids[i] = recordID(name)
+		values[i] = db.Values{
+			"id": ids[i], "publication": name, "resource": e.resource,
+			Disabled: false, PageSize: e.pageSize, "revision": 1,
+		}
+		for _, column := range optionColumns {
+			values[i][column.key] = db.NewJSON(append([]string{}, e.options[column.key]...))
+		}
+	}
+	table := db.Table(m.table)
+	if _, err := table.InsertOrIgnore(ctx, values...); err != nil {
+		return err
+	}
+	// An ignored insert does not prove a matching, readable row exists.
+	rows, err := table.WhereIn("id", ids).Get[row[defaultPrefix]](db.Writer(ctx))
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]*row[defaultPrefix], len(rows))
+	for i := range rows {
+		byID[rows[i].ID] = &rows[i]
+	}
+	for i, name := range names {
+		r := byID[ids[i]]
+		if r == nil {
+			return sql.ErrNoRows
+		}
+		if err := r.validate(name, m.entries[name]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Settings is an api.Config.Settings callback. Missing managed rows and
@@ -123,10 +153,17 @@ func (m *Manager) settings(ctx context.Context, name string, lock bool) (*api.Re
 	if err != nil {
 		return nil, err
 	}
-	if r.Publication != name || r.Resource != e.resource || r.Revision <= 0 || r.PageSize < 0 {
-		return nil, errors.New("api settings: publication does not match its declaration")
+	if err := r.validate(name, e); err != nil {
+		return nil, err
 	}
 	return effective(e, r), nil
+}
+
+func (r row[P]) validate(name string, e entry) error {
+	if r.Publication != name || r.Resource != e.resource || r.Revision <= 0 || r.PageSize < 0 {
+		return errors.New("api settings: publication does not match its declaration")
+	}
+	return nil
 }
 
 func effective(e entry, r row[defaultPrefix]) *api.Restrictions {

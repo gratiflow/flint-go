@@ -106,24 +106,7 @@ func (s *store[T]) executeEffectAction(
 	// Authorize, lock and check revision/availability before revealing confirmation
 	// or form validation errors, matching applyAction.
 	rows, err := db.TransactionValue(txCtx, func(tx context.Context) ([]T, error) {
-		loaded := make([]T, 0, len(targets))
-		for _, ref := range targets {
-			row, err := ops.Lock(tx, ref.ID)
-			if err != nil {
-				return nil, err
-			}
-			if err := ops.Authorize(tx, &row); err != nil {
-				return nil, err
-			}
-			if err := s.checkRevision(tx, row, ref.Revision); err != nil {
-				return nil, err
-			}
-			if a.available != nil && a.available(tx, row) != "" {
-				return nil, resource.ErrActionUnavailable
-			}
-			loaded = append(loaded, row)
-		}
-		return loaded, nil
+		return s.preflightActions(tx, ops, a, request, targets)
 	})
 	if err != nil {
 		return empty, err
@@ -304,10 +287,8 @@ func (s *store[T]) applyAction(
 	ctx context.Context, a *boundAction[T], ops recordupdate.Store[T], request ActionRequest, targets []resource.RevisionedID,
 ) (resource.ActionOutcome, error) {
 	var result resource.ActionOutcome
-	for _, ref := range targets {
-		if err := s.preflightAction(ctx, ops, a, ref); err != nil {
-			return result, err
-		}
+	if _, err := s.preflightActions(ctx, ops, a, request, targets); err != nil {
+		return result, err
 	}
 	if !request.Confirmed && (request.Bulk || a.info.Confirm != "" || a.info.Danger) {
 		return result, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirm this action."}}
@@ -342,21 +323,40 @@ func (s *store[T]) applyAction(
 	return result, nil
 }
 
-func (s *store[T]) preflightAction(
-	ctx context.Context, ops recordupdate.Store[T], a *boundAction[T], ref resource.RevisionedID,
-) error {
-	row, err := ops.Lock(ctx, ref.ID)
-	if err != nil {
-		return err
+func (s *store[T]) preflightActions(
+	ctx context.Context, ops recordupdate.Store[T], a *boundAction[T], request ActionRequest, targets []resource.RevisionedID,
+) ([]T, error) {
+	lock := ops.Lock
+	if request.Bulk && request.APIFields != nil {
+		rows, err := s.lockActiveAPISelection(ctx, targets)
+		if err != nil {
+			return nil, err
+		}
+		lock = func(ctx context.Context, id string) (T, error) {
+			return s.apiSelectionRow(ctx, rows, id)
+		}
 	}
-	if err = ops.Authorize(ctx, &row); err != nil {
-		return err
+	var loaded []T
+	if a.prepareEffect != nil {
+		loaded = make([]T, 0, len(targets))
 	}
-	if err = s.checkRevision(ctx, row, ref.Revision); err != nil {
-		return err
+	for _, ref := range targets {
+		row, err := lock(ctx, ref.ID)
+		if err != nil {
+			return nil, err
+		}
+		if err := ops.Authorize(ctx, &row); err != nil {
+			return nil, err
+		}
+		if err := s.checkRevision(ctx, row, ref.Revision); err != nil {
+			return nil, err
+		}
+		if a.available != nil && a.available(ctx, row) != "" {
+			return nil, resource.ErrActionUnavailable
+		}
+		if a.prepareEffect != nil {
+			loaded = append(loaded, row)
+		}
 	}
-	if a.available != nil && a.available(ctx, row) != "" {
-		return resource.ErrActionUnavailable
-	}
-	return nil
+	return loaded, nil
 }

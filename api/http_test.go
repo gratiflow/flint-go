@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -172,11 +173,38 @@ func newApp(t *testing.T, cfg api.Config) *laraveltest.Client {
 
 func newAppWithMiddleware(t *testing.T, cfg api.Config, outer web.Middleware) *laraveltest.Client {
 	t.Helper()
+	return newAppWithHooks(t, cfg, outer, nil)
+}
+
+type queryReads []string
+
+func (q *queryReads) listen(_ context.Context, query db.ExecutedQuery) {
+	if strings.HasPrefix(strings.ToLower(query.SQL), "select ") {
+		*q = append(*q, query.SQL)
+	}
+}
+
+func (q *queryReads) check(t *testing.T, label string, want int) {
+	t.Helper()
+	if len(*q) != want {
+		t.Errorf("%s: got %d selects, want %d: %v", label, len(*q), want, *q)
+	}
+	for _, sql := range *q {
+		if strings.Contains(strings.ToLower(sql), "count(") {
+			t.Errorf("%s: unexpected count query: %s", label, sql)
+		}
+	}
+	*q = nil
+}
+
+func newAppWithHooks(t *testing.T, cfg api.Config, outer web.Middleware, listener db.Listener) *laraveltest.Client {
+	t.Helper()
 	server, err := api.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := laraveltest.New(t, laravel.Options{
+		QueryListener: listener,
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			if outer != nil {
 				m.Global.Prepend(outer)

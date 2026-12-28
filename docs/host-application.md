@@ -211,6 +211,11 @@ panel := flint.New(cfg, flint.BaseModules(
 )...)
 ```
 
+Return canonical owner IDs from `SearchOwners`. Flint trims whitespace and
+uses the first 200 distinct nonempty IDs in one bound list. For a text
+`user_id`, filtering and revoking tokens for `13` leaves `013` untouched.
+Use the stored decimal spelling for a numeric owner ID.
+
 - **Fail-closed scope allowlist**: startup fails if `Scopes` is empty unless
   `AllowWildcard: true` is set explicitly.
 - **One-time secret boundary**: plaintext tokens are returned only in the JSON

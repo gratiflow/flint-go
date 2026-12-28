@@ -34,7 +34,7 @@ type queuedItem struct {
 
 func queuedImport(
 	ctx context.Context, tb testing.TB, observer telemetry.ImportObserver,
-	policy func(context.Context, resource.Operation, *queuedItem) error,
+	policy func(context.Context, resource.Operation, *queuedItem) error, unique ...string,
 ) laravelmodel.Importable {
 	tb.Helper()
 	if err := importing.Migration().Run(ctx); err != nil {
@@ -57,7 +57,7 @@ func queuedImport(
 		Scope:     func(_ context.Context, q *model.Builder[queuedItem]) *model.Builder[queuedItem] { return q },
 		Authorize: policy,
 		History:   laravelmodel.History[queuedItem]().Fields("name", "label"),
-		Import: laravelmodel.Import[queuedItem]().Fields("name", "label").MatchBy("name").
+		Import: laravelmodel.Import[queuedItem]().Fields("name", "label").MatchBy("name").Unique(unique...).
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Observe(observer).Authorize(func(context.Context) error { return nil }),
 	})
 	if err != nil {
@@ -251,13 +251,17 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 	ctx = laravelmodel.WithJournal(ctx, j, audit.Actor{Namespace: "staff", Subject: "2", Kind: "admin"}, audit.Panel)
 	ctx = importing.WithScope(ctx, "team/2")
 	allow := true
+	var deniedName string
 	monitor := telemetry.New(telemetry.Config{Mode: telemetry.Extended, Imports: true})
-	c := queuedImport(ctx, t, monitor.Imports(), func(_ context.Context, op resource.Operation, _ *queuedItem) error {
+	c := queuedImport(ctx, t, monitor.Imports(), func(_ context.Context, op resource.Operation, row *queuedItem) error {
+		if op == resource.List && row != nil && deniedName != "" && row.Name == deniedName {
+			return resource.ErrForbidden
+		}
 		if !allow && op == resource.Create {
 			return resource.ErrForbidden
 		}
 		return nil
-	})
+	}, "label")
 	processed := 0
 	check, err := c.PrepareImport(importing.WithProgress(ctx, func(n int) { processed = n }))
 	if err != nil {
@@ -282,6 +286,18 @@ func checkBackgroundImport(t *testing.T, dsn string, driver db.Driver) {
 	if report, err := c.ReadImportReport(ctx, in); err != nil || report.Created != 2 {
 		t.Fatalf("missing report after confirmation expiration: %+v, %v", report, err)
 	}
+	deniedName = "Second"
+	apply, err := c.PrepareImportApply(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report, err := apply(in); !errors.Is(err, resource.ErrForbidden) || report.Created != 0 {
+		t.Fatalf("replayed apply after row denial: %+v, %v", report, err)
+	}
+	if report, err := c.ReadImportReport(ctx, in); !errors.Is(err, resource.ErrForbidden) || report.Created != 0 {
+		t.Fatalf("report after row denial: %+v, %v", report, err)
+	}
+	deniedName = ""
 	allow = false
 	if _, err := c.ReadImportReport(ctx, in); !errors.Is(err, resource.ErrForbidden) {
 		t.Fatalf("report after revocation: %v", err)

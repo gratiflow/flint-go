@@ -3,7 +3,9 @@ package settings_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
@@ -154,6 +156,79 @@ func TestSettingsNarrowAfterUpgradeAndFailure(t *testing.T) {
 	}
 	if limits, err := newer.Settings(ctx, "static"); err != nil || limits.Operations != nil {
 		t.Fatalf("code-only: %+v, %v", limits, err)
+	}
+}
+
+func TestSeedBatchesAndValidatesAllPublications(t *testing.T) {
+	t.Parallel()
+	cfg := declarations()
+	for i := range 63 {
+		name := fmt.Sprintf("shop.%02d", i)
+		cfg.Publications = append(cfg.Publications, api.Publication{
+			Name: name, Resource: "articles", List: []string{"name"},
+		})
+		cfg.Editable[name] = []string{settings.Disabled}
+	}
+	m := manager(t, cfg)
+	const table = "office_api_settings"
+	var queries int
+	ctx := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver},
+		QueryListener: func(_ context.Context, q db.ExecutedQuery) {
+			if strings.Contains(q.SQL, table) {
+				queries++
+			}
+		},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"})).Context()
+	if err := m.Migration().Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		queries = 0
+		if err := m.Seed(ctx); err != nil {
+			t.Fatal(err)
+		}
+		// 65 managed publications, one insert and one read per batch of 64.
+		if queries != 4 {
+			t.Fatalf("seed used %d queries, want 4", queries)
+		}
+		if n, err := db.Table(table).Count(ctx); err != nil || n != 65 {
+			t.Fatalf("managed rows: %d, %v", n, err)
+		}
+	}
+
+	// A corrupt row in the final batch must roll back a new row in the first.
+	if _, err := db.Table(table).WhereEq("publication", "catalog").Delete(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Table(table).WhereEq("publication", "shop.62").Update(ctx, db.Values{"revision": 0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Seed(ctx); err == nil {
+		t.Fatal("accepted an invalid revision")
+	}
+	if n, err := db.Table(table).WhereEq("publication", "catalog").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("partial seed persisted: %d, %v", n, err)
+	}
+}
+
+func TestSeedRejectsMissingPublication(t *testing.T) {
+	t.Parallel()
+	m := manager(t, declarations())
+	ctx := setup(t, m)
+	if _, err := db.Exec(ctx, "DELETE FROM office_api_settings"); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an ignored insert with no existing row.
+	if _, err := db.Exec(ctx, `CREATE TRIGGER skip_seed BEFORE INSERT ON office_api_settings
+		WHEN NEW.publication = 'other.feed' BEGIN SELECT RAISE(IGNORE); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Seed(ctx); !db.IsNotFound(err) {
+		t.Fatalf("expected missing publication, got %v", err)
+	}
+	if n, err := db.Table("office_api_settings").Count(ctx); err != nil || n != 0 {
+		t.Fatalf("partial seed persisted: %d, %v", n, err)
 	}
 }
 

@@ -3,25 +3,24 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json/v2"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/resource"
 )
 
-// Input decoding, model reads and collation comparisons have independent limits.
-// Neither the models nor their permissions survive a page.
-const uniquePageSize = 512
+// Leave room for resource predicates under driver parameter limits.
+const uniqueBatchSize = 512
 
 type uniqueCheck struct {
 	column    *importColumn
-	pending   map[string][]uniqueTarget
-	nulls     []uniqueTarget
+	pending   map[any][]uniqueTarget
+	values    []any
 	conflicts []*importLine
 }
 
@@ -42,54 +41,75 @@ func (seen importSeen) collectUnique(batch []*importLine, matches [][]any, key b
 		for j := range seen.checks {
 			check := &seen.checks[j]
 			// Include server-derived values after BeforeSave, but no absent slug.
-			if value, ok := line.values[check.column.field.Column]; ok {
+			if value, ok := line.uniqueValue(check.column); ok {
 				check.add(value, target)
 			}
 		}
 	}
 }
 
-func (c *uniqueCheck) add(value any, target uniqueTarget) {
-	v := reflect.Indirect(reflect.ValueOf(value))
-	if !v.IsValid() {
-		// A hook can clear a nullable field. NULL is its own comparison
-		// group, distinct from an empty string, false or zero.
-		c.nulls = append(c.nulls, target)
-		return
+// Bind native scalars, including named types with display methods. A hook
+// may clear a field, so NULL must be distinct from empty text, false and zero.
+func uniqueScalar(value reflect.Value) any {
+	v := reflect.Indirect(value)
+	switch v.Kind() {
+	case reflect.Invalid:
+		return nil
+	case reflect.String:
+		return v.String()
+	case reflect.Bool:
+		return v.Bool()
+	default:
+		return v.Int()
 	}
+}
+
+// File duplicates and stored matches must use the same value after BeforeSave.
+// On updates the change set omits inputs that retained their original value.
+func (line *importLine) uniqueValue(column *importColumn) (any, bool) {
+	value, ok := line.postUpdate[column.field.Column]
+	if !ok {
+		value, ok = line.values[column.field.Column]
+	}
+	return uniqueScalar(reflect.ValueOf(value)), ok
+}
+
+func (c *uniqueCheck) add(key any, target uniqueTarget) {
 	if c.pending == nil {
-		c.pending = make(map[string][]uniqueTarget)
+		c.pending = make(map[any][]uniqueTarget)
 	}
-	key := importScalar(v)
+	if key != nil && len(c.pending[key]) == 0 {
+		c.values = append(c.values, key)
+	}
 	c.pending[key] = append(c.pending[key], target)
 }
 
-// A conflict reveals equality even when the response omits the other record.
-// Always check every row in the scope, even with no valid inputs or after
-// finding all conflicts. Only compare values from the authorized models.
-func (s *store[T]) importUniquePages(ctx context.Context, visit func([]reflect.Value) error) error {
+func (s *store[T]) importUniqueLookup(ctx context.Context, opts *ImportOptions[T], checks []uniqueCheck) error {
 	q, err := s.importQuery(ctx)
 	if err != nil {
 		return err
 	}
-	for rows, err := range q.ChunkByIDDesc(ctx, uniquePageSize) {
+	if scope := opts.uniqueScope; scope != nil {
+		q = q.WhereGroup(func(group *model.Builder[T]) *model.Builder[T] {
+			if narrowed := scope(ctx, group); narrowed != nil {
+				return narrowed
+			}
+			err = resource.ErrForbidden
+			return group
+		})
 		if err != nil {
 			return err
 		}
-		var page []reflect.Value
-		if visit != nil {
-			page = make([]reflect.Value, len(rows))
-		}
-		for i := range rows {
-			if err := s.authorizeUniqueRow(ctx, &rows[i]); err != nil {
+	}
+	for i := range checks {
+		check := &checks[i]
+		for values := range slices.Chunk(check.values, uniqueBatchSize) {
+			if err := s.uniqueBatch(ctx, opts, q, check, values); err != nil {
 				return err
 			}
-			if visit != nil {
-				page[i] = reflect.ValueOf(&rows[i]).Elem()
-			}
 		}
-		if visit != nil {
-			if err := visit(page); err != nil {
+		if len(check.pending[nil]) > 0 {
+			if err := s.uniqueBatch(ctx, opts, q, check, []any{nil}); err != nil {
 				return err
 			}
 		}
@@ -97,24 +117,95 @@ func (s *store[T]) importUniquePages(ctx context.Context, visit func([]reflect.V
 	return ctx.Err()
 }
 
-func (s *store[T]) authorizeUniqueRow(ctx context.Context, row *T) error {
+func (s *store[T]) uniqueBatch(
+	ctx context.Context, opts *ImportOptions[T], q *model.Builder[T], check *uniqueCheck, values []any,
+) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.authorize(ctx, resource.List, row); err != nil {
-		return err
+	if resolve := opts.uniqueResolver; resolve != nil {
+		ids, err := resolve(ctx, check.column.key, slices.Clone(values))
+		if err != nil {
+			return err
+		}
+		// A stale index can return a row whose current value belongs to a
+		// different batch. Only compare the inputs of this resolver call.
+		part := uniqueCheck{column: check.column, pending: make(map[any][]uniqueTarget, len(values))}
+		for _, value := range values {
+			part.pending[value] = check.pending[value]
+		}
+		for batch := range slices.Chunk(ids, uniqueBatchSize) {
+			if err := s.resolvedUniqueRows(ctx, q, &part, values, batch); err != nil {
+				return err
+			}
+		}
+		check.conflicts = append(check.conflicts, part.conflicts...)
+		return ctx.Err()
 	}
-	fp, err := s.effectiveFieldPolicy(ctx, row)
+	column := check.column.field.Column
+	if values[0] == nil {
+		q = q.WhereNull(column)
+	} else {
+		q = q.WhereIn(column, values)
+	}
+	// Legacy data may contain more than one owner of a value.
+	for rows, err := range q.ChunkByIDDesc(ctx, uniqueBatchSize) {
+		if err != nil {
+			return err
+		}
+		if err := s.compareUniqueRows(ctx, check, values, rows); err != nil {
+			return err
+		}
+	}
+	return ctx.Err()
+}
+
+func (s *store[T]) resolvedUniqueRows(
+	ctx context.Context, q *model.Builder[T], check *uniqueCheck, values []any, ids []string,
+) error {
+	wanted := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !s.validBatchID(id) {
+			return resource.ErrInvalidQuery
+		}
+		wanted[id] = true
+	}
+	rows, err := s.rowsByID(ctx, q.WhereIn(s.key.field.Column, ids))
 	if err != nil {
 		return err
 	}
-	cfg := &s.importer.cfg
-	for _, key := range cfg.unique {
-		if !fp.canRead(cfg.columns[key].field) {
-			return resource.ErrForbidden
+	for _, row := range rows {
+		id, err := s.id(reflect.ValueOf(row))
+		if err != nil {
+			return err
+		}
+		if !wanted[id] {
+			return resource.ErrInvalidQuery
 		}
 	}
-	return nil
+	return s.compareUniqueRows(ctx, check, values, rows)
+}
+
+func (s *store[T]) compareUniqueRows(ctx context.Context, check *uniqueCheck, values []any, rows []T) error {
+	page := make([]reflect.Value, len(rows))
+	for i := range rows {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		row := &rows[i]
+		if err := s.authorize(ctx, resource.List, row); err != nil {
+			return err
+		}
+		fp, err := s.effectiveFieldPolicy(ctx, row)
+		if err != nil {
+			return err
+		}
+		if !fp.canRead(check.column.field) {
+			return resource.ErrForbidden
+		}
+		page[i] = reflect.ValueOf(row).Elem()
+	}
+	return check.compare(ctx, &s.importer.drv, values, page)
 }
 
 func (m *modelImporter) finishImportChecks(ctx context.Context, seen importSeen, lines []*importLine) error {
@@ -123,15 +214,7 @@ func (m *modelImporter) finishImportChecks(ctx context.Context, seen importSeen,
 	}
 	validation := m.cfg.observer.Validate()
 	defer validation.Finish(0)
-	err := m.drv.uniquePages(ctx, func(page []reflect.Value) error {
-		for i := range seen.checks {
-			if err := seen.checks[i].compare(ctx, &m.drv, page); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := m.drv.uniqueLookup(ctx, seen.checks); err != nil {
 		return err
 	}
 	// Stored conflicts precede file duplicates in declaration order, even
@@ -147,17 +230,11 @@ func (m *modelImporter) finishImportChecks(ctx context.Context, seen importSeen,
 	return m.checkFileCollations(ctx, seen.unique)
 }
 
-func (c *uniqueCheck) match(value string, id any) {
-	if targets := c.pending[value]; len(targets) != 0 {
-		if others := c.unmatched(targets, id); len(others) != 0 {
-			c.pending[value] = others
-		} else {
-			delete(c.pending, value)
-		}
+func (c *uniqueCheck) match(value, id any) {
+	targets := c.pending[value]
+	if len(targets) == 0 {
+		return
 	}
-}
-
-func (c *uniqueCheck) unmatched(targets []uniqueTarget, id any) []uniqueTarget {
 	remaining := targets[:0]
 	for _, target := range targets {
 		if id != nil && target.except == id {
@@ -166,39 +243,44 @@ func (c *uniqueCheck) unmatched(targets []uniqueTarget, id any) []uniqueTarget {
 			c.conflicts = append(c.conflicts, target.line)
 		}
 	}
-	return remaining
+	if len(remaining) == 0 {
+		delete(c.pending, value)
+	} else {
+		c.pending[value] = remaining
+	}
 }
 
-func (c *uniqueCheck) compare(ctx context.Context, drv *importDriver, page []reflect.Value) error {
-	if len(c.pending) == 0 && len(c.nulls) == 0 {
+func (c *uniqueCheck) compare(ctx context.Context, drv *importDriver, values []any, page []reflect.Value) error {
+	if len(c.pending) == 0 {
 		return nil
 	}
 	var text []string
 	var ids []any
 	for _, row := range page {
-		v := reflect.Indirect(row.FieldByIndex(c.column.index))
+		value := uniqueScalar(row.FieldByIndex(c.column.index))
 		id := row.FieldByIndex(drv.key.index).Interface()
-		switch {
-		case !v.IsValid():
-			c.nulls = c.unmatched(c.nulls, id)
-		case v.Kind() == reflect.String:
-			text = append(text, v.String())
+		if str, ok := value.(string); ok {
+			text = append(text, str)
 			ids = append(ids, id)
-		default:
-			c.match(importScalar(v), id)
+		} else {
+			c.match(value, id)
 		}
 	}
-	if len(text) == 0 || len(c.pending) == 0 {
+	if len(text) == 0 || len(c.pending) == 0 || values[0] == nil {
 		return nil
 	}
-	return c.compareText(ctx, drv, text, ids)
+	input := make([]string, len(values))
+	for i, v := range values {
+		input[i] = reflect.ValueOf(v).String()
+	}
+	return c.compareText(ctx, drv, input, text, ids)
 }
 
-func (c *uniqueCheck) compareText(ctx context.Context, drv *importDriver, text []string, ids []any) error {
+func (c *uniqueCheck) compareText(ctx context.Context, drv *importDriver, candidates, text []string, ids []any) error {
 	// Only the database knows the text column's equality rules. Pass plain
 	// strings from this page, never a second query over live model data.
 	input := textValueTable(ctx)
-	fileLimit, pageLimit := importQueryLimit, uniquePageSize
+	fileLimit, pageLimit := uniqueBatchSize, uniqueBatchSize
 	if input == "" {
 		fileLimit, pageLimit = importBatchSize, importBatchSize
 	}
@@ -206,7 +288,7 @@ func (c *uniqueCheck) compareText(ctx context.Context, drv *importDriver, text [
 	if err != nil {
 		return err
 	}
-	for values := range slices.Chunk(slices.Collect(maps.Keys(c.pending)), fileLimit) {
+	for values := range slices.Chunk(candidates, fileLimit) {
 		start := 0
 		for rows := range slices.Chunk(text, pageLimit) {
 			groups, err := uniqueTextGroups(ctx, append(values, rows...), input, empty, args)

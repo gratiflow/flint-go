@@ -341,11 +341,6 @@ func (m *modelImporter) checkImportPlanFor(
 }
 
 func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, data []byte) (importing.Report, error) {
-	if len(m.cfg.unique) != 0 {
-		if err := m.drv.uniquePages(ctx, nil); err != nil {
-			return importing.Report{}, err
-		}
-	}
 	var receipt importReceipt
 	if err := json.Unmarshal(data, &receipt); err != nil {
 		return importing.Report{}, err
@@ -370,14 +365,8 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 		if row == nil {
 			return importing.ErrStale
 		}
-		if err := m.checkImportedRow(ctx, lines[i], row); err != nil {
-			return err
-		}
 		created := receipt.Report.Rows[i].Status == importCreated
-		if (created && !m.cfg.create) || (!created && !m.cfg.update) {
-			return resource.ErrForbidden
-		}
-		if err := m.authorizeReplayFields(ctx, lines[i], row, schemaFP, created, receipt.Access, i); err != nil {
+		if err := m.authorizeReplayRow(ctx, lines[i], row, schemaFP, created, receipt.Access, i); err != nil {
 			return err
 		}
 		if created {
@@ -394,12 +383,32 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 	return receipt.Report, nil
 }
 
-func (m *modelImporter) authorizeReplayFields(
+func (m *modelImporter) authorizeReplayRow(
 	ctx context.Context, line *importLine, row any, schemaFP resolvedFieldPolicy, created bool, access []apiImportAccess, i int,
 ) error {
+	// The API driver already calls host row policies in checkImportedRow.
+	// The panel driver checks the permission grant there, so also ask the host.
+	if !m.cfg.api {
+		if err := m.drv.authorizeRow(ctx, resource.List, row); err != nil {
+			return err
+		}
+	}
+	if err := m.checkImportedRow(ctx, line, row); err != nil {
+		return err
+	}
+	if (created && !m.cfg.create) || (!created && !m.cfg.update) {
+		return resource.ErrForbidden
+	}
 	fp, err := m.drv.recordPolicy(ctx, schemaFP, row)
 	if err != nil {
 		return err
+	}
+	// The receipt concerns only these committed rows. Recheck their unique
+	// fields, including derived values, without repeating the candidate search.
+	for _, key := range m.cfg.unique {
+		if !fp.canRead(m.cfg.columns[key].field) {
+			return resource.ErrForbidden
+		}
 	}
 	if created {
 		if err := m.checkImportFieldWrite(resource.Create, nil, line.values, fp); err != nil {

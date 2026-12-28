@@ -42,9 +42,12 @@ Use private storage for uploads and downloads, and a revision column for
 uploads and detachments. Before
 enabling import writes, migrate the journal and import receipts on the model's
 writer and review relation lookup permissions. In the panel and the API,
-`Import.Unique` now requires list access and readable unique fields across
-the SQL comparison scope. All fields share one pass per phase. Existing
-import declarations work unchanged.
+`Import.Unique` now uses batched `WHERE IN` lookups. Existing declarations
+still compile. Unrelated hidden records no longer prevent a preview, apply
+or receipt replay. If disclosing a match would be sensitive, deny the
+comparison before lookup with `AuthorizeFields` or `Import.Authorize`.
+Review [host lookups and index requirements](actions-and-data.md#import-performance).
+
 Guest imports and jobs require
 a trusted `Publication.GuestID`. Only background operations need a worker.
 If using `api/jobstore`, register its migration, share the application key

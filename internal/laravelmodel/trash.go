@@ -160,44 +160,7 @@ func (s *store[T]) ForceDeleteMany(ctx context.Context, records []resource.Revis
 	if !s.descriptor.SoftDelete || !s.descriptor.BulkForceDelete {
 		return resource.ErrForbidden
 	}
-	if !s.allowsTrashSelection(ctx) {
-		return resource.ErrForbidden
-	}
-	ordered, err := s.validTrashBatch(records)
-	if err != nil {
-		return err
-	}
-	txCtx, err := s.writeContext(ctx)
-	if err != nil {
-		return err
-	}
-	return db.Transaction(txCtx, func(ctx context.Context) error {
-		group := s.actionPlan(ctx, "", true).group
-		var first T
-		for i, item := range ordered {
-			row, err := s.prepareBatchTrashTransition(ctx, item, resource.ForceDelete)
-			if err != nil {
-				return err
-			}
-			if i == 0 {
-				first = row
-			}
-		}
-		for i, item := range ordered {
-			row := first
-			if i > 0 {
-				var err error
-				row, err = s.prepareBatchTrashTransition(ctx, item, resource.ForceDelete)
-				if err != nil {
-					return err
-				}
-			}
-			if err := s.writeForceDelete(ctx, row, group); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return s.transitionTrashMany(ctx, records, resource.ForceDelete)
 }
 
 func (s *store[T]) transitionForceDelete(ctx context.Context, id, expected string) error {
@@ -260,27 +223,25 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 	}
 	return db.Transaction(txCtx, func(ctx context.Context) error {
 		group := s.actionPlan(ctx, "", true).group
-		var first T
-		for i, item := range ordered {
-			row, err := s.prepareBatchTrashTransition(ctx, item, operation)
-			if err != nil {
-				return err
-			}
-			if i == 0 {
-				first = row
-			}
+		first, err := s.preflightTrashBatch(ctx, ordered, operation)
+		if err != nil {
+			return err
 		}
 		for i, item := range ordered {
 			row := first
 			if i > 0 {
 				// A prior model hook can change a later row in this transaction.
-				var err error
-				row, err = s.prepareBatchTrashTransition(ctx, item, operation)
+				row, err = s.prepareBatchTrashTransition(ctx, item, operation, nil)
 				if err != nil {
 					return err
 				}
 			}
-			if err := s.writeTrashTransition(ctx, row, operation, group); err != nil {
+			if operation == resource.ForceDelete {
+				err = s.writeForceDelete(ctx, row, group)
+			} else {
+				err = s.writeTrashTransition(ctx, row, operation, group)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -288,11 +249,50 @@ func (s *store[T]) transitionTrashMany(ctx context.Context, records []resource.R
 	})
 }
 
-func (s *store[T]) prepareBatchTrashTransition(
-	ctx context.Context, item resource.RevisionedID, operation resource.Operation,
+func (s *store[T]) preflightTrashBatch(
+	ctx context.Context, ordered []resource.RevisionedID, op resource.Operation,
 ) (T, error) {
-	var empty T
-	row, err := s.prepareTrashTransition(ctx, item.ID, item.Revision, operation)
+	var first T
+	var rows map[string]T
+	if ctx.Value(apiMutationKey{}) != nil {
+		if err := s.Authorize(ctx, resource.List); err != nil {
+			return first, err
+		}
+		q, err := s.trashWriteScope(ctx, op)
+		if err != nil {
+			return first, err
+		}
+		rows, err = s.lockAPISelection(ctx, q, ordered)
+		if err != nil {
+			return first, err
+		}
+	}
+	for i, item := range ordered {
+		row, err := s.prepareBatchTrashTransition(ctx, item, op, rows)
+		if err != nil {
+			return first, err
+		}
+		if i == 0 {
+			first = row
+		}
+	}
+	return first, nil
+}
+
+func (s *store[T]) prepareBatchTrashTransition(
+	ctx context.Context, item resource.RevisionedID, operation resource.Operation, selection map[string]T,
+) (T, error) {
+	var empty, row T
+	var err error
+	if selection == nil {
+		row, err = s.prepareTrashTransition(ctx, item.ID, item.Revision, operation)
+	} else {
+		row, err = s.apiSelectionRow(ctx, selection, item.ID)
+		if err != nil {
+			return empty, err
+		}
+		row, err = s.validateTrashTransition(ctx, row, item.Revision, operation)
+	}
 	if err != nil {
 		return empty, err
 	}
@@ -344,23 +344,35 @@ func (s *store[T]) validTrashBatch(records []resource.RevisionedID) ([]resource.
 	return ordered, nil
 }
 
-// Both transitions use the same locked, authorized, versioned model update.
-// In a batch, validate every row before any write or model event runs.
-func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
-	var empty T
+func (s *store[T]) trashWriteScope(ctx context.Context, operation resource.Operation) (*model.Builder[T], error) {
 	scope, err := s.writeScope(ctx, operation)
 	if err != nil {
-		return empty, err
+		return nil, err
 	}
 	requireTrashed := operation == resource.Restore || operation == resource.ForceDelete
 	builder := s.trashScope(scope, requireTrashed)
 	if err := s.checkMutationConnection(ctx, builder); err != nil {
+		return nil, err
+	}
+	return builder, nil
+}
+
+func (s *store[T]) prepareTrashTransition(ctx context.Context, id, expected string, operation resource.Operation) (T, error) {
+	var empty T
+	builder, err := s.trashWriteScope(ctx, operation)
+	if err != nil {
 		return empty, err
 	}
 	row, err := s.findOn(ctx, builder, id, true, true)
 	if err != nil {
 		return empty, err
 	}
+	return s.validateTrashTransition(ctx, row, expected, operation)
+}
+
+// Validate the entire locked selection before any write or model event runs.
+func (s *store[T]) validateTrashTransition(ctx context.Context, row T, expected string, operation resource.Operation) (T, error) {
+	var empty T
 	if err := s.authorize(ctx, operation, &row); err != nil {
 		return empty, err
 	}
