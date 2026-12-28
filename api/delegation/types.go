@@ -85,6 +85,8 @@ type Ledger interface {
 	Begin(ctx context.Context, requestDigest string, intent Intent) error
 	Decide(ctx context.Context, requestDigest string, owner panel.Principal, codeDigest string,
 		now, codeExpiry time.Time) (Intent, error)
+	// Code preserves the original deadline. For a redeemed code retain the
+	// binding while its token is active so verified replay can revoke it.
 	Code(ctx context.Context, codeDigest string, now time.Time) (Intent, error)
 	// RejectCode consumes a verified code and revokes any token previously
 	// issued for it, even when the owner's rights can no longer be verified.

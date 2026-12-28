@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"go.laravel.com/db"
 	"golang.org/x/oauth2"
 
 	"github.com/gratiflow/flint-go"
@@ -185,6 +186,7 @@ func TestConsentDenialAndLivePermissions(t *testing.T) {
 		t.Fatal("owner lost access before consent")
 	}
 	h.request(t, h.start("reader").path(), nil, http.StatusForbidden)
+	h.noPendingCodes(t)
 	h.connections(t)
 }
 
@@ -344,5 +346,64 @@ func TestConsentEnrollmentFailureConsumesPrompt(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatal("enrollment must be attempted exactly once")
 	}
+	h.noPendingCodes(t)
 	h.connections(t)
+}
+
+func (h *flowHost) noPendingCodes(t *testing.T) {
+	t.Helper()
+	ctx := h.app.Context(t.Context())
+	if pending, err := db.Table("flow_oauth_intents").WhereEq("stage", "code").Exists(ctx); err != nil || pending {
+		t.Fatalf("code still pending=%v: %v", pending, err)
+	}
+}
+
+func TestConsentEnrollmentExpiresDuringCallback(t *testing.T) {
+	var h *flowHost
+	h = flowWithEnrollment(t, func(context.Context, delegation.Grant) error {
+		h.clock.Add(int64(flowCodeTTL / time.Second))
+		return nil
+	})
+	a := h.prompt(t, "reader")
+	header, _ := h.request(t, "/oauth/authorize", a.decision(true), http.StatusSeeOther)
+	if q := a.redirect(t, header); q.Get("error") != "access_denied" || q.Has("code") {
+		t.Fatal("returned expired code")
+	}
+	h.noPendingCodes(t)
+}
+
+func TestConfirmedReplayUntilTokenExpiry(t *testing.T) {
+	h := newFlowHost(t)
+	first := h.prompt(t, "reader")
+	code := first.approve(t)
+	token := first.issue(t, code)
+	second := h.prompt(t, "reader")
+	other := second.issue(t, second.approve(t))
+	app := flowAPI(t, h.dsn, h.server.URL, h.now)
+	h.clock.Add(int64(flowCodeTTL / time.Second))
+	wrong := first
+	wrong.verifier = oauth2.GenerateVerifier()
+	wrong.rejected(t, code)
+	h.connections(t, "reader", "reader")
+	app.WithToken(token).GetJSON("/api/books").AssertOK()
+	first.rejected(t, code)
+	app.WithToken(token).GetJSON("/api/books").AssertUnauthorized()
+	app.WithToken(other).GetJSON("/api/books").AssertOK()
+	h.connections(t, "reader")
+	flowSQL(t, h.app.Context(t.Context()), "UPDATE flow_users SET can_read = 0")
+	h.connections(t)
+}
+
+func TestConsentChangesDuringEnrollment(t *testing.T) {
+	var calls atomic.Int32
+	h := flowWithEnrollment(t, func(ctx context.Context, _ delegation.Grant) error {
+		calls.Add(1)
+		_, err := db.Exec(ctx, "UPDATE flow_users SET can_read = 0")
+		return err
+	})
+	a := h.prompt(t, "reader")
+	if q := a.decide(t, true); q.Get("error") != "access_denied" || q.Has("code") || calls.Load() != 1 {
+		t.Fatal("enrollment must not override withdrawn consent")
+	}
+	h.noPendingCodes(t)
 }

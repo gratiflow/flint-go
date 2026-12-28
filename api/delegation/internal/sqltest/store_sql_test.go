@@ -53,6 +53,7 @@ func TestDelegationSQLDialects(t *testing.T) {
 			d := database{tc.driver, tc.dialect, url}
 			t.Run("concurrent-exchange", d.concurrentExchange)
 			t.Run("cross-host-revocation", d.revocation)
+			t.Run("code-deadline", d.codeDeadline)
 			if d.dialect == db.MySQL {
 				t.Run("partial-ddl", d.partialDDL)
 			}
@@ -233,5 +234,31 @@ func (d database) partialDDL(t *testing.T) {
 	}
 	if ok, err := schema.HasUnique(ctx, table, "code_digest"); err != nil || !ok {
 		t.Fatalf("code uniqueness was not restored: %v", err)
+	}
+}
+
+func (d database) codeDeadline(t *testing.T) {
+	h := d.open(t, "")
+	ctx := h.app.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	g := h.approve(t, "issued", now)
+	h.approve(t, "pending", now)
+	code, token := hash("code-issued"), hash("issued")
+	until := now.Add(time.Hour)
+	if _, err := h.Exchange(ctx, code, token, now, until); err != nil {
+		t.Fatal(err)
+	}
+	_, err := h.Exchange(ctx, hash("code-pending"), hash("other"), g.ExpiresAt, until)
+	if !errors.Is(err, delegation.ErrInvalidGrant) {
+		t.Fatalf("late first exchange: %v", err)
+	}
+	if _, err := h.Token(ctx, token, g.ExpiresAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Exchange(ctx, code, hash("again"), g.ExpiresAt, until); !errors.Is(err, delegation.ErrInvalidGrant) {
+		t.Fatalf("repeated exchange: %v", err)
+	}
+	if _, err := h.Token(ctx, token, g.ExpiresAt); !errors.Is(err, delegation.ErrInvalidGrant) {
+		t.Fatalf("expected revocation: %v", err)
 	}
 }

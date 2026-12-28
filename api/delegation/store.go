@@ -196,7 +196,10 @@ func (s *Store) readCode(ctx context.Context, codeDigest string, now time.Time) 
 	if err != nil {
 		return ledgerRow{}, err
 	}
-	if !now.Before(row.Payload.V.CodeUntil) {
+	// A redeemed code remains identifiable until its bearer expires.
+	// Code still returns the original deadline for the first exchange.
+	if !now.Before(row.Payload.V.CodeUntil) &&
+		(row.Stage != tokenStage || !now.Before(row.Payload.V.Intent.Grant.ExpiresAt)) {
 		return ledgerRow{}, ErrInvalidGrant
 	}
 	return row, nil
@@ -304,6 +307,12 @@ func (s *Store) Revoke(ctx context.Context, issuer, audience string, owner panel
 // Grants lists unexpired, exchanged authorizations without handles, codes,
 // token digests, PKCE challenges or redirect state.
 func (s *Store) Grants(ctx context.Context, issuer, audience string, owner panel.Principal, now time.Time) ([]Grant, error) {
+	return s.grants(ctx, issuer, audience, owner, now, nil)
+}
+
+func (s *Store) grants(ctx context.Context, issuer, audience string, owner panel.Principal, now time.Time,
+	registered func(Intent) bool,
+) ([]Grant, error) {
 	if !owner.Valid() || !validLedgerStrings(issuer, audience, owner.Subject) || now.IsZero() {
 		return nil, ErrInvalid
 	}
@@ -319,7 +328,7 @@ func (s *Store) Grants(ctx context.Context, issuer, audience string, owner panel
 		if g.Owner != owner || g.Issuer != issuer || g.Audience != audience {
 			return nil, ErrInvalidGrant
 		}
-		if now.Before(g.ExpiresAt) {
+		if now.Before(g.ExpiresAt) && (registered == nil || registered(row.V.Intent)) {
 			grants = append(grants, g)
 		}
 	}

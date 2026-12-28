@@ -23,7 +23,7 @@ Identity returns the enrollment identity for a trusted grant. It does not verify
 
 ### NewIntrospection
 
-`func NewIntrospection(cfg IntrospectionConfig) (Provider, error)` · [Source](../../api/delegation/introspection.go#L72)
+`func NewIntrospection(cfg IntrospectionConfig) (Provider, error)` · [Source](../../api/delegation/introspection.go#L73)
 
 NewIntrospection returns a live Provider for active Bearer responses carrying iss, sub, client&#95;id, aud, scope and exp. The host maps identity using Resolve. Use a custom Provider for other authentication methods or response profiles.
 
@@ -49,16 +49,16 @@ NewVerifier uses a host provider, for example an introspection client. Register 
 
 ### Authorization
 
-`type Authorization struct` · [Source](../../api/delegation/types.go#L110)
+`type Authorization struct` · [Source](../../api/delegation/types.go#L112)
 
 Authorization connects the host's login and optional consent renderer to the issuer. With a nil Render the web route returns a JSON prompt.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Owner`](../../api/delegation/types.go#L111) | `func(*web.Request) (flint.Principal, error)` |
-| [`Render`](../../api/delegation/types.go#L112) | `func(*web.Request, Prompt) *web.Response` |
-| [`Login`](../../api/delegation/types.go#L114) | `web.Handler` Login can start a host sign-in when Owner returns api.ErrUnauthenticated. |
-| [`Prefix`](../../api/delegation/types.go#L116) | `string` Prefix defaults to /oauth. It is independent of API and panel prefixes. |
+| [`Owner`](../../api/delegation/types.go#L113) | `func(*web.Request) (flint.Principal, error)` |
+| [`Render`](../../api/delegation/types.go#L114) | `func(*web.Request, Prompt) *web.Response` |
+| [`Login`](../../api/delegation/types.go#L116) | `web.Handler` Login can start a host sign-in when Owner returns api.ErrUnauthenticated. |
+| [`Prefix`](../../api/delegation/types.go#L118) | `string` Prefix defaults to /oauth. It is independent of API and panel prefixes. |
 
 ### Client
 
@@ -124,17 +124,17 @@ Intent is server-side state for one authorization request. Never pass this value
 
 ### IntrospectionClaims
 
-`type IntrospectionClaims struct` · [Source](../../api/delegation/introspection.go#L37)
+`type IntrospectionClaims struct` · [Source](../../api/delegation/introspection.go#L38)
 
 IntrospectionClaims carries issuer-verified identifiers and extension fields. Treat the subject as local to its issuer.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Issuer`](../../api/delegation/introspection.go#L38) | `string` |
-| [`Subject`](../../api/delegation/introspection.go#L39) | `string` |
-| [`ClientID`](../../api/delegation/introspection.go#L40) | `string` |
-| [`TokenID`](../../api/delegation/introspection.go#L41) | `string` |
-| [`Extra`](../../api/delegation/introspection.go#L42) | `map[string]jsontext.Value` |
+| [`Issuer`](../../api/delegation/introspection.go#L39) | `string` |
+| [`Subject`](../../api/delegation/introspection.go#L40) | `string` |
+| [`ClientID`](../../api/delegation/introspection.go#L41) | `string` |
+| [`TokenID`](../../api/delegation/introspection.go#L42) | `string` |
+| [`Extra`](../../api/delegation/introspection.go#L43) | `map[string]jsontext.Value` |
 
 ### IntrospectionConfig
 
@@ -151,19 +151,20 @@ IntrospectionConfig connects an RFC 7662 access-token endpoint. ClientID and Cli
 | [`Audience`](../../api/delegation/introspection.go#L29) | `string` |
 | [`Transport`](../../api/delegation/introspection.go#L30) | `http.RoundTripper` |
 | [`Timeout`](../../api/delegation/introspection.go#L31) | `time.Duration` |
-| [`Resolve`](../../api/delegation/introspection.go#L32) | `func(ctx context.Context, claims IntrospectionClaims) (IntrospectionIdentity, error)` |
+| [`Now`](../../api/delegation/introspection.go#L32) | `func() time.Time` |
+| [`Resolve`](../../api/delegation/introspection.go#L33) | `func(ctx context.Context, claims IntrospectionClaims) (IntrospectionIdentity, error)` |
 
 ### IntrospectionIdentity
 
-`type IntrospectionIdentity struct` · [Source](../../api/delegation/introspection.go#L48)
+`type IntrospectionIdentity struct` · [Source](../../api/delegation/introspection.go#L49)
 
 IntrospectionIdentity binds claims to a local account and its epoch at grant time, never the current epoch. A blank CredentialID uses the issuer's jti. Return ErrInvalidGrant from Resolve for unknown or ineligible subjects.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Owner`](../../api/delegation/introspection.go#L49) | `flint.Principal` |
-| [`Epoch`](../../api/delegation/introspection.go#L50) | `string` |
-| [`CredentialID`](../../api/delegation/introspection.go#L51) | `string` |
+| [`Owner`](../../api/delegation/introspection.go#L50) | `flint.Principal` |
+| [`Epoch`](../../api/delegation/introspection.go#L51) | `string` |
+| [`CredentialID`](../../api/delegation/introspection.go#L52) | `string` |
 
 ### Ledger
 
@@ -174,27 +175,27 @@ Ledger persists only digests of handles, codes and access tokens. Each transitio
 | Method | Signature and behavior |
 | --- | --- |
 | [`Begin`](../../api/delegation/types.go#L85) | `Begin(ctx context.Context, requestDigest string, intent Intent) error` |
-| [`Code`](../../api/delegation/types.go#L88) | `Code(ctx context.Context, codeDigest string, now time.Time) (Intent, error)` |
+| [`Code`](../../api/delegation/types.go#L90) | `Code(ctx context.Context, codeDigest string, now time.Time) (Intent, error)` Code preserves the original deadline. For a redeemed code retain the binding while its token is active so verified replay can revoke it. |
 | [`Decide`](../../api/delegation/types.go#L86) | `Decide(ctx context.Context, requestDigest string, owner flint.Principal, codeDigest string, now time.Time, codeExpiry time.Time) (Intent, error)` |
-| [`Exchange`](../../api/delegation/types.go#L92) | `Exchange(ctx context.Context, codeDigest string, tokenDigest string, now time.Time, tokenExpiry time.Time) (Intent, error)` |
-| [`Grants`](../../api/delegation/types.go#L95) | `Grants(ctx context.Context, issuer string, audience string, owner flint.Principal, now time.Time) ([]Grant, error)` |
-| [`RejectCode`](../../api/delegation/types.go#L91) | `RejectCode(ctx context.Context, codeDigest string) error` RejectCode consumes a verified code and revokes any token previously issued for it, even when the owner's rights can no longer be verified. |
-| [`Revoke`](../../api/delegation/types.go#L94) | `Revoke(ctx context.Context, issuer string, audience string, owner flint.Principal, clientID string) error` |
-| [`Token`](../../api/delegation/types.go#L93) | `Token(ctx context.Context, tokenDigest string, now time.Time) (Intent, error)` |
+| [`Exchange`](../../api/delegation/types.go#L94) | `Exchange(ctx context.Context, codeDigest string, tokenDigest string, now time.Time, tokenExpiry time.Time) (Intent, error)` |
+| [`Grants`](../../api/delegation/types.go#L97) | `Grants(ctx context.Context, issuer string, audience string, owner flint.Principal, now time.Time) ([]Grant, error)` |
+| [`RejectCode`](../../api/delegation/types.go#L93) | `RejectCode(ctx context.Context, codeDigest string) error` RejectCode consumes a verified code and revokes any token previously issued for it, even when the owner's rights can no longer be verified. |
+| [`Revoke`](../../api/delegation/types.go#L96) | `Revoke(ctx context.Context, issuer string, audience string, owner flint.Principal, clientID string) error` |
+| [`Token`](../../api/delegation/types.go#L95) | `Token(ctx context.Context, tokenDigest string, now time.Time) (Intent, error)` |
 
 ### Prompt
 
-`type Prompt struct` · [Source](../../api/delegation/types.go#L100)
+`type Prompt struct` · [Source](../../api/delegation/types.go#L102)
 
 Prompt describes only what a user needs to decide. Submit RequestID over the authenticated, CSRF-protected web route, never through a redirect.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RequestID`](../../api/delegation/types.go#L101) | `string` |
-| [`ClientID`](../../api/delegation/types.go#L102) | `string` |
-| [`Name`](../../api/delegation/types.go#L103) | `string` |
-| [`Audience`](../../api/delegation/types.go#L104) | `string` |
-| [`Scopes`](../../api/delegation/types.go#L105) | `[]string` |
+| [`RequestID`](../../api/delegation/types.go#L103) | `string` |
+| [`ClientID`](../../api/delegation/types.go#L104) | `string` |
+| [`Name`](../../api/delegation/types.go#L105) | `string` |
+| [`Audience`](../../api/delegation/types.go#L106) | `string` |
+| [`Scopes`](../../api/delegation/types.go#L107) | `[]string` |
 
 ### Provider
 
@@ -221,9 +222,9 @@ Server is the optional authorization-code issuer. Only Routes mounts endpoints. 
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Authenticate`](../../api/delegation/server.go#L104) | `Authenticate(r *web.Request) (api.Identity, error)` Authenticate verifies delegated tokens without installing the issuer. |
-| [`Revoke`](../../api/delegation/server.go#L122) | `Revoke(ctx context.Context, owner flint.Principal, clientID string) error` Revoke disconnects one application including outstanding prompts and unredeemed codes. The host must authorize the owner before calling it. |
-| [`Routes`](../../api/delegation/server.go#L131) | `Routes(a Authorization) go.laravel.com.Package` Routes adds browser consent, account connections and revocation under the host web stack, plus a stateless token endpoint in the bare stack. |
+| [`Authenticate`](../../api/delegation/server.go#L105) | `Authenticate(r *web.Request) (api.Identity, error)` Authenticate verifies delegated tokens without installing the issuer. |
+| [`Revoke`](../../api/delegation/server.go#L123) | `Revoke(ctx context.Context, owner flint.Principal, clientID string) error` Revoke disconnects one application including outstanding prompts and unredeemed codes. The host must authorize the owner before calling it. |
+| [`Routes`](../../api/delegation/server.go#L132) | `Routes(a Authorization) go.laravel.com.Package` Routes adds browser consent, account connections and revocation under the host web stack, plus a stateless token endpoint in the bare stack. |
 
 ### Store
 
@@ -234,15 +235,15 @@ Store persists delegated authorizations on the Laravel Go primary connection sel
 | Method | Signature and behavior |
 | --- | --- |
 | [`Begin`](../../api/delegation/store.go#L137) | `Begin(ctx context.Context, requestDigest string, intent Intent) error` Begin records a pending consent for an authenticated owner. |
-| [`Code`](../../api/delegation/store.go#L207) | `Code(ctx context.Context, codeDigest string, now time.Time) (Intent, error)` Code returns the original code lifetime even after redemption, so the caller can verify the client, redirect URI and PKCE before handling replay. |
+| [`Code`](../../api/delegation/store.go#L210) | `Code(ctx context.Context, codeDigest string, now time.Time) (Intent, error)` Code returns the original code lifetime even after redemption, so the caller can verify the client, redirect URI and PKCE before handling replay. |
 | [`Decide`](../../api/delegation/store.go#L158) | `Decide(ctx context.Context, requestDigest string, owner flint.Principal, codeDigest string, now time.Time, codeExpiry time.Time) (Intent, error)` Decide consumes a pending consent once. An empty code digest records denial. |
-| [`Exchange`](../../api/delegation/store.go#L236) | `Exchange(ctx context.Context, codeDigest string, tokenDigest string, now time.Time, tokenExpiry time.Time) (Intent, error)` Exchange atomically issues a bearer or revokes the earlier issuance on verified replay. Call only after validating the binding returned by Code. If the host wraps Exchange in a transaction, it must commit on a rejected replay too. Rolling back the outer transaction undoes revocation. |
-| [`Grants`](../../api/delegation/store.go#L306) | `Grants(ctx context.Context, issuer string, audience string, owner flint.Principal, now time.Time) ([]Grant, error)` Grants lists unexpired, exchanged authorizations without handles, codes, token digests, PKCE challenges or redirect state. |
+| [`Exchange`](../../api/delegation/store.go#L239) | `Exchange(ctx context.Context, codeDigest string, tokenDigest string, now time.Time, tokenExpiry time.Time) (Intent, error)` Exchange atomically issues a bearer or revokes the earlier issuance on verified replay. Call only after validating the binding returned by Code. If the host wraps Exchange in a transaction, it must commit on a rejected replay too. Rolling back the outer transaction undoes revocation. |
+| [`Grants`](../../api/delegation/store.go#L309) | `Grants(ctx context.Context, issuer string, audience string, owner flint.Principal, now time.Time) ([]Grant, error)` Grants lists unexpired, exchanged authorizations without handles, codes, token digests, PKCE challenges or redirect state. |
 | [`Migration`](../../api/delegation/store_schema.go#L23) | `Migration() db.Migration` Migration installs the authorization ledger and its serialization row. Rerunning it repairs partial DDL on databases with implicit commits. |
-| [`Prune`](../../api/delegation/store.go#L332) | `Prune(ctx context.Context, now time.Time, limit int) (int, error)` Prune deletes up to limit (1–1000) expired authorizations. A redeemed code remains available for replay detection until its own deadline even when the issued token has a shorter lifetime. |
-| [`RejectCode`](../../api/delegation/store.go#L222) | `RejectCode(ctx context.Context, codeDigest string) error` RejectCode invalidates a verified code after a failed authorization check. The same decision closes any exchange which won a race with this rejection. |
-| [`Revoke`](../../api/delegation/store.go#L294) | `Revoke(ctx context.Context, issuer string, audience string, owner flint.Principal, clientID string) error` Revoke cancels pending prompts, unused codes and active tokens for exactly one application and owner at this issuer and audience. |
-| [`Token`](../../api/delegation/store.go#L276) | `Token(ctx context.Context, tokenDigest string, now time.Time) (Intent, error)` Token checks revocation and expiry on the primary connection on every use. |
+| [`Prune`](../../api/delegation/store.go#L341) | `Prune(ctx context.Context, now time.Time, limit int) (int, error)` Prune deletes up to limit (1–1000) expired authorizations. A redeemed code remains available for replay detection until its own deadline even when the issued token has a shorter lifetime. |
+| [`RejectCode`](../../api/delegation/store.go#L225) | `RejectCode(ctx context.Context, codeDigest string) error` RejectCode invalidates a verified code after a failed authorization check. The same decision closes any exchange which won a race with this rejection. |
+| [`Revoke`](../../api/delegation/store.go#L297) | `Revoke(ctx context.Context, issuer string, audience string, owner flint.Principal, clientID string) error` Revoke cancels pending prompts, unused codes and active tokens for exactly one application and owner at this issuer and audience. |
+| [`Token`](../../api/delegation/store.go#L279) | `Token(ctx context.Context, tokenDigest string, now time.Time) (Intent, error)` Token checks revocation and expiry on the primary connection on every use. |
 
 ### Verifier
 

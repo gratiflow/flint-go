@@ -54,6 +54,7 @@ func TestInvalidIssuerAndRegistration(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{
+		"http://[::1%25eth0]/", "https://[fe80::1%25eth0]/",
 		"https://app.example#", "http://app.example", "//example.org", "https://user@app.example",
 		"https://app.example?%63ode=inside", "https://app.example?iss", "https://app.example?state=inside",
 	} {
@@ -141,5 +142,56 @@ func TestMalformedQueriesAndDecisions(t *testing.T) {
 		if readChoice(web.NewRequest(req)).Allow != nil {
 			t.Error("invalid decision accepted")
 		}
+	}
+}
+
+type consentLedger struct {
+	Ledger
+	in       Intent
+	grants   []Grant
+	closed   string
+	closeErr error
+}
+
+func (s *consentLedger) Decide(_ context.Context, _ string, _ panel.Principal, _ string, _, _ time.Time) (Intent, error) {
+	return s.in, nil
+}
+
+func (s *consentLedger) RejectCode(_ context.Context, key string) error {
+	s.closed = key
+	return s.closeErr
+}
+
+func (s *consentLedger) Grants(context.Context, string, string, panel.Principal, time.Time) ([]Grant, error) {
+	return s.grants, nil
+}
+
+func TestConsentCleanupAndCurrentConnections(t *testing.T) {
+	t.Parallel()
+	cfg := localConfig()
+	owner := panel.Principal{Namespace: "staff", Subject: "1"}
+	g := Grant{
+		Owner: owner, ClientID: "client", CredentialID: "key", Issuer: cfg.Issuer, Audience: cfg.Audience,
+		Epoch: "original", Scopes: []string{"read", "write"}, ExpiresAt: time.Now().Add(time.Hour),
+	}
+	removed := g
+	removed.ClientID = "removed"
+	ledger := &consentLedger{in: Intent{Grant: g}, grants: []Grant{g, removed}, closeErr: errors.New("store offline")}
+	server, err := NewServer(cfg, ledger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := routes{Server: server}
+	r := web.NewRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/oauth/connections", nil))
+	res := h.connections(r, owner)
+	if body := string(res.Body); strings.Contains(body, "removed") || !strings.Contains(body, `"scopes":["read"]`) {
+		t.Fatalf("connections: %s", body)
+	}
+	body := `{"requestId":"` + secret() + `","allow":true}`
+	r = web.NewRequest(httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/oauth/authorize", strings.NewReader(body)))
+	r.Header.Set("Content-Type", "application/json")
+	res = h.decide(r, owner)
+	if ledger.closed == "" || res.Status != http.StatusInternalServerError || res.Header.Get("Location") != "" {
+		t.Fatalf("failed cleanup should stop confirmation, status %d", res.Status)
 	}
 }

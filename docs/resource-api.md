@@ -245,11 +245,15 @@ Use the same issuer, audience, registrations and primary database in each proces
 | --- | --- |
 | `GET /oauth/authorize` | Send `response_type=code`, `client_id`, exact `redirect_uri`, space-separated `scope`, fresh unpredictable `state` (8–1000 visible ASCII characters), `code_challenge` and `code_challenge_method=S256`. Register HTTPS callbacks or an exact HTTP loopback IP for a native client. |
 | `POST /oauth/authorize` | Use the web CSRF stack. Submit a form with `requestId`, `allow=true` or `allow=false` and `_token`, or JSON with a boolean and CSRF header. The browser follows a 303 to the registered callback. Verify `state` and `iss` before accepting a code or handling `access_denied`. |
-| `POST /oauth/token` | Send a form with `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` and `code_verifier`. Use `oauth2.AuthStyleInParams` in Go. The response contains a bearer token. A verified replay during the code lifetime revokes that token. |
-| `GET /oauth/connections` | List unexpired connections for the signed-in owner, with scopes and expiry. |
+| `POST /oauth/token` | Send a form with `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` and `code_verifier`. Use `oauth2.AuthStyleInParams` in Go. The response contains a bearer token. The first exchange must precede code expiry. A verified replay revokes the associated active token even after code expiry. Other grants remain valid. |
+| `GET /oauth/connections` | List active connections to registered clients for the signed-in owner, with their currently available scopes and expiry. |
 | `POST /oauth/revoke` | Send `{"clientId":"reader"}` with CSRF. The next request from this app is denied. Pending prompts and codes for it are canceled too. Other owners and clients keep their connections. |
 
 The prompt, code and access token last five minutes, one minute and one hour by default. Configure `ConsentTTL`, `CodeTTL` (at most ten minutes) and `TokenTTL`. Run `ledger.Prune(ctx, now, limit)` in batches of 1–1000. Keep token exchange outside host transactions so a rejected replay can commit revocation. Use a new client ID after a transfer of ownership. See the [consent tests](../api/delegation/flow_test.go) and [standalone API test](../api/delegation/process_test.go).
+
+If confirmation or enrollment fails, Flint closes the code. Start a new consent request. Make `OnConsent` idempotent per grant. Custom `Ledger` implementations must retain the redeemed code binding until token expiry and return the original code expiry from `Code`. Filter replaced client registrations in `Grants`. Flint allows up to five seconds to close a rejected code even after request cancellation.
+
+Register exact callback URLs without IPv6 zone identifiers. Apply rate limits and request deadlines to the consent route in the host. The built-in store serializes prompt creation with revocation and finishes its transaction before calling `Render`. When overriding system time for an external provider, use the same clock for `IntrospectionConfig.Now` and `Config.Now`.
 
 ## External OAuth provider and token introspection
 

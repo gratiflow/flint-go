@@ -78,7 +78,8 @@ func NewServer(cfg Config, ledger Ledger) (*Server, error) {
 
 func validRedirect(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || !identifier(raw) || u.Hostname() == "" || u.User != nil || u.String() != raw ||
+	if err != nil || !identifier(raw) || u.Hostname() == "" || strings.Contains(u.Hostname(), "%") ||
+		u.User != nil || u.String() != raw ||
 		strings.ContainsAny(raw, "#\\") {
 		return false
 	}
