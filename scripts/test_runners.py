@@ -107,15 +107,65 @@ class RunnerTest(unittest.TestCase):
         ports = set()
         base = {'FLINT_REACT_PORT': '1'}
         rows = [check_all.stage_env(base, name, Path('/work'), ports)
-                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-clean-consumer', 'test-packaged-ui')]
-        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 12)
-        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 4)
+                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-consumer-matrix')]
+        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 9)
+        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 3)
         self.assertEqual(rows[0]['FLINT_TEST_FIXTURE_BIN'], rows[1]['FLINT_TEST_FIXTURE_BIN'])
         self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[2])
-        self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[3])
+        self.assertNotIn('FLINT_CONSUMER_INCLUDE_UI_FEATURES',
+                         check_all.matrix_environment({'FLINT_CONSUMER_INCLUDE_UI_FEATURES': '0'}))
         self.assertFalse(check_all.runnable('test-datagrid', ['test-panel-request']))
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
+
+    def test_serial_consumer_does_not_mask_nested_build_failure(self):
+        path = Path(__file__).resolve().parents[1] / 'examples/starter/web/test-clean-consumer.sh'
+        loop = path.read_text().split('\nclient_rc=0\n', 1)[1].split('if [ -n "${FLINT_MATRIX_RESULTS_FILE', 1)[0]
+        script = '''set -eu
+serial=1
+clients="react vue"
+client_rc=0
+check_types() { false; echo masked; }
+run_client() {
+    echo "$1"
+    if [ "$1" = react ]; then check_types; fi
+}
+''' + loop + '\nexit "$client_rc"\n'
+        result = subprocess.run(['sh', '-c', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), ['react', 'vue'])
+
+    def test_clean_failure_still_runs_packaged_ui_on_a_prepared_client(self):
+        source = (Path(__file__).resolve().parents[1] / 'examples/starter/web/test-clean-consumer.sh').read_text()
+        helpers = source[source.index('clean_failed()'):source.index('# Keep Go itself')]
+        composition = source[source.index('if [ -z "${1:-}" ]; then\n    echo'):source.index('# Pre-allocate')]
+        client = source[source.index('    if [ "$combined" = 1 ]; then\n        ( run_engine_cell'):
+                        source.index('    prepare_extensions\n    cp "$output/vite.config.ts"')]
+        script = '''set -eu
+combined=1
+client=react
+suite_arg=
+profile_prefix=mock
+output=fixture
+alloc_port() { echo 1234; }
+run_engine_cell() { test "$failure" != action; }
+wait_catalog() { test "$failure" != catalog; }
+npm() {
+    case "$*" in
+        *composition*) test "$failure" != composition ;;
+        *) echo checked-ui ;;
+    esac
+}
+''' + helpers + composition + 'run_client() {\n' + client + '\n}\nrun_client\n'
+        for serial in ('0', '1'):
+            for failure in ('action', 'composition', 'catalog'):
+                with self.subTest(serial=serial, failure=failure), tempfile.TemporaryDirectory() as folder:
+                    result = subprocess.run(['sh', '-c', script], text=True, capture_output=True,
+                                            env={'temporary': folder, 'serial': serial, 'failure': failure,
+                                                 'FLINT_CONSUMER_INCLUDE_UI_FEATURES': '1'})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.count('checked-ui'), 5)
+                    self.assertTrue((Path(folder) / 'clean-failed').exists())
 
     def test_full_matrices_own_browser_selection_even_for_make_overrides(self):
         env = dict(FLINT_TEST_SERIAL='1', FLINT_TEST_CLIENTS='vue', FLINT_TEST_DOCS='1',

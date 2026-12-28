@@ -145,7 +145,7 @@ class DevelopmentChecks(unittest.TestCase):
         self.assertIn('check-browser-REQUIRED', ordinary)
         self.assertEqual(set(full) - set(ordinary), {
             'check-go-sql-fixtures', 'test-integration-db', 'check-browser-VIDEO',
-            'test-clean-consumer', 'test-packaged-ui', 'test-backoffice', 'test-upload-consumer',
+            'test-consumer-matrix', 'test-backoffice', 'test-upload-consumer',
         })
         private = {'FLINT_CHECK_SHARE': 'private', 'FLINT_REPORT_DIR': 'data', 'FLINT_CHECK_WEB_BUILT': '1'}
         self.assertEqual(check_all.stage_env(private, 'check-runners', self.ui, set()), {})

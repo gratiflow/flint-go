@@ -122,6 +122,11 @@ requires an explicit local command on macOS.
   Use `make check-local-matrix` for the isolated local run and
   `make test-sql` for external cases alone with configured fixtures.
   Standalone `make test-integration-db` still runs all dialects.
+- `make test-consumer-matrix` installs the packaged application once and
+  checks two groups independently on React and Vue. Run
+  `make test-clean-consumer` or `make test-packaged-ui` to reproduce one
+  group in isolation. Keep the browser specs and minimum counts in
+  `scripts/release_evidence.py` in sync when adding a new consumer suite.
 - `make check` and `make verify-release` run `TestOrders` explicitly because
   Go skips the `testdata/docs/orders` directory during package discovery.
   Both React and Vue must pass. Use `make test-orders` to reproduce a failure.

@@ -5,6 +5,12 @@ import { signIn } from './support.js';
 const host = process.env.FLINT_TEST_CATALOG_HOST;
 const base = '/' + host;
 
+if (process.env.FLINT_CONSUMER_INCLUDE_UI_FEATURES === '1') {
+  test.beforeAll(() => {
+    console.log('Flint catalog', host, process.env.FLINT_TEST_CATALOG_HINTS);
+  });
+}
+
 async function openProductEditor(page) {
   await signIn(page);
   const editor = await page.goto(base + '/products/1/edit');

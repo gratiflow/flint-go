@@ -542,11 +542,13 @@ test-dokploy-mcp:
 test-backoffice:
 	sh scripts/test-backoffice.sh
 
-.PHONY: test-clean-consumer test-packaged-ui test-upload-consumer
+.PHONY: test-clean-consumer test-packaged-ui test-consumer-matrix test-upload-consumer
 test-consumer: test-backoffice
-	$(MAKE) test-clean-consumer
-	$(MAKE) test-packaged-ui
+	$(MAKE) test-consumer-matrix
 	$(MAKE) test-upload-consumer
+
+test-consumer-matrix:
+	python3 -B scripts/consumer_matrix.py
 
 test-clean-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh
