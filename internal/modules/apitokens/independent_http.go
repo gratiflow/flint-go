@@ -49,35 +49,34 @@ func (h HostHooks) independentAccount(r *web.Request) (personalOwner, error) {
 	if err != nil || !ok || version != account.SecurityVersion || account.NeedsEmail(h.Security) {
 		return nil, auth.ErrUnauthenticated
 	}
-	password, err := adminauth.HasPassword(r.Context(), id)
+	useSSO, err := adminauth.UseSSOConfirmation(r.Context(), id, h.SSOOnly)
+	if db.IsNotFound(err) {
+		return nil, auth.ErrUnauthenticated
+	}
 	if err != nil {
 		return nil, err
 	}
-	return independentOwner{account: account, security: h.Security, useSSO: h.SSOOnly || !password}, nil
+	return independentOwner{account: account, security: h.Security, useSSO: useSSO}, nil
 }
 
 func (a independentOwner) subject() string { return strconv.FormatInt(a.account.ID, 10) }
 
-func freshSSO(r *web.Request) (int64, string) {
-	binding, ok := r.Session().Value[struct {
-		Provider string
-		Social   bool
-	}](adminauth.SSOSessionKey)
-	if !ok || binding.Provider == "" || binding.Social {
-		return 0, ""
+func freshSSO(r *web.Request) (adminauth.SSOConfirmation, string) {
+	binding := adminauth.SessionSSO(r)
+	if binding.Provider == "" || binding.Social {
+		return adminauth.SSOConfirmation{}, ""
 	}
 	path := "/auth/sso?fresh=1"
 	if binding.Provider != adminauth.DefaultSSOProvider {
 		path += "&provider=" + url.QueryEscape(binding.Provider)
 	}
-	at, _ := r.Session().Value[int64](adminauth.SSOFreshAtKey)
-	return at, panelweb.URL(panelweb.BasePath(r.Context()), path)
+	return binding, panelweb.URL(panelweb.BasePath(r.Context()), path)
 }
 
 func (a independentOwner) configure(r *web.Request, screen *personalScreenView) error {
 	if a.useSSO {
-		at, link := freshSSO(r)
-		screen.FreshSSO = adminauth.AuthorizeFreshSSO(r.Context(), at) == nil
+		sso, link := freshSSO(r)
+		screen.FreshSSO = adminauth.AuthorizeFreshSSO(r.Context(), sso.FreshAt) == nil
 		screen.CanIssue = screen.FreshSSO
 		if link == "" {
 			screen.UnavailableReason = noSSOText
@@ -105,11 +104,11 @@ func (a independentOwner) configure(r *web.Request, screen *personalScreenView) 
 func (a independentOwner) withConfirmation(r *web.Request, proof confirmation, apply func(context.Context) error) error {
 	ctx := adminauth.WithOperation(r.Context())
 	if a.useSSO {
-		at, link := freshSSO(r)
+		sso, link := freshSSO(r)
 		if link == "" {
 			return inputError(noSSOText)
 		}
-		err := adminauth.WithFreshAccountSSO(ctx, a.account, at, nil, apply)
+		err := adminauth.WithFreshAccountSSO(ctx, a.account, sso, nil, apply)
 		if adminauth.IsDenied(err) {
 			return inputError(freshSSOText)
 		}

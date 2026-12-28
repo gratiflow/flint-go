@@ -268,7 +268,7 @@ type mcpIssueForm struct {
 }
 
 func (s *Service) issueWithFreshSSO(ctx context.Context, account adminauth.Account, generation uint64,
-	form mcpIssueForm, ssoFreshAt int64,
+	form mcpIssueForm, sso adminauth.SSOConfirmation,
 ) (mcpKey, string, error) {
 	lifetime, err := s.lifetimePolicy.lifetime(form.Days)
 	if err != nil {
@@ -317,18 +317,9 @@ func (s *Service) issueWithFreshSSO(ctx context.Context, account adminauth.Accou
 				return rbac.ErrConflict
 			}
 		}
-		return key.insert(tx, s.security, lifetime)
+		return key.insert(tx, lifetime)
 	}
-	ctx = adminauth.WithOperation(ctx)
-	hasPwd, pwdErr := adminauth.HasPassword(ctx, account.ID)
-	if pwdErr != nil {
-		return mcpKey{}, "", pwdErr
-	}
-	if !hasPwd {
-		err = adminauth.WithFreshAccountSSO(ctx, account, ssoFreshAt, rbacsql.LockGeneration, apply)
-	} else {
-		err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
-	}
+	err = s.confirmKey(ctx, account, form, sso, apply)
 	if err != nil {
 		return mcpKey{}, "", err
 	}
@@ -336,14 +327,25 @@ func (s *Service) issueWithFreshSSO(ctx context.Context, account adminauth.Accou
 	return key, token, nil
 }
 
-func (key *mcpKey) insert(ctx context.Context, security adminauth.Settings, lifetime time.Duration) error {
-	mfa, err := adminauth.RequiresSessionMFA(ctx, security, key.AccountID)
+func (s *Service) confirmKey(ctx context.Context, account adminauth.Account, form mcpIssueForm,
+	sso adminauth.SSOConfirmation, apply func(context.Context) error,
+) error {
+	ctx = adminauth.WithOperation(ctx)
+	useSSO, err := adminauth.UseSSOConfirmation(ctx, account.ID, s.ssoOnly)
 	if err != nil {
 		return err
 	}
+	if useSSO {
+		return adminauth.WithFreshAccountSSO(ctx, account, sso, rbacsql.LockGeneration, apply)
+	}
+	return adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
+}
+
+func (key *mcpKey) insert(ctx context.Context, lifetime time.Duration) error {
+	mfa := adminauth.ConfirmedMFA(ctx, key.AccountID)
 	now := date.Now(ctx)
 	key.VerifiedMFA, key.CreatedAt, key.ExpiresAt = mfa, now.Unix(), now.Add(lifetime).Unix()
-	err = mcpKeys(ctx).Insert(ctx, db.Values{
+	err := mcpKeys(ctx).Insert(ctx, db.Values{
 		"id": key.ID, mcpNameColumn: key.Name, mcpDigestColumn: key.Digest, mcpAccount: key.AccountID,
 		remoteSecurityVersion: key.SecurityVersion,
 		"verified_mfa":        key.VerifiedMFA, "grant_json": key.GrantJSON, "created_at": key.CreatedAt, "expires_at": key.ExpiresAt,

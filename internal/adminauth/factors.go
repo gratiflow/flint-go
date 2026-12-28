@@ -353,21 +353,33 @@ func CompleteLogin(ctx context.Context, account Account, settings Settings, chal
 }
 
 func RequireFresh(ctx context.Context, account Account, password, factorCode, emailProof string, settings Settings) error {
+	_, err := confirmFresh(ctx, account, password, factorCode, emailProof, settings)
+	return err
+}
+
+func confirmFresh(
+	ctx context.Context, account Account, password, factorCode, emailProof string, settings Settings,
+) (bool, error) {
 	ctx = WithOperation(ctx)
 	ref, ok, err := Authenticate(ctx, account.Email, password)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !ok || !ref.sameSecurityState(account) {
-		return ErrInvalid
+		return false, ErrInvalid
 	}
 	factor, err := ReadFactor(ctx, account.ID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !factor.NeedsVerification(settings) {
-		return nil
+		return false, nil
 	}
+	err = confirmFactor(ctx, account, settings, factor, factorCode, emailProof)
+	return err == nil, err
+}
+
+func confirmFactor(ctx context.Context, account Account, settings Settings, factor Factor, factorCode, emailProof string) error {
 	if !factor.canVerify(settings, factorCode) {
 		return ErrInvalid
 	}
@@ -434,10 +446,11 @@ func WithFreshAccount(ctx context.Context, a Account, s Settings, password, code
 	lockAccess, apply func(context.Context) error,
 ) error {
 	return protectedUpdate(ctx, a, lockAccess, func(tx context.Context) error {
-		if err := RequireFresh(tx, a, password, code, ReauthID(a), s); err != nil {
+		verified, err := confirmFresh(tx, a, password, code, ReauthID(a), s)
+		if err != nil {
 			return err
 		}
-		return apply(tx)
+		return apply(withConfirmedFactor(tx, a.ID, verified))
 	})
 }
 

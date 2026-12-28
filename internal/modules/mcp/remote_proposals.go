@@ -48,11 +48,11 @@ func (s *Service) configureProposals(journal bool) error {
 	return nil
 }
 
-func (s *Service) ConfigureSession(app config.App, security adminauth.Settings) error {
+func (s *Service) ConfigureSession(app config.App, security adminauth.Settings, ssoOnly bool) error {
 	if s == nil {
 		return nil
 	}
-	s.security = security
+	s.security, s.ssoOnly = security, ssoOnly
 	if !s.remoteProposals {
 		return nil
 	}

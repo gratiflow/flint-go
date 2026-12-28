@@ -74,6 +74,10 @@ Run the host migrations and rebuild both clients. In the same process use `Authe
 
 Choose **Settings → Personal settings → API tokens** to create or revoke your own token. Independent tokens require explicit scopes and a finite lifetime. Confirm with your current credentials and any required second factor or a fresh supported SSO login. Copy the secret once. Project settings offer separate metadata and revocation screens for administrator tokens and [host user tokens](host-application.md). A manager cannot issue another user's secret. Disabling these screens leaves the host's routes and data intact.
 
+For independent administrator tokens and local MCP keys, Flint records whether the confirmation actually included a second factor. With fresh SSO the evidence comes from the provider. If you used a development build that recorded local enrollment as SSO verification, revoke and reissue affected credentials before relying on a stricter MFA policy. The stored flag cannot reconstruct the original sign-in.
+
+An administrator with `apitokens.AdminRevoke` can revoke a panel owner's tokens only if the administrator is also an owner or the host explicitly allows it. Set `ManagementConfig.AuthorizeOwnerRevoke` to a read-only function that returns nil for a permitted owner ID. Flint checks ordinary permissions first, then calls the function when listing actions and again in the revocation transaction. An error denies the operation. This covers single and bulk revocation. Personal settings and Laravel user tokens keep their own rules.
+
 ![Personal token issuance in React](starter-api-tokens-react.png)
 
 ![Administrator token management in Vue](starter-admin-api-tokens-vue.png)

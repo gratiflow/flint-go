@@ -241,7 +241,7 @@ func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, ge
 			return e
 		}
 		row.IdentityKey = binding
-		replaced, e = row.replace(tx, fresh, s.security, lifetime)
+		replaced, e = row.replace(tx, fresh, lifetime)
 		return e
 	}
 	err = adminauth.WithFreshAccount(ctx, account, s.security, form.Current, form.Code, rbacsql.LockGeneration, apply)
@@ -253,9 +253,7 @@ func (s *Service) issueRemote(ctx context.Context, account adminauth.Account, ge
 
 // WithFreshAccount serializes issuance under the Access generation and account
 // locks. Keep the original partition pinned even after revocation or expiry.
-func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security adminauth.Settings,
-	lifetime time.Duration,
-) (string, error) {
+func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, lifetime time.Duration) (string, error) {
 	previous, err := remoteGrants(ctx).WhereEq(mcpAccount, row.AccountID).WhereEq(remoteClientKey, row.ClientKey).
 		OrderBy(mcpRevoked).OrderByDesc(remoteCreated).LockForUpdate().First[mcpRemoteRow](ctx)
 	if err != nil && !db.IsNotFound(err) {
@@ -281,10 +279,7 @@ func (row *mcpRemoteRow) replace(ctx context.Context, grant mcpGrant, security a
 	if duplicate {
 		return "", resource.ErrForbidden
 	}
-	row.VerifiedMFA, err = adminauth.RequiresSessionMFA(ctx, security, row.AccountID)
-	if err != nil {
-		return "", err
-	}
+	row.VerifiedMFA = adminauth.ConfirmedMFA(ctx, row.AccountID)
 	data, err := json.Marshal(grant)
 	if err != nil {
 		return "", err

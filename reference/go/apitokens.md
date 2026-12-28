@@ -49,10 +49,10 @@ AdminVerifier configures a standalone verifier for one administrator token insta
 
 | Field | Type and behavior |
 | --- | --- |
-| [`TablePrefix`](../../internal/modules/apitokens/independent_store.go#L174) | `string` |
-| [`Security`](../../internal/modules/apitokens/independent_store.go#L175) | `adminauth.SecurityConfig` |
-| [`Scopes`](../../internal/modules/apitokens/independent_store.go#L176) | `[]Scope` |
-| [`Authorize`](../../internal/modules/apitokens/independent_store.go#L177) | `func(context.Context, flint.Principal) error` |
+| [`TablePrefix`](../../internal/modules/apitokens/independent_store.go#L172) | `string` |
+| [`Security`](../../internal/modules/apitokens/independent_store.go#L173) | `adminauth.SecurityConfig` |
+| [`Scopes`](../../internal/modules/apitokens/independent_store.go#L174) | `[]Scope` |
+| [`Authorize`](../../internal/modules/apitokens/independent_store.go#L175) | `func(context.Context, flint.Principal) error` |
 
 ### Config
 
@@ -62,13 +62,13 @@ Config configures personal self-service API tokens (and optional admin managemen
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Scopes`](../../internal/modules/apitokens/module.go#L120) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
-| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L123) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
-| [`Lifetimes`](../../internal/modules/apitokens/module.go#L125) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
-| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L128) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 when available, otherwise the first positive preset, or 0 when only non-expiring tokens are configured). |
-| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L130) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
-| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L132) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
-| [`Management`](../../internal/modules/apitokens/module.go#L134) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
+| [`Scopes`](../../internal/modules/apitokens/module.go#L126) | `[]Scope` Scopes declares the allowlisted token scopes users may choose. |
+| [`AllowWildcard`](../../internal/modules/apitokens/module.go#L129) | `bool` AllowWildcard permits issuing full-access ("&#42;") tokens. Startup fails closed if Scopes is empty and AllowWildcard is false. |
+| [`Lifetimes`](../../internal/modules/apitokens/module.go#L131) | `[]Lifetime` Lifetimes configures selectable expiration presets (defaults to 7, 30, 90 days). |
+| [`DefaultLifetimeDays`](../../internal/modules/apitokens/module.go#L134) | `int` DefaultLifetimeDays selects the default preset (defaults to 30 when available, otherwise the first positive preset, or 0 when only non-expiring tokens are configured). |
+| [`MaxLifetimeDays`](../../internal/modules/apitokens/module.go#L136) | `int` MaxLifetimeDays caps token lifetimes (defaults to the maximum configured preset). |
+| [`AllowNoExpiry`](../../internal/modules/apitokens/module.go#L138) | `bool` AllowNoExpiry permits issuing non-expiring tokens (Days == 0). |
+| [`Management`](../../internal/modules/apitokens/module.go#L140) | `*ManagementConfig` Management optionally enables the Project settings admin screen alongside self-service. |
 
 ### Lifetime
 
@@ -96,6 +96,7 @@ ManagementConfig configures metadata inspection, revocation and pruning. Table, 
 | [`ResolveOwners`](../../internal/modules/apitokens/module.go#L109) | `func(ctx context.Context, userIDs []string) (map[string]Owner, error)` ResolveOwners optionally resolves owner labels/emails in a single batch per page. |
 | [`SearchOwners`](../../internal/modules/apitokens/module.go#L111) | `func(ctx context.Context, query string) ([]string, error)` SearchOwners optionally returns owner user IDs matching a search query (for example by email or name). |
 | [`Authorize`](../../internal/modules/apitokens/module.go#L114) | `func(ctx context.Context, action Action) error` Authorize supplies an explicit host policy when Access RBAC is not installed, or narrows Access RBAC when both are configured. |
+| [`AuthorizeOwnerRevoke`](../../internal/modules/apitokens/module.go#L120) | `func(ctx context.Context, ownerID int64) error` AuthorizeOwnerRevoke optionally lets a non-owner revoke an independent panel owner's tokens after ordinary revoke authorization. Return nil to allow the target account. Keep this check read-only: it runs once per distinct owner on list pages and again in the revocation transaction. It does not apply to host user tokens or personal self-service. |
 
 ### Owner
 

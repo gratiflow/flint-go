@@ -18,7 +18,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/api/keystore`](go/api-keystore.md) | 29 | 30 | 20 |
 | [`flint/api/servicekeys`](go/api-servicekeys.md) | 18 | 32 | 17 |
 | [`flint/api/settings`](go/api-settings.md) | 14 | 9 | 3 |
-| [`flint/apitokens`](go/apitokens.md) | 21 | 2 | 30 |
+| [`flint/apitokens`](go/apitokens.md) | 21 | 2 | 31 |
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authmail`](go/authmail.md) | 16 | 8 | 20 |
 | [`flint/crud`](go/crud.md) | 24 | 10 | 0 |

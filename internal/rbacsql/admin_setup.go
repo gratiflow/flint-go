@@ -295,3 +295,30 @@ func (store *Store) removeOwnerMembership(ctx context.Context, tx *sql.Tx, actor
 	}
 	return nil
 }
+
+// AdminOwners returns active owner IDs for the supplied independent accounts.
+// During a mutation the setup lock serializes grants (even without Access)
+// and row locks keep existing memberships stable against catalog removals.
+func AdminOwners(ctx context.Context, ids []int64, lock bool) (map[int64]bool, error) {
+	q := db.Table(panelstore.Table(ctx, adminOwnerTable)+" as o").
+		Join(panelstore.Table(ctx, panelstore.AdminAccounts)+" as a", "a.id", "=", "o.account_id").
+		Select("o.account_id").WhereNull("a.deleted_at").WhereIn("o.account_id", ids)
+	if lock {
+		if !db.InTransaction(ctx) {
+			return nil, rbac.ErrInvalid
+		}
+		if _, err := lockAdminSetup(ctx); err != nil {
+			return nil, err
+		}
+		q = q.LockForUpdate()
+	}
+	rows, err := q.Get[struct{ AccountID int64 }](db.Writer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	owners := make(map[int64]bool, len(rows))
+	for _, row := range rows {
+		owners[row.AccountID] = true
+	}
+	return owners, nil
+}

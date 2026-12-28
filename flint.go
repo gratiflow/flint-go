@@ -730,7 +730,9 @@ func (p *Panel) configureIndependentAuth(registrar *laravel.Registrar, handler *
 		return err
 	}
 	handler.config.adminSecurity = prepared
-	if err := handler.operations.mcp.ConfigureSession(registrar.Config().App, prepared); err != nil {
+	if err := handler.operations.mcp.ConfigureSession(
+		registrar.Config().App, prepared, handler.config.adminSignInMode == adminauth.SignInSSOOnly,
+	); err != nil {
 		return err
 	}
 	return handler.configureIndependentSession(registrar, prefix)
