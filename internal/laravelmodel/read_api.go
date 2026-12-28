@@ -47,6 +47,11 @@ func (s *store[T]) compileAPIRead(spec ReadSpec) (ReadPlan, error) {
 			spec.PageSize = datagrid.DefaultPageSize
 		}
 		scoped.pagination.DefaultSize = spec.PageSize
+		// REST exposes hasNext, never a total. Use one lookahead row even
+		// when the same model has numbered page links in the panel.
+		if scoped.pagination.Strategy == datagrid.Counted {
+			scoped.pagination.Strategy = datagrid.Simple
+		}
 	}
 	search, err := s.apiReadFilters(&spec)
 	if err != nil {

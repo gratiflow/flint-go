@@ -692,18 +692,49 @@ res.Import.CreateMatchField("sku", "sku").AllowApply()
 
 ### Import performance
 
-Flint decodes up to 64 input rows per batch. All batches and all `Unique`
-fields share one pass over the resource scope during preview. Apply and
-receipt lookup each check access again in a separate pass. Flint reads up to
-512 models at a time. Go checks list access and field visibility on each row,
-including records in the trash. A denial stops the operation regardless of
-the input values. Finding all conflicts does not end the access checks.
+For each `Unique` field Flint looks up distinct proposed values with
+`WHERE IN`, up to 512 at a time. For creates and updates, both the database
+lookup and the file duplicate check use the value after `BeforeSave`. A
+cleared value uses a separate `IS NULL` lookup. Input decoding still uses
+batches of 64 rows. Index the
+comparison columns and keep database constraints for concurrent writes.
+Go checks list access and field visibility on each candidate. Flint compares
+text using the column's collation and allows an update to keep its own value.
 
-Scope the query to the caller's tenant and index the match keys. Flint compares
-integers and booleans in Go. Text comparisons pass batches of input and
-authorized values to the database to preserve column collation. These queries
-do not reread the records. Measure the cost of your policies on large datasets
-and keep database uniqueness constraints for concurrent writes.
+An unrelated hidden row does not block an import. An inaccessible match can
+cause a denial, so callers may learn whether a value exists. If that fact is
+private, deny the import through `Import.Authorize` or hide the field for
+the entire request through `AuthorizeFields` before looking up values.
+
+Use `UniqueScope` to add conditions just for uniqueness. Use `UniqueResolver`
+to replace the search with a host repository or an external index. Both hooks
+are optional and can be combined. Here `res` is a separate `flint.Resource[Product]`
+with import enabled and a unique index on `(company_id, name)`. The host
+supplies `companyID` and `index.CandidateIDs`.
+
+```go
+res.Import.Unique("name").UniqueScope(
+    func(ctx context.Context, q *model.Builder[Product]) *model.Builder[Product] {
+        return q.WhereEq("company_id", companyID(ctx))
+    },
+)
+
+res.Import.UniqueResolver(func(ctx context.Context, key string, values []any) ([]string, error) {
+    return index.CandidateIDs(ctx, companyID(ctx), key, values)
+})
+```
+
+The resolver receives the public field key and distinct strings, int64s or
+booleans. A separate `[]any{nil}` represents NULL. Return every candidate's
+canonical resource ID as a string, an empty slice for no matches or an error
+if the lookup is incomplete. Flint loads those IDs through `Resource.Scope`
+and `UniqueScope`, checks access and compares current values. An incomplete
+or outdated index can miss a conflict. The resolver must be safe to retry.
+Use the supplied context for the model transaction during apply.
+
+Preview and apply perform independent lookups. Replaying a committed receipt
+rechecks list access and field permissions for the written IDs without
+searching for duplicates again. Neither hook changes `MatchBy` or duplicate detection within the file.
 
 `AllowCreate` and `AllowUpdate` alone enable predictions only. To enable
 `AllowApply`, configure a revision column, [resource history](actions-and-data.md)

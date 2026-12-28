@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 	"go.laravel.com/webtest"
 
@@ -451,7 +451,7 @@ func TestTransferWithLaravelPersonalToken(t *testing.T) {
 	client.Upload(applyPath, form, file).AssertUnauthorized().AssertJSONMissingPath("created")
 }
 
-func TestImportUniqueAuthorizesScopeOncePerRequest(t *testing.T) {
+func TestImportUniqueSkipsUnrelatedRowsAcrossBatches(t *testing.T) {
 	t.Parallel()
 	const rows = 65 // Cross the 64-row file batch boundary.
 	cfg := transferAPI()
@@ -475,36 +475,35 @@ func TestImportUniqueAuthorizesScopeOncePerRequest(t *testing.T) {
 	}
 	file := transferFile(csv.String())
 	form := url.Values{"format": {"csv"}}
-	assertScope := func(phase string) {
+	assertNoUnrelatedReads := func(phase string) {
 		t.Helper()
-		want := map[string]int{"Atlas": 1, "Sketch": 1, "Outline": 1}
-		if !maps.Equal(checks, want) {
-			t.Errorf("%s: list checks for existing articles = %v, want %v", phase, checks, want)
+		if len(checks) != 0 {
+			t.Errorf("%s: unnecessary list checks for unrelated articles: %v", phase, checks)
 		}
 		clear(checks)
 	}
 	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, file).AssertJSONPath("create", rows)))
-	assertScope("preview")
+	assertNoUnrelatedReads("preview")
 	for _, phase := range []string{"apply", "replay"} {
 		alice.Upload(applyPath, form, file).AssertOK().AssertJSONPath("created", rows)
-		assertScope(phase)
+		assertNoUnrelatedReads(phase)
 	}
 }
 
-func TestImportUniqueRequiresReadableComparisonSet(t *testing.T) {
+func TestImportUniqueAuthorizesMatchedValuesAndReceiptRows(t *testing.T) {
 	t.Parallel()
 	cfg := transferAPI()
 	res := transferResource()
 	res.Import = res.Import.Unique("name", "note")
-	deny := "field"
+	deny, target := "field", "Atlas"
 	res.AuthorizeRecordFields = func(_ context.Context, row article) (resource.FieldPolicy, error) {
-		if deny == "field" && row.Name == "Atlas" {
+		if deny == "field" && row.Name == target {
 			return resource.AllFields().Hide("note"), nil
 		}
 		return resource.AllFields(), nil
 	}
 	res.Authorize = func(_ context.Context, op resource.Operation, row *article) error {
-		if deny == "row" && op == resource.List && row != nil && row.Name == "Atlas" {
+		if deny == "row" && op == resource.List && row != nil && row.Name == target {
 			return resource.ErrForbidden
 		}
 		return nil
@@ -517,26 +516,79 @@ func TestImportUniqueRequiresReadableComparisonSet(t *testing.T) {
 	fresh := transferFile("name,note\nIncoming,original\n")
 	for _, reason := range []string{"field", "row"} {
 		deny = reason
-		for _, file := range []webtest.File{duplicate, fresh} {
-			alice.Upload(previewPath, form, file).AssertForbidden().AssertJSONMissingPath("conflicts").
-				AssertJSONMissingPath("confirmation").AssertDontSee("sealed")
-		}
+		alice.Upload(previewPath, form, duplicate).AssertForbidden().AssertJSONMissingPath("conflicts").
+			AssertJSONMissingPath("confirmation").AssertDontSee("sealed")
+		alice.Upload(previewPath, form, fresh).AssertOK().AssertJSONPath("create", 1).AssertJSONPath("conflicts", 0)
 	}
 	deny = ""
 	alice.Upload(previewPath, form, duplicate).AssertOK().AssertJSONPath("conflicts", 1).AssertJSONMissingPath("confirmation")
 	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, fresh)))
-	deny = "field"
+	deny, target = "field", "Incoming"
 	alice.Upload(applyPath, form, fresh).AssertForbidden()
 	app.AssertDatabaseMissing("articles", db.Values{"name": "Incoming"})
-	deny = ""
+	// A restriction on another article must not prevent the write or replay.
+	target = "Atlas"
 	alice.Upload(applyPath, form, fresh).AssertOK().AssertJSONPath("created", 1)
+	alice.Upload(applyPath, form, fresh).AssertOK().AssertJSONPath("created", 1)
+	target = "Incoming"
 	for _, reason := range []string{"row", "field"} {
 		deny = reason
 		alice.Upload(applyPath, form, fresh).AssertForbidden().AssertJSONMissingPath("created")
 	}
 }
 
-func TestImportUniqueAlsoChecksRejectedMatches(t *testing.T) {
+func TestImportUniqueHostCanDenyAllComparisons(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	res.Import = res.Import.Unique("note")
+	res.AuthorizeFields = func(context.Context) (resource.FieldPolicy, error) {
+		return resource.AllFields().Hide("note"), nil
+	}
+	cfg.Resources[0] = flint.Model(res)
+	alice := transferApp(t, cfg).WithToken("alice")
+	for _, note := range []string{"sealed note", "original"} {
+		file := transferFile("name,note\nIncoming," + note + "\n")
+		alice.Upload(previewPath, url.Values{"format": {"csv"}}, file).
+			AssertForbidden().AssertJSONMissingPath("conflicts").AssertJSONMissingPath("confirmation").AssertDontSee(note)
+	}
+}
+
+func TestImportUniqueResolverRechecksCandidatesBeforeWriting(t *testing.T) {
+	t.Parallel()
+	cfg := transferAPI()
+	res := transferResource()
+	calls := 0
+	res.Import = res.Import.Unique("note").UniqueResolver(func(ctx context.Context, key string, values []any) ([]string, error) {
+		calls++
+		if key != "note" || len(values) != 1 || values[0] != "sealed note" ||
+			api.PublicationName(ctx) != "workspace" || owner(ctx) != "alice" || db.InTransaction(ctx) != (calls > 1) {
+			t.Errorf("unexpected lookup %d for %s, %v, tx=%t", calls, key, values, db.InTransaction(ctx))
+		}
+		if calls == 2 {
+			// The index now returns an article whose note Alice cannot read.
+			return []string{"1"}, nil
+		}
+		// 2 has a different value. 3 has the same value but belongs to Bob.
+		return []string{"2", "3"}, nil
+	})
+	cfg.Resources[0] = flint.Model(res)
+	app := transferApp(t, cfg)
+	alice := app.WithToken("alice")
+	form := url.Values{"format": {"csv"}}
+	file := transferFile("name,note\nIncoming,sealed note\n")
+	form.Set("confirmation", confirmation(alice.Upload(previewPath, form, file).AssertJSONPath("create", 1)))
+	alice.Upload(applyPath, form, file).AssertForbidden().AssertJSONMissingPath("created").AssertDontSee("sealed")
+	app.AssertDatabaseMissing("articles", db.Values{"name": "Incoming"})
+	for range 2 {
+		alice.Upload(applyPath, form, file).AssertOK().AssertJSONPath("created", 1)
+	}
+	if calls != 3 {
+		t.Fatalf("got %d lookups, want preview, denied apply and successful retry only", calls)
+	}
+}
+
+func TestImportUniqueKeepsDeniedMatchPrivate(t *testing.T) {
 	t.Parallel()
 	cfg := transferAPI()
 	res := transferResource()
@@ -549,11 +601,12 @@ func TestImportUniqueAlsoChecksRejectedMatches(t *testing.T) {
 	}
 	cfg.Resources[0] = flint.Model(res)
 	client := transferApp(t, cfg).WithToken("alice")
-	for _, name := range []string{"Atlas", "Incoming"} {
-		file := transferFile("name,note\n" + name + ",test\n")
-		client.Upload(previewPath, url.Values{"format": {"csv"}}, file).
-			AssertForbidden().AssertJSONMissingPath("conflicts").AssertJSONMissingPath("invalid")
-	}
+	form := url.Values{"format": {"csv"}}
+	client.Upload(previewPath, form, transferFile("name,note\nAtlas,test\n")).
+		AssertOK().AssertJSONPath("invalid", 1).AssertJSONPath("conflicts", 0).AssertJSONMissingPath("confirmation").
+		AssertDontSee("Atlas").AssertDontSee("sealed")
+	client.Upload(previewPath, form, transferFile("name,note\nIncoming,test\n")).
+		AssertOK().AssertJSONPath("create", 1).AssertJSONPath("conflicts", 0)
 }
 
 func TestImportUniqueComparesOnlyAuthorizedSnapshots(t *testing.T) {
@@ -561,7 +614,7 @@ func TestImportUniqueComparesOnlyAuthorizedSnapshots(t *testing.T) {
 	cfg := transferAPI()
 	res := transferResource()
 	res.Import = res.Import.Unique("note")
-	inserted := false
+	ready, inserted := false, false
 	res.Authorize = func(ctx context.Context, op resource.Operation, row *article) error {
 		if op != resource.List || row == nil {
 			return nil
@@ -569,7 +622,12 @@ func TestImportUniqueComparesOnlyAuthorizedSnapshots(t *testing.T) {
 		if row.Name == "Later" {
 			return resource.ErrForbidden
 		}
-		if !inserted && row.Name == "Atlas" {
+		// The second candidate marks the end of the match checks. The
+		// next visit to Sketch checks the snapshot for Unique("note").
+		if row.Name == "Incoming" {
+			ready = true
+		}
+		if ready && !inserted && row.Name == "Sketch" {
 			inserted = true
 			_, err := db.Exec(ctx, "INSERT INTO articles VALUES (100, 'Later', 'alice', 'draft', 'private', 'budget', 1)")
 			return err
@@ -580,10 +638,38 @@ func TestImportUniqueComparesOnlyAuthorizedSnapshots(t *testing.T) {
 	cfg.Resources[0] = flint.Model(res)
 	client := transferApp(t, cfg).WithToken("alice")
 	form := url.Values{"format": {"csv"}}
-	file := transferFile("name,note\nIncoming,private\n")
+	file := transferFile("name,note\nSketch,review me\nIncoming,private\n")
 	form.Set("confirmation", confirmation(client.Upload(previewPath, form, file).AssertJSONPath("conflicts", 0)))
 	if !inserted || form.Get("confirmation") == "" {
 		t.Fatal("expected a clean comparison of the original page")
 	}
 	client.Upload(applyPath, form, file).AssertForbidden()
+}
+
+func TestImportUniqueScopeNarrowsOnlyLookup(t *testing.T) {
+	t.Parallel()
+	for _, custom := range []bool{false, true} {
+		cfg := transferAPI()
+		res := transferResource()
+		res.Import.Unique("note").UniqueScope(func(_ context.Context, q *model.Builder[article]) *model.Builder[article] {
+			// The OR must not include another owner's record or unrelated names.
+			return q.WhereEq("id", 2).OrWhere("id", "=", 3)
+		})
+		if custom {
+			res.Import.UniqueResolver(func(context.Context, string, []any) ([]string, error) {
+				return []string{"1", "2", "3"}, nil
+			})
+		}
+		cfg.Resources[0] = flint.Model(res)
+		alice := transferApp(t, cfg).WithToken("alice")
+		form := url.Values{"format": {"csv"}}
+		// The values are present on ID 1 (outside UniqueScope) and ID 3 (outside Resource.Scope).
+		alice.Upload(previewPath, form, transferFile("name,note\nIncoming,sealed note\n")).
+			AssertOK().AssertJSONPath("create", 1).AssertJSONPath("conflicts", 0)
+		alice.Upload(previewPath, form, transferFile("name,note\nIncoming,review me\n")).
+			AssertOK().AssertJSONPath("conflicts", 1).AssertJSONMissingPath("confirmation")
+		// Matching an update by name still uses the original resource scope.
+		alice.Upload(previewPath, form, transferFile("name,note\nOutline,changed\n")).
+			AssertOK().AssertJSONPath("update", 1)
+	}
 }

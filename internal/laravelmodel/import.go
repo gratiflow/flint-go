@@ -66,7 +66,9 @@ type importConfig struct {
 
 // ImportOptions declares a bounded model-backed preview. Configuration is frozen at registration.
 type ImportOptions[T any] struct {
-	cfg importConfig
+	cfg            importConfig
+	uniqueScope    func(context.Context, *model.Builder[T]) *model.Builder[T]
+	uniqueResolver func(context.Context, string, []any) ([]string, error)
 }
 
 // Import opts in to an authorized spreadsheet preview.
@@ -112,9 +114,27 @@ func (o *ImportOptions[T]) MatchBy(keys ...string) *ImportOptions[T] {
 }
 
 // Unique checks each field separately, including records in the trash.
-// All fields share one pass over the scope. Every row and checked field must be readable.
+// Each field uses a batched IN lookup. Matches must be readable. Enable this
+// only for callers allowed to learn whether a submitted value is in use.
 func (o *ImportOptions[T]) Unique(keys ...string) *ImportOptions[T] {
 	o.cfg.unique = slices.Clone(keys)
+	return o
+}
+
+// UniqueScope adds grouped WHERE conditions to unique lookups only. It cannot
+// widen the resource scope. A callback returning nil aborts the import.
+func (o *ImportOptions[T]) UniqueScope(scope func(context.Context, *model.Builder[T]) *model.Builder[T]) *ImportOptions[T] {
+	o.uniqueScope = scope
+	return o
+}
+
+// UniqueResolver replaces the default IN search with a host lookup. It receives
+// the public field key and distinct string, int64 or bool values (NULL separately
+// as []any{nil}). Return all candidate resource IDs as canonical strings or an
+// error. Flint rereads only these IDs within both scopes, authorizes the rows
+// and field, then compares the stored values. The lookup must be safe to repeat.
+func (o *ImportOptions[T]) UniqueResolver(resolve func(context.Context, string, []any) ([]string, error)) *ImportOptions[T] {
+	o.uniqueResolver = resolve
 	return o
 }
 
@@ -181,7 +201,8 @@ func (s *store[T]) bindImport() error {
 	if s.options.Import == nil {
 		return nil
 	}
-	cfg := s.options.Import.cfg
+	opts := *s.options.Import
+	cfg := opts.cfg
 	if err := cfg.compile(
 		reflect.TypeFor[T](), s.fields, s.slugs, s.HasReactiveForm(), s.descriptor.Versioned, s.HasJournalHistory(),
 	); err != nil {
@@ -264,8 +285,10 @@ func (s *store[T]) bindImport() error {
 			return model.Query[T]().WhereRaw("1 = 0").Select().
 				SelectRaw(dialect.Quote(column) + " AS file_value, 0 AS input_index").ToSQL(ctx)
 		},
-		matchBatch:     s.importMatchBatch,
-		uniquePages:    s.importUniquePages,
+		matchBatch: s.importMatchBatch,
+		uniqueLookup: func(ctx context.Context, checks []uniqueCheck) error {
+			return s.importUniqueLookup(ctx, &opts, checks)
+		},
 		visitRows:      s.importVisitRows,
 		validateLine:   s.importValidateLine,
 		startWritePlan: s.startImportWritePlan,
@@ -422,13 +445,17 @@ func (s *store[T]) importValidateLine(
 	}
 	// Mirror recordupdate.Run without dropping inputs needed later by
 	// uniqueness checks. Unchanged fields are not edits to locked controls.
-	_, err = s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), candidate, line.values, candidateOptions[T]{
+	result, err := s.evaluateUpdateCandidate(withResolvedFieldPolicy(ctx, rowFP), candidate, line.values, candidateOptions[T]{
 		CloneChanges:     true,
 		DiscardUnchanged: true,
 		SkipUnchanged:    true,
 		IsPatch:          true,
 		AccessOps:        []resource.Operation{resource.List, resource.Import, op},
 	})
+	if err == nil && s.options.BeforeSave != nil && len(cfg.unique) != 0 {
+		// Preserve the original inputs for authorization and the actual write.
+		line.postUpdate = result.Changes
+	}
 	return err
 }
 
@@ -993,7 +1020,7 @@ type importDriver struct {
 	lockBulkUpdate   func(context.Context, string) (any, error)
 	emptyCollation   func(context.Context, string) (string, []any, error)
 	matchBatch       func(context.Context, *importConfig, []*importLine) ([][]any, error)
-	uniquePages      func(context.Context, func([]reflect.Value) error) error
+	uniqueLookup     func(context.Context, []uniqueCheck) error
 	visitRows        func(context.Context, []string, func(int, any) error) error
 	validateLine     func(
 		context.Context, resource.Operation, any, *importLine, *importConfig, resolvedFieldPolicy,

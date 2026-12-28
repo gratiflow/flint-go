@@ -53,6 +53,8 @@ Pass the options to the usual Laravel Go application. This server registers no a
 
 Paths are relative to Laravel's API prefix. Update and delete require a revision column. A response formatter in `Respond` receives only the projected success result. Search and sorting stop at the declared list fields. When read permissions vary per record the compiler rejects filters and sorting, since the database would otherwise evaluate hidden values. Use a SQL scope to exclude unavailable rows before pagination. A rejected row policy fails the page.
 
+REST lists, including relations and trash, fetch one extra row to compute `hasNext` when the panel uses counted pagination. The API skips the total count. Bulk commands lock the selected IDs together, then recheck each write after any preceding hooks.
+
 The API and its settings manager both default to 25 rows per page. Set `Publication.PageSize` for each audience. Changing the page size in the panel does not change the limit for an existing API credential.
 
 ## Personal API tokens for independent administrators and Laravel Go users
@@ -374,7 +376,7 @@ Preview alone issues no confirmation. To enable writes, publish both import endp
 
 Run the journal migrations and `operations.ImportMigrations(prefix)` on the model's writer, including the default connection. Use `operations.ImportMigrations("")` for standalone access with the default `flint_` prefix. If you set `BindAccess: panel.BindResourceAccess`, pass the panel's effective `TablePrefix`, for example `operations.ImportMigrations("desk_")`. Guest requests skip `BindAccess`. If the same API accepts both guests and authenticated users with a custom panel prefix, install both sets of import migrations. See the [panel prefix test](../e2etest/resource_api_transfer_test.go).
 
-With `Import.Unique`, all fields and input batches share one pass over the comparison scope per preview, apply or receipt lookup. Go checks list access and readability of every comparison field on each row, including soft-deleted records. Any denial stops the operation regardless of the uploaded values. See [import performance](actions-and-data.md#import-performance).
+Use `Import.Unique` for batched `WHERE IN` lookups. Only matching records, including matches in the trash, need list and field access. A denial for a hidden match may reveal that a value exists. For sensitive fields, deny comparisons up front in the host. `UniqueScope` adds conditions. `UniqueResolver` supplies candidate IDs. Both work in the panel and standalone API. See [import performance](actions-and-data.md#import-performance).
 
 1. POST `multipart/form-data` to `/api/partner/products/-/import-preview` with one `file`, `format` (`csv` or `xlsx`) and optional `mapping` such as `{"sku":1,"stock":2}`. Column numbers start at one. Omitting the mapping enables header matching. The response includes the effective mapping and counts. `ready` describes the mapping. Only a clean, complete preview can return `confirmation`.
 2. POST the same file, format, mapping and `confirmation` to `/-/import-apply` under the same publication. The first write must start within 15 minutes. On a lost response repeat that request to retrieve the committed counts for up to 24 hours. A changed plan requires another preview. Retries recheck access.
@@ -451,6 +453,8 @@ options.Migrations = append(options.Migrations, manager.Migration())
 ```
 
 Run migrations, then call `manager.Seed(ctx)` from a trusted command and check its error. Register `manager.Resource()` with the panel's CRUD resources. Pass `Settings: manager.Settings` to `api.New`. The example lets an authorized manager disable the storefront, narrow fields and lower the page size. Use `manager.ReadForUpdate` and `manager.Update` for revision-checked changes from Go. See [settings options and examples](../api/settings/README.md).
+
+`Seed` inserts missing defaults in batches and validates the stored rows in the same transaction. Rerunning it preserves operator changes. A missing or inconsistent row aborts the transaction.
 
 For authenticated requests to a managed publication, set `Grant: manager.Grant` on `api.Config`. A trusted operator must call `manager.Enroll(ctx, name, identity)` at issuance or explicit enrollment. The verified identity includes a principal and `CredentialID`. The personal token adapters `api.LaravelToken` and `api.Bearer` derive it with `api.BearerID(raw)`. Never store the raw value. Enrollment fixes the maximum permissions for this credential. Widening live settings does not expand them. Use `manager.RevokeGrant` to end that enrollment. Guest operations still use the current public policy.
 

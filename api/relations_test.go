@@ -80,7 +80,12 @@ func libraryConfig(child flint.Resource[article], tab flint.RelationManager[libr
 
 func libraryApp(t *testing.T, cfg api.Config) *laraveltest.Client {
 	t.Helper()
-	app := newApp(t, cfg)
+	return libraryAppWithQueries(t, cfg, nil)
+}
+
+func libraryAppWithQueries(t *testing.T, cfg api.Config, listener db.Listener) *laraveltest.Client {
+	t.Helper()
+	app := newAppWithHooks(t, cfg, nil, listener)
 	for _, sql := range []string{
 		"CREATE TABLE libraries (id TEXT PRIMARY KEY, name TEXT, revision INTEGER DEFAULT 9)",
 		"INSERT INTO libraries (id, name) VALUES ('alice','A'), ('bob','B'), ('hidden','C'), ('denied','D')",
@@ -95,17 +100,24 @@ func libraryApp(t *testing.T, cfg api.Config) *laraveltest.Client {
 
 func TestRelationListProjectsScopedRowsAndRevisions(t *testing.T) {
 	t.Parallel()
-	app := libraryApp(t, libraryAPI())
+	var reads queryReads
+	app := libraryAppWithQueries(t, libraryAPI(), reads.listen)
 	app.GetJSON(relatedList).AssertUnauthorized()
 	alice := app.WithToken("alice")
 	alice.GetJSON("/api/articles").AssertNotFound()
+	reads = nil
 	alice.GetJSON(relatedList).AssertOK().AssertExactJSON(map[string]any{
 		"items":     []map[string]string{{"id": "1", "name": "Atlas"}, {"id": "2", "name": "Sketch", "note": "review me"}},
 		"revisions": []string{"1", "3"}, "page": 1, "pageSize": 25, "hasNext": false,
 	})
+	reads.check(t, relatedList, 2) // Parent and one page of related rows.
+	alice.GetJSON(relatedList+"?pageSize=1").AssertOK().AssertJSONPath("hasNext", true).
+		AssertJSONCount("items", 1).AssertJSONCount("revisions", 1).AssertJSONPath("revisions.0", "1")
+	reads.check(t, relatedList, 2)
 	alice.GetJSON(relatedList + "?fields=name&pageSize=1&page=2").AssertOK().AssertExactJSON(map[string]any{
 		"items": []map[string]string{{"name": "Sketch"}}, "revisions": []string{"3"}, "page": 2, "pageSize": 1, "hasNext": false,
 	})
+	reads.check(t, relatedList, 2)
 	for _, option := range []string{
 		"fields=note", "fields=budget&page=3", "fields=owner", "sort=name", "search=Atlas", "pageSize=26", "page=101",
 	} {

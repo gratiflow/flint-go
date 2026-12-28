@@ -98,6 +98,23 @@ func TestActionPolicyBeforeExecution(t *testing.T) {
 	alice.PostJSON(many, batch("1")).AssertOK()
 }
 
+func TestBulkActionLocksSelectionOnceBeforeHandlers(t *testing.T) {
+	t.Parallel()
+	var hits, reads atomic.Int32
+	cfg := commands(api.Endpoint{Kind: api.BulkAction, Key: "approve", Fields: []string{"status"}})
+	cfg.Resources[0] = withApproval(&hits)
+	app := newAppWithHooks(t, cfg, nil, func(_ context.Context, q db.ExecutedQuery) {
+		if sql := strings.ToLower(q.SQL); strings.HasPrefix(sql, "select") && strings.Contains(sql, "articles") {
+			reads.Add(1)
+		}
+	})
+	reads.Store(0)
+	app.WithToken("alice").PostJSON(selectionPath+"bulk-action.approve", batch("2", "3")).AssertNotFound()
+	if reads.Load() != 1 || hits.Load() != 0 {
+		t.Fatalf("preflight read %d times and executed %d handlers", reads.Load(), hits.Load())
+	}
+}
+
 func TestBulkTransactionsAndLimits(t *testing.T) {
 	cfg := commands(api.Endpoint{Kind: api.BulkUpdate, Fields: []string{"name", "note"}}, api.Endpoint{Kind: api.BulkDelete})
 	cfg.Publications[0].PageSize = 2

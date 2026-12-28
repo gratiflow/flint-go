@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -46,27 +47,14 @@ func (s *store[T]) APITransaction(ctx context.Context, op resource.Operation, re
 		return err
 	}
 	return db.Transaction(ctx, func(tx context.Context) error {
-		if err := s.Authorize(tx, resource.List); err != nil {
-			return err
-		}
-		q, err := s.mutationScope(tx)
-		if err != nil {
-			return err
-		}
-		q, err = s.visible(tx, s.trashScope(q, false))
-		if err != nil {
-			return err
-		}
-		// Lock the selection together. Keep the write-time checks as a
-		// previous hook can change another record's visibility or revision.
-		rows, err := s.selectionRows(tx, q.Reorder().OrderBy(s.key.field.Column).LockForUpdate(), ordered)
+		rows, err := s.lockActiveAPISelection(tx, ordered)
 		if err != nil {
 			return err
 		}
 		for _, ref := range ordered {
-			row, ok := rows[ref.ID]
-			if !ok {
-				return resource.ErrNotFound
+			row, err := s.apiSelectionRow(tx, rows, ref.ID)
+			if err != nil {
+				return err
 			}
 			if err := s.commandRow(tx, op, row, ref.Revision, fields); err != nil {
 				return err
@@ -76,13 +64,45 @@ func (s *store[T]) APITransaction(ctx context.Context, op resource.Operation, re
 	})
 }
 
-func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, row T, revision string, keys []string) error {
+func (s *store[T]) lockActiveAPISelection(ctx context.Context, refs []resource.RevisionedID) (map[string]T, error) {
+	if err := s.Authorize(ctx, resource.List); err != nil {
+		return nil, err
+	}
+	q, err := s.mutationScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.lockAPISelection(ctx, s.trashScope(q, false), refs)
+}
+
+// Lock the visible selection together after collection admission. Callers
+// still check each requested ID, its row policy and its revision.
+func (s *store[T]) lockAPISelection(
+	ctx context.Context, q *model.Builder[T], refs []resource.RevisionedID,
+) (map[string]T, error) {
+	q, err := s.visible(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return s.selectionRows(ctx, q.Reorder().OrderBy(s.key.field.Column).LockForUpdate(), refs)
+}
+
+func (s *store[T]) apiSelectionRow(ctx context.Context, rows map[string]T, id string) (T, error) {
+	var empty T
+	row, ok := rows[id]
+	if !ok {
+		return empty, resource.ErrNotFound
+	}
 	if err := s.checkVisibility(ctx, &row); err != nil {
-		return err
+		return empty, err
 	}
 	if err := s.authorize(ctx, resource.List, &row); err != nil {
-		return err
+		return empty, err
 	}
+	return row, nil
+}
+
+func (s *store[T]) commandRow(ctx context.Context, op resource.Operation, row T, revision string, keys []string) error {
 	if err := s.authorize(ctx, op, &row); err != nil {
 		return err
 	}

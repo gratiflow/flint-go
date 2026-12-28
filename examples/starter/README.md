@@ -423,8 +423,8 @@ the selected data or your access can require a fresh export.
 The [product import](bootstrap/catalog.go) matches seller and SKU together.
 To try `Unique("name")`, preview a row with a new SKU and an existing
 product name. Expect a conflict. Use a fresh name and preview again.
-All input batches share [one pass over the catalogue](../../docs/actions-and-data.md#import-performance)
-for this check.
+The demo uses the existing unique name index for [batched lookups](../../docs/actions-and-data.md#import-performance).
+No custom lookup or external service is required.
 
 In **Demo products → Import**, check **Preview in background** before
 choosing a file. Open **Review preview** in **My operations** to adjust

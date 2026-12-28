@@ -29,16 +29,17 @@ const (
 
 type importLine struct {
 	importing.Row
-	problems  []importing.Problem
-	values    db.Values
-	inputs    db.Values
-	keys      map[string]string
-	candidate any
-	writes    []string
-	id        string
-	revision  int64
-	digest    [32]byte
-	stored    [32]byte
+	problems   []importing.Problem
+	values     db.Values
+	inputs     db.Values
+	postUpdate db.Values
+	keys       map[string]string
+	candidate  any
+	writes     []string
+	id         string
+	revision   int64
+	digest     [32]byte
+	stored     [32]byte
 }
 
 func (l *importLine) problem(field, code, message string) *importing.Problem {
@@ -58,6 +59,7 @@ func (l *importLine) conflict(field, code, message string) {
 // invalidates both rows. Only the displayed sample retains its cell values.
 type importSeen struct {
 	matches importValues
+	nulls   importValues
 	unique  map[string]importValues
 	checks  []uniqueCheck
 }
@@ -145,7 +147,7 @@ func (m *modelImporter) previewImportFor(
 }
 
 func (o *importConfig) newSeen() importSeen {
-	seen := importSeen{matches: make(importValues), unique: make(map[string]importValues, len(o.unique))}
+	seen := importSeen{matches: make(importValues), nulls: make(importValues), unique: make(map[string]importValues, len(o.unique))}
 	for _, key := range o.unique {
 		seen.unique[key] = make(importValues)
 		seen.checks = append(seen.checks, uniqueCheck{column: o.columns[key]})
@@ -187,6 +189,7 @@ func (m *modelImporter) checkImportBatchFor(
 	// these checks last so diagnostics do not depend on batch boundaries.
 	for _, line := range batch {
 		o.trackDuplicates(line, seen)
+		line.postUpdate = nil
 	}
 	return nil
 }
@@ -281,8 +284,14 @@ func (o *importConfig) trackDuplicates(line *importLine, seen importSeen) {
 		seen.matches.track(id, o.match[len(o.match)-1], "duplicate_key", "The file repeats this match key.", line)
 	}
 	for _, key := range o.unique {
-		if value := line.keys[key]; value != "" {
-			seen.unique[key].track(value, key, "duplicate_value", duplicateValueMessage, line)
+		value, ok := line.uniqueValue(o.columns[key])
+		if !ok {
+			continue
+		}
+		if value == nil {
+			seen.nulls.track(key, key, "duplicate_value", duplicateValueMessage, line)
+		} else {
+			seen.unique[key].track(importScalar(reflect.ValueOf(value)), key, "duplicate_value", duplicateValueMessage, line)
 		}
 	}
 }

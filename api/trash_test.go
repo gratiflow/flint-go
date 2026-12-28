@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,9 +32,10 @@ func (note) TableName() string { return "notes" }
 
 type trashOptions struct {
 	paging     datagrid.Pagination
+	listener   db.Listener
 	hideName   bool
 	permanent  bool
-	allowList  func(*note) bool
+	allowList  func(context.Context, *note) bool
 	afterWrite func(context.Context, resource.Operation, note) error
 }
 
@@ -48,11 +50,11 @@ func trashApp(t *testing.T, opts trashOptions) *laraveltest.Client {
 		Scope: func(ctx context.Context, q *model.Builder[note]) *model.Builder[note] {
 			return q.WhereEq("owner", owner(ctx))
 		},
-		Authorize: func(_ context.Context, op resource.Operation, row *note) error {
+		Authorize: func(ctx context.Context, op resource.Operation, row *note) error {
 			if op == resource.ForceDelete && !opts.permanent {
 				return resource.ErrForbidden
 			}
-			if op == resource.List && opts.allowList != nil && !opts.allowList(row) {
+			if op == resource.List && opts.allowList != nil && !opts.allowList(ctx, row) {
 				return resource.ErrForbidden
 			}
 			return nil
@@ -82,14 +84,17 @@ func trashApp(t *testing.T, opts trashOptions) *laraveltest.Client {
 	}
 	server, err := api.New(api.Config{
 		Resources: []flint.Registration{notes}, Publications: []api.Publication{{
-			Name: "workspace", Resource: "notes", Path: "/notes", Detail: []string{"id", "name"}, Delete: true,
+			Name: "workspace", Resource: "notes", Path: "/notes", List: []string{"id", "name"},
+			Detail: []string{"id", "name"}, Delete: true,
 			Authenticate: authenticate, Authorize: authorize, Endpoints: endpoints,
 		}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	app := laraveltest.New(t, laravel.Options{Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{server}},
+	app := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{server}, QueryListener: opts.listener,
+	},
 		laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
 	ctx := app.Context()
 	if err = schema.Create(ctx, "notes", func(t *schema.Blueprint) {
@@ -115,6 +120,80 @@ func trashApp(t *testing.T, opts trashOptions) *laraveltest.Client {
 }
 
 const notesPath = "/api/notes/"
+
+func TestListAndTrashSkipCounts(t *testing.T) {
+	t.Parallel()
+	var reads queryReads
+	app := trashApp(t, trashOptions{listener: reads.listen, paging: datagrid.Pagination{Style: datagrid.Links}})
+	for _, path := range []string{"/api/notes", notesPath + "-/trash"} {
+		if path != "/api/notes" {
+			app.PostJSON(notesPath+"-/bulk-delete", batch("1", "2")).AssertNoContent()
+		}
+		reads = nil
+		app.GetJSON(path+"?pageSize=1").AssertOK().AssertJSONPath("hasNext", true).
+			AssertJSONCount("items", 1).AssertJSONPath("items.0.id", "1")
+		reads.check(t, path, 1)
+		app.GetJSON(path+"?pageSize=1&page=2").AssertOK().AssertJSONPath("hasNext", false).
+			AssertJSONCount("items", 1).AssertJSONPath("items.0.id", "2").AssertDontSee("Hidden")
+		reads.check(t, path, 1)
+		app.GetJSON(path+"?pageSize=1&page=3").AssertOK().AssertJSONPath("hasNext", false).AssertJSONCount("items", 0)
+		reads.check(t, path, 1)
+		app.GetJSON(path+"?pageSize=3").AssertOK().AssertJSONPath("hasNext", false).AssertJSONCount("items", 2)
+		reads.check(t, path, 1)
+	}
+}
+
+func TestBulkTrashReadsSelectionOnce(t *testing.T) {
+	t.Parallel()
+	var reads queryReads
+	app := trashApp(t, trashOptions{listener: reads.listen, permanent: true})
+	// One selection read and one fresh read of the second row after the first write.
+	reads = nil
+	for _, step := range []struct{ path, revision string }{
+		{"bulk-delete", "1"}, {"bulk-restore", "2"}, {"bulk-delete", "3"}, {"bulk-force-delete", "4"},
+	} {
+		app.PostJSON(notesPath+"-/"+step.path, map[string]any{
+			"confirmed": true, "records": []resource.RevisionedID{{ID: "2", Revision: step.revision}, {ID: "1", Revision: step.revision}},
+		}).AssertNoContent()
+		dialect := db.From(app.Context()).Dialect()
+		membership := " in ("
+		if dialect == db.Postgres {
+			membership = " = any("
+		}
+		if len(reads) == 0 || !strings.Contains(strings.ToLower(reads[0]), membership) {
+			t.Fatalf("%s: expected one lookup for both IDs, got %v", step.path, reads)
+		}
+		want := 2
+		if dialect == db.MySQL && step.path != "bulk-force-delete" {
+			// Without UPDATE RETURNING, Laravel rereads the written columns.
+			want += 2
+			for _, i := range []int{1, 3} {
+				if len(reads) <= i || !strings.HasPrefix(reads[i], "select `deleted_at`, `revision` from") {
+					t.Fatalf("%s: expected two readbacks of updated values, got %v", step.path, reads)
+				}
+			}
+		}
+		reads.check(t, step.path, want)
+	}
+	app.GetJSON(notesPath+"-/trash").AssertOK().AssertJSONCount("items", 0)
+}
+
+func TestBulkTrashAuthorizesBeforeReadingInTransaction(t *testing.T) {
+	t.Parallel()
+	var reads queryReads
+	app := trashApp(t, trashOptions{
+		listener: reads.listen, permanent: true,
+		allowList: func(ctx context.Context, row *note) bool {
+			return row != nil || !db.InTransaction(ctx)
+		},
+	})
+	reads = nil
+	for _, op := range []string{"bulk-delete", "bulk-restore", "bulk-force-delete"} {
+		app.PostJSON(notesPath+"-/"+op, batch("1", "3")).AssertForbidden()
+		reads.check(t, op, 0)
+	}
+	app.GetJSON(notesPath+"1").AssertOK().AssertJSONPath("revision", "1")
+}
 
 func TestTrashRestoreDoesNotGrantPermanentDeletion(t *testing.T) {
 	app := trashApp(t, trashOptions{})
@@ -173,7 +252,7 @@ func TestTrashRequiresListPolicy(t *testing.T) {
 	for _, policy := range []string{"collection", "record"} {
 		t.Run(policy, func(t *testing.T) {
 			block := true
-			app := trashApp(t, trashOptions{permanent: true, allowList: func(row *note) bool {
+			app := trashApp(t, trashOptions{permanent: true, allowList: func(_ context.Context, row *note) bool {
 				if !block {
 					return true
 				}
@@ -202,7 +281,7 @@ func TestTrashRequiresListPolicy(t *testing.T) {
 
 func TestBulkTrashRechecksListAfterWrite(t *testing.T) {
 	app := trashApp(t, trashOptions{
-		allowList: func(row *note) bool { return row == nil || row.Name != "Restricted" },
+		allowList: func(_ context.Context, row *note) bool { return row == nil || row.Name != "Restricted" },
 		afterWrite: func(ctx context.Context, op resource.Operation, row note) error {
 			if op == resource.Delete && row.ID == 1 {
 				_, err := db.Exec(ctx, "UPDATE notes SET name = 'Restricted' WHERE id = 2")
