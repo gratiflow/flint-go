@@ -35,13 +35,13 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L149)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L150)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
 ### ObserveResponses
 
-`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L37)
+`func ObserveResponses(m *go.laravel.com.Middleware)` · [Source](../../api/http.go#L38)
 
 ObserveResponses puts the API response observer outside middleware that may replace a response. Register installs it automatically. Hosts that prepend global middleware or rebuild the stack should call this last.
 
@@ -280,7 +280,7 @@ Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 | Method | Signature and behavior |
 | --- | --- |
 | [`RedispatchJobs`](../../api/job_worker.go#L91) | `RedispatchJobs(ctx context.Context, limit int) error` RedispatchJobs republishes pending and abandoned IDs. Call this from the host scheduler to recover after a stopped worker or queue outage. |
-| [`Register`](../../api/api.go#L295) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`Register`](../../api/api.go#L298) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
 | [`RunJob`](../../api/job_worker.go#L123) | `RunJob(ctx context.Context, id string) error` RunJob consumes a single ID outside an existing transaction. A stopped worker leaves an expiring lease. Callers must make external effects idempotent by Record.JobID because retry is at least once. |
 
 ## Constants

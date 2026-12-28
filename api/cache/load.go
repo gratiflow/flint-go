@@ -18,7 +18,8 @@ func (c *Cache) load(ctx context.Context, key Key, caller api.Identity) (Entry, 
 		return Entry{}, resource.ErrForbidden
 	}
 	rules := []*api.Restrictions{clone(live)}
-	if live.RequireGrant {
+	// Grants apply only to authenticated credentials. Guests bypass the store.
+	if live.RequireGrant && caller.Principal.Valid() {
 		grant, err := c.grant(ctx, key.operation, caller)
 		if err != nil {
 			return Entry{}, err

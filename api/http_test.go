@@ -3,6 +3,9 @@ package api_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +21,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/api"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
@@ -479,4 +483,48 @@ func TestDecisionCannotBypassAdmissionOrBroadenSettings(t *testing.T) {
 	app.GetJSON("/api/catalog/1").AssertForbidden()
 	app.WithToken("alice").GetJSON("/api/workspace").AssertForbidden()
 	app.WithToken("alice").GetJSON("/api/workspace/1").AssertForbidden()
+}
+
+func TestStaticPublicationWinsOverDetail(t *testing.T) {
+	for _, order := range []string{"static-first", "detail-first"} {
+		t.Run(order, func(t *testing.T) {
+			cfg := articleAPI()
+			cfg.Publications[1].Path = "/catalog/featured"
+			if order == "static-first" {
+				slices.Reverse(cfg.Publications)
+			}
+			app := newApp(t, cfg)
+			app.GetJSON("/api/catalog/featured").AssertUnauthorized()
+			app.WithToken("alice").GetJSON("/api/catalog/featured").AssertOK().AssertJSONCount("items", 3)
+			app.GetJSON("/api/catalog/1").AssertOK().AssertJSONPath("data.name", "Atlas")
+		})
+	}
+}
+
+func TestPublicationFailureStatus(t *testing.T) {
+	cfg := articleAPI()
+	var failure error
+	cfg.Publications[0].Authorize = func(context.Context, api.Operation) error { return failure }
+	cfg.Publications[0].Respond = func(context.Context, api.Operation, int, any) *web.Response { return nil }
+	app := newApp(t, cfg)
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{access.ErrDenied, http.StatusForbidden},
+		{access.ErrUnavailable, http.StatusServiceUnavailable},
+		{api.ErrUnauthenticated, http.StatusUnauthorized},
+		{resource.ErrNotFound, http.StatusNotFound},
+		{&resource.ConflictError{}, http.StatusConflict},
+		{&resource.ValidationError{}, http.StatusUnprocessableEntity},
+		{errors.New("unexpected"), http.StatusInternalServerError},
+		{nil, http.StatusInternalServerError}, // Successful operation with a nil formatter result.
+	} {
+		failure = tc.err
+		if failure != nil {
+			failure = fmt.Errorf("private detail: %w", failure)
+		}
+		app.GetJSON("/api/catalog").AssertStatus(tc.status).AssertJSONPath("error", http.StatusText(tc.status)).
+			AssertHeader("Cache-Control", "private, no-store").AssertDontSee("private detail")
+	}
 }

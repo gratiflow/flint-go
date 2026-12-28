@@ -174,6 +174,9 @@ func (e endpoint) authorizeRetrieval(ctx context.Context, job Job) (Record, erro
 		return Record{}, resource.ErrForbidden
 	}
 	e.operation, e.ext = start.Operation(), start
+	// Status/result decisions may only cover their own operation. Reapply
+	// start restrictions from the published ceiling with the same visitor.
+	e.publication.Guest = e.declaredGuest
 	requireGrant, err := e.liveSettings(ctx)
 	if err != nil {
 		return Record{}, err

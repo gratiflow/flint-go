@@ -233,6 +233,16 @@ func TestJobGuestsNeedAnIsolatedVisitor(t *testing.T) {
 	if _, err := api.New(cfg); err == nil {
 		t.Fatal("opened shared guest results")
 	}
+	var denied api.Operation
+	p.Decide = func(ctx context.Context, op api.Operation, caller api.Identity) ([]*api.Restrictions, error) {
+		if caller.Principal.Valid() {
+			return []*api.Restrictions{{}}, nil
+		}
+		if api.Visitor(ctx) == "" || api.PublicationName(ctx) != p.Name || !api.RequiresFreshDecision(ctx) {
+			return nil, resource.ErrForbidden
+		}
+		return []*api.Restrictions{{Guest: []api.Operation{op}, Disabled: op == denied}}, nil
+	}
 	p.GuestID = func(r *web.Request) (string, error) { return r.Header.Get("X-Test-Visitor"), nil }
 	res := articles()
 	res.Scope = flint.AllRows[article]
@@ -255,9 +265,19 @@ func TestJobGuestsNeedAnIsolatedVisitor(t *testing.T) {
 	}
 	c.GetJSON(taskResult+id).AssertOK().AssertJSONPath("data.name", "processed")
 	for _, path := range []string{taskResult, taskStatus} {
+		c.GetJSON(path + id).AssertOK()
+		denied = p.Endpoints[0].Operation()
+		c.GetJSON(path + id).AssertForbidden()
+		denied = ""
 		app.WithHeader("X-Test-Visitor", "b").GetJSON(path + id).AssertNotFound()
 		app.WithToken("key").GetJSON(path + id).AssertNotFound()
 	}
+	denied = p.Endpoints[1].Operation()
+	c.GetJSON(taskStatus + id).AssertForbidden()
+	c.GetJSON(taskResult + id).AssertOK()
+	denied = p.Endpoints[2].Operation()
+	c.GetJSON(taskStatus + id).AssertOK()
+	c.GetJSON(taskResult + id).AssertForbidden()
 }
 
 func TestJobsBypassCachedAccess(t *testing.T) {

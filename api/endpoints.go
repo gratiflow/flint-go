@@ -195,7 +195,8 @@ func (ep Endpoint) recordRoute() bool {
 	}
 }
 
-// Reject a new endpoint shadowing a route in a different publication,
+// Ordinary CRUD paths use native static route precedence. Reject an
+// extended endpoint shadowing a route in a different publication,
 // including a concrete path that also matches the other route's record ID.
 func (s *Server) checkEndpointPaths() error {
 	for i := range s.routes {

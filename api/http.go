@@ -17,6 +17,7 @@ import (
 	"go.laravel.com/cookie"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/panelweb"
@@ -104,6 +105,9 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 	default:
 		response = web.JSON(out.body).WithStatus(out.status)
 	}
+	if response == nil {
+		return failure(errors.New("api: nil response from publication formatter"))
+	}
 	notifySuccess(ctx, response)
 	return response.WithHeader("Cache-Control", "private, no-store")
 }
@@ -119,7 +123,9 @@ func failure(err error) *web.Response {
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, ErrUnauthenticated), errors.Is(err, auth.ErrUnauthenticated):
 		status = http.StatusUnauthorized
-	case errors.Is(err, resource.ErrForbidden):
+	case errors.Is(err, access.ErrUnavailable):
+		status = http.StatusServiceUnavailable
+	case errors.Is(err, resource.ErrForbidden), errors.Is(err, access.ErrDenied):
 		status = http.StatusForbidden
 	case errors.Is(err, resource.ErrNotFound):
 		status = http.StatusNotFound

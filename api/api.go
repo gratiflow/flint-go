@@ -130,17 +130,18 @@ type Server struct {
 }
 
 type endpoint struct {
-	jobs        *Jobs
-	ext         Endpoint
-	journal     *audit.Journal
-	operation   Operation
-	method      string
-	path        string
-	publication Publication
-	model       laravelmodel.Compiled
-	plan        laravelmodel.ReadPlan
-	settings    func(context.Context, string) (*Restrictions, error)
-	grant       func(context.Context, string, Identity) (*Restrictions, error)
+	jobs          *Jobs
+	ext           Endpoint
+	journal       *audit.Journal
+	operation     Operation
+	method        string
+	path          string
+	publication   Publication
+	declaredGuest []Operation
+	model         laravelmodel.Compiled
+	plan          laravelmodel.ReadPlan
+	settings      func(context.Context, string) (*Restrictions, error)
+	grant         func(context.Context, string, Identity) (*Restrictions, error)
 }
 
 var routePath = regexp.MustCompile(`^(/[a-zA-Z0-9_-]+)+$`)
@@ -221,8 +222,10 @@ func (s *Server) add(cfg Config, m laravelmodel.Compiled, p Publication) error {
 	if err := normalizeLimit(&p); err != nil {
 		return err
 	}
-	base := endpoint{model: m, plan: plan, publication: p, settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal}
-	base.jobs = s.jobs
+	base := endpoint{
+		model: m, plan: plan, publication: p, declaredGuest: p.Guest,
+		settings: cfg.Settings, grant: cfg.Grant, journal: cfg.Journal, jobs: s.jobs,
+	}
 	var operations []Operation
 	for _, route := range []struct {
 		op      Operation

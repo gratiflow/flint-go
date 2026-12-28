@@ -53,6 +53,10 @@ Pass the options to the usual Laravel Go application. This server registers no a
 
 Paths are relative to Laravel's API prefix. Update and delete require a revision column. A response formatter in `Respond` receives only the projected success result. Search and sorting stop at the declared list fields. When read permissions vary per record the compiler rejects filters and sorting, since the database would otherwise evaluate hidden values. Use a SQL scope to exclude unavailable rows before pagination. A rejected row policy fails the page.
 
+For ordinary CRUD routes, Laravel Go matches a static path such as `GET /articles/featured` before `GET /articles/{id}` in either registration order. The static publication's access rules apply even if they deny the request. Flint rejects same-method overlaps between an extended endpoint and another publication at startup.
+
+The API returns 403 for `access.ErrDenied` and 503 for `access.ErrUnavailable`. Return a non-nil response from `Respond`. A nil result produces a generic 500 after the operation has run.
+
 REST lists, including relations and trash, fetch one extra row to compute `hasNext` when the panel uses counted pagination. The API skips the total count. Bulk commands lock the selected IDs together, then recheck each write after any preceding hooks.
 
 The API and its settings manager both default to 25 rows per page. Set `Publication.PageSize` for each audience. Changing the page size in the panel does not change the limit for an existing API credential.
@@ -428,6 +432,8 @@ Implement `restoreOwner(ctx context.Context, owner api.JobOwner) (api.Identity, 
 
 Declare each route and check its exact operation name in `Authorize`. Status and result routes require the matching start declaration. Rechecking the start permission prevents someone who lost it from reading old results.
 
+For guests, list the start operation and each allowed retrieval operation in `Guest`. When polling or reading results, Flint checks the requested operation and the original start operation independently for the same visitor. Each `Decide` call can return restrictions specific to its operation.
+
 | Request | Response |
 | --- | --- |
 | `POST /api/orders/7/-/job-start.summary` with `{"revision":"4"}` | HTTP 202 and a receipt with `id` and `status`. |
@@ -473,5 +479,7 @@ The API reads committed rules on every request. A missing managed row or unavail
 Direct checks are the default. A separate process reads the committed rules on its next request, even if a notification was lost. When delayed revocation is acceptable, configure one `github.com/gratiflow/flint-go/api/cache` instance per publication. Choose `cache.ARC`, `cache.RCU` or `cache.Custom`. Supply authoritative settings, a grant reader for managed credentials, and a rights callback that reports the oldest observation used. Assign `publication.Decide = decisions.Decide` and call `decisions.Close()` on shutdown. Keep `Authenticate` and `Authorize` on each request.
 
 The earliest upstream observation starts the `MaxAge` window. An earlier absolute expiry still applies. A stale result cannot authorize a request if refresh fails. Invalidation can shorten the window. Work already in progress may finish.
+
+For guests, the cache calls `Settings` and `Rights` on every request. `Rights` receives a zero `api.Identity`. Both sets of restrictions apply, including the freshness limits on rights. Guest requests skip the credential grant and never use the decision store.
 
 See the [cache configuration example](../api/cache/README.md) for the lifetime of decisions and custom storage requirements.
