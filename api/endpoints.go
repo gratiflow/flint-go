@@ -57,6 +57,8 @@ const (
 // An action declares every model field it writes. Its separate form belongs
 // to the registered action. Operations without fields omit Fields.
 type Endpoint struct {
+	// Queue selects a named Laravel queue for JobStart only.
+	Queue  string
 	Kind   Operation
 	Key    string
 	Fields []string
@@ -248,6 +250,9 @@ func (e endpoint) extended(ep Endpoint) (endpoint, error) {
 
 func (e endpoint) validateEndpoint() error {
 	ep := e.ext
+	if ep.Queue != "" && (ep.Kind != JobStart || !validJobQueue(ep.Queue)) {
+		return errors.New("only job starts accept a queue name")
+	}
 	if (ep.Kind == CustomRead || ep.Kind == CustomUpdate || ep.Kind == JobStart) != (ep.Handle != nil) {
 		return errors.New("only custom commands and job starts require a handler")
 	}

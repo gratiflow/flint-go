@@ -154,8 +154,11 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{}
 	if cfg.Jobs != nil {
-		jobs := *cfg.Jobs
-		s.jobs = &jobs
+		jobs, err := cfg.Jobs.prepare()
+		if err != nil {
+			return nil, err
+		}
+		s.jobs = jobs
 	}
 	names, paths := map[string]bool{}, map[string]bool{}
 	for _, p := range cfg.Publications {

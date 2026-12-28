@@ -406,6 +406,8 @@ Imports require a verified `Identity.CredentialID` or, for an explicitly enabled
 
 Use a named job for work on a revisioned record. The host supplies the computation and the identity resolver. Synchronous routes work without `api.Jobs`, a queue, a worker or any job tables. This example uses an existing order publication and `laravel.Options`. Import [api/jobstore](../api/jobstore/README.md) for the optional Laravel Go SQL adapter.
 
+The example uses `errors`, `time`, `math/rand/v2` as `rand` and `github.com/gratiflow/flint-go/access`. The host implements `summaries.CreateOrGet`. Give the summary table a unique `job_id`. In one transaction insert the summary under `row.JobID` or return the saved value if that key already exists. If a worker stops after committing the summary, the next delivery returns the same result.
+
 ```go
 store, err := jobstore.New("order_jobs")
 if err != nil {
@@ -415,12 +417,29 @@ options.Migrations = append(options.Migrations, store.Migration())
 cfg.Jobs = &api.Jobs{
     Store: store, Version: "orders-v1",
     Restore: restoreOwner,
+    Queue: "orders",
+    Retry: api.JobRetry{Tries: 1},
+    Queues: map[string]api.JobRetry{
+        "summaries": {
+            Tries: 3, Backoff: []time.Duration{4 * time.Second, 8 * time.Second},
+            ShouldRetry: func(_ context.Context, _ int64, err error) bool {
+                return errors.Is(err, access.ErrUnavailable)
+            },
+            RetryJitter: func(_ int64, backoff time.Duration) time.Duration {
+                return rand.N(backoff/4 + 1)
+            },
+        },
+    },
 }
 publication.Endpoints = append(publication.Endpoints,
     api.Endpoint{
-        Kind: api.JobStart, Key: "summary", Fields: []string{"name"},
+        Kind: api.JobStart, Key: "summary", Queue: "summaries", Fields: []string{"name"},
         Handle: func(ctx context.Context, row api.Record) (map[string]any, error) {
-            return summarize(ctx, row.JobID, row.Values)
+            name, err := summaries.CreateOrGet(ctx, row.JobID, row.Values["name"])
+            if err != nil {
+                return nil, err
+            }
+            return map[string]any{"name": name}, nil
         },
     },
     api.Endpoint{Kind: api.JobStatus, Key: "summary"},
@@ -450,9 +469,27 @@ The callback receives visible field values and returns a nonempty subset of thei
 
 For guest jobs and imports, declare the relevant `Guest` operations and supply `Publication.GuestID` from a verified visitor session. The resolver runs on every guest route in this publication. Reject missing or untrusted sessions and publish anonymous lists separately. Use `api.Visitor(ctx)` to scope rows. For a guest job, revalidate the publication-specific digest in `owner.GuestID` and return an empty identity. Use a new `Jobs.Version` when changing identity rules or replacing a handler. Disabling the routes leaves stored data intact.
 
-Register the same package, migrations, application key and durable Laravel queue in both processes. For the database driver, install Laravel's queue tables with `queue.CreateTables` if the host has not already done so. Run `queue:work`. Do not override the configured connection with a discard driver. Laravel reports discarded messages as sent. Monitor pending jobs and worker health. Alternatively supply `Jobs.Dispatch` and have the consumer call `server.RunJob(ctx, id)` in a clean application context outside a transaction. A custom `api.JobStore` can replace SQL. Register one built-in queue handler per application.
+### Queues and retries
 
-The receipt confirms durable storage. Only the ID is sent to the queue. Schedule `server.RedispatchJobs(ctx, 100)` to recover from dispatch failures and expired leases. Repeated delivery is possible. Use `row.JobID` for idempotent effects. The worker deadline is five minutes and the lease lasts six minutes. A failed callback ends the attempt with `failed`. A failed access check records `denied`. The host controls retention. See the [worker restart test](../api/jobs_process_test.go) and [access and recovery tests](../api/jobs_test.go).
+Only `JobStart` accepts `Endpoint.Queue`. It takes precedence over `Jobs.Queue`. Leave both empty to use the Laravel connection's default queue. To apply a `Jobs.Queues` override, name the queue explicitly. Each unset field inherits from `Jobs.Retry`. Use one queue name of up to 255 characters, without commas, control characters or leading or trailing whitespace.
+
+By default Flint allows **two attempts in total**, with a 30-second delay and no jitter. It retries only temporary failures **before `Handle` starts**, while restoring access or reading and checking the record. These include `access.ErrUnavailable`, database deadlocks, lock timeouts, lost connections, `driver.ErrBadConn` and `context.DeadlineExceeded` from a dependency while the worker context is still active.
+
+- `Tries: 1` disables these retries, as for `orders` above. Zero inherits the attempt limit. `Backoff` repeats its last delay. A `nil` slice inherits the delays and an empty slice sets the base delay to zero.
+- `ShouldRetry(ctx, attempt, err)` replaces the default classification. Attempts start at one. In the example only `access.ErrUnavailable` qualifies on `summaries`. Access denials (return `resource.ErrForbidden` for a revoked credential) and record conflicts end in `denied` without calling this function. Errors from `Handle`, invalid results, nonretryable errors and exhausted retries end in `failed`.
+- `RetryJitter(attempt, backoff)` is optional. Return a nonnegative **addition** to the base delay. The example adds up to 25%, so the two delays are 4–5 and 8–10 seconds. Each delay starts when the store defers the failed attempt.
+
+### Delivery and recovery
+
+Register the same package, migrations, application key and durable queue in both processes. Install missing database queue tables with `queue.CreateTables`. Register one built-in queue handler per application and run `queue:work` for every selected queue. Avoid `sync` and `discard` drivers.
+
+HTTP 202 confirms that the job was saved. Poll its ID even if dispatch failed. Repeating the POST creates a new job. The native queue carries only the ID and `queue.Options`. Flint saves the queue name, attempt limit, backoff and five-minute timeout in `Job.Options` for redispatch. Older jobs without options use current defaults on redispatch. The worker supplies the current callbacks. A custom `Jobs.Dispatch(ctx, id)` receives only the ID. Its consumer calls `server.RunJob(ctx, id)` in a clean application context outside a transaction.
+
+Schedule `server.RedispatchJobs(ctx, 100)` periodically outside transactions (batch size 1–1000). It republishes undelivered jobs, due retries and jobs with expired leases. Monitor scheduler errors and pending jobs. `RunJob` can return the original error even when a retry is scheduled. Read the stored status to distinguish `queued` from `failed`. The host controls retention. The native worker reports failures to Laravel without including the underlying error message. A host that needs the original error can observe it in its own `RunJob` consumer.
+
+The SQL store implements `api.JobDeferrer`. It returns a deferred job to `queued` and blocks early claims and redispatch until the delay expires. Upgrade all workers and schedulers together because older versions treat every `queued` job as ready. If a custom `api.JobStore` lacks `JobDeferrer`, an attempt eligible for retry stays `running` until its six-minute lease expires. Recovery then depends on redispatch.
+
+A stopped worker, cancellation or a failed final write can also leave a job `running` until its lease expires. Even with `Tries: 1`, the handler may run again. Use `row.JobID` as the idempotency key for external effects. See the [retry tests](../api/job_retry_test.go), [worker restart test](../api/jobs_process_test.go) and [access and recovery tests](../api/jobs_test.go).
 
 ## Manage publications from the panel
 

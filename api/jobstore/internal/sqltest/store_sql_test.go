@@ -59,9 +59,14 @@ func TestJobStoreSQLDialects(t *testing.T) {
 			} else if url == "" {
 				t.Skip("set " + tc.variable + " to a disposable database")
 			}
-			d := database{driver: tc.driver, dialect: tc.dialect, url: url, key: crypt.GenerateKey(crypt.AES256CBC)}
-			d.table = fmt.Sprintf("jobs_%d", time.Now().UnixNano())
+			d := database{
+				driver: tc.driver, dialect: tc.dialect, url: url, key: crypt.GenerateKey(crypt.AES256CBC),
+				table: fmt.Sprintf("jobs_%d", time.Now().UnixNano()),
+			}
 			t.Run("leases", d.leases)
+			retries := d
+			retries.table += "_retry"
+			t.Run("defer", retries.deferAttempt)
 			d.table += "_secret"
 			t.Run("encryption", d.encryption)
 			d.table += "_tx"
@@ -225,6 +230,96 @@ func (d database) leases(t *testing.T) {
 		t.Fatalf("lost completed job after restart: %v", err)
 	}
 	d.checkCiphertext(t, ctx, current)
+}
+
+func (d database) deferAttempt(t *testing.T) {
+	a := d.open(t)
+	ctx := a.app.Context()
+	a.app.Travel(time.Second) // The producer's clock is ahead of the worker.
+	if err := a.Add(ctx, queued(first)); err != nil {
+		t.Fatal(err)
+	}
+	a.app.Travel(-time.Second)
+	a.pending(t, 1, first)
+	job, ok, err := a.Claim(ctx, first, 6*time.Minute)
+	if err != nil || !ok || job.Attempt != 1 {
+		t.Fatalf("initial claim: %v", err)
+	}
+	a.app.Travel(10 * time.Second)
+	checkInvalidDeferrals(t, a, job)
+	if err := a.Defer(ctx, job, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	want := job
+	want.Status = api.JobQueued
+	d.checkCiphertext(t, ctx, want)
+	checkStaleAttempt(t, a, job)
+
+	// An independent worker sees the retry at 12:00:40, even though the
+	// original lease would have lasted until 12:06:00.
+	b := d.open(t)
+	b.app.Travel(40*time.Second - time.Nanosecond)
+	b.pending(t, 1)
+	b.noClaim(t, first)
+	if got, err := b.Get(b.app.Context(), first); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("lost deferred job: %v", err)
+	}
+	b.app.Travel(time.Nanosecond)
+	a.app.Travel(30 * time.Second)
+	b.pending(t, 1, first)
+	current := raceClaim(t, a, b, 2)
+	checkStaleAttempt(t, a, job)
+	if err := a.Defer(ctx, current, 0); err != nil {
+		t.Fatal(err)
+	}
+	b.pending(t, 1, first)
+	current = raceClaim(t, a, b, 3)
+	a.app.Travel(time.Minute)
+	checkStaleAttempt(t, a, current)
+	a.pending(t, 1, first)
+}
+
+func checkStaleAttempt(t *testing.T, h *host, job api.Job) {
+	t.Helper()
+	ctx := h.app.Context()
+	if err := h.Defer(ctx, job, time.Hour); err == nil {
+		t.Fatal("deferred a stale attempt")
+	}
+	job.Status = api.JobFailed
+	if err := h.Finish(ctx, job); err == nil {
+		t.Fatal("finished a stale attempt")
+	}
+}
+
+func checkInvalidDeferrals(t *testing.T, h *host, job api.Job) {
+	t.Helper()
+	ctx := h.app.Context()
+	for _, delay := range []time.Duration{-1, 1<<63 - 1} {
+		if err := h.Defer(ctx, job, delay); err == nil {
+			t.Fatalf("accepted invalid delay %v", delay)
+		}
+	}
+	for _, edit := range []func(*api.Job){
+		func(j *api.Job) { j.Status = api.JobQueued },
+		func(j *api.Job) { j.Owner.CredentialID = "other" },
+		func(j *api.Job) { j.Result = []byte("unexpected") },
+	} {
+		changed := job
+		edit(&changed)
+		if err := h.Defer(ctx, changed, time.Second); err == nil {
+			t.Fatal("deferred a modified attempt")
+		}
+	}
+	stop := errors.New("rollback deferral")
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		if err := h.Defer(tx, job, time.Hour); err != nil {
+			return err
+		}
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
 }
 
 func (d database) checkCiphertext(t *testing.T, ctx context.Context, job api.Job) string {

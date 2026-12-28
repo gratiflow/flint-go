@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"go.laravel.com/queue"
+
 	"github.com/gratiflow/flint-go/internal/panel"
 )
 
@@ -25,8 +27,8 @@ type JobOwner struct {
 	GuestID       string          `json:"visitor"`
 }
 
-// Job is the durable command kept by the application. Only ID travels
-// through the queue. Protect the payload and result at rest.
+// Job is the durable command. Only ID and delivery options travel through
+// the queue. Protect the payload and result at rest.
 type Job struct {
 	ID          string
 	Status      string
@@ -41,6 +43,8 @@ type Job struct {
 	Owner       JobOwner
 	Fields      []string
 	Result      []byte
+	// Options preserves the selected queue and retry budget across restarts.
+	Options queue.Options `json:"options,omitzero"`
 }
 
 // JobStore persists operations on the host's writer. Claim must be atomic
@@ -54,12 +58,37 @@ type JobStore interface {
 	Pending(ctx context.Context, limit int) ([]string, error)
 }
 
+// JobDeferrer is an optional JobStore capability. Defer must verify the
+// running attempt and lease atomically. Both Pending and Claim must respect
+// the delay. Stores without it recover via lease expiry and RedispatchJobs.
+type JobDeferrer interface {
+	Defer(ctx context.Context, job Job, delay time.Duration) error
+}
+
+// JobRetry controls failures before the business handler starts.
+type JobRetry struct {
+	// Tries includes the initial attempt. One disables retries, zero inherits.
+	Tries int
+	// Backoff repeats its last entry. Nil inherits, an empty slice retries immediately.
+	Backoff []time.Duration
+	// ShouldRetry replaces transient error classification. Denials never reach it.
+	ShouldRetry func(ctx context.Context, attempt int64, err error) bool
+	// RetryJitter adds a nonnegative duration to the selected delay once per retry.
+	RetryJitter func(attempt int64, backoff time.Duration) time.Duration
+}
+
 // Jobs connects a publication to the host's durable store and queue.
 // Restore must reverify the exact credential and its current permissions.
 // For a guest it validates GuestID and returns an empty Identity.
 // Version identifies the deployment's job contract, including guest policy.
 // Change it when a handler, audience or credential binding is replaced.
 type Jobs struct {
+	// Queue defaults to the Laravel connection's queue. A JobStart endpoint can override it.
+	Queue string
+	// Retry defaults to two attempts, thirty seconds apart, with no jitter.
+	Retry JobRetry
+	// Queues overrides the default policy by queue name. Unset fields inherit.
+	Queues  map[string]JobRetry
 	Store   JobStore
 	Version string
 	Restore func(ctx context.Context, owner JobOwner) (Identity, error)

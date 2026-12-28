@@ -81,8 +81,8 @@ func (s *Store) migrate(ctx context.Context) error {
 }
 
 // Bind the encrypted command and result to the installation, row and all
-// scheduling metadata. A queued job is ready on insertion. A running job
-// becomes ready again at its lease deadline.
+// scheduling metadata. ReadyAt records insertion, retry eligibility or
+// lease expiry, depending on the job status and attempt.
 type entry struct {
 	Table   string  `json:"table"`
 	Job     api.Job `json:"job"`
@@ -156,8 +156,8 @@ func (s *Store) Get(ctx context.Context, id string) (api.Job, error) {
 func (s *Store) ready(ctx context.Context) *db.Query {
 	// A fresh job can run immediately even when the producer's clock is ahead.
 	return db.Table(s.table).WhereGroup(func(q *db.Query) *db.Query {
-		return q.WhereEq(status, api.JobQueued).OrWhereGroup(func(running *db.Query) *db.Query {
-			return running.WhereEq(status, api.JobRunning).WhereLe(readyAt, date.Now(ctx).UnixNano())
+		return q.WhereEq(status, api.JobQueued).WhereEq(attempt, 0).OrWhereGroup(func(due *db.Query) *db.Query {
+			return due.WhereIn(status, []string{api.JobQueued, api.JobRunning}).WhereLe(readyAt, date.Now(ctx).UnixNano())
 		})
 	})
 }
@@ -196,6 +196,19 @@ func (s *Store) Finish(ctx context.Context, job api.Job) error {
 	default:
 		return errors.New("jobstore: expected a terminal status")
 	}
+	return s.release(ctx, job, 0)
+}
+
+// Defer returns the unchanged live attempt to the queue. Only a subsequent
+// claim at or after the retry time increments the attempt.
+func (s *Store) Defer(ctx context.Context, job api.Job, delay time.Duration) error {
+	if job.Status != api.JobRunning || delay < 0 {
+		return errors.New("jobstore: expected a running job and non-negative delay")
+	}
+	return s.release(ctx, job, delay)
+}
+
+func (s *Store) release(ctx context.Context, job api.Job, delay time.Duration) error {
 	return db.TransactionWithAttempts(db.Writer(ctx), 3, func(tx context.Context) error {
 		q := db.Table(s.table).WhereEq(status, api.JobRunning).WhereEq(attempt, job.Attempt)
 		old, err := s.read(tx, q, job.ID)
@@ -206,10 +219,20 @@ func (s *Store) Finish(ctx context.Context, job api.Job) error {
 			return err
 		}
 		next := old
-		next.ReadyAt = 0
-		next.Job.Status, next.Job.Result = job.Status, job.Result
+		if job.Status != api.JobRunning {
+			next.ReadyAt = 0
+			next.Job.Status, next.Job.Result = job.Status, job.Result
+		}
 		if !reflect.DeepEqual(next.Job, job) {
 			return errors.New("jobstore: job definition changed")
+		}
+		if job.Status == api.JobRunning {
+			now := date.Now(tx)
+			next.ReadyAt = now.Add(delay).UnixNano()
+			if next.ReadyAt < now.UnixNano() {
+				return errors.New("jobstore: retry time out of range")
+			}
+			next.Job.Status = api.JobQueued
 		}
 		return s.replace(tx, old, next)
 	})

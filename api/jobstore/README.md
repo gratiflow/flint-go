@@ -42,5 +42,14 @@ claims a job or changes its lease. A stopped scheduler can resume on another
 host, and a missed delivery is eligible again on the next pass.
 
 Claims use the writer and increment the attempt atomically. Only the current
-unexpired attempt can finish. Synchronize worker clocks and make external
+unexpired attempt can finish or call `Defer(ctx, job, delay)`. Pass the running
+job unchanged. The store immediately releases its lease and queues the same
+attempt until the store clock reaches the time of deferral plus the delay.
+Earlier deliveries cannot claim it and `Pending` skips it. A zero delay allows
+immediate retry. The next claim increments the attempt. An abandoned running
+job still becomes eligible at lease expiry.
+
+Deferral reuses `ready_at` without a schema change. Upgrade all workers and
+schedulers before enabling delayed retries because older versions treat every
+queued job as immediately ready. Synchronize worker clocks and make external
 effects idempotent using `Record.JobID` because a job can run more than once.

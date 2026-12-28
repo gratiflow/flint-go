@@ -22,9 +22,14 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
+type noticeMail struct {
+	to, subject, body string
+}
+
 type noticeFixture struct {
 	historyFixture
 	built     []operations.Notice
+	attempts  []noticeMail
 	delivered []string
 	canExport bool
 	verified  bool
@@ -33,6 +38,7 @@ type noticeFixture struct {
 }
 
 func (f *noticeFixture) Send(_ context.Context, msg *mail.Email) error {
+	f.attempts = append(f.attempts, noticeMail{msg.To[0].Email, msg.Subject, msg.Text})
 	if f.fail {
 		return errors.New("synthetic mail failure")
 	}
@@ -154,6 +160,9 @@ func (f *noticeFixture) submit(t *testing.T, key, id string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Finish the export and its maintenance tick before draining notices.
+	// Either can dispatch the notice as the first worker is exiting.
+	f.client.Command("queue:work --stop-when-empty --max-jobs=1").AssertSuccessful()
 	f.client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	return op.ID
 }
@@ -274,11 +283,17 @@ func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
 	f := newNoticeFixture(t)
 	f.fail = true
 	id := f.submit(t, "recovery", "3")
+	want := noticeMail{"staff@example.test", "export.ready", "/manage/operations#" + id}
+	if !slices.Equal(f.attempts, []noticeMail{want}) || len(f.built) != 1 ||
+		f.built[0].IdempotencyKey != id || len(f.delivered) != 0 {
+		t.Fatalf("first delivery: attempts %+v, built %+v, delivered %v", f.attempts, f.built, f.delivered)
+	}
 	// The next worker claims the pending row and exits before sending.
 	until := f.client.Now().Add(2 * time.Minute).UnixMilli()
-	n, err := db.Table("notice_op_deliveries").WhereEq("id", id).Update(f.client.Context(), db.Values{
-		"lease": "abandoned", "attempt": 2, "next_at": until, "dispatch_at": until,
-	})
+	n, err := db.Table("notice_op_deliveries").WhereEq("id", id).WhereEq("attempt", 1).
+		Update(f.client.Context(), db.Values{
+			"lease": "abandoned", "attempt": 2, "next_at": until, "dispatch_at": until,
+		})
 	if err != nil || n != 1 {
 		t.Fatalf("abandoned claim: %d, %v", n, err)
 	}
@@ -288,6 +303,9 @@ func TestOperationNoticeRecoversAbandonedDelivery(t *testing.T) {
 		t.Fatalf("live lease bypassed: %v, %v", f.delivered, err)
 	}
 	f.retry(t)
+	if !slices.Equal(f.attempts, []noticeMail{want, want}) {
+		t.Fatalf("mail attempts: %+v", f.attempts)
+	}
 	if !slices.Equal(f.delivered, []string{"staff@example.test export.ready"}) || len(f.built) != 2 ||
 		f.built[1].IdempotencyKey != id || f.built[1].Operation.Attempt != 1 {
 		t.Fatalf("recovered notices %+v, delivered %v", f.built, f.delivered)
