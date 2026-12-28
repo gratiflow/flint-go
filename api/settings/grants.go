@@ -105,6 +105,14 @@ func (m *Manager) grantKey(name string, identity api.Identity) (string, error) {
 	// Validated publication names and the fixed-length actor key cannot
 	// contain NUL. The credential identifier is opaque and comes last.
 	actor := panel.PreferenceKey(identity.Principal)
+	if identity.ApplicationID != "" {
+		// A host can reuse a credential identifier across OAuth clients.
+		// Preserve existing keys for identities without delegation.
+		app := sha256.Sum256([]byte(identity.ApplicationID))
+		scope := "flint.api.grant.app.v1\x00" + name + "\x00" + actor + "\x00" + string(app[:])
+		digest := sha256.Sum256([]byte(scope + identity.CredentialID))
+		return hex.EncodeToString(digest[:]), nil
+	}
 	digest := sha256.Sum256([]byte("flint.api.grant.v1\x00" + name + "\x00" + actor + "\x00" + identity.CredentialID))
 	return hex.EncodeToString(digest[:]), nil
 }

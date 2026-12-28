@@ -176,6 +176,89 @@ For `FirstSuccess`, keep the API package's response observer outside any middlew
 - **Delivery failure.** `servicekeys.ErrDelivery` leaves delivery uncertain. Check `store.Rotation(ctx, operationID)` and the integration. A trusted host can discard a pending version with `store.Resolve(ctx, operationID, versionID, keystore.Cancel)`. A retry cannot redeliver the secret.
 - **Expired rotation.** Run `svc.Sweep(ctx)` or use **Roll back expired rotation** after the hard deadline. Only one pending rotation is allowed per key. Reload its generation before starting another rotation. Rollback never decreases it.
 
+## Delegated access with OAuth
+
+Use `github.com/gratiflow/flint-go/api/delegation` when the user authorizes a client to act on their behalf. The resource still sees the user's principal. The application has a separate ID and only the scopes shared by the grant, registered client and current user. Recheck the requested operation in `Authorize`. Access to the REST API never grants panel admission.
+
+### Offer consent in the host
+
+The optional server supports pre-registered public clients with authorization code and [PKCE S256](https://www.rfc-editor.org/rfc/rfc7636.html). There is no dynamic registration, implicit grant or refresh token. Add this to the example above before `api.New`. Adapt the model's row policy for the new publication.
+
+```go
+cfg := delegation.Config{
+    Issuer: "https://login.example.org", Audience: "catalog",
+    Clients: []delegation.Client{{
+        ID: "reader", Name: "Reader", Scopes: []string{"catalog:read"},
+        RedirectURIs: []string{"https://reader.example.org/callback"},
+    }},
+    Rights: currentRights,
+}
+ledger, err := delegation.NewStore("")
+if err != nil {
+    return err
+}
+issuer, err := delegation.NewServer(cfg, ledger)
+if err != nil {
+    return err
+}
+options.Migrations = append(options.Migrations, ledger.Migration())
+options.Packages = append(options.Packages, issuer.Routes(delegation.Authorization{
+    Owner: signedInOwner, Render: renderConsent,
+}))
+publications = append(publications, api.Publication{
+    Name: "delegated", Resource: "products", Path: "/reader/products",
+    List: []string{"id", "name"}, Authenticate: issuer.Authenticate,
+    Authorize: func(ctx context.Context, op api.Operation) error {
+        id, ok := api.Current(ctx)
+        if ok && op == api.List && delegation.ClientID(ctx) == "reader" &&
+            slices.Contains(id.Scopes, "catalog:read") {
+            return nil
+        }
+        return resource.ErrForbidden
+    },
+})
+```
+
+Use the same issuer, audience, registrations and primary database in each process. Run the migration on the host. An API-only process needs just `issuer.Authenticate` on its publication. Omit `issuer.Routes` there. Keep the server behind HTTPS, rate-limit its endpoints, redact credentials and callback queries from logs and follow the [OAuth security recommendations](https://www.rfc-editor.org/rfc/rfc9700.html).
+
+- `signedInOwner(*web.Request) (flint.Principal, error)` reads the authenticated browser session. Return `api.ErrUnauthenticated` to invoke an optional `Login` handler on GET. For independent accounts use a host-verified identity in the matching namespace. Keep independent session cookies scoped to their existing path. Choose `Authorization.Prefix` within the protected area if needed.
+- `currentRights(context.Context, flint.Principal) (delegation.Rights, error)` reads the active account and its delegable scopes on every use. Return `delegation.ErrInvalidGrant` for a disabled account. Change the durable `Epoch` when disabling or replacing it so restored access needs fresh consent. Return storage errors to deny access during an outage.
+- `renderConsent(*web.Request, delegation.Prompt) *web.Response` shows the client, audience, scopes and explicit allow and deny controls. With no renderer the response is JSON. Keep the prompt private. For managed publications use `OnConsent` to call `manager.Enroll` with an authorized operator context and `delegation.Identity(grant)` before releasing the code. Enrollment failure consumes the prompt. Never turn a consenting user into a manager.
+
+| Endpoint | Host and client responsibilities |
+| --- | --- |
+| `GET /oauth/authorize` | Send `response_type=code`, `client_id`, exact `redirect_uri`, space-separated `scope`, fresh unpredictable `state` (8–1000 visible ASCII characters), `code_challenge` and `code_challenge_method=S256`. Register HTTPS callbacks or an exact HTTP loopback IP for a native client. |
+| `POST /oauth/authorize` | Use the web CSRF stack. Submit a form with `requestId`, `allow=true` or `allow=false` and `_token`, or JSON with a boolean and CSRF header. The browser follows a 303 to the registered callback. Verify `state` and `iss` before accepting a code or handling `access_denied`. |
+| `POST /oauth/token` | Send a form with `grant_type=authorization_code`, `client_id`, `redirect_uri`, `code` and `code_verifier`. Use `oauth2.AuthStyleInParams` in Go. The response contains a bearer token. A verified replay during the code lifetime revokes that token. |
+| `GET /oauth/connections` | List unexpired connections for the signed-in owner, with scopes and expiry. |
+| `POST /oauth/revoke` | Send `{"clientId":"reader"}` with CSRF. The next request from this app is denied. Pending prompts and codes for it are canceled too. Other owners and clients keep their connections. |
+
+The prompt, code and access token last five minutes, one minute and one hour by default. Configure `ConsentTTL`, `CodeTTL` (at most ten minutes) and `TokenTTL`. Run `ledger.Prune(ctx, now, limit)` in batches of 1–1000. Keep token exchange outside host transactions so a rejected replay can commit revocation. Use a new client ID after a transfer of ownership. See the [consent tests](../api/delegation/flow_test.go) and [standalone API test](../api/delegation/process_test.go).
+
+## External OAuth provider and token introspection
+
+Leave login, consent, denial and selective revocation with your provider. Use the same `cfg` with the provider's issuer, audience, clients and local rights. Omit the embedded server, its routes and migration. Use `verifier.Authenticate` instead of `issuer.Authenticate`. The built-in [RFC 7662](https://www.rfc-editor.org/rfc/rfc7662.html) adapter uses HTTPS and client authentication via Basic.
+
+```go
+provider, err := delegation.NewIntrospection(delegation.IntrospectionConfig{
+    Endpoint: "https://login.example.org/introspect",
+    Issuer: cfg.Issuer, Audience: cfg.Audience,
+    ClientID: resourceServerID, ClientSecret: resourceServerSecret,
+    Resolve: resolveAccount,
+})
+if err != nil {
+    return err
+}
+verifier, err := delegation.NewVerifier(cfg, provider)
+if err != nil {
+    return err
+}
+```
+
+Require active access tokens with `token_type=Bearer`, `iss`, `sub`, `client_id`, `aud`, `scope` and `exp`. The introspection endpoint must reject other token kinds. In `resolveAccount(context.Context, delegation.IntrospectionClaims) (delegation.IntrospectionIdentity, error)` bind the issuer and subject to a local owner. Supply its epoch **at grant time** and a stable unique credential ID, which defaults to `jti`. Map unknown grants to `delegation.ErrInvalidGrant`. For a different provider contract pass a custom `delegation.Provider` to `delegation.NewVerifier`. Each request checks the provider and current rights. An outage blocks access. See the [isolated provider test](../api/delegation/external_test.go).
+
+To disable delegation remove these authenticators, publications and issuer routes. Retain the ledger. Revoke unwanted connections before re-enabling. Personal tokens and service keys work independently.
+
 ## Manage publications from the panel
 
 For code-only configuration, omit `Settings`. To allow live editing, import `github.com/gratiflow/flint-go/api/settings` and pass the same declarations to both processes.

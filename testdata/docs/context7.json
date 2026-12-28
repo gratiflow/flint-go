@@ -784,5 +784,35 @@
     "from": [
       "docs/resource-api.md"
     ]
+  },
+  {
+    "id": "oauth-delegation",
+    "title": "Delegated access with OAuth",
+    "section": "delegated-access-with-oauth",
+    "en": "How can a user consent to delegated access with OAuth, PKCE S256 and delegation.NewServer, then revoke one app?",
+    "ru": "Как дать приложению делегированный доступ через OAuth с PKCE S256 и delegation.NewServer и отозвать одно подключение?",
+    "evidence": [
+      "delegation.NewServer",
+      "issuer.Routes",
+      "/oauth/revoke"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
+  },
+  {
+    "id": "oauth-provider",
+    "title": "External OAuth provider and token introspection",
+    "section": "external-oauth-provider-and-token-introspection",
+    "en": "How do I check bearer tokens with an external OAuth provider using delegation.NewIntrospection and delegation.NewVerifier?",
+    "ru": "Как проверить токен у внешнего провайдера OAuth с помощью delegation.NewIntrospection и delegation.NewVerifier?",
+    "evidence": [
+      "delegation.NewIntrospection",
+      "delegation.NewVerifier",
+      "verifier.Authenticate"
+    ],
+    "from": [
+      "docs/resource-api.md"
+    ]
   }
 ]

@@ -20,6 +20,16 @@ backup before modifying dependencies.
 | Published RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
 | Upcoming RC.2 (`main`) | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 
+## Optional Resource API modules after the RC.2 candidate
+
+The [Resource API](resource-api.md) is opt-in on the development branch.
+Updating a host alone installs no publications or OAuth endpoints. Keep the
+Laravel Go session model, token middleware and personal token table in place.
+Apply migrations only for the modules you register. Configure identical
+issuer and client identities across processes before enabling delegation.
+Keep the previous code and database backup available for rollback. Remove
+routes first and preserve the revocation ledger when rolling back.
+
 ## Record the running version
 
 Run these checks in your application module and store the output alongside your

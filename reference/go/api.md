@@ -35,7 +35,7 @@ LaravelToken accepts only a personal access token verified by Laravel's API guar
 
 ### New
 
-`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L128)
+`func New(cfg Config) (*Server, error)` · [Source](../../api/api.go#L131)
 
 New compiles model declarations and rejects ambiguous or invalid routes at startup.
 
@@ -94,10 +94,11 @@ Identity is returned by a trusted verifier. Principal identifies the owner in it
 | Field | Type and behavior |
 | --- | --- |
 | [`CredentialID`](../../api/api.go#L86) | `string` |
-| [`Principal`](../../api/api.go#L87) | `flint.Principal` |
-| [`Scopes`](../../api/api.go#L88) | `[]string` |
-| [`Restrictions`](../../api/api.go#L89) | `*Restrictions` |
-| [`AfterSuccess`](../../api/api.go#L93) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
+| [`ApplicationID`](../../api/api.go#L89) | `string` ApplicationID is set by a delegated verifier. The principal remains the resource owner, and the application has its own narrower scopes. |
+| [`Principal`](../../api/api.go#L90) | `flint.Principal` |
+| [`Scopes`](../../api/api.go#L91) | `[]string` |
+| [`Restrictions`](../../api/api.go#L92) | `*Restrictions` |
+| [`AfterSuccess`](../../api/api.go#L96) | `func(context.Context)` AfterSuccess runs for an authorized operation with a buffered 2xx response, including the built-in 204. Replacements and streams do not qualify. It cannot change the result of a committed write. |
 
 ### Operation
 
@@ -134,30 +135,30 @@ Publication exposes only named operations. Path is relative to Laravel's APIPref
 
 ### Restrictions
 
-`type Restrictions struct` · [Source](../../api/api.go#L98)
+`type Restrictions struct` · [Source](../../api/api.go#L101)
 
 Restrictions can only narrow a publication. A nil slice inherits the Go ceiling. A present empty slice denies all entries, including the last field.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`RequireGrant`](../../api/api.go#L99) | `bool` |
-| [`Disabled`](../../api/api.go#L100) | `bool` |
-| [`Operations`](../../api/api.go#L101) | `[]Operation` |
-| [`Guest`](../../api/api.go#L102) | `[]Operation` |
-| [`Fields`](../../api/api.go#L103) | `map[Operation][]string` |
-| [`Filters`](../../api/api.go#L104) | `[]string` |
-| [`Sorts`](../../api/api.go#L105) | `[]string` |
-| [`PageSize`](../../api/api.go#L106) | `int` |
+| [`RequireGrant`](../../api/api.go#L102) | `bool` |
+| [`Disabled`](../../api/api.go#L103) | `bool` |
+| [`Operations`](../../api/api.go#L104) | `[]Operation` |
+| [`Guest`](../../api/api.go#L105) | `[]Operation` |
+| [`Fields`](../../api/api.go#L106) | `map[Operation][]string` |
+| [`Filters`](../../api/api.go#L107) | `[]string` |
+| [`Sorts`](../../api/api.go#L108) | `[]string` |
+| [`PageSize`](../../api/api.go#L109) | `int` |
 
 ### Server
 
-`type Server struct` · [Source](../../api/api.go#L110)
+`type Server struct` · [Source](../../api/api.go#L113)
 
 Server is an immutable Laravel package. Register it in laravel.Options.Packages.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Register`](../../api/api.go#L241) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
+| [`Register`](../../api/api.go#L244) | `Register(app *go.laravel.com.Registrar) error` Register mounts the declared routes and observes successful operations. |
 
 ## Constants
 

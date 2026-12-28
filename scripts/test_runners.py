@@ -272,6 +272,7 @@ test "$2" != "$FAIL_TARGET"
         sample = '\n'.join([
             CORE,
             CORE + '/datagrid',
+            CORE + '/api/delegation/internal/sqltest',
             CORE + '/api/servicekeys/internal/sqltest',
             CORE + '/e2etest',
             CORE + '/internal/adminauth',

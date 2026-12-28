@@ -84,9 +84,12 @@ type Publication struct {
 // in its own namespace. Scopes are interpreted by the application's Authorize.
 type Identity struct {
 	CredentialID string
-	Principal    panel.Principal
-	Scopes       []string
-	Restrictions *Restrictions
+	// ApplicationID is set by a delegated verifier. The principal remains
+	// the resource owner, and the application has its own narrower scopes.
+	ApplicationID string
+	Principal     panel.Principal
+	Scopes        []string
+	Restrictions  *Restrictions
 	// AfterSuccess runs for an authorized operation with a buffered 2xx
 	// response, including the built-in 204. Replacements and streams do
 	// not qualify. It cannot change the result of a committed write.
