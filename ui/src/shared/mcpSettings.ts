@@ -3,6 +3,7 @@ import type { Router } from '@inertiajs/core'
 import type { Localized } from './contracts.ts'
 import { readNotification } from './feedback.ts'
 import { monitorTime } from './monitor.ts'
+import { clearOnExit } from './oneTimeSecret.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 export interface GrantLifetime {
@@ -177,15 +178,7 @@ export function mcpRequests<R extends { ok?: boolean }>(
       pending?.abort()
       pending = undefined
     },
-    start() {
-      const off = router.on('navigate', close)
-      window.addEventListener('pagehide', close)
-      return () => {
-        window.removeEventListener('pagehide', close)
-        off()
-        close()
-      }
-    },
+    start() { return clearOnExit(router, close) },
     sendCode(form: HTMLFormElement, url: string) {
       const password = form.elements.namedItem('current')
       if (!(password instanceof HTMLInputElement) || !password.reportValidity()) return

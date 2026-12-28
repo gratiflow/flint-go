@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fulfillModified, signIn } from './support.js';
+import { signIn, visitListWith } from './support.js';
 
 test('styles dashboard actions and separates the wrapped return link', async ({ page }, info) => {
   await page.setViewportSize({ width: 1050, height: 900 });
@@ -190,13 +190,7 @@ async function openDashboard(page, value) {
 // and writes of the personal layout still use the starter's Workspace.
 async function visitWidgetVariant(page, configure) {
   await page.goto(dashboard + '/categories');
-  await page.route('**' + dashboard, async route => {
-    const response = await route.fetch();
-    const data = await response.json();
-    configure(data.props);
-    await fulfillModified(route, response, { json: data });
-  }, { times: 1 });
-  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await visitListWith(page, dashboard, 'Dashboard', configure);
   await expect(page.locator('.flint-widget-editor')).toBeVisible();
 }
 

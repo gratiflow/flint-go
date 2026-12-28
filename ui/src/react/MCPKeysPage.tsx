@@ -7,6 +7,7 @@ import { createMCPKeys, mcpKeyView, type MCPKeysScreen } from '../shared/mcpKeys
 import { useLocale } from './locale.ts'
 import { MCPDuration } from './MCPDuration.tsx'
 import { MCPResources } from './MCPResources.tsx'
+import { OneTimeSecret } from './OneTimeSecret.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKeys: MCPKeysScreen }) {
@@ -33,29 +34,31 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
           event.preventDefault()
           void controller.submit(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter)
         }}>
-        <div className="flint-field">
-          <label htmlFor="mcp-name">{t('Key name')}</label>
-          <input id="mcp-name" name="name" maxLength={80} required autoFocus />
-        </div>
-        {screen.lifetime && <MCPDuration policy={screen.lifetime} />}
-        <MCPResources options={screen.resources} state={state} select={controller.select} />
-        {screen.ssoReauth ? (
-          !screen.ssoFresh && screen.ssoReauthUrl ? (
-            <div className="flint-field">
-              <p className="flint-field-hint">{t('Re-authenticate with SSO to issue a new MCP key.')}</p>
-              <a className="flint-button flint-button-secondary" href={screen.ssoReauthUrl}>{t('Re-authenticate with SSO')}</a>
-            </div>
-          ) : null
-        ) : (
+        <fieldset className="flint-mcp-issue-fields" disabled={state.busy}>
           <div className="flint-field">
-            <label htmlFor="mcp-current">{t('Current password')}</label>
-            <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />
+            <label htmlFor="mcp-name">{t('Key name')}</label>
+            <input id="mcp-name" name="name" maxLength={80} required autoFocus />
           </div>
-        )}
-        {screen.codeLabel && <div className="flint-field">
-          <label htmlFor="mcp-code">{localized(language, screen.codeLabel, screen.codeLabels)}</label>
-          <input id="mcp-code" name="code" required maxLength={32} autoComplete="one-time-code" />
-        </div>}
+          {screen.lifetime && <MCPDuration policy={screen.lifetime} />}
+          <MCPResources options={screen.resources} state={state} select={controller.select} />
+          {screen.ssoReauth ? (
+            !screen.ssoFresh && screen.ssoReauthUrl ? (
+              <div className="flint-field">
+                <p className="flint-field-hint">{t('Re-authenticate with SSO to issue a new MCP key.')}</p>
+                <a className="flint-button flint-button-secondary" href={screen.ssoReauthUrl}>{t('Re-authenticate with SSO')}</a>
+              </div>
+            ) : null
+          ) : (
+            <div className="flint-field">
+              <label htmlFor="mcp-current">{t('Current password')}</label>
+              <input id="mcp-current" name="current" type="password" required autoComplete="current-password" />
+            </div>
+          )}
+          {screen.codeLabel && <div className="flint-field">
+            <label htmlFor="mcp-code">{localized(language, screen.codeLabel, screen.codeLabels)}</label>
+            <input id="mcp-code" name="code" required maxLength={32} autoComplete="one-time-code" />
+          </div>}
+        </fieldset>
         <div className="flint-actions">
           <button type="submit" className="flint-button" disabled={state.busy || (screen.ssoReauth && !screen.ssoFresh)}>{t('Create key')}</button>
           {screen.sendCodeUrl && <button type="submit" className="flint-button flint-button-secondary" name="sendCode"
@@ -63,17 +66,7 @@ export function MCPKeysPage({ mcpKeys: screen, ...shell }: ShellProps & { mcpKey
           <button type="button" className="flint-button flint-button-secondary" disabled={state.busy} onClick={controller.close}>{t('Cancel')}</button>
         </div>
       </form>}
-      {state.token && <section className="flint-panel flint-form" aria-labelledby="mcp-issued">
-        <h3 id="mcp-issued">{t('Save your key now')}</h3>
-        <p>{t('You can only see this key once. Store it in your MCP client’s secret manager.')}</p>
-        <code className="flint-mcp-token" dir="ltr">{state.token}</code>
-        <p className="flint-field-hint">{t('Set {variable} for the process that runs {command}.',
-          { variable: 'FLINT_MCP_TOKEN', command: 'flint:mcp' })}</p>
-        <div className="flint-actions">
-          <button className="flint-button" type="button" autoFocus onClick={controller.copy}>{t('Copy key')}</button>
-          <button className="flint-button flint-button-secondary" type="button" onClick={controller.close}>{t('Close')}</button>
-        </div>
-      </section>}
+      {state.token && <OneTimeSecret kind="mcp" state={state} onCopy={controller.copy} onClose={controller.close} />}
       {state.error ? <p className="flint-field-error" role="alert">{t(state.error)}</p>
         : state.notice && <p role="status">{t(state.notice)}</p>}
       {state.keys.length ? <ul className="flint-panel flint-mcp-list">

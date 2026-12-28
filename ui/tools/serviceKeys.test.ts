@@ -136,7 +136,7 @@ test('rotation sends the generation, preserves the operation on rejection and ne
 })
 
 test('confirm, revoke and client changes require an explicit submission and send only the selected operation', async t => {
-  const { controller, client, key, calls, reload } = setup(t)
+  const { controller, client, key, calls, reload, navigate } = setup(t)
   const empty = input('Shop', 2, [])
   controller.open('disable', client)
   controller.close()
@@ -144,17 +144,17 @@ test('confirm, revoke and client changes require an explicit submission and send
   assert.equal(calls.length, 0)
   controller.open('create')
   await controller.submit(input())
-  controller.close()
+  navigate()
   controller.open('scopes', client)
   await controller.submit(empty)
-  controller.close()
+  navigate()
   key.pending = { operationId: 'prior', versionId: 'new', deadline: '2027-02-01', canConfirm: true }
   for (const action of ['confirm', 'revoke', 'revokeAll', 'disable', 'enable'] as const) {
     client.banned = action === 'enable'
     controller.open(action, client, action === 'confirm' || action === 'revoke' ? key : undefined)
     assert.equal(controller.getState().form?.action, action)
     await controller.submit(input())
-    controller.close()
+    navigate()
   }
   const clientId = client.id
   const keyId = key.id
@@ -238,3 +238,33 @@ test('all service key action labels have a Russian translation', async () => {
   await ensureLocale('ru')
   for (const label of Object.values(serviceActions)) assert.notEqual(translate('ru', label), label)
 })
+
+for (const action of ['issue', 'rotate', 'disable'] as const) {
+  test(action + ' locks the stale list through a slow reload', async t => {
+    const { controller, client, key, calls, replies, reload, navigate } = setup(t)
+    const response = Promise.withResolvers<Response>()
+    replies.push(() => response.promise)
+    controller.open(action, client, action === 'rotate' ? key : undefined)
+    const first = controller.submit(input())
+    controller.close()
+    await controller.submit(input())
+    assert.equal(controller.getState().busy, true)
+    assert.equal(calls.length, 1)
+    response.resolve(Response.json(action === 'disable' ? {} : { token: 'temporary' }))
+    await first
+    if (action !== 'disable') {
+      assert.equal(controller.getState().token, 'temporary')
+      assert.equal(reload.mock.callCount(), 0)
+      controller.close()
+    }
+    assert.equal(controller.getState().busy, true)
+    assert.equal(controller.getState().token, '')
+    controller.close()
+    controller.open('issue', client)
+    await controller.submit(input())
+    assert.equal(calls.length, 1)
+    assert.equal(reload.mock.callCount(), 1)
+    navigate()
+    assert.equal(controller.getState().busy, false)
+  })
+}

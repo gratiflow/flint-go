@@ -12,7 +12,9 @@ import {
   type APITokensScreen,
 } from '../shared/apiTokens.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { vFocusOnMount } from './focusOnMount.ts'
 import { useLocale } from './locale.ts'
+import OneTimeSecret from './OneTimeSecret.vue'
 import SettingsFrame from './SettingsFrame.vue'
 
 const props = defineProps<ShellProps & { apiTokens: APITokensScreen }>()
@@ -85,12 +87,12 @@ const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-tok
           <h3 id="api-token-create-heading">{{ t('Create API token') }}</h3>
           <div class="flint-field">
             <label for="api-token-name">{{ t('Token name') }}</label>
-            <input id="api-token-name" name="name" maxlength="80" required autofocus>
+            <input id="api-token-name" name="name" maxlength="80" required v-focus-on-mount="true" :disabled="state.busy">
           </div>
 
           <div v-if="apiTokens.lifetimes.length" class="flint-field">
             <label for="api-token-days">{{ t('Expiration') }}</label>
-            <select id="api-token-days" v-model="selectedDays" name="days">
+            <select id="api-token-days" v-model="selectedDays" name="days" :disabled="state.busy">
               <option v-for="lt in apiTokens.lifetimes" :key="lt.days" :value="String(lt.days)">
                 {{ lifetimeLabel(lt, locale.language) }}
               </option>
@@ -142,13 +144,13 @@ const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-tok
 
         <div v-if="!apiTokens.freshSso" class="flint-field">
           <label :for="`${fieldPrefix}-current`">{{ t('Current password') }}</label>
-          <input :id="`${fieldPrefix}-current`" name="current" type="password" required :autofocus="state.revokingAll"
+          <input :id="`${fieldPrefix}-current`" name="current" type="password" required v-focus-on-mount="state.revokingAll"
             autocomplete="current-password" :disabled="state.busy">
         </div>
         <div v-if="apiTokens.requiresMfa" class="flint-field">
           <label :for="`${fieldPrefix}-code`">{{ t(controller.codeLabel) }}</label>
           <input :id="`${fieldPrefix}-code`" name="code" type="password" required maxlength="32"
-            :autofocus="state.revokingAll && apiTokens.freshSso" autocomplete="one-time-code" :disabled="state.busy">
+            v-focus-on-mount="state.revokingAll && apiTokens.freshSso" autocomplete="one-time-code" :disabled="state.busy">
         </div>
         <div class="flint-actions">
           <button type="submit" class="flint-button" :class="{ 'flint-button-danger': state.revokingAll }" :disabled="state.busy">
@@ -164,15 +166,7 @@ const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-tok
         </div>
       </form>
 
-      <section v-if="state.token" class="flint-panel flint-form" aria-labelledby="api-token-issued">
-        <h3 id="api-token-issued">{{ t('Save your API token now') }}</h3>
-        <p>{{ t('You can only see this token once. Store it securely and send it in the Authorization: Bearer header.') }}</p>
-        <code class="flint-api-token-secret" dir="ltr">{{ state.token }}</code>
-        <div class="flint-actions">
-          <button type="button" class="flint-button" autofocus @click="controller.copy">{{ t('Copy token') }}</button>
-          <button type="button" class="flint-button flint-button-secondary" @click="controller.close">{{ t('Close') }}</button>
-        </div>
-      </section>
+      <OneTimeSecret v-if="state.token" kind="api" :state="state" :on-copy="controller.copy" :on-close="controller.close" />
 
       <p v-if="state.error" class="flint-field-error" role="alert">{{ t(state.error) }}</p>
       <p v-else-if="state.notice" role="status">{{ t(state.notice) }}</p>

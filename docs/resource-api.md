@@ -157,7 +157,7 @@ options.Packages = append(options.Packages, panel)
 Supply `authorizeServiceKeys(context.Context, servicekeys.Permission) error` to check the current operator. Require `servicekeys.View` to read and both `View` and `Manage` to make changes. Deny unauthorized operators with `resource.ErrForbidden`. Deploy React or Vue assets containing `Flint/Settings/ServiceKeys`. The screen requires `MaxTTL` of at least one day.
 
 1. Open **Settings → Project settings → Service keys** and select **Create client**.
-2. Choose the client's scopes, then select **Issue key**. Set a name, scopes and lifetime in whole days. Copy the secret before closing the dialog.
+2. Choose the client's scopes, then select **Issue key**. Set a name, scopes and lifetime in whole days. Copy the secret from the page before selecting **Close** or leaving the page.
 3. Use **Rotate key** to replace a secret. Switch the integration before confirming a pending rotation. Disabling a client suspends access and discards pending versions. Enabling it restores only valid, unrevoked keys. Revoking a key permanently disables all its versions.
 
 ![The Warehouse key awaits confirmation in the React test application](service-keys-react.png)
@@ -190,13 +190,13 @@ func rotationPlan(_ context.Context, cred keys.Credential) (servicekeys.Plan, er
 
 An empty `Plan` uses the 24-hour confirmation default. Set a positive `Timeout` for any other plan that expects confirmation. The standard SQLite driver starts immediate transactions. Keep that guarantee if replacing the driver.
 
-The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` carries event metadata. Check the stored operation and rotation state after interruptions.
+The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` is a best-effort callback for event metadata after commit. Configure durable audit logging and request throttling in the host. Successful key issuance, rotation and receipt responses include `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`. The new secret stays on the page until you close it or leave the page. Escape and clicks outside the key do not dismiss it. Check the stored operation and rotation state after interruptions.
 
 Call `Dispatch`, `Tick` and `Sweep` outside a surrounding transaction. They return `keys.ErrConflict` inside one. Manual rotation and confirmation defer notifications to the outer commit. Delivery and decision callbacks must respect context cancellation. Treat notifications as best effort and deduplicate by operation, event kind and state.
 
 For `FirstSuccess`, keep the API package's response observer outside any middleware that can replace the response. Append such middleware to the Laravel stack. If you prepend global middleware, call `api.ObserveResponses(m)` last in the host middleware configuration. Change the existing response in place. A replacement object, even another 2xx, leaves rotation pending. The signal means the application produced a successful response. It cannot prove network delivery or a fleet-wide rollout. Prefer explicit confirmation for clients with multiple instances.
 
-- **Lost response.** Read `svc.Manager().Operation(ctx, operationID)` or retry the same request with the same ID and generation. A missing receipt can mean the operation is still in flight. A replay returns only the receipt. If the secret is lost, revoke the unusable key or cancel a pending rotation before issuing a replacement.
+- **Lost response.** Retry `svc.Rotate(ctx, job)` with the same ID, generation and effective rotation policy. Omitting the low-level policy requests immediate rotation and conflicts with a pending plan. To inspect a rotation receipt, load `r, err := store.Rotation(ctx, operationID)`. On success call `svc.Manager().Operation(keystore.WithRotation(ctx, r.Policy), operationID)`. A missing receipt can mean the operation is still in flight. A replay returns only the receipt. If the secret is lost, revoke the unusable key or cancel a pending rotation before issuing a replacement.
 - **Delivery failure.** `servicekeys.ErrDelivery` leaves delivery uncertain. Check `store.Rotation(ctx, operationID)` and the integration. A trusted host can discard a pending version with `store.Resolve(ctx, operationID, versionID, keystore.Cancel)`. A retry cannot redeliver the secret.
 - **Expired rotation.** Run `svc.Sweep(ctx)` or use **Roll back expired rotation** after the hard deadline. Only one pending rotation is allowed per key. Reload its generation before starting another rotation. Rollback never decreases it.
 

@@ -318,7 +318,10 @@ test('administrator and user token lists retain their own titles, filters and em
   assert.equal(translate('ru', second.labels.title), 'API-токены администраторов')
   assert.equal(translate('ru', first.labels.empty), 'API-токены пользователей не найдены.')
   assert.equal(translate('ru', second.labels.empty), 'API-токены администраторов не найдены.')
-  for (const list of [first, second]) {
+  for (const [list, owner] of [[first, 'пользователя'], [second, 'администратора']] as const) {
+    for (const message of [list.labels.revokeMessage, list.labels.revokeAllMessage]) {
+      assert.ok(translate('ru', message, { owner: 'Анна', name: 'Склад' }).includes(owner + ' Анна'))
+    }
     for (const label of Object.values(list.labels)) assert.notEqual(translate('ru', label), label)
     list.applyFilters('', 'all', '37')
   }

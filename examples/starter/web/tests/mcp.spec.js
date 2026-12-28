@@ -6,7 +6,7 @@ const keysPath = '/panel/settings/mcp-keys';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const settings = page => page.getByRole('navigation', { name: 'Settings', exact: true });
 const row = (page, name) => page.locator('.flint-mcp-list li').filter({ has: page.getByRole('heading', { name, exact: true }) });
-const secret = page => page.locator('.flint-mcp-token');
+const secret = page => page.locator('.flint-api-token-secret');
 
 async function openForm(page, name) {
   await button(page, 'Create key').click();
@@ -33,9 +33,13 @@ async function issue(page, form, resource) {
   expect(response.headers()['cache-control']).toContain('no-store');
   expect(response.headers()['x-inertia']).toBeUndefined();
   await expect(secret(page)).toBeVisible();
+  await expect(button(page, 'Copy key')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(secret(page)).toBeVisible();
+  await expect(page.getByText(/FLINT_MCP_TOKEN/)).toContainText('flint:mcp');
   // Keep the value out of browser traces, assertion output and clipboard.
   expect(await page.evaluate(() => {
-    const token = document.querySelector('.flint-mcp-token').textContent;
+    const token = document.querySelector('.flint-api-token-secret').textContent;
     return /^flint_mcp_[a-f0-9]{32}\.[\w-]{43}$/.test(token) &&
       !JSON.stringify([history.state, localStorage, sessionStorage, location.href]).includes(token);
   })).toBe(true);
@@ -45,7 +49,7 @@ test('personal MCP keys are shown once, scoped at issue and revoked individually
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: {
       async writeText(value) {
-        window.copiedMCPKey = value === document.querySelector('.flint-mcp-token').textContent;
+        window.copiedMCPKey = value === document.querySelector('.flint-api-token-secret').textContent;
       },
     } });
   });

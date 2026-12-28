@@ -12,6 +12,7 @@ import {
 } from '../shared/apiTokens.ts'
 import type { ShellProps } from '../shared/contracts.ts'
 import { useLocale } from './locale.ts'
+import { OneTimeSecret } from './OneTimeSecret.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
 export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { apiTokens: APITokensScreen }) {
@@ -76,13 +77,13 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
                 <h3 id="api-token-create-heading">{t('Create API token')}</h3>
                 <div className="flint-field">
                   <label htmlFor="api-token-name">{t('Token name')}</label>
-                  <input id="api-token-name" name="name" maxLength={80} required autoFocus />
+                  <input id="api-token-name" name="name" maxLength={80} required autoFocus disabled={state.busy} />
                 </div>
 
                 {screen.lifetimes.length > 0 && (
                   <div className="flint-field">
                     <label htmlFor="api-token-days">{t('Expiration')}</label>
-                    <select id="api-token-days" name="days" defaultValue={String(screen.defaultLifetimeDays)}>
+                    <select id="api-token-days" name="days" disabled={state.busy} defaultValue={String(screen.defaultLifetimeDays)}>
                       {screen.lifetimes.map(lt => (
                         <option key={lt.days} value={String(lt.days)}>
                           {lifetimeLabel(lt, language)}
@@ -175,21 +176,7 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
           </form>
         )}
 
-        {state.token && (
-          <section className="flint-panel flint-form" aria-labelledby="api-token-issued">
-            <h3 id="api-token-issued">{t('Save your API token now')}</h3>
-            <p>{t('You can only see this token once. Store it securely and send it in the Authorization: Bearer header.')}</p>
-            <code className="flint-api-token-secret" dir="ltr">{state.token}</code>
-            <div className="flint-actions">
-              <button type="button" className="flint-button" autoFocus onClick={controller.copy}>
-                {t('Copy token')}
-              </button>
-              <button type="button" className="flint-button flint-button-secondary" onClick={controller.close}>
-                {t('Close')}
-              </button>
-            </div>
-          </section>
-        )}
+        {state.token && <OneTimeSecret kind="api" state={state} onCopy={controller.copy} onClose={controller.close} />}
 
         {state.error ? (
           <p className="flint-field-error" role="alert">{t(state.error)}</p>

@@ -1,5 +1,6 @@
 import type { Router } from '@inertiajs/core'
 
+import { clearOnExit, secretCopy, secretState, type SecretState } from './oneTimeSecret.ts'
 import { rejectionNotice, sendJSON } from './request.ts'
 
 interface ServiceKey {
@@ -75,13 +76,11 @@ function selection(action: Action, client?: ServiceClient, key?: ServiceKey) {
   }
 }
 
-interface State {
+interface State extends SecretState {
   form?: ReturnType<typeof selection>
   scopes?: string[]
   busy: boolean
-  token: string
   error: string
-  copied: boolean
   refresh: boolean
 }
 
@@ -96,7 +95,7 @@ function rejection(response: Response) {
 }
 
 function initial(): State {
-  return { busy: false, token: '', error: '', copied: false, refresh: false }
+  return { busy: false, ...secretState(), error: '', refresh: false }
 }
 
 export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router, 'on'>) {
@@ -112,10 +111,10 @@ export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router
     listeners.forEach(listener => listener())
   }
 
-  function clear() {
+  function clear(reloading = false) {
     pending?.abort()
     pending = undefined
-    state = initial()
+    state = { ...initial(), busy: reloading }
     listeners.forEach(listener => listener())
   }
 
@@ -156,9 +155,14 @@ export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router
 
   function close() {
     if (state.busy) return
-    const reload = state.token || state.refresh
-    clear()
-    if (reload) window.location.reload()
+    if (!state.token && !state.refresh) return clear()
+    reloadList()
+  }
+
+  function reloadList() {
+    // Keep actions locked until navigation, including while the new document loads.
+    clear(true)
+    window.location.reload()
   }
 
   async function submit(input: FormData) {
@@ -208,12 +212,12 @@ export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router
       if (response.status !== 200 || response.redirected || !payload || typeof payload !== 'object' || Array.isArray(payload)) {
         throw new Error()
       }
-      if (!withDays) return window.location.reload()
+      if (!withDays) return reloadList()
       if ('replayed' in payload && payload.replayed === true) {
         return update({ error: 'This operation already completed. The key cannot be shown again.', refresh: true })
       }
       if (!('token' in payload) || typeof payload.token !== 'string' || !payload.token.trim()) throw new Error()
-      update({ form: undefined, scopes: undefined, token: payload.token })
+      update({ form: undefined, scopes: undefined, ...secretState(payload.token) })
     } catch {
       if (!signal.aborted) update({
         error: withDays ? 'No result received. Retry with the same details to check this operation.'
@@ -235,24 +239,7 @@ export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    start() {
-      const off = router.on('navigate', clear)
-      if (typeof window !== 'undefined') window.addEventListener('pagehide', clear)
-      return () => {
-        if (typeof window !== 'undefined') window.removeEventListener('pagehide', clear)
-        off()
-        clear()
-      }
-    },
-    async copy() {
-      if (!state.token) return
-      const source = state
-      try {
-        await navigator.clipboard.writeText(state.token)
-        if (state === source) update({ copied: true, error: '' })
-      } catch {
-        if (state === source) update({ copied: false, error: 'Select and copy the key manually.' })
-      }
-    },
+    start() { return clearOnExit(router, () => clear()) },
+    copy: secretCopy(() => state, update),
   }
 }

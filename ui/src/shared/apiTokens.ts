@@ -4,6 +4,7 @@ import type { Localized } from './contracts.ts'
 import { confirmAction, notify, readNotification } from './feedback.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
+import { clearOnExit, secretCopy, secretState } from './oneTimeSecret.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 export interface APITokenScope {
@@ -157,7 +158,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
     revokingAll: false,
     selectedScopes: [] as string[],
     wildcard: false,
-    token: '',
+    ...secretState(),
     busy: false,
     error: '',
     notice: '',
@@ -176,7 +177,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
   function close() {
     abort()
     activeForm?.reset()
-    update({ creating: false, revokingAll: false, selectedScopes: [], wildcard: false, token: '', busy: false, error: '', notice: '' })
+    update({ creating: false, revokingAll: false, selectedScopes: [], wildcard: false, ...secretState(), busy: false, error: '', notice: '' })
   }
 
   function clearCredentials(form: HTMLFormElement) {
@@ -225,24 +226,15 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    start() {
-      const off = router.on('navigate', close)
-      const hasWindow = typeof window !== 'undefined'
-      if (hasWindow) window.addEventListener('pagehide', close)
-      return () => {
-        if (hasWindow) window.removeEventListener('pagehide', close)
-        off()
-        close()
-      }
-    },
+    start() { return clearOnExit(router, close) },
     open() {
-      if (!screen.canIssue || state.busy) return
+      if (!screen.canIssue || state.token || state.busy) return
       const defaultWildcard = screen.scopes.length === 0 && Boolean(screen.allowWildcard)
-      update({ creating: true, revokingAll: false, selectedScopes: [], wildcard: defaultWildcard, token: '', error: '', notice: '' })
+      update({ creating: true, revokingAll: false, selectedScopes: [], wildcard: defaultWildcard, error: '', notice: '' })
     },
     openRevokeAll() {
-      if (!screen.revokeAllUrl || state.busy) return
-      update({ creating: false, revokingAll: true, token: '', error: '', notice: '' })
+      if (!screen.revokeAllUrl || state.token || state.busy) return
+      update({ creating: false, revokingAll: true, error: '', notice: '' })
     },
     close,
     bindForm(element: unknown) {
@@ -298,7 +290,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
           creating: false,
           selectedScopes: [],
           wildcard: false,
-          token: data.token,
+          ...secretState(data.token),
           tokens: [data.record, ...state.tokens],
           notice: '',
         })
@@ -312,16 +304,7 @@ export function createAPITokens(screen: APITokensScreen, router: Pick<Router, 'o
         update({ revokingAll: false, tokens: [], notice: 'All API tokens revoked.' })
       })
     },
-    async copy() {
-      if (!state.token) return
-      const source = state
-      try {
-        await navigator.clipboard.writeText(state.token)
-        if (state === source) update({ notice: 'Token copied.', error: '' })
-      } catch {
-        if (state === source) update({ error: 'Select and copy the token manually.' })
-      }
-    },
+    copy: secretCopy(() => state, update),
     async revoke(item: PersonalAPIToken) {
       if (!item.revokeUrl || state.busy) return
       const { language } = currentLocale.getState()
@@ -355,6 +338,8 @@ export function createAPITokensAdmin(
     search: 'Token name, owner, or administrator ID',
     revokeAll: 'Revoke all for administrator',
     revokeAllTitle: 'Revoke all administrator tokens',
+    revokeMessage: 'Revoke “{name}” for administrator {owner} permanently?',
+    revokeAllMessage: 'Revoke every personal access token owned by administrator {owner}?',
   } : {
     title: 'User API tokens',
     switchTitle: 'Administrator API tokens',
@@ -362,6 +347,8 @@ export function createAPITokensAdmin(
     search: 'Token name, owner, or user ID',
     revokeAll: 'Revoke all for user',
     revokeAllTitle: 'Revoke all user tokens',
+    revokeMessage: 'Revoke “{name}” for {owner} permanently?',
+    revokeAllMessage: 'Revoke every personal access token owned by {owner}?',
   }
   const listeners = new Set<() => void>()
   let pending: AbortController | undefined
@@ -442,7 +429,7 @@ export function createAPITokensAdmin(
       const source = state
       if (!await confirmAction({
         title: translate(language, 'Revoke token'),
-        message: translate(language, 'Revoke “{name}” for {owner} permanently?', { name: item.name, owner: item.ownerLabel }),
+        message: translate(language, labels.revokeMessage, { name: item.name, owner: item.ownerLabel }),
         confirmLabel: translate(language, 'Revoke'),
         cancelLabel: translate(language, 'Cancel'),
         danger: true,
@@ -465,7 +452,7 @@ export function createAPITokensAdmin(
       const source = state
       if (!await confirmAction({
         title: translate(language, labels.revokeAllTitle),
-        message: translate(language, 'Revoke every personal access token owned by {owner}?', { owner: item.ownerLabel }),
+        message: translate(language, labels.revokeAllMessage, { owner: item.ownerLabel }),
         confirmLabel: translate(language, 'Revoke all'),
         cancelLabel: translate(language, 'Cancel'),
         danger: true,

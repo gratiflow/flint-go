@@ -31,11 +31,20 @@ func (h *Handler) registerAdminSignIn(group *routing.Router) {
 		Name("flint.admin.authenticate")
 }
 
+const (
+	strictOrigin = "strict-origin"
+	noReferrer   = "no-referrer"
+)
+
 func privateAdminResponse(r *web.Request, next web.Next) *web.Response {
-	return next(r).
-		WithHeader("Cache-Control", "private, no-store").
+	res := next(r)
+	policy := strictOrigin
+	if res.Header.Get("Referrer-Policy") == noReferrer {
+		policy = noReferrer
+	}
+	return res.WithHeader("Cache-Control", "private, no-store").
 		WithHeader("X-Frame-Options", "DENY").
-		WithHeader("Referrer-Policy", "strict-origin")
+		WithHeader("Referrer-Policy", policy)
 }
 
 func (h *Handler) adminLoginPage(r *web.Request, message string, status int) *web.Response {

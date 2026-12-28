@@ -4,6 +4,7 @@ import { confirmAction } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
 import { emptyConsent, fieldConsent, grantSummary, operationSummaries, type MCPExtraGrants, mcpRequests, selectConsent, type MCPResourceOption, type MCPSettings } from './mcpSettings.ts'
+import { secretCopy, secretState } from './oneTimeSecret.ts'
 
 interface PersonalKey extends MCPExtraGrants {
   id: string
@@ -58,7 +59,7 @@ const uncertain = 'Could not verify the result. Reload the key list before tryin
 export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>) {
   const listeners = new Set<() => void>()
   const empty = emptyConsent()
-  let state = { ...empty, keys: screen.keys, nextUrl: screen.nextUrl, creating: false, token: '', busy: false, error: '', notice: '' }
+  let state = { ...empty, keys: screen.keys, nextUrl: screen.nextUrl, creating: false, ...secretState(), busy: false, error: '', notice: '' }
   const requests = mcpRequests<MCPResponse>(router, update, close, uncertain)
   function update(change: Partial<typeof state>) {
     state = { ...state, ...change }
@@ -66,7 +67,7 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
   }
   function close() {
     requests.abort()
-    update({ ...empty, creating: false, token: '', busy: false, notice: '', error: '' })
+    update({ ...empty, creating: false, ...secretState(), busy: false, notice: '', error: '' })
   }
 
   return {
@@ -76,7 +77,10 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
       return () => { listeners.delete(listener) }
     },
     start: requests.start,
-    open() { update({ ...empty, creating: true, error: '', notice: '' }) },
+    open() {
+      if (!screen.canIssue || state.busy || state.token) return
+      update({ ...empty, creating: true, error: '', notice: '' })
+    },
     select(kind: keyof typeof empty, key: string, checked: boolean) {
       if (state.busy || !state.creating) return
       update(selectConsent(screen.resources, state, kind, key, checked))
@@ -105,21 +109,12 @@ export function createMCPKeys(screen: MCPKeysScreen, router: Pick<Router, 'on'>)
         const keys = [data.key, ...state.keys]
         const overflow = keys.length > screen.pageSize
         update({
-          creating: false, token: data.token, keys: keys.slice(0, screen.pageSize),
+          creating: false, ...secretState(data.token), keys: keys.slice(0, screen.pageSize),
           nextUrl: overflow ? data.nextUrl ?? state.nextUrl : state.nextUrl,
         })
       })
     },
-    async copy() {
-      if (!state.token) return
-      const source = state
-      try {
-        await navigator.clipboard.writeText(state.token)
-        if (state === source) update({ notice: 'Key copied.', error: '' })
-      } catch {
-        if (state === source) update({ error: 'Select and copy the key manually.' })
-      }
-    },
+    copy: secretCopy(() => state, update),
     async revoke(key: PersonalKey) {
       if (!key.revokeUrl || state.busy) return
       const { language } = currentLocale.getState()

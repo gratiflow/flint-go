@@ -2,6 +2,7 @@ package servicekeys
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/api/keystore"
+	"github.com/gratiflow/flint-go/internal/panel"
 )
 
 func testScreen(t *testing.T, store Store) screen {
@@ -187,4 +189,47 @@ func TestInitialVersionDoesNotReadRotation(t *testing.T) {
 	if queries != 1 {
 		t.Fatalf("initial version used %d queries, want just the verification read", queries)
 	}
+}
+
+func TestCommandResponseProtectsOneTimeSecret(t *testing.T) {
+	t.Parallel()
+	var queries int
+	ctx, store := screenStore(t, &queries)
+	ctx = panel.WithPrincipal(ctx, panel.Principal{Namespace: "test", Subject: "operator"})
+	h := testScreen(t, store)
+	client, err := h.service.Manager().CreateClient(ctx, "CRM", []string{"read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(body string) *web.Request {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, settingsPath, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		return web.NewRequest(req).WithContext(ctx)
+	}
+	body := fmt.Sprintf(`{"action":"issue","clientId":%q,"operationId":"first","name":"CRM","scopes":["read"],"days":1}`, client.ID)
+	if first := checkCommandResponse(t, h, request(body), http.StatusOK); first.Token == "" || first.Replayed {
+		t.Fatal("expected one-time token")
+	}
+	if replay := checkCommandResponse(t, h, request(body), http.StatusOK); replay.Token != "" || !replay.Replayed {
+		t.Fatal("expected replay marker only")
+	}
+	if failure := checkCommandResponse(t, h, request("{}"), http.StatusUnprocessableEntity); failure != (reply{}) {
+		t.Fatal("expected empty error response")
+	}
+}
+
+func checkCommandResponse(t *testing.T, h screen, req *web.Request, status int) reply {
+	t.Helper()
+	res := h.submit(req)
+	if res.Status != status {
+		t.Fatalf("status = %d, want %d", res.Status, status)
+	}
+	if res.Header.Get("Cache-Control") != "private, no-store" || res.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Errorf("missing sensitive response headers for status %d", status)
+	}
+	var result reply
+	if err := json.Unmarshal(res.Body, &result); err != nil {
+		t.Fatal(err)
+	}
+	return result
 }

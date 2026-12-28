@@ -3,6 +3,7 @@ package servicekeys_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -192,5 +193,43 @@ func TestCustomDecisionScheduledOnce(t *testing.T) {
 	cancel()
 	if err := s.Tick(canceled); !errors.Is(err, context.Canceled) {
 		t.Fatal("ignored cancellation", err)
+	}
+}
+
+func TestRotationReplayOnlyReturnsReceipt(t *testing.T) {
+	t.Parallel()
+	f := &fixture{}
+	ctx, s, _ := setup(t, f)
+	first, err := s.Rotate(ctx, f.job)
+	if err != nil || first.Issued == nil {
+		t.Fatalf("initial rotation: %v", err)
+	}
+	req := keys.RotateRequest{CredentialID: f.job.CredentialID, ExpectedGeneration: f.job.Generation}
+	conflict, err := s.Manager().RotateOnce(ctx, f.job.OperationID, req)
+	if !errors.Is(err, keys.ErrConflict) || conflict.Issued != nil {
+		t.Fatalf("omitted confirmation policy: %v", err)
+	}
+	f.policyErr = keys.ErrUnavailable
+	rotation, err := f.store.Rotation(ctx, f.job.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := s.Manager().Operation(keystore.WithRotation(ctx, rotation.Policy), f.job.OperationID)
+	if err != nil || !reflect.DeepEqual(receipt, first.Receipt) {
+		t.Fatalf("receipt from stored policy: %v", err)
+	}
+	replay, err := s.Rotate(ctx, f.job)
+	if err != nil || replay.Issued != nil || !reflect.DeepEqual(replay.Receipt, first.Receipt) || len(f.events) != 1 {
+		t.Fatalf("expected original receipt only: %v", err)
+	}
+}
+
+func TestStoreClockEnforcesExpiry(t *testing.T) {
+	t.Parallel()
+	f := &fixture{}
+	ctx, s, old := setup(t, f)
+	f.now = old.Receipt.Version.ExpiresAt
+	if _, err := s.Manager().Authenticate(ctx, old.Issued.Token); !errors.Is(err, keys.ErrUnauthorized) {
+		t.Fatalf("expired at store time: %v", err)
 	}
 }
