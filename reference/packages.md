@@ -13,7 +13,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
 | [`flint/api`](go/api.md) | 21 | 3 | 37 |
 | [`flint/api/cache`](go/api-cache.md) | 11 | 5 | 11 |
-| [`flint/api/keystore`](go/api-keystore.md) | 28 | 28 | 20 |
+| [`flint/api/keystore`](go/api-keystore.md) | 29 | 28 | 20 |
 | [`flint/api/servicekeys`](go/api-servicekeys.md) | 18 | 32 | 17 |
 | [`flint/api/settings`](go/api-settings.md) | 14 | 9 | 3 |
 | [`flint/apitokens`](go/apitokens.md) | 21 | 2 | 30 |

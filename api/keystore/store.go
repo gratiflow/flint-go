@@ -36,6 +36,8 @@ type Config struct {
 
 // Store uses the primary connection of the Laravel Go context passed to each
 // call, including a named connection or a surrounding host transaction.
+// Custom SQLite drivers must use BEGIN IMMEDIATE like Laravel's SQLite
+// driver so a concurrent writer cannot invalidate a transaction's snapshot.
 type Store struct {
 	clock       func() time.Time
 	prefix      string
@@ -204,15 +206,13 @@ func read[T any](ctx context.Context, query *db.Query) (T, error) {
 	return item.V, err
 }
 
-// A primary connection alone can still serve an older MySQL REPEATABLE
-// READ snapshot if the host started a transaction before revocation. A
-// locking read sees the current versions even inside that transaction.
+// A primary connection can still see an old snapshot in a host transaction.
+// A locking read sees current rows on MySQL and MariaDB. PostgreSQL rejects
+// concurrent changes under REPEATABLE READ, failing verification closed.
+// SQLite uses BEGIN IMMEDIATE, so the driver omits the row-lock clause.
 func currentRead(ctx context.Context, q *db.Query) *db.Query {
 	if db.InTransaction(ctx) {
-		dialect := db.From(ctx).Dialect()
-		if dialect == db.MySQL || dialect == db.MariaDB {
-			return q.SharedLock()
-		}
+		return q.SharedLock()
 	}
 	return q
 }

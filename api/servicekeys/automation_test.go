@@ -112,6 +112,28 @@ func TestDeliveryNeverEscapesAnUncommittedTransaction(t *testing.T) {
 	}
 }
 
+func TestConfirmationCannotBeDisabledByAnEmptyPlan(t *testing.T) {
+	t.Parallel()
+	f := &fixture{}
+	ctx, s, old := setup(t, f)
+	f.policy = keystore.Policy{Strategy: keystore.OnIssue, Confirmation: keystore.Explicit}
+	if _, err := s.Rotate(ctx, f.job); !errors.Is(err, keys.ErrInvalid) {
+		t.Errorf("missing explicit confirmation timeout: %v", err)
+	}
+	f.policy = keystore.Policy{}
+	f.job.OperationID = "defaults"
+	if _, err := s.Rotate(ctx, f.job); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := f.store.Rotation(ctx, f.job.OperationID); err != nil || r.State != keystore.Waiting ||
+		r.Policy.Confirmation != keystore.Explicit || r.Policy.Timeout != 24*time.Hour {
+		t.Fatalf("unsafe default: %v %v", r, err)
+	}
+	if _, err := s.Manager().Authenticate(ctx, old.Issued.Token); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLateDeliveryAndLostReply(t *testing.T) {
 	t.Parallel()
 	f := &fixture{policy: keystore.Policy{Strategy: keystore.OnConfirmation, Timeout: time.Minute, Fallback: keystore.Rollback}}

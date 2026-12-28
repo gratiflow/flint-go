@@ -87,8 +87,9 @@ type Identity struct {
 	Principal    panel.Principal
 	Scopes       []string
 	Restrictions *Restrictions
-	// AfterSuccess runs only for an authorized operation with a successful
-	// Laravel response. It cannot change the result of a committed write.
+	// AfterSuccess runs for an authorized operation with a buffered 2xx
+	// response, including the built-in 204. Replacements and streams do
+	// not qualify. It cannot change the result of a committed write.
 	AfterSuccess func(context.Context) `json:"-"`
 }
 

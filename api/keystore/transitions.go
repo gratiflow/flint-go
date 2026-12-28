@@ -48,7 +48,7 @@ func (m mutation) rotation(g grant, p Policy) Rotation {
 	if m.spec != nil {
 		r.OperationID = m.spec.ID
 	}
-	if p.Timeout == 0 {
+	if p.Confirmation == Immediate {
 		r.State, r.FinishedAt = Confirmed, m.at
 		return r
 	}

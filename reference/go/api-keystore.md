@@ -11,19 +11,19 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### New
 
-`func New(cfg Config) (*Store, error)` · [Source](../../api/keystore/store.go#L50)
+`func New(cfg Config) (*Store, error)` · [Source](../../api/keystore/store.go#L52)
 
 New validates configuration. Register Migration with the host before use.
 
 ### RotationPolicy
 
-`func RotationPolicy(ctx context.Context) (Policy, bool)` · [Source](../../api/keystore/rotation.go#L100)
+`func RotationPolicy(ctx context.Context) (Policy, bool)` · [Source](../../api/keystore/rotation.go#L103)
 
 RotationPolicy returns the requested policy, with defaults applied. Custom adapters can use it to persist the same policy as the built-in Store. The boolean distinguishes an explicit policy from an ordinary rotation.
 
 ### WithRotation
 
-`func WithRotation(ctx context.Context, policy Policy) context.Context` · [Source](../../api/keystore/rotation.go#L93)
+`func WithRotation(ctx context.Context, policy Policy) context.Context` · [Source](../../api/keystore/rotation.go#L96)
 
 WithRotation sets the policy for api.Service.RotateOnce. Without it, the service's normal immediate rotation and grace period semantics apply.
 
@@ -42,13 +42,13 @@ Config selects the host installation and authority clock. Now must be safe for c
 
 ### Decision
 
-`type Decision string` · [Source](../../api/keystore/rotation.go#L81)
+`type Decision string` · [Source](../../api/keystore/rotation.go#L84)
 
 Decision settles a timeout. Automatic applies the declared fallback. Accept is reserved for a Custom callback during its bounded decision window. Cancel also lets a host abort a pending rotation after failed delivery.
 
 ### Fallback
 
-`type Fallback string` · [Source](../../api/keystore/rotation.go#L32)
+`type Fallback string` · [Source](../../api/keystore/rotation.go#L34)
 
 Fallback selects what happens when an acknowledgement is missing.
 
@@ -60,55 +60,55 @@ Method identifies an authorized source of the confirmation. Explicit allows eith
 
 ### Policy
 
-`type Policy struct` · [Source](../../api/keystore/rotation.go#L42)
+`type Policy struct` · [Source](../../api/keystore/rotation.go#L45)
 
-Policy is snapshotted per operation. Grace extends the normal confirmation window. Custom reserves the extension for a host decision via Resolve.
+Policy is snapshotted per operation. An empty policy waits up to 24 hours for the host or an operator. Grace extends the normal confirmation window. Custom reserves the extension for a host decision via Resolve.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Strategy`](../../api/keystore/rotation.go#L43) | `Strategy` |
-| [`Confirmation`](../../api/keystore/rotation.go#L44) | `Method` |
-| [`Timeout`](../../api/keystore/rotation.go#L45) | `time.Duration` |
-| [`Fallback`](../../api/keystore/rotation.go#L46) | `Fallback` |
-| [`Extension`](../../api/keystore/rotation.go#L47) | `time.Duration` |
+| [`Strategy`](../../api/keystore/rotation.go#L46) | `Strategy` |
+| [`Confirmation`](../../api/keystore/rotation.go#L47) | `Method` |
+| [`Timeout`](../../api/keystore/rotation.go#L48) | `time.Duration` |
+| [`Fallback`](../../api/keystore/rotation.go#L49) | `Fallback` |
+| [`Extension`](../../api/keystore/rotation.go#L50) | `time.Duration` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Validate`](../../api/keystore/rotation.go#L108) | `Validate(overlap time.Duration) error` Validate checks the policy against the requested overlap. In OnIssue mode the overlap must cover the whole decision window so a rollback never reactivates a previously retired version. |
+| [`Validate`](../../api/keystore/rotation.go#L115) | `Validate(overlap time.Duration) error` Validate checks the policy against the requested overlap. In OnIssue mode the overlap must cover the whole decision window so a rollback never reactivates a previously retired version. |
 
 ### Rotation
 
-`type Rotation struct` · [Source](../../api/keystore/rotation.go#L62)
+`type Rotation struct` · [Source](../../api/keystore/rotation.go#L65)
 
 Rotation contains administrative metadata, never the secret or its digest. HardDeadline is the absolute upper bound on use of an unconfirmed version.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`OperationID`](../../api/keystore/rotation.go#L63) | `string` |
-| [`CredentialID`](../../api/keystore/rotation.go#L64) | `string` |
-| [`ClientID`](../../api/keystore/rotation.go#L65) | `string` |
-| [`VersionID`](../../api/keystore/rotation.go#L66) | `string` |
-| [`PreviousID`](../../api/keystore/rotation.go#L67) | `string` |
-| [`State`](../../api/keystore/rotation.go#L68) | `State` |
-| [`Policy`](../../api/keystore/rotation.go#L69) | `Policy` |
-| [`Overlap`](../../api/keystore/rotation.go#L70) | `time.Duration` |
-| [`StartedAt`](../../api/keystore/rotation.go#L71) | `time.Time` |
-| [`Deadline`](../../api/keystore/rotation.go#L72) | `time.Time` |
-| [`HardDeadline`](../../api/keystore/rotation.go#L73) | `time.Time` |
-| [`FinishedAt`](../../api/keystore/rotation.go#L74) | `time.Time` |
-| [`ConfirmedBy`](../../api/keystore/rotation.go#L75) | `Method` |
+| [`OperationID`](../../api/keystore/rotation.go#L66) | `string` |
+| [`CredentialID`](../../api/keystore/rotation.go#L67) | `string` |
+| [`ClientID`](../../api/keystore/rotation.go#L68) | `string` |
+| [`VersionID`](../../api/keystore/rotation.go#L69) | `string` |
+| [`PreviousID`](../../api/keystore/rotation.go#L70) | `string` |
+| [`State`](../../api/keystore/rotation.go#L71) | `State` |
+| [`Policy`](../../api/keystore/rotation.go#L72) | `Policy` |
+| [`Overlap`](../../api/keystore/rotation.go#L73) | `time.Duration` |
+| [`StartedAt`](../../api/keystore/rotation.go#L74) | `time.Time` |
+| [`Deadline`](../../api/keystore/rotation.go#L75) | `time.Time` |
+| [`HardDeadline`](../../api/keystore/rotation.go#L76) | `time.Time` |
+| [`FinishedAt`](../../api/keystore/rotation.go#L77) | `time.Time` |
+| [`ConfirmedBy`](../../api/keystore/rotation.go#L78) | `Method` |
 
 ### State
 
-`type State string` · [Source](../../api/keystore/rotation.go#L51)
+`type State string` · [Source](../../api/keystore/rotation.go#L54)
 
 State is the durable outcome of a rotation. Only Waiting is mutable.
 
 ### Store
 
-`type Store struct` · [Source](../../api/keystore/store.go#L39)
+`type Store struct` · [Source](../../api/keystore/store.go#L41)
 
-Store uses the primary connection of the Laravel Go context passed to each call, including a named connection or a surrounding host transaction.
+Store uses the primary connection of the Laravel Go context passed to each call, including a named connection or a surrounding host transaction. Custom SQLite drivers must use BEGIN IMMEDIATE like Laravel's SQLite driver so a concurrent writer cannot invalidate a transaction's snapshot.
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -122,8 +122,8 @@ Store uses the primary connection of the Laravel Go context passed to each call,
 | [`IssueOnce`](../../api/keystore/operations.go#L108) | `IssueOnce(ctx context.Context, spec api.OperationSpec, c api.Credential, v api.SecretVersion, ttl time.Duration) (api.OperationReceipt, bool, error)` IssueOnce commits the grant, version and replay receipt atomically. |
 | [`IssueWithLifetime`](../../api/keystore/operations.go#L101) | `IssueWithLifetime(ctx context.Context, c api.Credential, v api.SecretVersion, ttl time.Duration) (api.Credential, api.SecretVersion, error)` IssueWithLifetime measures the lifetime after the write lock is acquired. |
 | [`Lookup`](../../api/keystore/credentials.go#L173) | `Lookup(ctx context.Context, id string) (api.Record, error)` Lookup reads the version, grant and client from one primary statement. A pending secret is stored with its hard deadline as its effective expiry, so an absent worker cannot keep an unconfirmed version alive. |
-| [`Migration`](../../api/keystore/store.go#L70) | `Migration() db.Migration` Migration creates tables for this installation. It can resume after a partially committed migration on databases where DDL commits implicitly. |
-| [`Now`](../../api/keystore/store.go#L167) | `Now() time.Time` Now returns the current authority time in UTC. |
+| [`Migration`](../../api/keystore/store.go#L72) | `Migration() db.Migration` Migration creates tables for this installation. It can resume after a partially committed migration on databases where DDL commits implicitly. |
+| [`Now`](../../api/keystore/store.go#L169) | `Now() time.Time` Now returns the current authority time in UTC. |
 | [`Operation`](../../api/keystore/operations.go#L63) | `Operation(ctx context.Context, id string) (api.OperationReceipt, error)` Operation returns immutable proof of a mutation, without any secret. Policy changes on a replay are rejected here as well as under the mutation lock because api.Service checks this method before calling RotateOnce. |
 | [`Pending`](../../api/keystore/transitions.go#L123) | `Pending(ctx context.Context, after string, limit int) ([]Rotation, error)` Pending returns waiting transitions in version ID order. Pass the last VersionID as after to advance through a sweep, even after handling a page. |
 | [`PendingForCredential`](../../api/keystore/transitions.go#L115) | `PendingForCredential(ctx context.Context, id string) (Rotation, error)` PendingForCredential returns the one outstanding transition on a grant. |
@@ -138,7 +138,7 @@ Store uses the primary connection of the Laravel Go context passed to each call,
 | [`SetClientBanned`](../../api/keystore/credentials.go#L54) | `SetClientBanned(ctx context.Context, id string, banned bool) error` SetClientBanned disables all credentials and withdraws pending versions. Lifting the ban does not restore such versions or undo explicit revocation. |
 | [`SetClientScopes`](../../api/keystore/credentials.go#L41) | `SetClientScopes(ctx context.Context, id string, scopes []string) error` SetClientScopes changes the upper bound on every credential of a client. |
 | [`Snapshot`](../../api/keystore/credentials.go#L192) | `Snapshot(ctx context.Context) (map[string]api.Record, error)` Snapshot returns active versions from the same join used by Lookup. |
-| [`SupportsNonExpiring`](../../api/keystore/store.go#L170) | `SupportsNonExpiring() bool` SupportsNonExpiring permits explicit api.WithNonExpiring issuance. |
+| [`SupportsNonExpiring`](../../api/keystore/store.go#L172) | `SupportsNonExpiring() bool` SupportsNonExpiring permits explicit api.WithNonExpiring issuance. |
 
 ### Strategy
 
@@ -150,39 +150,45 @@ Strategy selects when the previous secret's overlap starts.
 
 ### Accept
 
-`const Accept Decision = "accept"` · [Source](../../api/keystore/rotation.go#L85)
+`const Accept Decision = "accept"` · [Source](../../api/keystore/rotation.go#L88)
 
 ### Automatic
 
-`const Automatic Decision = "automatic"` · [Source](../../api/keystore/rotation.go#L84)
+`const Automatic Decision = "automatic"` · [Source](../../api/keystore/rotation.go#L87)
 
 ### Cancel
 
-`const Cancel Decision = "cancel"` · [Source](../../api/keystore/rotation.go#L86)
+`const Cancel Decision = "cancel"` · [Source](../../api/keystore/rotation.go#L89)
 
 ### Confirmed
 
-`const Confirmed State = "confirmed"` · [Source](../../api/keystore/rotation.go#L55)
+`const Confirmed State = "confirmed"` · [Source](../../api/keystore/rotation.go#L58)
 
 ### Custom
 
-`const Custom Fallback = "custom"` · [Source](../../api/keystore/rotation.go#L37)
+`const Custom Fallback = "custom"` · [Source](../../api/keystore/rotation.go#L39)
 
 ### Explicit
 
-`const Explicit Method = "explicit"` · [Source](../../api/keystore/rotation.go#L25)
+`const Explicit Method = "explicit"` · [Source](../../api/keystore/rotation.go#L27)
 
 ### FirstSuccess
 
-`const FirstSuccess Method = "first-success"` · [Source](../../api/keystore/rotation.go#L28)
+`const FirstSuccess Method = "first-success"` · [Source](../../api/keystore/rotation.go#L30)
 
 ### Grace
 
-`const Grace Fallback = "grace"` · [Source](../../api/keystore/rotation.go#L36)
+`const Grace Fallback = "grace"` · [Source](../../api/keystore/rotation.go#L38)
 
 ### Host
 
-`const Host Method = "host"` · [Source](../../api/keystore/rotation.go#L27)
+`const Host Method = "host"` · [Source](../../api/keystore/rotation.go#L29)
+
+### Immediate
+
+`const Immediate Method = "immediate"` · [Source](../../api/keystore/rotation.go#L26)
+
+Immediate explicitly skips confirmation and starts the overlap on issue.
 
 ### OnConfirmation
 
@@ -194,20 +200,20 @@ Strategy selects when the previous secret's overlap starts.
 
 ### Operator
 
-`const Operator Method = "operator"` · [Source](../../api/keystore/rotation.go#L26)
+`const Operator Method = "operator"` · [Source](../../api/keystore/rotation.go#L28)
 
 ### Revoked
 
-`const Revoked State = "revoked"` · [Source](../../api/keystore/rotation.go#L57)
+`const Revoked State = "revoked"` · [Source](../../api/keystore/rotation.go#L60)
 
 ### Rollback
 
-`const Rollback Fallback = "rollback"` · [Source](../../api/keystore/rotation.go#L35)
+`const Rollback Fallback = "rollback"` · [Source](../../api/keystore/rotation.go#L37)
 
 ### RolledBack
 
-`const RolledBack State = "rolled-back"` · [Source](../../api/keystore/rotation.go#L56)
+`const RolledBack State = "rolled-back"` · [Source](../../api/keystore/rotation.go#L59)
 
 ### Waiting
 
-`const Waiting State = "waiting"` · [Source](../../api/keystore/rotation.go#L54)
+`const Waiting State = "waiting"` · [Source](../../api/keystore/rotation.go#L57)

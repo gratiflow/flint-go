@@ -160,8 +160,11 @@ func rotationPlan(_ context.Context, cred keys.Credential) (servicekeys.Plan, er
 | --- | --- |
 | `OnConfirmation` or `OnIssue` | The previous version's overlap starts at confirmation or issuance. With `OnIssue`, `Overlap` must cover `Timeout + Extension`. No overlap extends a version past its original expiry. |
 | `Operator`, `Host` or `Explicit` | Accept an operator in the panel, an authenticated host calling `svc.Confirm(ctx, operationID, versionID)`, or either source. The host authenticates its own callback. |
-| `FirstSuccess` | Confirm after an authorized Resource API operation returns a successful 2xx response using the new version. A verification alone leaves the rotation pending. |
+| `Immediate` | Explicitly switch at issuance without waiting. Select `OnIssue` and zero timeout. The old key retires when the overlap ends, even if delivery fails. Upstream calls without `WithRotation` retain this behavior. |
+| `FirstSuccess` | Confirm after an authorized Resource API operation returns a successful 2xx response using the new version. Use a buffered JSON response or the built-in 204. Verification alone, file and stream responses, custom responses with a nil body, or oversized cookies leave the rotation pending. |
 | `Rollback`, `Grace` or `Custom` | Roll back at timeout, extend the confirmation window, or reserve the extension for a host `Decide` callback. Both extensions require a positive duration. The unconfirmed key stops working at the hard deadline or an earlier expiry, even without a worker. |
+
+An empty `Plan` uses the 24-hour confirmation default. Set a positive `Timeout` for any other plan that expects confirmation. The standard SQLite driver starts immediate transactions. Keep that guarantee if replacing the driver.
 
 The host can schedule `svc.Tick(ctx)` to run `Sweep` and process jobs from `Schedule`. Providing `Schedule` requires `Deliver`. For a single queued job use `svc.Dispatch`. Delivery and confirmation are separate. `Notify` carries event metadata. Check the stored operation and rotation state after interruptions.
 

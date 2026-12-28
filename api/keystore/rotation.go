@@ -22,6 +22,8 @@ const (
 type Method string
 
 const (
+	// Immediate explicitly skips confirmation and starts the overlap on issue.
+	Immediate    Method = "immediate"
 	Explicit     Method = "explicit"
 	Operator     Method = "operator"
 	Host         Method = "host"
@@ -37,7 +39,8 @@ const (
 	Custom   Fallback = "custom"
 )
 
-// Policy is snapshotted per operation. Grace extends the normal confirmation
+// Policy is snapshotted per operation. An empty policy waits up to 24 hours
+// for the host or an operator. Grace extends the normal confirmation
 // window. Custom reserves the extension for a host decision via Resolve.
 type Policy struct {
 	Strategy     Strategy      `json:"strategy"`
@@ -99,6 +102,10 @@ func WithRotation(ctx context.Context, policy Policy) context.Context {
 // The boolean distinguishes an explicit policy from an ordinary rotation.
 func RotationPolicy(ctx context.Context) (Policy, bool) {
 	p, ok := ctx.Value(policyKey{}).(Policy)
+	if !ok {
+		// Unmodified upstream callers expect Rotate to switch on issuance.
+		p = Policy{Strategy: OnIssue, Confirmation: Immediate}
+	}
 	return p.normalized(), ok
 }
 
@@ -111,7 +118,14 @@ func (p Policy) Validate(overlap time.Duration) error {
 		return api.ErrInvalid
 	}
 	switch p.Confirmation {
+	case Immediate:
+		if p.Strategy != OnIssue || p.Timeout != 0 {
+			return api.ErrInvalid
+		}
 	case Explicit, Operator, Host, FirstSuccess:
+		if p.Timeout == 0 {
+			return api.ErrInvalid
+		}
 	default:
 		return api.ErrInvalid
 	}
@@ -129,7 +143,7 @@ func (p Policy) Validate(overlap time.Duration) error {
 	}
 	switch p.Strategy {
 	case OnIssue:
-		if overlap < p.Timeout+p.Extension || (p.Timeout == 0 && p.Confirmation != Explicit) {
+		if overlap < p.Timeout+p.Extension {
 			return api.ErrInvalid
 		}
 	case OnConfirmation:
@@ -143,6 +157,9 @@ func (p Policy) Validate(overlap time.Duration) error {
 }
 
 func (p Policy) normalized() Policy {
+	if p == (Policy{}) {
+		p.Strategy, p.Timeout = OnConfirmation, 24*time.Hour
+	}
 	if p.Strategy == "" {
 		p.Strategy = OnIssue
 	}

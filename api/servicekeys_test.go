@@ -3,7 +3,9 @@ package api_test
 import (
 	"context"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +17,26 @@ import (
 	"github.com/gratiflow/flint-go/api/servicekeys"
 	"github.com/gratiflow/flint-go/resource"
 )
+
+func TestSuccessObserverIncludesBuiltinNoContent(t *testing.T) {
+	t.Parallel()
+	cfg := articleAPI()
+	var called int
+	cfg.Publications[1].Authenticate = func(r *web.Request) (api.Identity, error) {
+		id, err := authenticate(r)
+		id.AfterSuccess = func(context.Context) { called++ }
+		return id, err
+	}
+	alice := newApp(t, cfg).WithToken("alice").WithHeader("If-Match", `"1"`)
+	alice.DeleteJSON("/api/workspace/1").AssertForbidden()
+	if called != 0 {
+		t.Fatal("confirmation after denial")
+	}
+	alice.DeleteJSON("/api/workspace/2").AssertNoContent()
+	if called != 1 {
+		t.Fatalf("expected one confirmation after 204, got %d", called)
+	}
+}
 
 func TestServiceKeyConfirmationRequiresSuccessfulOperation(t *testing.T) {
 	t.Parallel()
@@ -51,8 +73,16 @@ func TestServiceKeyConfirmationRequiresSuccessfulOperation(t *testing.T) {
 		}
 		return nil
 	}
+	file, err := filepath.Abs("servicekeys_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
 	badResponse := true
+	var custom *web.Response
 	p.Respond = func(_ context.Context, _ api.Operation, status int, data any) *web.Response {
+		if custom != nil {
+			return custom
+		}
 		if badResponse {
 			return web.Abort(http.StatusConflict)
 		}
@@ -88,6 +118,13 @@ func TestServiceKeyConfirmationRequiresSuccessfulOperation(t *testing.T) {
 	newClient.GetJSON(path + "?bad=1").AssertBadRequest()
 	newClient.GetJSON(path).AssertStatus(http.StatusConflict)
 	badResponse = false
+	custom = web.File(file)
+	newClient.WithHeader("Range", "bytes=99999999-").GetJSON(path).AssertStatus(http.StatusRequestedRangeNotSatisfiable)
+	custom = web.JSON(true).WithCookie(&http.Cookie{
+		Name: "large", Value: strings.Repeat("x", 4097), Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+	})
+	newClient.GetJSON(path).AssertStatus(http.StatusInternalServerError)
+	custom = nil
 	replaceStatus = http.StatusServiceUnavailable
 	newClient.GetJSON(path).AssertStatus(http.StatusServiceUnavailable)
 	replaceStatus = http.StatusOK

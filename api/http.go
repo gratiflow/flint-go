@@ -14,6 +14,7 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
+	"go.laravel.com/cookie"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
@@ -57,12 +58,26 @@ func notifySuccess(ctx context.Context, response *web.Response) {
 		return
 	}
 	laravel.OnFinish(ctx, func(done context.Context) error {
-		if final.Load() == response && response.Cause() == nil && done.Err() == nil &&
-			(response.Status == 0 || response.Status >= http.StatusOK && response.Status < http.StatusMultipleChoices) {
+		if final.Load() == response && done.Err() == nil && bufferedSuccess(response) {
 			caller.AfterSuccess(done)
 		}
 		return nil
 	})
+}
+
+// Laravel determines a file or stream status while writing it, after
+// OnFinish. Those responses have a nil Body. Oversized cookies can also
+// cause the kernel to replace a response after middleware has returned.
+func bufferedSuccess(response *web.Response) bool {
+	if response.Body == nil || response.Cause() != nil {
+		return false
+	}
+	for _, c := range response.Cookies() {
+		if len(c.Name)+1+len(cookie.Escape(c.Value)) > 4096 {
+			return false
+		}
+	}
+	return response.Status == 0 || response.Status >= http.StatusOK && response.Status < http.StatusMultipleChoices
 }
 
 func (e endpoint) serve(r *web.Request) *web.Response {
@@ -80,6 +95,8 @@ func (e endpoint) serve(r *web.Request) *web.Response {
 		response = e.publication.Respond(ctx, e.operation, out.status, out.body)
 	case out.status == http.StatusNoContent:
 		response = web.NoContent()
+		// Keep a known, buffered 204 distinguishable from a deferred stream.
+		response.Body = []byte{}
 	default:
 		response = web.JSON(out.body).WithStatus(out.status)
 	}

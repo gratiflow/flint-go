@@ -62,8 +62,10 @@ func TestServiceKeysSQLDialects(t *testing.T) {
 		t.Run("concurrent-rotations", func(t *testing.T) { database.testConcurrentRotations(t, false) })
 		t.Run("concurrent-replay", func(t *testing.T) { database.testConcurrentRotations(t, true) })
 		t.Run("confirmation-and-timeout", database.testConcurrentDecision)
-		if database.dialect == db.MySQL {
+		if database.dialect != db.SQLite {
 			t.Run("older-snapshot", database.testOlderSnapshot)
+		}
+		if database.dialect == db.MySQL {
 			t.Run("partial-ddl", database.testPartialDDL)
 		}
 	})
@@ -245,13 +247,58 @@ func (d keyDatabase) testImmediate(t *testing.T) {
 }
 
 func (d keyDatabase) testOlderSnapshot(t *testing.T) {
+	// PostgreSQL aborts a REPEATABLE READ transaction on a conflicting
+	// locking read. Test each path in its own transaction.
+	for _, check := range []struct {
+		name string
+		read func(context.Context, *keyHost, api.OperationResult) error
+	}{
+		{"lookup", func(tx context.Context, h *keyHost, old api.OperationResult) error {
+			_, err := h.store.Lookup(tx, old.Receipt.Version.ID)
+			if err == nil {
+				return errors.New("lookup retained a disabled client")
+			}
+			if errors.Is(err, api.ErrNotFound) {
+				return nil
+			}
+			return err
+		}},
+		{"snapshot", func(tx context.Context, h *keyHost, old api.OperationResult) error {
+			snapshot, err := h.store.Snapshot(tx)
+			if _, present := snapshot[old.Receipt.Version.ID]; present {
+				return errors.New("snapshot retained a disabled client")
+			}
+			return err
+		}},
+		{"authenticate", func(tx context.Context, h *keyHost, old api.OperationResult) error {
+			_, err := h.Authenticate(tx, old.Issued.Token, keyRead)
+			if err == nil {
+				return errors.New("authentication succeeded after client ban")
+			}
+			if errors.Is(err, api.ErrUnauthorized) {
+				return nil
+			}
+			return err
+		}},
+	} {
+		t.Run(check.name, func(t *testing.T) { d.checkAfterBan(t, check.read) })
+	}
+}
+
+func (d keyDatabase) checkAfterBan(t *testing.T, read func(context.Context, *keyHost, api.OperationResult) error) {
+	t.Helper()
 	reader, writer := d.open(t), d.open(t)
 	writerCtx := writer.app.Context()
 	old := reader.issue(t, time.Hour)
 	reader.allowed(t, old, old.Issued.ExpiresAt)
-	// Establish a normal InnoDB consistent read before the other connection
-	// disables this client. Verification must see the committed ban.
+	// Establish the snapshot before another connection commits the ban.
+	var serializationFailure bool
 	err := db.Transaction(reader.app.Context(), func(tx context.Context) error {
+		if d.dialect == db.Postgres {
+			if _, err := db.Exec(tx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"); err != nil {
+				return err
+			}
+		}
 		exists, err := db.Table("migrations").Exists(tx)
 		if err != nil {
 			return err
@@ -262,18 +309,16 @@ func (d keyDatabase) testOlderSnapshot(t *testing.T) {
 		if err := writer.SetClientBanned(writerCtx, old.Receipt.Credential.ClientID, true); err != nil {
 			return err
 		}
-		if _, err := reader.store.Lookup(tx, old.Receipt.Version.ID); !errors.Is(err, api.ErrNotFound) {
-			t.Errorf("lookup after ban: want not found, got %v", err)
-		}
-		snapshot, err := reader.store.Snapshot(tx)
-		if _, present := snapshot[old.Receipt.Version.ID]; present {
-			t.Error("snapshot retained a disabled client")
+		err = read(tx, reader, old)
+		if query, ok := errors.AsType[*db.QueryError](err); ok && d.dialect == db.Postgres {
+			serializationFailure = query.Code == "40001"
 		}
 		return err
 	})
-	if err != nil {
+	if err != nil && !serializationFailure {
 		t.Fatal(err)
 	}
+	reader.denied(t, old.Issued.Token)
 }
 
 // MySQL can commit a table creation even when a later DDL statement fails.

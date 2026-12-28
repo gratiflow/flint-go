@@ -121,6 +121,8 @@ func (d keyDatabase) testRevokedDelivery(t *testing.T, strategy keystore.Strateg
 			policy := keystore.Policy{Strategy: strategy}
 			if strategy == keystore.OnConfirmation {
 				policy.Timeout = keyTimeout
+			} else {
+				policy.Confirmation = keystore.Immediate
 			}
 			return servicekeys.Plan{Policy: policy, Overlap: keyOverlap}, nil
 		},
