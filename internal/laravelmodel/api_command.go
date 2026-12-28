@@ -13,7 +13,8 @@ import (
 // multi-record and host-defined REST commands.
 type CommandModel interface {
 	APIActionFields(key string) []string
-	APITransaction(context.Context, resource.Operation, []resource.RevisionedID, []string, func(context.Context) error) error
+	APITransaction(ctx context.Context, op resource.Operation, refs []resource.RevisionedID, fields []string,
+		run func(context.Context) error) error
 }
 
 func (s *store[T]) APIActionFields(key string) []string {

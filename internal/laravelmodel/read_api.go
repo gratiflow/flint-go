@@ -139,7 +139,7 @@ func (p *readProjection[T]) pageRevisions(result datagrid.Page[T]) []string {
 // APITrash runs the normal row and field projection over deleted rows.
 func APITrash(ctx context.Context, plan ReadPlan, q resource.Query) (VersionedPage, error) {
 	reader, ok := plan.(interface {
-		trashPage(context.Context, resource.Query) (VersionedPage, error)
+		trashPage(ctx context.Context, query resource.Query) (VersionedPage, error)
 	})
 	if !ok {
 		return VersionedPage{}, resource.ErrForbidden

@@ -57,22 +57,7 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 			if err := authorize(ctx, row); err != nil {
 				return err
 			}
-			if err := s.checkVisibility(ctx, row); err != nil {
-				return err
-			}
-			if err := s.authorize(ctx, resource.List, row); err != nil {
-				return err
-			}
-			fp, err := s.effectiveFieldPolicy(ctx, row)
-			if err != nil {
-				return err
-			}
-			for _, out := range a.outputs {
-				if !slices.Contains(request.APIFields, out.field.Key) || !fp.canUpdate(out.field) {
-					return resource.ErrForbidden
-				}
-			}
-			return nil
+			return s.authorizeAPIAction(ctx, row, a, request.APIFields)
 		}
 	}
 	if a.prepareEffect != nil {
@@ -89,6 +74,25 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, err
 	}
 	return result, nil
+}
+
+func (s *store[T]) authorizeAPIAction(ctx context.Context, row *T, a *boundAction[T], keys []string) error {
+	if err := s.checkVisibility(ctx, row); err != nil {
+		return err
+	}
+	if err := s.authorize(ctx, resource.List, row); err != nil {
+		return err
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	for _, out := range a.outputs {
+		if !slices.Contains(keys, out.field.Key) || !fp.canUpdate(out.field) {
+			return resource.ErrForbidden
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) executeEffectAction(
