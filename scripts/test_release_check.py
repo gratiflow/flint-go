@@ -12,6 +12,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
+import consumer_matrix
 import release_check as gate
 import release_evidence as evidence
 from parallel_browser import REQUIRED
@@ -65,6 +66,8 @@ def browser_log(skip_count=19):
             project = 'custom-' + client if spec in ('accounts', 'admin') else client
             runs[profile].append(('✓', 'react' if spec == 'appearance' else project, spec, title))
             seen.add(name)
+    runs['composition'].extend(('✓', client, 'module-composition', 'links in another database')
+                               for client in ('react', 'vue'))
     runs['main'].extend(('✓', ('vue', 'react')[i % 2], 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
     runs['appearance'].append(('✓', 'vue', 'appearance', 'vue controls'))
     runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
@@ -72,11 +75,14 @@ def browser_log(skip_count=19):
         runs[profile] = [('✓', client, spec, title) for client in ('react', 'vue') for title in titles]
     log = []
 
-    def add_run(projects, marker=None, cases=1):
+    def add_run(projects, marker=None, cases=1, spec='example', catalog=None):
         if marker:
             log.append('Browser profile ' + marker)
         log.append(f'Running {len(projects) * cases} tests using 2 workers')
-        log.extend(f'  ✓  {i} [{project}] › tests/example.spec.js:1:1 › smoke {i} (1s)'
+        if catalog:
+            log.append('Flint catalog ' + catalog)
+        title = 'without hints' if catalog == 'shop false' else 'smoke'
+        log.extend(f'  ✓  {i} [{project}] › tests/{spec}.spec.js:1:1 › {title} {i} (1s)'
                    for i, project in enumerate(projects * cases, 1))
         log.append(f'  {len(projects) * cases} passed (3s)')
 
@@ -85,24 +91,34 @@ def browser_log(skip_count=19):
                             ('check-browser-MCP_REMOTE', ('check-browser-MCP_REMOTE',)),
                             ('check-browser-ACCOUNTS', ('accounts',)),
                             ('check-browser-REQUIRED', ('diagnostics', 'invitations')),
-                            ('test-clean-consumer', ('sdk', 'guest-mfa', 'composition')),
+                            ('test-consumer-matrix', ('sdk', 'guest-mfa', 'composition')),
                             ('check-browser-NOTIFICATIONS', ('host', 'independent'))]:
         for profile in profiles:
-            rows = runs[profile]
-            if not rows:
-                continue
-            if profile != 'accounts' and profile != stage:
-                log.append('Browser profile ' + profile)
-            log.append(f'Running {len(rows)} tests using 2 workers')
-            log.extend(f'  {mark}  {i} [{project}] › tests/{spec}.spec.js:1:1 › {title}' + (' (1s)' if mark == '✓' else '')
-                       for i, (mark, project, spec, title) in enumerate(rows, 1))
-            skipped = sum(row[0] == '-' for row in rows)
-            if skipped:
-                log.append(f'  {skipped} skipped')
-            log.append(f'  {len(rows) - skipped} passed (3s)')
-        if stage == 'test-clean-consumer':
-            for _ in range(6):
-                add_run(('custom-react', 'custom-vue'))
+            groups = [[row] for row in runs[profile]] if profile in ('sdk', 'guest-mfa') else [runs[profile]]
+            for rows in groups:
+                if not rows:
+                    continue
+                if profile != 'accounts' and profile != stage:
+                    log.append('Browser profile ' + profile)
+                log.append(f'Running {len(rows)} tests using 2 workers')
+                log.extend(f'  {mark}  {i} [{project}] › tests/{spec}.spec.js:1:1 › {title}' + (' (1s)' if mark == '✓' else '')
+                           for i, (mark, project, spec, title) in enumerate(rows, 1))
+                skipped = sum(row[0] == '-' for row in rows)
+                if skipped:
+                    log.append(f'  {skipped} skipped')
+                log.append(f'  {len(rows) - skipped} passed (3s)')
+        if stage == 'test-consumer-matrix':
+            for client in ('react', 'vue'):
+                project = ('custom-' + client,)
+                for spec, count in [('action-forms', 5), ('module-composition', 5), ('accounts', 2)]:
+                    add_run(project, cases=count, spec=spec)
+                for catalog, count in [('shop true', 2), ('warehouse true', 2), ('shop false', 1)]:
+                    add_run(project, cases=count, spec='catalog-package', catalog=catalog)
+                log.append('Flint packaged UI begin ' + client)
+                for spec, count in [('batch-edit', 5), ('staff-profiles', 1), ('tree-picker', 1),
+                                    ('gallery', 1), ('custom-pages', 2)]:
+                    add_run(project, cases=count, spec=spec)
+                log.append('Flint packaged UI end ' + client)
         log.append(f'Stage {stage} pass 1.00s')
     clients = ('react', 'vue')
     for stage in gate.CHECK_STAGES:
@@ -113,9 +129,6 @@ def browser_log(skip_count=19):
                 add_run(clients, profile)
         elif stage == 'test-browser-minimal':
             add_run((*clients, 'react-bare', 'vue-bare'))
-        elif stage == 'test-packaged-ui':
-            for _ in range(5):
-                add_run(('custom-react', 'custom-vue'))
         elif stage.startswith('check-browser-'):
             for _ in range(4 if stage == 'check-browser-TELEMETRY' else 1):
                 sizes = {'SECTIONS': 7, 'INSPECTOR': 3, 'MODEL_FIELDS': 3, 'WIZARD': 2, 'WIZARD_DRAFTS': 4}
@@ -664,8 +677,8 @@ class ReleaseTest(unittest.TestCase):
         inflated = log.replace('392 passed', '393 passed').replace('Running 392', 'Running 393')
         self.assertRaises(Invalid, browser, inflated, True)
         duplicate = next(line for line in log.splitlines() if 'guest MFA' in line)
-        before, group = log.split('Browser profile guest-mfa')
-        group = group.replace('Running 2', 'Running 3').replace('2 passed', '3 passed')
+        before, group = log.split('Browser profile guest-mfa', 1)
+        group = group.replace('Running 1', 'Running 2', 1).replace('1 passed', '2 passed', 1)
         self.assertRaises(Invalid, browser, before + 'Browser profile guest-mfa' +
                           group.replace(duplicate, duplicate + '\n' + duplicate), True)
 
@@ -682,6 +695,56 @@ class ReleaseTest(unittest.TestCase):
                     'Running 2 tests using 2 workers', rows[0], rows[count // 2], '  2 passed (3s)']
                 with self.assertRaisesRegex(Invalid, 'Missing or duplicate browser profile pass'):
                     browser('\n'.join(lines), True)
+
+    def test_consumer_groups_cannot_replace_each_other_or_lose_a_client(self):
+        log = browser_log()
+        for before, after in [
+                ('Flint packaged UI end vue', ''),
+                ('Flint packaged UI begin react', 'Flint packaged UI begin vue'),
+                ('Flint packaged UI begin react', 'Flint packaged UI begin react\nFlint packaged UI begin react'),
+                ('Flint catalog shop false', 'Flint catalog shop true'),
+                ('Flint catalog warehouse true', 'Flint catalog shop true'),
+                ('without hints 1', 'other run'),
+                ('tests/gallery.spec.js', 'tests/tree-picker.spec.js'),
+                ('tests/action-forms.spec.js', 'tests/batch-edit.spec.js'),
+                ('[custom-vue] › tests/gallery', '[custom-react] › tests/gallery')]:
+            with self.subTest(before=before), self.assertRaises(Invalid):
+                browser(log.replace(before, after), True)
+        # All counters still balance after filtering a whole case from a real run.
+        for spec in ('action-forms', 'batch-edit'):
+            lines = log.splitlines()
+            start = next(i for i, line in enumerate(lines) if 'tests/' + spec + '.spec.js' in line)
+            lines[start - 1] = 'Running 4 tests using 2 workers'
+            lines[start + 5] = '  4 passed (1s)'
+            del lines[start]
+            with self.subTest(spec=spec), self.assertRaisesRegex(Invalid, 'Incomplete consumer runs'):
+                browser('\n'.join(lines), True)
+
+    def test_consumer_command_uses_one_install_and_propagates_both_failures(self):
+        log = evidence.stage_logs(browser_log())[evidence.CONSUMER_STAGE]
+        for exitcode, omitted, expected in [(0, '', 0), (1, '', 1), (0, 'gallery', 1), (0, 'action-forms', 1)]:
+            output = log.replace('tests/' + omitted + '.spec.js', 'tests/other.spec.js') if omitted else log
+            result = subprocess.CompletedProcess([], exitcode, output)
+            with self.subTest(exitcode=exitcode, omitted=omitted), patch('sys.stdout', new_callable=io.StringIO) as out, \
+                    patch('sys.stderr', new_callable=io.StringIO) as err, \
+                    patch('subprocess.run', return_value=result) as run:
+                self.assertEqual(consumer_matrix.main(), expected)
+                run.assert_called_once()
+                self.assertEqual(run.call_args.kwargs['env']['FLINT_CONSUMER_INCLUDE_UI_FEATURES'], '1')
+                self.assertEqual(run.call_args.kwargs['env']['FORCE_COLOR'], '0')
+                for group, spec in [('test-clean-consumer', 'action-forms'), ('test-packaged-ui', 'gallery')]:
+                    self.assertIn(group, err.getvalue() if spec == omitted else out.getvalue())
+
+    def test_saved_consumer_counts_cannot_hide_a_filtered_group(self):
+        for name in evidence.CONSUMER_GROUPS:
+            result = json.loads(json.dumps(self.full))
+            data = result['browser']
+            counts = data['profiles'][name]['custom-react']
+            index = counts.index(5)
+            counts[index] = 1
+            data['passed'] -= 4
+            with self.subTest(name=name), self.assertRaisesRegex(Invalid, 'Incomplete consumer counts'):
+                evidence.verify_matrix(result)
 
     def test_primary_log_requires_distinct_cases_and_each_profile(self):
         log = browser_log(0)
@@ -981,8 +1044,15 @@ class ReleaseTest(unittest.TestCase):
         for bad in (dict(status='fail'), dict(seconds=float('nan')), dict(startSeconds=11)):
             with self.subTest(bad=bad), patch.dict(stages['test-integration-db'], bad):
                 self.assertRaises(Invalid, stage_timings, data)
-        del stages['test-clean-consumer']
+        row = stages.pop('test-consumer-matrix')
         self.assertRaises(Invalid, stage_timings, data)
+        stages['test-clean-consumer'] = row
+        self.assertRaises(Invalid, stage_timings, data, saved=True)
+        stages['test-packaged-ui'] = row
+        self.assertRaises(Invalid, stage_timings, data)
+        self.assertEqual(set(stage_timings(data, saved=True)['stages']), set(stages))
+        stages['test-consumer-matrix'] = row
+        self.assertRaises(Invalid, stage_timings, data, saved=True)
 
     def test_no_host_fixtures(self):
         with patch.dict(os.environ, {'FLINT_TEST_MYSQL_URL': 'private', 'GOFLAGS': '-run=^none$',

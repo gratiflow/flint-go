@@ -10,7 +10,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import check_all
 import go_modules
@@ -77,6 +77,20 @@ class RunnerTest(unittest.TestCase):
                 sink.bind.assert_called_with(('127.0.0.1', 0))
                 sink.listen.assert_not_called()
 
+    def test_telemetry_requires_both_clients_even_without_metrics_files(self):
+        telemetry = runpy.run_path(str(Path(__file__).with_name('test-telemetry.py')))
+        title = telemetry['TELEMETRY_CASE']
+        react = f'  ✓  1 [react] › tests/operations.spec.js:1:1 › {title} (1s)\n'
+        vue = react.replace('[react]', '[vue]')
+        for mode, export in (('off', True), ('extended', False)):
+            for log in (vue + react, react, react + vue.replace('✓', '-'),
+                        react + react, react + vue + react, vue + react.replace(title, 'other')):
+                with self.subTest(mode=mode, log=log), tempfile.TemporaryDirectory() as folder, \
+                        patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, log)):
+                    rc, output = telemetry['exercise'](Path(folder), 'starter', mode, export, ['1', '2'])
+                    self.assertEqual(rc == 0, log == vue + react)
+                    self.assertEqual('passed in' in output, rc == 0)
+
     def test_browser_writers_cannot_share_a_database_with_another_suite(self):
         first = 'FLINT_TEST_SECTIONS_REACT_POSTGRES_URL'
         for other in ('FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL', 'FLINT_TEST_GRID_POSTGRES_URL'):
@@ -93,15 +107,95 @@ class RunnerTest(unittest.TestCase):
         ports = set()
         base = {'FLINT_REACT_PORT': '1'}
         rows = [check_all.stage_env(base, name, Path('/work'), ports)
-                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-clean-consumer', 'test-packaged-ui')]
-        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 12)
-        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 4)
+                for name in ('check-browser-STANDARD', 'check-browser-POSTS', 'test-consumer-matrix')]
+        self.assertEqual(len({env[key] for env in rows for key in check_all.PORTS}), 9)
+        self.assertEqual(len({env['FLINT_CHECK_PROFILE'] for env in rows}), 3)
         self.assertEqual(rows[0]['FLINT_TEST_FIXTURE_BIN'], rows[1]['FLINT_TEST_FIXTURE_BIN'])
         self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[2])
-        self.assertNotIn('FLINT_TEST_FIXTURE_BIN', rows[3])
+        self.assertNotIn('FLINT_CONSUMER_INCLUDE_UI_FEATURES',
+                         check_all.matrix_environment({'FLINT_CONSUMER_INCLUDE_UI_FEATURES': '0'}))
         self.assertFalse(check_all.runnable('test-datagrid', ['test-panel-request']))
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
+
+    def test_sql_batch_keeps_short_jobs_for_the_database_and_consumer(self):
+        # Stagger completions so waiting for an exclusive job can drain all
+        # short tasks before the database and consumer stages can start.
+        _, _, plan = check_all.plan(sql=True, video=True)
+        short = {'test-health', 'test-browser-minimal', 'test-analytics', 'fmt-check', 'test-datagrid'}
+        selected = short | {'test', 'lint', 'test-integration-db', 'test-consumer-matrix'}
+        stages = [name for name in plan if name in selected]
+        ticks, overlaps = {}, set()
+
+        def launch(command, **kwargs):
+            name = command[-1]
+            ticks[name] = 2 if name in short else 3
+
+            def poll():
+                if ticks.keys() & short:
+                    overlaps.update(ticks.keys() & {'test-sql', 'test-consumer-matrix'})
+                ticks[name] -= 1
+                if not ticks[name]:
+                    del ticks[name]
+                    return 0
+
+            return Mock(poll=poll, returncode=0)
+
+        with tempfile.TemporaryDirectory() as tmp, patch('check_all.subprocess.Popen', launch), \
+                patch('check_all.stage_env', return_value={}), patch('check_all.time.sleep'), \
+                patch('sys.stdout', new=io.StringIO()):
+            report = dict(jobs=2, stages={})
+            self.assertTrue(check_all.run_batch(stages, {}, Path(tmp), report, 0, set()))
+        self.assertEqual(overlaps, {'test-sql', 'test-consumer-matrix'})
+
+    def test_serial_consumer_does_not_mask_nested_build_failure(self):
+        path = Path(__file__).resolve().parents[1] / 'examples/starter/web/test-clean-consumer.sh'
+        loop = path.read_text().split('\nclient_rc=0\n', 1)[1].split('if [ -n "${FLINT_MATRIX_RESULTS_FILE', 1)[0]
+        script = '''set -eu
+serial=1
+clients="react vue"
+client_rc=0
+check_types() { false; echo masked; }
+run_client() {
+    echo "$1"
+    if [ "$1" = react ]; then check_types; fi
+}
+''' + loop + '\nexit "$client_rc"\n'
+        result = subprocess.run(['sh', '-c', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), ['react', 'vue'])
+
+    def test_clean_failure_still_runs_packaged_ui_on_a_prepared_client(self):
+        source = (Path(__file__).resolve().parents[1] / 'examples/starter/web/test-clean-consumer.sh').read_text()
+        helpers = source[source.index('clean_failed()'):source.index('# Keep Go itself')]
+        composition = source[source.index('if [ -z "${1:-}" ]; then\n    echo'):source.index('# Pre-allocate')]
+        client = source[source.index('    if [ "$combined" = 1 ]; then\n        ( run_engine_cell'):
+                        source.index('    prepare_extensions\n    cp "$output/vite.config.ts"')]
+        script = '''set -eu
+combined=1
+client=react
+suite_arg=
+profile_prefix=mock
+output=fixture
+alloc_port() { echo 1234; }
+run_engine_cell() { test "$failure" != action; }
+wait_catalog() { test "$failure" != catalog; }
+npm() {
+    case "$*" in
+        *composition*) test "$failure" != composition ;;
+        *) echo checked-ui ;;
+    esac
+}
+''' + helpers + composition + 'run_client() {\n' + client + '\n}\nrun_client\n'
+        for serial in ('0', '1'):
+            for failure in ('action', 'composition', 'catalog'):
+                with self.subTest(serial=serial, failure=failure), tempfile.TemporaryDirectory() as folder:
+                    result = subprocess.run(['sh', '-c', script], text=True, capture_output=True,
+                                            env={'temporary': folder, 'serial': serial, 'failure': failure,
+                                                 'FLINT_CONSUMER_INCLUDE_UI_FEATURES': '1'})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.count('checked-ui'), 5)
+                    self.assertTrue((Path(folder) / 'clean-failed').exists())
 
     def test_full_matrices_own_browser_selection_even_for_make_overrides(self):
         env = dict(FLINT_TEST_SERIAL='1', FLINT_TEST_CLIENTS='vue', FLINT_TEST_DOCS='1',
@@ -167,12 +261,37 @@ test "$2" != "$FAIL_TARGET"
             env['FAIL_TARGET'] = 'check-browser-POSTS'
             self.assertNotEqual(subprocess.run(run, env=env, capture_output=True).returncode, 0)
             calls = (root / 'make.calls').read_text().splitlines()
-            self.assertCountEqual(calls, preflight + build + stages)
+            paired = {'test': 'check-local-matrix', 'test-integration-db': 'test-sql'}
+            self.assertCountEqual(calls, preflight + build + [paired.get(n, n) for n in stages])
             self.assertEqual(calls[len(preflight)], 'check-starter')
             report = json.loads((root / 'check-all-timings.json').read_text())
             self.assertEqual(report['stages']['check-browser-POSTS']['status'], 'fail')
             self.assertEqual(report['stages']['check-browser-VIDEO']['status'], 'pass')
             self.assertEqual(report['stages']['test-ui']['status'], 'pass')
+
+    def test_sql_companion_requires_ordinary_stage_and_propagates_both_failures(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            for names, fail, expected in (
+                    (['test-integration-db'], 'test-integration-db', ['test-integration-db']),
+                    (['test'], 'test', ['test']),
+                    (['test', 'test-integration-db'], 'check-local-matrix', ['check-local-matrix', 'test-sql']),
+                    (['test-integration-db', 'test'], 'test-sql', ['test-sql', 'check-local-matrix'])):
+                calls = []
+
+                def start(cmd, **kwargs):
+                    calls.append(cmd[-1])
+                    rc = int(cmd[-1] == fail)
+                    return Mock(returncode=rc, **{'poll.return_value': rc})
+
+                for jobs in (1, 4):
+                    calls.clear()
+                    report = {'jobs': jobs, 'stages': {}}
+                    with self.subTest(fail=fail, jobs=jobs), patch('subprocess.Popen', side_effect=start), \
+                            patch('sys.stdout', new_callable=io.StringIO):
+                        self.assertFalse(check_all.run_batch(names, {}, work, report, 0, set()))
+                        self.assertEqual(calls, expected)
+                        self.assertCountEqual(report['stages'], names)
 
     def test_go_suites_reject_ambient_test_filters(self):
         for flags in ('-run=TestSmoke', '--skip=.', '-short', '-tags=flintfast', '-test.list=.*', '-exec=/bin/true', '-c', '-n', '--n=true'):
@@ -312,6 +431,127 @@ test "$2" != "$FAIL_TARGET"
         self.assertEqual(len(shared_cmds), 2)
         for cmd in shared_cmds:
             self.assertIn('-p=1', cmd)
+
+    def test_direct_local_matrix_cannot_inherit_external_fixtures(self):
+        with patch.object(sys, 'argv', ['go_modules.py', 'test-local-matrix']), \
+                patch.dict(os.environ, FLINT_TEST_REDIS_SOCKET='host', FLINT_TEST_MYSQL_URL='host',
+                           FLINT_TEST_ADMIN_POSTGRES_URL='host', FLINT_TEST_SERIAL='1'), \
+                patch('go_modules.ensure_unfiltered'), patch('go_modules.cmd_test', return_value=0) as run:
+            self.assertEqual(go_modules.main(), 0)
+            env, workers = run.call_args.args
+            self.assertEqual(workers, 1)
+            self.assertEqual({k for k in env if k.startswith('FLINT_TEST_')}, {'FLINT_TEST_SERIAL'})
+
+    def test_sql_inventory_requires_each_dialect_and_every_package(self):
+        local, external = go_modules.sql_matrix()
+        results = dict.fromkeys(local, 'pass')
+        results.update({(pkg, ''): 'pass' for pkg, _ in external})
+        results.update(dict.fromkeys(external, 'skip'))
+        results[CORE, 'TestRedisProfile'] = 'skip'
+        go_modules.check_local_cases(results)
+        pkg = CORE + '/datagrid/laravel'
+        table = 'TestModelSourceScopesBeforeFilteringAndPaging'
+        for suffix in ('sqlite', 'mysql', 'postgres'):
+            incomplete = results.copy()
+            del incomplete[pkg, table + '/' + suffix]
+            with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, suffix):
+                go_modules.check_local_cases(incomplete)
+        with self.assertRaisesRegex(ValueError, 'datagrid/laravel'):
+            go_modules.check_local_cases({k: v for k, v in results.items() if k[0] != pkg})
+        results[pkg, 'TestUnclassified'] = 'skip'
+        with self.assertRaisesRegex(ValueError, 'TestUnclassified'):
+            go_modules.check_local_cases(results)
+
+    def test_sql_selector_preserves_complete_paths_and_escapes_regexp(self):
+        cases = [(CORE, 'TestGallery/business/mysql'), (CORE, 'TestGallery/business/postgres'),
+                 (CORE, 'TestMySQL'), (CORE, 'TestSQL/a.b+x')]
+        self.assertEqual(go_modules.sql_selector(cases),
+                         r'-run=^TestGallery$/^business$/^mysql$|^TestGallery$/^business$/^postgres$|^TestMySQL$|^TestSQL$/^a\.b\+x$')
+        local, external = go_modules.sql_matrix()
+        pkg = CORE + '/e2etest'
+        self.assertIn((pkg, 'TestQueuedBusinessImport/SQLITE'), local)
+        self.assertEqual(external[pkg, 'TestAdministratorDirectoryDatabases/mysql'], [])
+        self.assertEqual(external[pkg, 'TestQueuedBusinessImport/SQLITE_POSTGRES'],
+                         ['FLINT_TEST_IMPORT_MIXED_POSTGRES_URL'])
+
+    @staticmethod
+    def go_events(pkg, name, result='pass'):
+        return '\n'.join(json.dumps(dict(Package=pkg, Test=t, Action=a))
+                         for t, a in [('', 'start'), (name, 'run'), (name, result), ('', 'pass')])
+
+    def test_incomplete_skipped_failed_and_cached_sql_results_fail(self):
+        name = 'TestTable/mysql'
+        good = self.go_events(CORE, name)
+        cached = json.dumps(dict(Package=CORE, Action='output', Output='ok  pkg (cached)'))
+        for bad in ['', good.rsplit('\n', 1)[0], self.go_events(CORE, 'TestTable'),
+                    self.go_events(CORE, name, 'skip'), self.go_events(CORE, name, 'fail'),
+                    self.go_events(CORE + '/different', name), good + '\n' + cached,
+                    good + '\n' + self.go_events(CORE + '/different', name)]:
+            with self.subTest(bad=bad), patch('go_modules.run_step', return_value=(0, bad)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
+                self.assertNotEqual(rc, 0)
+
+    def test_sql_repeated_runs_require_consistent_complete_events(self):
+        name = 'TestTable/mysql'
+        start, run, passed, end = self.go_events(CORE, name).splitlines()
+        skipped = self.go_events(CORE, name, 'skip').splitlines()[2]
+        for events, success in (
+                ([start, run, passed, run, passed, end], True),
+                ([start, run, skipped, run, passed, end], False),
+                ([start, run, passed, run, end], False),
+                ([start, run, run, passed, end], False),
+                ([start, run, passed, passed, end], False),
+                ([start, run, passed, end, start], False),
+                ([start, run, end, passed], False),
+                ([start, passed, run, end], False)):
+            output = '\n'.join(events)
+            with self.subTest(events=events), patch('go_modules.run_step', return_value=(0, output)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
+                self.assertEqual(rc == 0, success)
+
+    def test_optional_sql_skip_only_for_its_own_missing_service(self):
+        pkg, name = CORE + '/integrations/locks', 'TestLaravelRedisCoordinatesApplications'
+        cases = {(pkg, name): ['FLINT_TEST_LOCKS_REDIS_URL']}
+        for result, env, success in (
+                (self.go_events(pkg, name, 'skip'), {}, True),
+                (self.go_events(pkg, name, 'skip'), {'FLINT_TEST_LOCKS_REDIS_URL': 'set'}, False),
+                (self.go_events(pkg, 'TestOther', 'skip'), {}, False),
+                (self.go_events(pkg, name, 'fail'), {}, False)):
+            with self.subTest(env=env, success=success), patch('go_modules.run_step', return_value=(0, result)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [pkg], cases, env)
+                self.assertEqual(rc == 0, success)
+
+    def test_paired_sql_only_runs_selected_packages_and_serializes_shared_databases(self):
+        shared, auth = go_modules.SHARED_DB_PACKAGES[0], CORE + '/integrations/authhub'
+        cases = {(shared, 'TestMySQL'): [], (CORE + '/otp', 'TestCode/postgres'): [], (auth, 'TestAuth/mysql'): []}
+        with patch('go_modules.sql_matrix', return_value=(set(), cases)), patch('sys.stdout', new_callable=io.StringIO):
+            for workers in (1, 2):
+                commands = []
+
+                def run(cmd, *_):
+                    commands.append(cmd)
+                    self.assertIn('-count=1', cmd)
+                    selected = [(pkg, name) for pkg, name in cases if pkg in cmd]
+                    self.assertIn(go_modules.sql_selector(selected), cmd)
+                    return 0, '\n'.join(self.go_events(*case) for case in selected)
+
+                with self.subTest(workers=workers), patch('go_modules.run_step', side_effect=run):
+                    self.assertEqual(go_modules.cmd_test_integration_db({}, workers, paired=True), 0)
+                    shared_commands = [cmd for cmd in commands if shared in cmd or auth in cmd]
+                    self.assertEqual(len(shared_commands), 2)
+                    self.assertIn(shared, shared_commands[0])
+                    self.assertIn(auth, shared_commands[1])
+                    self.assertTrue(all('-p=1' in cmd for cmd in shared_commands))
+                    self.assertEqual(len(commands), 2 if workers == 1 else 3)
+
+    def test_standalone_sql_never_filters(self):
+        for workers in (1, 2):
+            commands = []
+            with self.subTest(workers=workers), patch('go_modules.root_package_split', return_value=(['s'], ['d'])), \
+                    patch('go_modules.run_step', side_effect=lambda c, *_: (commands.append(c) or 0, '')):
+                self.assertEqual(go_modules.cmd_test_integration_db({}, workers), 0)
+                self.assertEqual({c[2] if c[1] == '-C' else '.' for c in commands}, set(go_modules.TEST_MODULES))
+                self.assertFalse(any(arg.startswith(('-skip', '-run')) for c in commands for arg in c))
 
     def test_selected_modules_preserves_canonical_order_and_rejects_invalid(self):
         self.assertEqual(go_modules.selected_modules({}), go_modules.CHECK_MODULES)

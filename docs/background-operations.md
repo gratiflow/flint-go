@@ -718,7 +718,7 @@ after the baseline.
 | `integrations/gouploads`, `integrations/mediaresizer` | storage, schema, HTTP services | Resumable spool and processor remain optional. Check resource and field again at completion | integrations/gouploads/module_test.go, integrations/mediaresizer/processor_test.go, make test-starter-video |
 | `realtime`, `internal/modules/adminauth/realtime.go` | broadcast, routing | Recheck the session and linked identity outside the page handler (4–5) | e2etest/admin_realtime_test.go, e2etest/admin_social_test.go, e2etest/realtime_access_test.go |
 | `inspector`, `telemetry`, `locks`, `internal/featuregate` | db, queue, Redis, feature | Keep redaction, optional tracing, lease ownership and rollout policy | e2etest/inspector_test.go, telemetry, locks, e2etest/feature_flags_test.go |
-| `internal/commands`, `internal/modules/adminauth/bootstrap.go` | console, migrations | Host verifies explicit bootstrap targets. Independent creation records the active requirement (4) | panel_commands_test.go, e2etest/admin_bootstrap_test.go, internal/rbacsql/admin_setup_test.go, make test-first-login |
+| `internal/commands`, `internal/modules/adminauth/bootstrap.go` | console, migrations | Host verifies explicit bootstrap targets. Independent creation records the active requirement (4) | panel_commands_test.go, e2etest/admin_bootstrap_test.go, internal/rbacsql/admin_setup_sql_integration_test.go, make test-first-login |
 
 #### Upgrade order and state transitions
 

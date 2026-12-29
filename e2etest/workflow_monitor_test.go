@@ -3,15 +3,12 @@ package e2etest_test
 import (
 	"context"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 	"go.laravel.com/workflow"
@@ -31,36 +28,6 @@ const (
 	privateRunID    = workflow.RunID("12345678-1111-1111-1111-123456abc003")
 	sensitive       = "secret_key_do_not_render"
 )
-
-func TestWorkflowMonitorHTTP(t *testing.T) {
-	t.Parallel()
-	for _, fixture := range []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{name: "SQLite"},
-		{"PostgreSQL", "FLINT_TEST_WORKFLOW_MONITOR_POSTGRES_URL", postgres.Driver},
-		{"MySQL", "FLINT_TEST_WORKFLOW_MONITOR_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(fixture.name, func(t *testing.T) {
-			t.Parallel()
-			dsn := os.Getenv(fixture.env)
-			if fixture.env != "" && dsn == "" {
-				t.Skip("set " + fixture.env + " to a dedicated disposable database")
-			}
-			variants := []flint.Client{flint.React, flint.Vue}
-			if dsn != "" {
-				variants = variants[:1]
-			}
-			for _, variant := range variants {
-				t.Run(string(variant), func(t *testing.T) {
-					t.Parallel()
-					workflowMonitorHTTP(t, variant, fixture.driver, dsn)
-				})
-			}
-		})
-	}
-}
 
 func workflowMonitorAccess() flint.Module {
 	snapshot := access.Snapshot{Generation: 1}

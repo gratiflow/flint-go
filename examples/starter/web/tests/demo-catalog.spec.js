@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { checkStockClient, signIn } from './support.js';
+import { checkStockClient, openPanelPage, signIn } from './support.js';
 
 test('shows native relationships from the local demo catalog', async ({ page }, { project }) => {
   await signIn(page);
@@ -39,8 +39,7 @@ test('shows native relationships from the local demo catalog', async ({ page }, 
 test('searches related values and combines exact relation filters', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await signIn(page);
-  await page.goto('/admin/demo-products');
+  await openPanelPage(page, '/admin/demo-products');
   const search = page.getByRole('searchbox', { name: 'Search' });
   await expect(search).toBeVisible();
   const colors = await search.evaluate(input => {
@@ -140,8 +139,7 @@ test('searches related values and combines exact relation filters', async ({ pag
 });
 
 test('a new search supersedes an interrupted clear without restoring stale results', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/demo-products?filter.search=Notebook');
+  await openPanelPage(page, '/admin/demo-products?filter.search=Notebook');
   const status = page.locator('.flint-list .datagrid-empty[role="status"]');
   await expect(status).toHaveText('No results for this search.');
   const release = Promise.withResolvers();

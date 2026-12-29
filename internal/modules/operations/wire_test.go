@@ -9,6 +9,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/importing"
 	"github.com/gratiflow/flint-go/internal/modules/operations"
 	"github.com/gratiflow/flint-go/internal/panel"
+	publicops "github.com/gratiflow/flint-go/operations"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -36,19 +37,48 @@ func TestPersistedOperationHash(t *testing.T) {
 }
 
 func TestUnavailableImportValidationOrder(t *testing.T) {
-	for _, unavailable := range []error{panel.ErrPanelNotRegistered, panel.ErrOperationUnavailable} {
-		svc := operations.Unavailable(func(context.Context) bool { return errors.Is(unavailable, panel.ErrOperationUnavailable) })
-		_, err := svc.QueueImportPreview(t.Context(), "posts", operations.QueueImportPreviewRequest{})
-		if !errors.Is(err, resource.ErrInvalidQuery) {
-			t.Fatalf("invalid preview: %v", err)
+	lookups := 0
+	checkApp := func(registered bool) func(context.Context) bool {
+		return func(context.Context) bool {
+			lookups++
+			return registered
 		}
-		_, err = svc.QueueImportApply(t.Context(), "id", operations.QueueImportApplyRequest{})
-		if !errors.Is(err, importing.ErrInvalid) {
-			t.Fatalf("unconfirmed import: %v", err)
-		}
-		req := operations.QueueImportApplyRequest{IdempotencyKey: "retry", Confirmed: true}
-		if _, err := svc.QueueImportApply(t.Context(), "id", req); !errors.Is(err, unavailable) {
-			t.Fatalf("valid import: %v, want %v", err, unavailable)
-		}
+	}
+	foreign := checkApp(false)
+	_, enabled, err := operations.Bind(operations.Module(operations.Config{}), operations.Host{
+		HasAuthPolicy: func() bool { return true },
+		CheckApp:      foreign,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		service *operations.Service
+		want    error
+	}{
+		{"enabled/foreign", enabled, panel.ErrPanelNotRegistered},
+		{"disabled/foreign", operations.Unavailable(foreign), panel.ErrPanelNotRegistered},
+		{"disabled/registered", operations.Unavailable(checkApp(true)), panel.ErrOperationUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := lookups
+			svc := operations.NewFacadeService(func() *operations.Service { return tc.service })
+			_, err := svc.QueueImportPreview(t.Context(), "posts", publicops.QueueImportPreviewRequest{})
+			if !errors.Is(err, resource.ErrInvalidQuery) {
+				t.Fatalf("invalid preview: %v", err)
+			}
+			_, err = svc.QueueImportApply(t.Context(), "id", publicops.QueueImportApplyRequest{})
+			if !errors.Is(err, importing.ErrInvalid) || !errors.Is(err, publicops.ErrInvalidImport) {
+				t.Fatalf("unconfirmed import: %v", err)
+			}
+			if lookups != before {
+				t.Fatal("invalid request reached application lookup")
+			}
+			req := publicops.QueueImportApplyRequest{IdempotencyKey: "retry", Confirmed: true}
+			if _, err := svc.QueueImportApply(t.Context(), "id", req); !errors.Is(err, tc.want) {
+				t.Fatalf("valid import: %v, want %v", err, tc.want)
+			}
+		})
 	}
 }

@@ -33,6 +33,8 @@ REQUIRED_PACKAGES = sorted(set(ARCHIVES) | {MODULE + '/' + path for path in (
 TOKEN_UPGRADE = 'PASS Starter kept the original Laravel token and revoked it after upgrade'
 MODULES = ('.', 'examples/starter', *ADAPTER_DIRS)
 CHECK_STAGES = tuple(name for batch in plan(sql=True, video=True) for name in batch)
+CONSUMER_STAGE = 'test-consumer-matrix'
+CONSUMER_GROUPS = ('test-clean-consumer', 'test-packaged-ui')
 # Go uses e.g. v1.0.0-rc.1.0.<timestamp>-<hash> for commits after a pre-release.
 VERSION = r'v\d+\.\d+\.\d+(?:-rc\.\d+|-(?:(?:rc\.\d+\.)?0\.)?\d{14}-[a-f0-9]{12})?'
 OPTIONAL = json.loads((Path(__file__).resolve().parents[1] / 'testdata/release/optional.json').read_text())
@@ -126,6 +128,18 @@ MARKED_PROFILES = {
 }
 
 
+# Each listed configuration runs once per client, with at least this many cases.
+CONSUMER_SPECS = {
+    'test-clean-consumer': {'action-forms': 5, 'module-composition': 5, 'accounts': 2,
+                            'catalog shop true': 2, 'catalog warehouse true': 2, 'catalog shop false': 1},
+    'test-packaged-ui': {'batch-edit': 5, 'staff-profiles': 1, 'tree-picker': 1,
+                         'gallery': 1, 'custom-pages': 2},
+    'composition': {'module-composition': 2},
+    'sdk': {'admin': 1},
+    'guest-mfa': {'accounts': 1},
+}
+
+
 def profile_inventory():
     """Expected number of runs per project for every Playwright profile."""
     both = dict.fromkeys(CLIENTS, 1)
@@ -137,12 +151,13 @@ def profile_inventory():
         inventory.update(dict.fromkeys(profiles, both))
     inventory['check-browser-TELEMETRY'] = dict.fromkeys(CLIENTS, 4)
     inventory['test-browser-minimal'] = dict.fromkeys((*CLIENTS, 'react-bare', 'vue-bare'), 1)
-    for profile, runs in (('sdk', 1), ('guest-mfa', 1), ('test-clean-consumer', 6), ('test-packaged-ui', 5)):
-        inventory[profile] = dict.fromkeys(('custom-react', 'custom-vue'), runs)
+    for profile, specs in CONSUMER_SPECS.items():
+        clients = CLIENTS if profile == 'composition' else ('custom-react', 'custom-vue')
+        inventory[profile] = dict.fromkeys(clients, len(specs))
     return inventory
 
 
-def verify_profiles(data):
+def verify_profiles(data, legacy=False):
     profiles = data.get('profiles')
     inventory = profile_inventory()
     require(isinstance(profiles, dict) and profiles.keys() == inventory.keys(), 'Incomplete browser profiles')
@@ -154,14 +169,18 @@ def verify_profiles(data):
             counts = actual[project]
             require(isinstance(counts, list) and len(counts) == runs
                     and all(type(n) is int and n > 0 for n in counts), 'Incomplete browser runs ' + name)
+            if not legacy and name in CONSUMER_SPECS:
+                minimum = sorted(CONSUMER_SPECS[name].values())
+                require(all(n >= floor for n, floor in zip(sorted(counts), minimum)),
+                        'Incomplete consumer counts ' + name)
             total += sum(counts)
     require(total == data['passed'], 'Inconsistent browser totals')
 
 
-def verify_browser_evidence(data):
+def verify_browser_evidence(data, legacy=False):
     require(isinstance(data, dict) and type(data.get('passed')) is int and data['passed'] >= 411,
             'Missing browser suite')
-    verify_profiles(data)
+    verify_profiles(data, legacy)
     require(data.get('required') == required_cases(), 'Incomplete required browser evidence')
     expected = alternatives()
     require(data.get('alternatePasses') == list(expected.values()), 'Missing alternative browser profile')
@@ -198,11 +217,50 @@ def stage_logs(log):
     return stages
 
 
+def consumer_groups(log):
+    """Separate the two UI blocks before counting any browser evidence."""
+    clean, packaged = [], {}
+    active = None
+    for line in log.splitlines(keepends=True):
+        if line.startswith('Flint packaged UI '):
+            match = re.fullmatch(r'Flint packaged UI (begin|end) (react|vue)', line.rstrip())
+            require(match, 'Invalid packaged UI boundary')
+            action, client = match.groups()
+            if action == 'begin':
+                require(active is None and client not in packaged, 'Duplicate packaged UI group')
+                active = client
+                packaged[client] = []
+            else:
+                require(active == client, 'Unmatched packaged UI group')
+                active = None
+        else:
+            (clean if active is None else packaged[active]).append(line)
+    require(active is None and set(packaged) == set(CLIENTS), 'Missing packaged UI group')
+    for client, lines in packaged.items():
+        require({project for project, _, _ in passed_cases(''.join(lines))} == {'custom-' + client},
+                'Wrong packaged UI client ' + client)
+    return {'test-clean-consumer': ''.join(clean),
+            'test-packaged-ui': ''.join(line for client in CLIENTS for line in packaged[client])}
+
+
+def verify_consumer_runs(stage, runs):
+    expected = {(profile, client if profile == 'composition' else 'custom-' + client, spec): count
+                for profile in (stage, *MARKED_PROFILES.get(stage, ())) for client in CLIENTS
+                for spec, count in CONSUMER_SPECS[profile].items()}
+    require(runs.keys() == expected.keys(), 'Missing or unexpected specs in ' + stage)
+    for key, minimum in expected.items():
+        require(runs[key] >= minimum, 'Incomplete consumer runs for ' + '/'.join(key))
+
+
 def profile_runs(stages):
     passed, skipped, profiles = Counter(), [], {}
+    if CONSUMER_STAGE in stages:
+        stages = stages.copy()
+        stages.update(consumer_groups(stages.pop(CONSUMER_STAGE)))
     for stage, text in stages.items():
         # A marker applies only to the immediately following Playwright run.
         profile = None
+        runs = {}
         for block in re.split(r'(?=^Browser profile |^Running \d+ tests? using )', text, flags=re.M):
             if block.startswith('Browser profile '):
                 marker = block.splitlines()[0].removeprefix('Browser profile ')
@@ -222,11 +280,29 @@ def profile_runs(stages):
                         'Incomplete browser profile')
                 cases = successes + omissions
                 require(len(cases) == len(set(cases)), 'Duplicate case within browser run')
+                if stage in CONSUMER_GROUPS:
+                    projects = {p for p, _, _ in successes}
+                    require(not omissions and len({spec for _, spec, _ in successes}) == 1
+                            and (projects == set(CLIENTS) if source == 'composition' else len(projects) == 1),
+                            'Unexpected browser run in ' + stage)
+                    spec = successes[0][1]
+                    if spec == 'catalog-package':
+                        identities = re.findall(r'^Flint (catalog (?:shop|warehouse) (?:true|false))$', block, re.M)
+                        require(len(identities) == 1, 'Missing or duplicate Catalog identity')
+                        spec = identities[0]
+                        require(any('without hints' in title for _, _, title in successes)
+                                == (spec == 'catalog shop false'), 'Wrong Catalog configuration')
+                    for project, count in Counter(p for p, _, _ in successes).items():
+                        key = source, project, spec
+                        require(key not in runs, 'Duplicate browser run in ' + stage)
+                        runs[key] = count
                 for project, count in Counter(case[0] for case in successes).items():
                     profiles.setdefault(source, {}).setdefault(project, []).append(count)
                 passed.update((source, *case) for case in successes)
                 skipped.extend((' '.join(case), source) for case in omissions)
         require(profile is None, 'Missing browser profile run')
+        if stage in CONSUMER_GROUPS:
+            verify_consumer_runs(stage, runs)
     return passed, sorted(skipped), profiles
 
 
@@ -360,13 +436,17 @@ def host_sign_in(log):
     return dict(staffPolicy=True, passwordReset=True, verification=True, socialPolicy=True, socialBrowser=cases)
 
 
-def stage_timings(data):
+def stage_timings(data, *, saved=False):
     """Keep only finite measurements and known targets, never commands or logs."""
     require(isinstance(data, dict), 'Missing check-all timings')
     jobs, elapsed, stages = data.get('jobs'), data.get('seconds'), data.get('stages')
     require(type(jobs) is int and 1 <= jobs <= 8 and type(elapsed) in (int, float)
             and math.isfinite(elapsed) and elapsed > 0, 'Invalid check-all timing')
-    require(isinstance(stages, dict) and Counter(stages.keys()) == Counter(CHECK_STAGES),
+    inventories = [set(CHECK_STAGES)]
+    if saved:
+        # Reports already issued with two physical stages retain both timings.
+        inventories.append((set(CHECK_STAGES) - {CONSUMER_STAGE}) | set(CONSUMER_GROUPS))
+    require(isinstance(stages, dict) and set(stages) in inventories,
             'Incomplete check-all stages')
     safe = {}
     for name, row in stages.items():
@@ -394,7 +474,10 @@ def publication_cases(stages):
 def verify_full_browser(result):
     require(isinstance(result, dict) and type(result.get('uiPassed')) is int and result['uiPassed'] >= MIN_FULL_UI,
             'Incomplete UI suite')
-    verify_browser_evidence(result.get('browser'))
+    timings = result.get('timings')
+    stages = timings.get('stages') if isinstance(timings, dict) else None
+    legacy = isinstance(stages, dict) and all(name in stages for name in CONSUMER_GROUPS) and CONSUMER_STAGE not in stages
+    verify_browser_evidence(result.get('browser'), legacy)
     require(result.get('publications') == PUBLICATION_CASES, 'Incomplete publication browser evidence')
     require(result.get('orders') == list(CLIENTS), 'Incomplete TestOrders browser evidence')
     require(result.get('videoRestarts') == VIDEO_CASES and result.get('analytics') == ANALYTICS
@@ -428,7 +511,7 @@ def verify_full_browser(result):
 def verify_matrix(result):
     verify_full_browser(result)
     require(result.get('modules') == list(MODULES), 'Missing Go modules')
-    require(stage_timings(result.get('timings')) == result['timings'], 'Unexpected check-all timings')
+    require(stage_timings(result.get('timings'), saved=True) == result['timings'], 'Unexpected check-all timings')
 
 
 def full(log, timings):
@@ -441,7 +524,7 @@ def full(log, timings):
         package = MODULE if module == '.' else MODULE + '/' + module
         require(re.search(r'^ok\s+' + re.escape(package) + r'\s', log, re.M), 'Missing Go module')
     require(re.search(r'^ok\s+example\.test/flint-upload-consumer\s', log, re.M), 'Missing clean consumer')
-    consumer = stages.get('test-clean-consumer', '')
+    consumer = consumer_groups(stages[CONSUMER_STAGE])['test-clean-consumer']
     actions = passed_cases(consumer)
     for client in CLIENTS:
         require(client + ': standalone DataGrid passed' in log, 'Missing DataGrid')

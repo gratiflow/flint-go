@@ -66,10 +66,6 @@ func mapping(t *testing.T, report laravelmodel.FieldMap, key string) laravelmode
 	return laravelmodel.FieldMapping{}
 }
 
-func TestFieldMapWriters(t *testing.T) {
-	resourceDatabases(t, checkFieldWriters)
-}
-
 func TestFieldMapRelationColumns(t *testing.T) {
 	t.Parallel()
 	type location struct {

@@ -469,6 +469,14 @@ check-go-sql-fixtures: check-datagrid-sql-fixtures
 	  done; \
 	  test "$$missing" -eq 0
 
+# Both halves also run independently. test-integration-db retains the full suite.
+.PHONY: check-local-matrix test-sql
+check-local-matrix:
+	GO="$(GO)" python3 -B scripts/go_modules.py test-local-matrix
+
+test-sql: check-go-sql-fixtures
+	GO="$(GO)" python3 -B scripts/go_modules.py test-sql
+
 test-integration-db: check-go-sql-fixtures
 	GO="$(GO)" python3 -B scripts/go_modules.py test-integration-db
 
@@ -534,11 +542,13 @@ test-dokploy-mcp:
 test-backoffice:
 	sh scripts/test-backoffice.sh
 
-.PHONY: test-clean-consumer test-packaged-ui test-upload-consumer
+.PHONY: test-clean-consumer test-packaged-ui test-consumer-matrix test-upload-consumer
 test-consumer: test-backoffice
-	$(MAKE) test-clean-consumer
-	$(MAKE) test-packaged-ui
+	$(MAKE) test-consumer-matrix
 	$(MAKE) test-upload-consumer
+
+test-consumer-matrix:
+	python3 -B scripts/consumer_matrix.py
 
 test-clean-consumer:
 	cd examples/starter && sh web/test-clean-consumer.sh

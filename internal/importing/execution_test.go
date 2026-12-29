@@ -15,8 +15,6 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/schema"
@@ -126,25 +124,6 @@ func (a approvedImport) apply(ctx context.Context, attempt int, beforeCommit fun
 		}
 		return nil
 	})
-}
-
-func TestExecutionRecovery(t *testing.T) {
-	for _, backend := range []struct {
-		name, variable string
-		driver         db.Driver
-	}{
-		{"sqlite", "", sqlite.Driver},
-		{"postgres", "FLINT_TEST_IMPORT_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_IMPORT_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(backend.name, func(t *testing.T) {
-			app, ctx := executionDatabase(t, backend.driver, backend.variable)
-			testExecutionFences(t, ctx)
-			testConcurrentClose(t, ctx, nil)
-			testConcurrentClose(t, ctx, errors.New("abort before commit"))
-			testExecutionRetention(t, ctx, app)
-		})
-	}
 }
 
 func testExecutionFences(t *testing.T, ctx context.Context) {

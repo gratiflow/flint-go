@@ -142,21 +142,58 @@ test('row progress cannot confirm an import and reconciliation never opens a sta
   assert.equal(operationView({ ...applying, kind: 'export' }, 'en').status, 'Running')
 })
 
+test('a reconciling import polls until the report is published even if the active count is stale', async t => {
+  const tab = Object.assign(new EventTarget(), { hidden: false, querySelector: () => null })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: tab })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const applying: Operation = { ...operation, kind: 'import.apply', status: 'running', code: 'reconciling',
+    processed: 250, total: 250, reportUrl: '/report' }
+  const published: Operation = { ...applying, code: undefined, status: 'ready', rows: 250 }
+  const page = { ...center, active: 0, items: [] }
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    requests.push(init.method + ' ' + url)
+    return Response.json({ ...page, items: [requests.length === 1 ? applying : published] })
+  })
+  const controller = createOperations(page, page)
+  const stop = controller.start()
+  t.after(() => {
+    stop()
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  const view = () => operationView(controller.getState().page.items[0], 'ru')
+  controller.refresh()
+  await setImmediate()
+  assert.equal(view().status, 'Проверяем результат импорта')
+  assert.equal(view().canOpen, false)
+  assert.deepEqual(requests, ['GET /panel/operations?list=1'])
+  t.mock.timers.tick(2500)
+  await setImmediate()
+  assert.equal(view().status, 'Готово')
+  assert.equal(view().canOpen, true)
+  t.mock.timers.tick(30_000)
+  assert.deepEqual(requests, ['GET /panel/operations?list=1', 'GET /panel/operations?list=1'])
+})
+
 test('a missing or expired import report preserves the committed outcome without exposing an action or deadline', () => {
   const report: Operation = { ...operation, kind: 'import.apply', status: 'ready',
     expiresAt: '2026-12-14T12:00:00Z', reportUrl: '/report' }
   assert.equal(operationView(report, 'en').canOpen, true)
   assert.equal(operationView(preview, 'en').canOpen, true)
-  const lost = operationView({ ...report, code: 'applied_report_unavailable' }, 'en')
-  const expired = operationView({ ...report, status: 'expired', code: 'applied_report_expired' }, 'ru')
-  assert.equal(lost.status, 'Import applied')
-  assert.equal(lost.reason, 'The report is unavailable.')
-  assert.equal(expired.status, 'Импорт применён')
-  assert.equal(expired.reason, 'Срок хранения отчёта истёк.')
-  for (const row of [lost, expired]) {
-    assert.equal(row.tone, 'success')
-    assert.equal(row.canOpen, false)
-    assert.ok(!row.expires)
+  for (const [language, status, missing, expired] of [
+    ['en', 'Import applied', 'The report is unavailable.', 'The report has expired.'],
+    ['ru', 'Импорт применён', 'Отчёт недоступен.', 'Срок хранения отчёта истёк.'],
+  ] as const) {
+    const lost = operationView({ ...report, code: 'applied_report_unavailable' }, language)
+    const past = operationView({ ...report, status: 'expired', code: 'applied_report_expired' }, language)
+    assert.equal(lost.reason, missing)
+    assert.equal(past.reason, expired)
+    for (const row of [lost, past]) {
+      assert.equal(row.status, status)
+      assert.equal(row.tone, 'success')
+      assert.equal(row.canOpen, false)
+      assert.ok(!row.expires)
+    }
   }
   // A code alone cannot turn an unrelated or unsuccessful operation into a successful import.
   assert.equal(operationView({ ...report, status: 'expired' }, 'en').status, 'Expired')

@@ -1,22 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
-import { field, signInDirectory } from './support.js';
+import { directoryOwnerSession, field } from './support.js';
 
 test.use({ locale: 'en-US', reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
-// Exercise sign-in once per worker. Replaying it for every editor test
-// exhausts the login throttle when the slug suite uses the same server.
-let ownerCookies;
-test.beforeEach(async ({ page }) => {
-  if (!ownerCookies) {
-    await signInDirectory(page);
-    ownerCookies = await page.context().cookies();
-    return;
-  }
-  await page.context().addCookies(ownerCookies);
-  await page.goto('/panel');
-  await expect(page).toHaveURL(/\/panel$/);
-});
+test.beforeEach(directoryOwnerSession());
 
 const orders = '/panel/demo-orders';
 const products = '/panel/demo-products';
@@ -28,8 +16,12 @@ const quantity = page => page.locator('tr.flint-repeat-row').first().getByLabel(
 
 async function edit(page, resource, name) {
   await page.goto(resource);
+  return openEditor(page, name);
+}
+
+async function openEditor(page, name, label = 'Edit') {
   const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) });
-  const link = row.getByRole('link', { name: 'Edit', exact: true });
+  const link = row.getByRole('link', { name: label, exact: true });
   const url = await link.getAttribute('href');
   await link.click();
   await expect(page.locator('[data-section-key]').first()).toBeVisible();
@@ -485,9 +477,10 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
   }
   await commit(page, 'service', () => star(page, 'service', 2).click());
   await commit(page, 'service', () => star(page, 'service', 3).click());
+  await star(page, 'review', 1).click();
+  await button(confirm(page, 1), 'Cancel').click();
+  await expect(star(page, 'review', 1)).toHaveAttribute('aria-checked', 'false');
   for (const key of ['review', 'follow_up']) {
-    await star(page, key, 1).click();
-    await button(confirm(page, 1), 'Cancel').click();
     await star(page, key, 5).click();
     await commit(page, key, () => button(confirm(page, 5), 'Confirm rating').click());
   }
@@ -616,7 +609,7 @@ test('independent section drawer switches between Close and Cancel without losin
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(orders);
 
-  await edit(page, orders, 'Northwind Works');
+  await openEditor(page, 'Northwind Works');
   await expect(field(page, 'Address')).toHaveValue('70 Harbor Lane');
 
   // Editing Billing dirties the main draft, switching the footer link back
@@ -632,7 +625,7 @@ test('independent section drawer switches between Close and Cancel without losin
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(orders);
 
-  await edit(page, orders, 'Northwind Works');
+  await openEditor(page, 'Northwind Works');
   await expect(field(page, 'Address')).toHaveValue('70 Harbor Lane');
   await expect(field(page, 'Billing address')).toHaveValue(billingInitial);
   await page.getByRole('link', { name: 'Close', exact: true }).click();
@@ -643,12 +636,7 @@ test('independent section drawer switches between Close and Cancel without losin
   await button(page, 'Русский').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
   try {
-    const reopenRu = async () => {
-      await page.goto(orders);
-      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Northwind Works', exact: true }) });
-      await row.getByRole('link', { name: 'Изменить', exact: true }).click();
-      await expect(drawer).toBeVisible();
-    };
+    const reopenRu = () => openEditor(page, 'Northwind Works', 'Изменить');
 
     await reopenRu();
     await expect(button(drawer, 'Сохранить все изменения')).toBeVisible();
@@ -660,6 +648,7 @@ test('independent section drawer switches between Close and Cancel without losin
     await ruClose.click();
     await expect(page.getByRole('dialog', { name: 'Отбросить несохранённые изменения?' })).toHaveCount(0);
     await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL(orders);
 
     await reopenRu();
     await expect(field(page, 'Адрес')).toHaveValue('71 Harbor Lane');
@@ -672,6 +661,7 @@ test('independent section drawer switches between Close and Cancel without losin
     await expect(ruDiscard).toBeVisible();
     await button(ruDiscard, 'Отбросить изменения').click();
     await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL(orders);
 
     await reopenRu();
     await expect(field(page, 'Адрес')).toHaveValue('71 Harbor Lane');

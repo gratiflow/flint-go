@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { field, isFormSubmission, signIn } from './support.js';
+import { field, isFormSubmission, openPanelPage } from './support.js';
 
 const phone = { width: 390, height: 844 };
 test.use({
@@ -15,8 +15,7 @@ test('mobile edit keeps the filter and draft through a server validation error',
   const description = 'Checked on a narrow screen';
   const button = name => page.getByRole('button', { name, exact: true });
 
-  await signIn(page);
-  await page.goto(categories);
+  await openPanelPage(page, categories);
   const headers = {
     Accept: 'application/json',
     'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content'),

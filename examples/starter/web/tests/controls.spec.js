@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signIn } from './support.js';
+import { openPanelPage } from './support.js';
 
 for (const touch of [false, true]) {
   test.describe(touch ? 'touch controls' : 'desktop controls', () => {
@@ -8,8 +8,7 @@ for (const touch of [false, true]) {
       : { viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
 
     test('brand form keeps the native picker, visible keyboard focus and a clean primary edge', async ({ page }) => {
-      await signIn(page);
-      await page.goto('/admin/settings/appearance');
+      await openPanelPage(page, '/admin/settings/appearance');
       const name = page.getByLabel('Brand name', { exact: true });
       const light = page.getByLabel('Light theme logo', { exact: true });
       const dark = page.getByLabel('Dark theme logo', { exact: true });
@@ -52,8 +51,7 @@ for (const touch of [false, true]) {
 }
 
 test('only the main action uses the project fill', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/categories');
+  await openPanelPage(page, '/admin/categories');
   await expect(page.getByRole('link', { name: 'New record' })).toHaveCSS('background-image', /linear-gradient/);
   await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCSS('background-image', 'none');
   await page.getByRole('row').filter({ hasText: 'Office' }).getByRole('link', { name: 'Edit' }).click();

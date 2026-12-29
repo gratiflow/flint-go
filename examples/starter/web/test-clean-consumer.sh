@@ -35,6 +35,15 @@ trap 'exit 143' TERM
 export BCRYPT_ROUNDS="${BCRYPT_ROUNDS:-4}"
 serial="${FLINT_TEST_SERIAL:-0}"
 profile_prefix="${FLINT_CHECK_PROFILE:-consumer}"
+combined=0
+if [ -z "${1:-}" ] && [ "${FLINT_CONSUMER_INCLUDE_UI_FEATURES:-0}" = 1 ]; then combined=1; fi
+
+# Once the application has built, a failure in one group must not suppress
+# the other group. Preserve the failure through the final host checks.
+clean_failed() {
+    if [ "$combined" != 1 ]; then exit 1; fi
+    touch "$temporary/clean-failed"
+}
 
 # Keep Go itself outside the disposable module cache. Automatic toolchain
 # downloads are read-only even when test dependencies use -modcacherw.
@@ -406,7 +415,7 @@ if [ -z "${1:-}" ]; then
     echo 'Browser profile composition'
     FLINT_CHECK_PROFILE="${profile_prefix}_composition" \
     FLINT_TEST_MODULE_COMPOSITION=1 FLINT_TEST_STARTER_BIN="$temporary/starter" \
-        npm --prefix web run test:browser -- --grep 'external module composition'
+        npm --prefix web run test:browser -- --grep 'external module composition' || clean_failed
 fi
 
 # Pre-allocate disjoint loopback ports per client so concurrent Playwright runs never collide.
@@ -860,7 +869,12 @@ JS
     esac
     pid_catalog=""
     if [ -d catalog-hosts ]; then
-        if [ "$serial" = 1 ] || [ "$suite_arg" = catalog ] || [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
+        if [ "$serial" = 1 ] && [ "$combined" = 1 ]; then
+            # Check Catalog independently even in serial mode. Waiting on the
+            # child preserves errexit inside the build and type checks.
+            test_catalog &
+            wait "$!" || clean_failed
+        elif [ "$serial" = 1 ] || [ "$suite_arg" = catalog ] || [ -n "${FLINT_TEST_CATALOG_UPGRADE_FROM:-}" ]; then
             test_catalog
             if [ "$suite_arg" = catalog ]; then return 0; fi
         else
@@ -894,7 +908,10 @@ JS
     cp web/testdata/consumer/pages/Reviews/*."$extension" "$output/pages/Reviews/"
     npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
     npm --prefix "$output" run build
-    if [ "$serial" = 1 ] || [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
+    if [ "$combined" = 1 ]; then
+        ( run_engine_cell sqlite "$(alloc_port)" ) &
+        wait "$!" || clean_failed
+    elif [ "$serial" = 1 ] || [ "${FLINT_TEST_ACTION_SCREENSHOTS:-0}" = 1 ]; then
         for engine in $engines; do
             p_eng="$(alloc_port)"
             run_engine_cell "$engine" "$p_eng"
@@ -932,26 +949,29 @@ JS
         cp "docs/starter-actions-$client.png" "$workspace/docs/"
     fi
     if [ "$suite_arg" = ui-features ] || [ "${FLINT_CONSUMER_INCLUDE_UI_FEATURES:-0}" = 1 ]; then
+        # Catalog also runs browsers. Finish it before starting the two UI waves.
+        wait_catalog || clean_failed
+        printf 'Flint packaged UI begin %s\n' "$client"
+        ui_rc=0
         if [ "$serial" = 1 ]; then
             FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
             FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" || ui_rc=1
             FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_staff" \
             FLINT_TEST_STAFF_PROFILES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" || ui_rc=1
             FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
             FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" || ui_rc=1
             FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_gallery" \
             FLINT_TEST_GALLERY=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" || ui_rc=1
             FLINT_CUSTOM_VUE_PORT="$(alloc_port)" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
             FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client" || ui_rc=1
         else
             # Run read-only consumer suites in waves of 2 per client (at most 4 browsers across react+vue).
             p1="$(alloc_port)"; p2="$(alloc_port)"; p3="$(alloc_port)"; p4="$(alloc_port)"; p5="$(alloc_port)"
-            wave1_rc=0
             FLINT_CUSTOM_VUE_PORT="$p1" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_batch" \
             FLINT_TEST_BATCH_EDIT=sqlite FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
                 FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
@@ -962,13 +982,11 @@ JS
                 FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
                 >"$temporary/suite-$client-staff.log" 2>&1 &
             pid2=$!
-            wait "$pid1" || wave1_rc=1
-            wait "$pid2" || wave1_rc=1
+            wait "$pid1" || ui_rc=1
+            wait "$pid2" || ui_rc=1
             cat "$temporary/suite-$client-batch.log"
             cat "$temporary/suite-$client-staff.log"
-            if [ "$wave1_rc" != 0 ]; then return 1; fi
 
-            wave2_rc=0
             FLINT_CUSTOM_VUE_PORT="$p3" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_tree" \
             FLINT_TEST_TREE_PICKER=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
                 FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
@@ -979,16 +997,17 @@ JS
                 FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- --project="custom-$client" \
                 >"$temporary/suite-$client-gallery.log" 2>&1 &
             pid4=$!
-            wait "$pid3" || wave2_rc=1
-            wait "$pid4" || wave2_rc=1
+            wait "$pid3" || ui_rc=1
+            wait "$pid4" || ui_rc=1
             cat "$temporary/suite-$client-tree.log"
             cat "$temporary/suite-$client-gallery.log"
-            if [ "$wave2_rc" != 0 ]; then return 1; fi
 
             FLINT_CUSTOM_VUE_PORT="$p5" FLINT_CHECK_PROFILE="${profile_prefix}_${client}_custom_pages" \
             FLINT_TEST_CUSTOM_PAGES=1 FLINT_TEST_CUSTOM_CLIENT="$client" FLINT_TEST_CUSTOM_FIELDDIR="$PWD/$output/dist" \
-                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client"
+                FLINT_TEST_STARTER_BIN="$temporary/starter" npm --prefix web run test:browser -- tests/custom-pages.spec.js --project="custom-$client" || ui_rc=1
         fi
+        printf 'Flint packaged UI end %s\n' "$client"
+        if [ "$ui_rc" != 0 ]; then touch "$temporary/packaged-ui-failed"; fi
     fi
     if [ -n "$suite_arg" ]; then return 0; fi
 
@@ -1114,7 +1133,8 @@ PYTHON
 client_rc=0
 if [ "$serial" = 1 ] || [ "$clients" = "react" ] || [ "$clients" = "vue" ]; then
     for client in $clients; do
-        run_client "$client" "${1:-}" || client_rc=1
+        ( run_client "$client" "${1:-}" ) &
+        wait "$!" || client_rc=1
     done
 else
     client_pids=""
@@ -1142,8 +1162,13 @@ if [ -n "${FLINT_MATRIX_RESULTS_FILE:-}" ]; then
     done
 fi
 
-if [ "$client_rc" != 0 ] || [ -f "$temporary/matrix-failed" ]; then exit 1; fi
-if [ -n "${1:-}" ]; then exit 0; fi
+if [ "$client_rc" != 0 ] || [ -f "$temporary/matrix-failed" ]; then
+    exit 1
+fi
+if [ -n "${1:-}" ]; then
+    test ! -f "$temporary/packaged-ui-failed"
+    exit 0
+fi
 
 # Category CRUD and its custom description field are registered in host-login mode.
 if FLINT_INDEPENDENT_AUTH=false FLINT_CLIENT=react FLINT_CUSTOM_FIELD=true \
@@ -1157,3 +1182,5 @@ for expected in categories description demo.description; do
         exit 1
     fi
 done
+test ! -f "$temporary/clean-failed"
+test ! -f "$temporary/packaged-ui-failed"

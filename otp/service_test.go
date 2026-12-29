@@ -9,9 +9,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -238,21 +236,6 @@ func TestActionBindingAndExpiration(t *testing.T) {
 	f.at = ch.ExpiresAt
 	if err := f.consume(checked, f.binding); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("accepted expired checked value: %v", err)
-	}
-}
-
-func TestConcurrentConsumeAppliesOneHostOperation(t *testing.T) {
-	t.Run("sqlite", func(t *testing.T) { concurrentHostAction(t, newFixture(t, 6)) })
-	for name, variable := range map[string]string{"postgres": "FLINT_TEST_OTP_POSTGRES_URL", "mysql": "FLINT_TEST_OTP_MYSQL_URL"} {
-		t.Run(name, func(t *testing.T) {
-			dsn := os.Getenv(variable)
-			if dsn == "" {
-				t.Skip("set " + variable + " to an isolated test database")
-			}
-			// The fixture uses fresh tables on every run, even on a reused disposable database.
-			prefix := "otp_" + strings.ToLower(rand.Text()[:12]) + "_"
-			concurrentHostAction(t, databaseFixture(t, 6, dsn, prefix))
-		})
 	}
 }
 

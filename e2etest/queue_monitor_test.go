@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
 	"testing"
 	"testing/fstest"
@@ -14,8 +13,6 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/web"
@@ -64,26 +61,6 @@ func TestQueueJobsUseLaravelDefaultRegardlessOfRequestDatabase(t *testing.T) {
 		AssertProp("monitor.rows.2.2.key", "Delayed").
 		AssertSee("In ")
 	reader.WithHeader("X-Test-Russian", "1").Get(queueSnapshotPath + "/0/jobs").AssertOK().AssertSee("Через ")
-}
-
-func TestQueueMonitorDatabases(t *testing.T) {
-	t.Parallel()
-	for _, fixture := range []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{"PostgreSQL", "FLINT_TEST_QUEUE_MONITOR_POSTGRES_URL", postgres.Driver},
-		{"MySQL", "FLINT_TEST_QUEUE_MONITOR_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(fixture.name, func(t *testing.T) {
-			t.Parallel()
-			dsn := os.Getenv(fixture.env)
-			if dsn == "" {
-				t.Skip("requires a disposable database")
-			}
-			checkQueueMonitor(t, queueMonitorApp(t, flint.React, fixture.driver, dsn, true))
-		})
-	}
 }
 
 func checkQueueMonitor(t *testing.T, app *laraveltest.Client) {

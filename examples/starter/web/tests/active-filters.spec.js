@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { signIn, visitCategoriesWith } from './support.js';
+import { openPanelPage, visitCategoriesWith } from './support.js';
 
 const products = '/admin/demo-products';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 test('boolean shortcuts filter categories by deletion protection without replacing Only active', async ({ page }, info) => {
-  await signIn(page);
   const list = '/admin/categories';
-  await page.goto(list + '?sort=-name&page=999');
+  await openPanelPage(page, list + '?sort=-name&page=999');
   const bar = page.getByRole('navigation', { name: 'Deletion protection', exact: true });
   const link = name => bar.getByRole('link', { name, exact: true });
   const current = bar.locator('[aria-current="page"]');
@@ -76,8 +75,7 @@ test('boolean shortcuts filter categories by deletion protection without replaci
 });
 
 test('a linked boolean badge remains clickable and inline editing blocks quick filters until cancel', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const target = '/admin/categories?filter.locked=1';
   // Model an embedding that opts into inline editing and a link on another column.
   await visitCategoriesWith(page, ({ rows }) => {
@@ -104,8 +102,7 @@ test('a linked boolean badge remains clickable and inline editing blocks quick f
 });
 
 test('applying another condition keeps an explicit false toggle from a direct link', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/categories?filter.active=0');
+  await openPanelPage(page, '/admin/categories?filter.active=0');
   const active = button(page, /^Remove filter Only active · (Yes|No)$/);
   await expect(active).toHaveText('Only active · No');
   await button(page, 'Filters 1').click();
@@ -137,9 +134,8 @@ test('applying another condition keeps an explicit false toggle from a direct li
 test('a single removal keeps the applied search and other filters across history and keyboard navigation', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
-  await signIn(page);
   const params = { 'filter.search': 'p', 'filter.stores.name': 'Riverside', sort: '-name' };
-  await page.goto(products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
+  await openPanelPage(page, products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
   const seller = button(page, 'Remove filter Seller · Portside');
   const stores = button(page, 'Remove filter Stores · Riverside');
   const filters = button(page, /^Filters(?: \d+)?$/);
@@ -191,9 +187,8 @@ test('a single removal keeps the applied search and other filters across history
 });
 
 test('active filters wrap long text, change language and stay applied when removal is interrupted', async ({ page }) => {
-  await signIn(page);
   const value = '<b>' + 'x'.repeat(96) + '</b>';
-  await page.goto(products + '?' + new URLSearchParams({ 'filter.stores.name': value }));
+  await openPanelPage(page, products + '?' + new URLSearchParams({ 'filter.stores.name': value }));
   const remove = button(page, 'Remove filter Stores · ' + value);
   await expect(remove).toContainText(value);
   await expect(remove.locator('b')).toHaveCount(0);

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn, visitListWith } from './support.js';
+import { openPanelPage, visitListWith } from './support.js';
 
 test('authorized product counter is available in desktop, compact and mobile menus', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin/demo-products');
+  await openPanelPage(page, '/admin/demo-products');
   const nav = page.locator('#flint-sidebar');
   const item = nav.getByRole('link', { name: 'Demo products', exact: true });
   const rows = page.getByRole('row').filter({ has: page.getByRole('cell') });
@@ -26,8 +25,7 @@ test('authorized product counter is available in desktop, compact and mobile men
 });
 
 test('long localized badges fit grouped links and retain their full description', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const label = 'Waiting for administrator confirmation';
   const nav = page.locator('#flint-sidebar .flint-nav');
   await expect(nav.getByRole('link', { name: 'Demo products', exact: true })).toBeVisible();

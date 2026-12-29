@@ -4,11 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	laravel "go.laravel.com"
 	"go.laravel.com/crypt"
+	"go.laravel.com/laraveltest"
 )
 
 func TestLegacyOperationPayload(t *testing.T) {
-	ctx, _ := cleanupFixture(t)
+	ctx := laraveltest.New(t, laravel.Options{}).Context()
 	enc, err := crypt.From(ctx)
 	if err != nil {
 		t.Fatal(err)

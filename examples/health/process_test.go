@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -17,15 +18,59 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/db/sqlite"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/queue"
 	"go.laravel.com/schedule"
 
 	"github.com/gratiflow/flint-go"
 )
 
-// Keep the real, cross-process expiry test short. The example guide uses the
-// production check intervals and a separately configured report lifetime.
-const signalLifetime = 6 * time.Second
+const (
+	signalLifetime = 6 * time.Second
+	expiredAge     = signalLifetime + time.Second
+)
+
+// Age both persisted signals after a successful check. Each process must
+// renew its own heartbeat. A missing cache entry is a different failure.
+func expireHeartbeats(t *testing.T, ctx context.Context) {
+	t.Helper()
+	for _, key := range []string{"health:queue:heartbeat.default", "health:schedule:heartbeat"} {
+		stamp, found, err := cache.Get[int64](ctx, key)
+		if err != nil || !found {
+			t.Fatalf("missing heartbeat %s: %v", key, err)
+		}
+		at := time.Unix(0, stamp)
+		if age := time.Since(at); age < 0 || age > signalLifetime {
+			t.Fatalf("expected a fresh heartbeat %s, got age %s", key, age)
+		}
+		expired := at.Add(-expiredAge).UnixNano()
+		if err := cache.Put(ctx, key, expired, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		if got, ok, err := cache.Get[int64](ctx, key); err != nil || !ok || got != expired {
+			t.Fatalf("heartbeat %s was not retained at the expired timestamp: %v", key, err)
+		}
+	}
+}
+
+func expireReport(t *testing.T, ctx, later context.Context, last health.Snapshot) {
+	t.Helper()
+	// Check retention on the original entry before moving its timestamp:
+	// saving an older copy for the browser also renews the cache TTL.
+	original, err := health.From(later).Latest(later)
+	if err != nil || !reflect.DeepEqual(original, &last) {
+		t.Fatalf("successful report did not survive the freshness window: %v", err)
+	}
+	last.FinishedAt -= int64(expiredAge / time.Second)
+	if err := (health.CacheStore{}).Save(ctx, last); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := health.From(ctx).Latest(ctx)
+	if err != nil || !reflect.DeepEqual(stored, &last) ||
+		time.Since(time.Unix(stored.FinishedAt, 0)) <= signalLifetime {
+		t.Fatal("expected the previous successful, expired snapshot")
+	}
+}
 
 func options(dir string) laravel.Options {
 	return laravel.Options{
@@ -116,10 +161,14 @@ func TestProcesses(t *testing.T) {
 	}
 	check := func(stage string, queueStatus, scheduleStatus health.Status) *health.Snapshot {
 		t.Helper()
+		started := time.Now().Unix()
 		run("health:check", "--no-notification")
 		snapshot, err := store.Latest(ctx)
 		if err != nil || snapshot == nil || len(snapshot.CheckResults) != 2 {
 			t.Fatalf("%s: no stored report: %v", stage, err)
+		}
+		if snapshot.FinishedAt < started || snapshot.FinishedAt > time.Now().Unix() {
+			t.Fatalf("%s: expected a fresh report, got timestamp %d", stage, snapshot.FinishedAt)
 		}
 		q, s := snapshot.CheckResults[0], snapshot.CheckResults[1]
 		if q.Name != "Queue" || q.Status != queueStatus || s.Name != "Schedule" || s.Status != scheduleStatus {
@@ -138,12 +187,9 @@ func TestProcesses(t *testing.T) {
 	check("before worker", health.Failed, health.OK)
 	worker()
 	last := check("worker finished", health.OK, health.OK)
-	time.Sleep(signalLifetime + time.Second)
-	stored, err := store.Latest(ctx)
-	if err != nil || stored == nil || stored.FinishedAt != last.FinishedAt ||
-		time.Since(time.Unix(stored.FinishedAt, 0)) <= signalLifetime {
-		t.Fatal("expected the previous successful, expired snapshot")
-	}
+	expireHeartbeats(t, ctx)
+	later := laraveltest.New(t, options(dir)).Travel(expiredAge).Context()
+	expireReport(t, ctx, later, *last)
 	checkPages(t, dir, "stale")
 
 	run("schedule:run")
@@ -154,7 +200,7 @@ func TestProcesses(t *testing.T) {
 	worker()
 	run("health:schedule-check-heartbeat")
 	check("new worker", health.OK, health.OK)
-	time.Sleep(signalLifetime + time.Second)
+	expireHeartbeats(t, ctx)
 	run("health:queue-check-dispatch-jobs")
 	worker()
 	check("scheduler stopped", health.OK, health.Failed)
@@ -166,7 +212,7 @@ func TestProcesses(t *testing.T) {
 	checkPages(t, dir, "recovered")
 	jobs(0)
 	retained, err := store.Latest(ctx)
-	if err != nil || retained == nil || retained.FinishedAt != current.FinishedAt {
+	if err != nil || !reflect.DeepEqual(retained, current) {
 		t.Fatal("reading or disabling a widget changed the stored results")
 	}
 	if n, err := db.Table("failed_jobs").Count(ctx); err != nil || n != 0 {

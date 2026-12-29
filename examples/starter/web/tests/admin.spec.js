@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { field, fulfillModified, hostHeading, isFormSubmission, signIn } from './support.js';
+import { field, fulfillModified, hostHeading, isFormSubmission, openPanelPage, signIn } from './support.js';
 
 const categoriesURL = '/admin/categories';
 
@@ -79,8 +79,7 @@ test('isolates the application and panel across browser history', async ({ page 
 });
 
 test('sorts Category on the server and retains the selection through filters and history', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const name = page.getByRole('columnheader', { name: 'Name', exact: true });
   const sort = name.getByRole('button', { name: 'Name', exact: true });
   await expect(page.getByRole('columnheader', { name: 'Description', exact: true }).getByRole('button')).toHaveCount(0);
@@ -114,8 +113,7 @@ test('sorts Category on the server and retains the selection through filters and
 });
 
 test('a scoped empty list announces neither hidden rows nor a failed refresh as a result', async ({ page }) => {
-  await signIn(page);
-  const response = await page.goto(categoriesURL + '?filter.name=Other+team&sort=-name');
+  const response = await openPanelPage(page, categoriesURL + '?filter.name=Other+team&sort=-name');
   expect(await response.text()).not.toContain('Outside the panel scope');
   const empty = page.locator('.flint-list .datagrid-empty[role="status"]');
   const message = 'No records match these filters.';
@@ -158,8 +156,7 @@ test('a scoped empty list announces neither hidden rows nor a failed refresh as 
 });
 
 test('a CRUD draft survives cancelled menu, breadcrumb, reload and history exits', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   await page.getByRole('link', { name: 'New record' }).click();
   const name = field(page, 'Name');
   await name.fill('Unsaved category');
@@ -228,10 +225,10 @@ test('keeps the string relation ID "none" distinct from clearing a choice', asyn
 });
 
 test('creates, edits, and deletes with validation and revision recovery', async ({ page, browser, baseURL }) => {
-  await signIn(page);
+  await page.clock.install();
   const selection = '?filter.active=true&sort=-name';
   const list = categoriesURL + selection;
-  await page.goto(list);
+  await openPanelPage(page, list);
   const create = page.getByRole('link', { name: 'New record' });
   await create.click();
   await expect(field(page, 'Enabled')).toBeChecked();
@@ -344,6 +341,10 @@ test('creates, edits, and deletes with validation and revision recovery', async 
   await expect(row(page, 'Browser renamed')).toBeVisible();
   await expect(toast(page, 'success', 'Record updated.')).toHaveCount(1);
   expect(updates.map(update => update.values)).toEqual([{ name: 'Browser renamed' }, { name: 'Browser renamed' }]);
+  // The stacked notifications overlap Edit until the transient cards expire.
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(5_000);
+  await expect(toast(page, 'success', 'Record updated.')).toHaveCount(0);
   await row(page, 'Browser renamed').getByRole('link', { name: 'Edit' }).click();
   await expect(field(page, 'Description')).toHaveValue('Concurrent description');
 
@@ -427,8 +428,7 @@ async function panelHeaders(page) {
 }
 
 test('opens a read-only row and refreshes after a stale table deletion', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const headers = await panelHeaders(page);
   const name = 'Table conflict fixture';
   expect((await page.request.post(categoriesURL, {
@@ -498,8 +498,8 @@ test('opens a read-only row and refreshes after a stale table deletion', async (
 });
 
 test('sorted pagination survives navigation, refresh and deletion on the final page', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await page.clock.install();
+  await openPanelPage(page, categoriesURL);
   const headers = await panelHeaders(page);
   const name = 'Table pagination fixture';
   for (let index = 0; index < 25; index++) {
@@ -563,6 +563,7 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
     response.request().headers()['x-flint-refresh'] === '1');
   try {
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await page.clock.fastForward(250);
     await expect(page.locator('.flint-request-progress')).toBeVisible();
     await expect(toast(page, 'info', 'Data refreshed.')).toHaveCount(0);
   } finally {
@@ -614,8 +615,7 @@ test('sorted pagination survives navigation, refresh and deletion on the final p
 });
 
 test('reports successful table deletion if the automatic reload fails', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const name = 'Delete then reload fixture';
   expect((await page.request.post(categoriesURL, {
     headers: await panelHeaders(page), data: { values: { name } },
@@ -643,8 +643,7 @@ test('reports successful table deletion if the automatic reload fails', async ({
 });
 
 test('annotation counts Unicode and rejects strict overflow without losing the draft', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   await page.getByRole('link', { name: 'New record' }).click();
   const name = field(page, 'Name');
   const summary = field(page, 'Description');
@@ -672,8 +671,7 @@ test('annotation counts Unicode and rejects strict overflow without losing the d
 });
 
 test('Go field help is plain text and dismisses on Escape or outside touch', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   const heading = page.getByRole('columnheader', { name: 'Name' }).first();
   await expect(heading).toHaveAttribute('data-flint-tooltip', 'Shown in the catalog');
   const tip = page.getByRole('tooltip');

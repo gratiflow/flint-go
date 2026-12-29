@@ -3,14 +3,11 @@ package laravel_test
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 
 	laravelgo "go.laravel.com"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -25,31 +22,6 @@ type gridProduct struct {
 	Tenant string
 	Name   string
 	Status string
-}
-
-func TestModelSourceScopesBeforeFilteringAndPaging(t *testing.T) {
-	if testing.Short() {
-		t.Skip("full suite")
-	}
-	for _, fixture := range []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{"sqlite", "", sqlite.Driver},
-		{"postgres", "FLINT_TEST_GRID_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_GRID_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(fixture.name, func(t *testing.T) {
-			dsn := "sqlite:" + filepath.Join(t.TempDir(), "grid.sqlite")
-			if fixture.env != "" {
-				dsn = os.Getenv(fixture.env)
-				if dsn == "" {
-					t.Skip("Set " + fixture.env + " to a disposable database.")
-				}
-			}
-			checkModelSource(t, dsn, fixture.driver)
-		})
-	}
 }
 
 func checkModelSource(t *testing.T, dsn string, driver db.Driver) {

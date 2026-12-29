@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,8 +14,6 @@ import (
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
@@ -286,34 +283,6 @@ func (f *mcpProposalFixture) update(t *testing.T, id, request, price string) mcp
 		t.Fatal(p, err)
 	}
 	return p
-}
-
-func TestMCPProposals(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{"sqlite", "", nil},
-		{"postgres", "FLINT_TEST_MCP_PROPOSALS_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_MCP_PROPOSALS_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			dsn := os.Getenv(tc.env)
-			if tc.env != "" && dsn == "" {
-				t.Skip("provide an isolated database: " + tc.env)
-			}
-			f := newMCPProposalFixture(t, dsn, tc.driver)
-			id := f.checkCreate(t)
-			f.checkUpdate(t, id)
-			f.checkConflicts(t, id)
-			if tc.env != "" {
-				f.checkLockDeadline(t, id)
-			}
-			f.checkWithdrawal(t, id)
-		})
-	}
 }
 
 func (f *mcpProposalFixture) checkCreate(t *testing.T) string {

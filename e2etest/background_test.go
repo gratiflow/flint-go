@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,8 +13,6 @@ import (
 	excel "github.com/assurrussa/laravel-go-excel"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/log"
 	"go.laravel.com/queue"
@@ -91,32 +88,6 @@ func operationFixtureWithPolicy(t *testing.T, driver db.Driver, dsn string, scop
 		})
 	}
 	return historyFixture{panel: p, client: client, journal: j}
-}
-
-func TestBackgroundOperations(t *testing.T) {
-	t.Parallel()
-	for _, engine := range []struct {
-		name, env string
-		driver    db.Driver
-	}{
-		{"sqlite", "", nil},
-		{"postgres", "FLINT_TEST_OPERATIONS_POSTGRES_URL", postgres.Driver},
-		{"mysql", "FLINT_TEST_OPERATIONS_MYSQL_URL", mysql.Driver},
-	} {
-		t.Run(engine.name, func(t *testing.T) {
-			t.Parallel()
-			dsn := os.Getenv(engine.env)
-			if engine.env != "" && dsn == "" {
-				t.Skip("requires a dedicated disposable operations database")
-			}
-			scope := &reportTenant{current: "north"}
-			h := operationFixture(t, engine.driver, dsn, scope)
-			if engine.env == "" {
-				db.From(h.actor()).Pool().SetMaxOpenConns(1)
-			}
-			checkQueuedExport(t, h, scope)
-		})
-	}
 }
 
 func checkQueuedExport(t *testing.T, h historyFixture, scope *reportTenant) {

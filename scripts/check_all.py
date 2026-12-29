@@ -39,11 +39,10 @@ STAGE_WEIGHT = {
     'lint': 4,
     'test': 2,
     'test-integration-db': 3,
-    'test-clean-consumer': 3,
+    'test-consumer-matrix': 3,
     PREFIX + 'VIDEO': 3,
     PREFIX + 'STANDARD': 2,
     PREFIX + 'REQUIRED': 2,
-    'test-packaged-ui': 2,
     PREFIX + 'TELEMETRY': 2,
     'test-accessibility': 2,
     'test-components': 2,
@@ -61,11 +60,12 @@ def stage_weight(name):
 
 def plan(sql, video):
     preflight = ['check-runners']
-    # Start the longest browser profile alongside Go in the SQLite loop.
-    stages = ['test', 'lint'] if sql else [PREFIX + 'STANDARD', 'test', 'lint']
+    # With two jobs lint needs the entire weight budget. Run it first in
+    # the SQL matrix so small tasks can still overlap SQL and the consumer.
+    stages = ['lint', 'test'] if sql else [PREFIX + 'STANDARD', 'test', 'lint']
     if sql:
         preflight += ['check-go-sql-fixtures']
-        stages += ['test-integration-db', 'test-clean-consumer', 'test-packaged-ui',
+        stages += ['test-integration-db', 'test-consumer-matrix',
                    'test-upload-consumer', 'test-backoffice']
         stages += [PREFIX + 'STANDARD']
     if video:
@@ -132,7 +132,7 @@ def matrix_environment(base):
                 or k in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SERIAL'))
             and k not in ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS',
                           'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT',
-                          'FLINT_MODULES', 'FLINT_UI_INCREMENTAL_TS')}
+                          'FLINT_MODULES', 'FLINT_UI_INCREMENTAL_TS', 'FLINT_CONSUMER_INCLUDE_UI_FEATURES')}
 
 
 def stage_env(base, name, work, allocated):
@@ -154,7 +154,7 @@ def stage_env(base, name, work, allocated):
     if name.startswith(PREFIX):
         env.update(FLINT_TEST_BROWSER_ASSETS_READY='1', FLINT_TEST_STARTER_BIN=str(work / 'starter'),
                    FLINT_TEST_FIXTURE_BIN=str(work / 'fixtures.test'))
-    if name.startswith(PREFIX) or name in ('test-clean-consumer', 'test-packaged-ui'):
+    if name.startswith(PREFIX) or name == 'test-consumer-matrix':
         env.update({key: free_port(allocated) for key in PORTS})
         env['FLINT_CHECK_PROFILE'] = work.name + '-' + name
     return env
@@ -211,10 +211,18 @@ def run_batch(names, env, work, report, start, allocated):
                 if not runnable(name, running, report['jobs']):
                     continue
                 child = stage_env(env, name, work, allocated)
+                # The ordinary stage owns local fixtures only when this batch
+                # requires both stages to pass, including in serial mode.
+                target = name
+                if 'test' in names and 'test-integration-db' in names:
+                    if name == 'test':
+                        target = 'check-local-matrix'
+                    elif name == 'test-integration-db':
+                        target = 'test-sql'
                 print('Starting stage', name, flush=True)
                 before = time.monotonic()
                 with (work / (name + '.log')).open('wb') as log:
-                    proc = subprocess.Popen(['make', '-j1', name], env=child, stdout=log,
+                    proc = subprocess.Popen(['make', '-j1', target], env=child, stdout=log,
                                             stderr=subprocess.STDOUT, start_new_session=True)
                 running[name] = proc, before
                 pending.remove(name)

@@ -2,31 +2,20 @@
 from concurrent.futures import ThreadPoolExecutor
 import os
 import re
-import socket
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
+from parallel_browser import allocate_ports, passed_cases
+
 
 if not __debug__:
     raise SystemExit("Telemetry verification requires Python assertions")
 
 
-def allocate_ports(count):
-    socks = []
-    try:
-        out = []
-        for _ in range(count):
-            sock = socket.socket()
-            sock.bind(("127.0.0.1", 0))
-            socks.append(sock)
-            out.append(str(sock.getsockname()[1]))
-        return out
-    finally:
-        for sock in socks:
-            sock.close()
+TELEMETRY_CASE = "queued import telemetry tracks upload, remap and apply"
 
 
 def check_file(path, role, extended):
@@ -69,17 +58,20 @@ def exercise(root, binary, mode, export, ports):
         (output / client).mkdir(mode=0o700, parents=True)
     base_profile = os.environ.get("FLINT_CHECK_PROFILE", f"telemetry_{os.getpid()}")
     env = dict(os.environ, FLINT_TEST_STARTER_BIN=binary, FLINT_TEST_CLIENTS="react,vue",
-               FLINT_TEST_OPERATIONS="1", FLINT_TEST_TELEMETRY=mode,
+               FLINT_TEST_OPERATIONS="1", FLINT_TEST_TELEMETRY=mode, FORCE_COLOR="0",
                FLINT_TEST_METRICS_DIR=str(output) if export else "",
                FLINT_REACT_PORT=ports[0], FLINT_VUE_PORT=ports[1],
                FLINT_CHECK_PROFILE=f"{base_profile}_{label.replace('-', '_')}")
     started = time.monotonic()
     proc = subprocess.run([env.get("NPM", "npm"), "--prefix", "examples/starter/web", "run",
-                           "test:browser", "--", "--grep", "^.*queued import remaps a stored source"],
+                           "test:browser", "--", "--reporter=list", "--grep", TELEMETRY_CASE + "$"],
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     logs = [proc.stdout]
     if proc.returncode != 0:
         return proc.returncode, "".join(logs)
+    expected = [(client, "operations", TELEMETRY_CASE) for client in ("react", "vue")]
+    if sorted(passed_cases(proc.stdout)) != expected:
+        return 1, proc.stdout + f"\nExpected one React and one Vue telemetry pass for {label}.\n"
     for client in ("react", "vue"):
         directory = output / client
         if mode == "off" or not export:
@@ -91,26 +83,27 @@ def exercise(root, binary, mode, export, ports):
     return 0, "".join(logs)
 
 
-with tempfile.TemporaryDirectory(prefix="flint-telemetry-") as temp:
-    root = Path(temp).resolve()
-    binary = os.getenv("FLINT_TEST_STARTER_BIN")
-    if not binary:
-        binary = str(root / "starter")
-        subprocess.run([os.getenv("GO", "go"), "-C", "examples/starter", "build", "-o", binary, "."], check=True)
-    cases = (("off", True), ("extended", False), ("basic", True), ("extended", True))
-    ports = allocate_ports(len(cases) * 2)
-    paired = [(mode, export, (ports[i * 2], ports[i * 2 + 1])) for i, (mode, export) in enumerate(cases)]
-    if os.environ.get("FLINT_TEST_SERIAL") == "1":
-        results = [exercise(root, binary, mode, export, p) for mode, export, p in paired]
-    else:
-        with ThreadPoolExecutor(max_workers=len(cases)) as pool:
-            results = list(pool.map(lambda item: exercise(root, binary, *item), paired))
-    failed = False
-    for code, out in results:
-        if out:
-            sys.stdout.write(out)
-        sys.stdout.flush()
-        if code != 0:
-            failed = True
-    if failed:
-        raise SystemExit(1)
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="flint-telemetry-") as temp:
+        root = Path(temp).resolve()
+        binary = os.getenv("FLINT_TEST_STARTER_BIN")
+        if not binary:
+            binary = str(root / "starter")
+            subprocess.run([os.getenv("GO", "go"), "-C", "examples/starter", "build", "-o", binary, "."], check=True)
+        cases = (("off", True), ("extended", False), ("basic", True), ("extended", True))
+        ports = allocate_ports(len(cases) * 2)
+        paired = [(mode, export, (ports[i * 2], ports[i * 2 + 1])) for i, (mode, export) in enumerate(cases)]
+        if os.environ.get("FLINT_TEST_SERIAL") == "1":
+            results = [exercise(root, binary, mode, export, p) for mode, export, p in paired]
+        else:
+            with ThreadPoolExecutor(max_workers=len(cases)) as pool:
+                results = list(pool.map(lambda item: exercise(root, binary, *item), paired))
+        failed = False
+        for code, out in results:
+            if out:
+                sys.stdout.write(out)
+            sys.stdout.flush()
+            if code != 0:
+                failed = True
+        if failed:
+            raise SystemExit(1)

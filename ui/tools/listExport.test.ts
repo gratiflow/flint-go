@@ -81,6 +81,27 @@ test('Load More keeps one scope until a batch has a different or missing export 
   assert.equal(fetch.mock.callCount(), 0)
 })
 
+test('returning to either page reflects the export selection, including after a sort', () => {
+  const page = (number: number, ...ids: string[]) => ({
+    ...props, page: number, rows: ids.map(id => ({ id, values: {} })),
+  })
+  const first = page(1, '26', '25')
+  const second = page(2, '2', '1')
+  const sorted = { ...page(1, '1', '2'), sort: { key: 'id', direction: 'ascending' as const } }
+  const exporter = createListExport()
+  exporter.start()
+  exporter.toggle(['26'], true, 500)
+  exporter.toggle(['1'], true, 500)
+  for (const [visit, selected] of [[first, '26'], [second, '1'], [sorted, '1']] as const) {
+    assert.equal(exportScope(visit), exportScope(first))
+    const checks = exportChecks(visit, exporter.getState().ids, [], [])
+    assert.deepEqual([...checks.page].filter(id => checks.checked.has(id)), [selected])
+    assert.equal(checks.some, true)
+    assert.equal(checks.all, false)
+    assert.deepEqual(checks.checked, new Set(['26', '1']))
+  }
+})
+
 test('export selects unversioned rows across pages and rejects a whole over-limit batch', () => {
   const page = { ...props, rows: [{ id: 'A-1', values: {} }, { id: '9007199254740993', values: {} }] }
   const more = { ...props, gridScroll: { data: ['B-2', 'C-3'].map(id => ({ id, values: {}, exportContext: props.exportContext })) } }

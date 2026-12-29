@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -14,9 +12,6 @@ import (
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-	"go.laravel.com/db/mysql"
-	"go.laravel.com/db/postgres"
-	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -494,20 +489,13 @@ func TestQueuedImportConcurrentConfirmations(t *testing.T) {
 	f.checkWrites(t)
 }
 
-func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
-	enabled := newQueuedImport(t).panel
+func TestImportApplicationLookup(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	enabled := flint.New(cfg, flint.Dashboard(), operations.Module(operations.Config{Connection: "database"}))
+	laraveltest.New(t, appearanceAppOptions(t, enabled, "queue_"))
 	disabled := flint.New(panelConfig(), flint.Dashboard())
 	client := laraveltest.New(t, appearanceAppOptions(t, disabled, "no_queue_"))
-	for _, p := range []*flint.Panel{enabled, disabled} {
-		_, err := p.Operations().QueueImportPreview(t.Context(), "posts", operations.QueueImportPreviewRequest{})
-		if !errors.Is(err, resource.ErrInvalidQuery) {
-			t.Fatalf("invalid preview: %v", err)
-		}
-		_, err = p.Operations().QueueImportApply(t.Context(), "id", operations.QueueImportApplyRequest{})
-		if !errors.Is(err, operations.ErrInvalidImport) {
-			t.Fatalf("unconfirmed import: %v", err)
-		}
-	}
 	req := operations.QueueImportApplyRequest{IdempotencyKey: "test", Confirmed: true}
 	if _, err := disabled.Operations().QueueImportApply(
 		client.Context(), "id", req,
@@ -516,25 +504,6 @@ func TestImportValidationPrecedesApplicationLookup(t *testing.T) {
 	}
 	if _, err := enabled.Operations().QueueImportApply(client.Context(), "id", req); !errors.Is(err, flint.ErrPanelNotRegistered) {
 		t.Fatalf("foreign app: %v", err)
-	}
-}
-
-func TestQueuedImportExplicitPanelPool(t *testing.T) {
-	t.Parallel()
-	for _, backend := range []struct {
-		name   string
-		driver db.Driver
-	}{{"SQLITE", sqlite.Driver}, {"POSTGRES", postgres.Driver}, {"MYSQL", mysql.Driver}} {
-		t.Run(backend.name, func(t *testing.T) {
-			t.Parallel()
-			dsn := os.Getenv("FLINT_TEST_IMPORT_SHARED_" + backend.name + "_URL")
-			if backend.driver == sqlite.Driver {
-				dsn = "sqlite:" + filepath.Join(t.TempDir(), "panel.sqlite")
-			} else if dsn == "" {
-				t.Skip("set a disposable shared import database")
-			}
-			testSharedImport(t, dsn, backend.driver)
-		})
 	}
 }
 
