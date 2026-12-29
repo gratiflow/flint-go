@@ -124,6 +124,20 @@ export async function signInDirectory(page, email = 'directory-owner@example.tes
   await expect(page).toHaveURL(/\/panel$/);
 }
 
+// One initial login per spec and worker. Each test opens its own destination
+// in a fresh context. Tests that sign out or switch users need a separate login.
+export function directoryOwnerSession() {
+  let cookies;
+  return async ({ page }) => {
+    if (cookies) {
+      await page.context().addCookies(cookies);
+    } else {
+      await signInDirectory(page);
+      cookies = await page.context().cookies();
+    }
+  };
+}
+
 const demoEmail = 'admin@example.test';
 const demoPassword = 'local-flint-demo';
 

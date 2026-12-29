@@ -34,8 +34,10 @@ test('queued order exports survive reload and worker replacement', async ({ page
   await page.goto(orders + '?filter.fulfillment=pickup');
   const noToken = await page.request.post(endpoint, { form: { format: 'csv' } });
   expect(noToken.status()).toBe(419);
+  // The replacement worker handles the second job. Track both by their own
+  // response IDs so one poll and one reload can verify both files.
+  const exports = [];
   for (const format of ['csv', 'xlsx']) {
-    await page.goto(orders + '?filter.fulfillment=pickup');
     await button(page, 'Export').click();
     const menu = page.getByRole('form', { name: 'Export' });
     let scope = menu;
@@ -53,21 +55,24 @@ test('queued order exports survive reload and worker replacement', async ({ page
     }
     const label = format.toUpperCase();
     const row = await queued(page, endpoint, () => button(scope, 'Queue ' + label).click());
-    await openOperations(page);
-    await expect(page).toHaveURL(/\/panel\/operations$/);
+    exports.push({ row, label, format });
+  }
+  await openOperations(page);
+  await expect(page).toHaveURL(/\/panel\/operations$/);
+  for (const { row, label, format } of exports) {
     await ready(row);
     await expect(page.locator('.flint-notification[data-operation-id]')).toHaveCount(0);
     const title = 'Export · Demo orders · ' + label;
     await expect(row.getByRole('heading')).toHaveText(title);
     await expect(row.getByRole('status', { name: title })).toHaveText('Ready');
-    if (format === 'xlsx') {
-      await expect(row).toContainText('1 of 1');
-      await info.attach('operations', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
-    }
+    if (format === 'xlsx') await expect(row).toContainText('1 of 1');
     await button(row, 'Mark as read').click();
     await expect(button(row, 'Mark as read')).toHaveCount(0);
-    for (let read = 0; read < 2; read++) {
-      if (read) await page.reload();
+  }
+  await info.attach('operations', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' });
+  for (let read = 0; read < 2; read++) {
+    if (read) await page.reload();
+    for (const { row, label, format } of exports) {
       await ready(row);
       await expect(button(row, 'Mark as read')).toHaveCount(0);
       const pending = page.waitForEvent('download');
@@ -78,6 +83,8 @@ test('queued order exports survive reload and worker replacement', async ({ page
         ? [['status', 'id'], ['draft', '1']]
         : [['id', 'status', 'fulfillment', 'total'], ['1', 'draft', 'pickup', '360000']]);
     }
+  }
+  for (const { row, label } of exports) {
     const downloadURL = await link(row, 'Download ' + label).getAttribute('href');
     const remove = button(row, 'Remove from history');
     const operationID = await row.getAttribute('data-operation-id');
@@ -277,9 +284,11 @@ test('queued imports distinguish processing, reconciliation and expired reports 
   await expect(row('checking').getByRole('status')).toHaveText('Проверяем результат импорта');
   await expect(row('expired')).toContainText('Срок хранения отчёта истёк.');
   await expect(row('missing')).toContainText('Отчёт недоступен.');
-  // A later poll can publish a report without replaying the write.
+  // The controller test advances the polling clock. Exercise both clients'
+  // rendering here without waiting for another interval on synthetic data.
   published = true;
-  await expect(button(row('checking'), 'Открыть отчёт')).toBeVisible({ timeout: 10_000 });
+  await button(page, 'Обновить').click();
+  await expect(button(row('checking'), 'Открыть отчёт')).toBeVisible();
   await expect(button(page, 'Открыть отчёт')).toHaveCount(1);
   await page.locator('.flint-locale summary').click();
   await button(page, 'English').click();

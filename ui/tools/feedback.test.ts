@@ -6,6 +6,7 @@ import type { ListProps } from '../src/shared/contracts.ts'
 import { createListActions } from '../src/shared/list.ts'
 import { createOperations, queueCommand } from '../src/shared/operations.ts'
 import { recordActionControls } from '../src/shared/recordActions.ts'
+import { rate } from '../src/shared/rating.ts'
 import { beginProgress, confirmAction, dismissOperationNotice, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
 
 const request = { title: 'Delete the record?', confirmLabel: 'Delete', danger: true }
@@ -154,6 +155,30 @@ test('feedback providers can be disabled and replaced independently', async t =>
   assert.deepEqual(received, [notice])
   notifyDisabled()
   assert.equal(await confirmAction(request), false)
+})
+
+test('editable ratings can be cancelled and retried without the final-rating warning', async t => {
+  const { router } = browser(t)
+  const trigger = { isConnected: true, disabled: false } as HTMLButtonElement
+  const dialogs: [string, string | undefined][] = []
+  let accept = false
+  const dispose = installFeedback(router, text => text, {
+    confirm: request => {
+      dialogs.push([request.title, request.message])
+      return accept
+    },
+  })
+  try {
+    const rating = { label: 'Follow-up', confirm: true }
+    assert.equal(await rate(rating, 1, trigger, 'en'), false)
+    accept = true
+    assert.equal(await rate(rating, 5, trigger, 'en'), true)
+    assert.equal(await rate({ ...rating, value: 5 }, 5, trigger, 'en'), false)
+    assert.equal(await rate({ ...rating, disabled: true }, 2, trigger, 'en'), false)
+    assert.deepEqual(dialogs, [['Rate 1?', undefined], ['Rate 5?', undefined]])
+  } finally {
+    dispose()
+  }
 })
 
 test('a pending confirmation rejects reentry, navigation, and a disconnected trigger', async t => {

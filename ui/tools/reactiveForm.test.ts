@@ -160,6 +160,42 @@ test('debounced preview posts only dependencies, ignores late replies and preser
   assert.equal(editor.getState().validation, 1)
 })
 
+test('editing the second quantity previews the new total before reordering the draft', async t => {
+  const props = setup([])
+  const totals = ['300000', '320000', '380000', '380000']
+  const { calls, tick } = network(t, (_, data) => Response.json({
+    computed: { total: totals.shift() },
+    rows: { items: data.repeaters.items.map(() => ({})) },
+  }))
+  const editor = createEditor({ ...props, mode: 'create', record: undefined }, () => {})
+  const draft = () => editor.getState().draft!
+  editor.changeRows(group, 0, 'add')
+  const mat = draft().rows.items[0].uid
+  editor.setRow(group, mat, 'product', '1')
+  editor.setRow(group, mat, 'quantity', '2')
+  await tick()
+  assert.equal(draft().computed?.total, '300000')
+  editor.changeRows(group, 0, 'add')
+  const clip = draft().rows.items[1].uid
+  editor.setRow(group, clip, 'product', '2')
+  await tick()
+  assert.equal(draft().computed?.total, '320000')
+  editor.setRow(group, clip, 'quantity', '4')
+  await tick(199)
+  assert.equal(calls.length, 2)
+  await tick(1)
+  assert.equal(calls.length, 3)
+  const first = { values: { product: '1', quantity: '2' } }
+  const second = { values: { product: '2', quantity: '4' } }
+  assert.deepEqual(calls[2].repeaters.items, [first, second])
+  assert.equal(draft().computed?.total, '380000')
+  editor.changeRows(group, 1, 'up')
+  await tick(0)
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[3].repeaters.items, [second, first])
+  assert.equal(draft().computed?.total, '380000')
+})
+
 test('search sends the current position and filtered results never replace totals; failed previews retry', async t => {
   const props = setup([row('101'), row('102')])
   let offline = true

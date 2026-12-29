@@ -1,8 +1,9 @@
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { checkStockClient, field, isFormSubmission, signInDirectory } from './support.js';
+import { checkStockClient, directoryOwnerSession, field, isFormSubmission } from './support.js';
 
 test.use({ locale: 'en-US', reducedMotion: 'reduce', deviceScaleFactor: 1, hasTouch: true });
+test.beforeEach(directoryOwnerSession());
 
 const sellers = '/panel/demo-sellers';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -25,7 +26,6 @@ async function capture(page, name) {
 }
 
 test('seller slugs follow the name on create and require explicit regeneration on edit', async ({ page }, { project }) => {
-  await signInDirectory(page);
   await page.goto(sellers + '/create');
   await checkStockClient(page, project.name);
   const name = field(page, 'Seller');
@@ -80,7 +80,6 @@ test('seller slugs follow the name on create and require explicit regeneration o
 });
 
 test('clearing a suggested slug on create survives another preview and reopening', async ({ page }) => {
-  await signInDirectory(page);
   await page.goto(sellers + '/create');
   const name = field(page, 'Seller');
   const slug = field(page, 'Slug');
@@ -101,7 +100,6 @@ test.describe('desktop gallery', () => {
   test.use({ hasTouch: false, viewport: { width: 1600, height: 900 } });
 
   test('the editable slug offers three sources and reset', async ({ page }, { project }) => {
-    await signInDirectory(page);
     await page.goto('/panel/ui-gallery');
     const slug = page.locator('#gallery-field-slug');
     await expect(slug).toHaveValue('desk-lamp');

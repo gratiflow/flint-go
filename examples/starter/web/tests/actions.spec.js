@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { fulfillModified, signInDirectory } from './support.js';
+import { directoryOwnerSession, fulfillModified, signInDirectory } from './support.js';
+
+test.beforeEach(directoryOwnerSession());
 
 const orders = '/panel/demo-orders';
 
@@ -54,7 +56,6 @@ async function prepareSelection(page) {
 test('handles row, detail and bulk order actions with conflicts and cancellation', async ({ page }, info) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1350, height: 870 });
-  await signInDirectory(page);
   await page.goto(orders);
   await prepareSelection(page);
   const first = row(page, '3,600.00');
@@ -186,7 +187,6 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
 });
 
 test('refreshes both the order and its visible items when confirmation conflicts', async ({ page }) => {
-  await signInDirectory(page);
   await page.goto(orders);
   await createDraft(page, 17);
   await page.reload();
@@ -222,7 +222,6 @@ test('refreshes both the order and its visible items when confirmation conflicts
 
 test('an order operator can confirm but cannot cancel without the separate permission', async ({ page, browser }) => {
   test.setTimeout(60_000);
-  await signInDirectory(page);
   await page.goto('/panel/access');
   await createDraft(page, 13);
   const createRole = button(page, 'Create role');
@@ -291,14 +290,11 @@ async function checkEmptyProducts(owner, reader) {
   const trash = products + '?filter.deleted=true';
   const empty = page => page.locator('.flint-list .datagrid-empty[role="status"]');
   const create = page => page.getByRole('link', { name: 'New record', exact: true });
-  await owner.goto(trash);
-  await expect(empty(owner)).toContainText('Trash is empty.');
   await owner.goto(trash + '&filter.stores.name=Riverside');
   await button(owner, 'Remove filter Stores · Riverside').click();
   await expect(owner).toHaveURL(/\/panel\/demo-products\?filter\.deleted=true$/);
-  await button(owner, 'Remove filter Deleted only').click();
-  await expect(owner).toHaveURL(/\/panel\/demo-products$/);
-  await owner.goto(trash);
+  await expect(button(owner, 'Remove filter Deleted only')).toBeVisible();
+  await expect(empty(owner)).toContainText('Trash is empty.');
   const search = owner.getByRole('searchbox', { name: 'Search' });
   await search.fill('Signal Lamp');
   await search.press('Enter');
@@ -361,6 +357,7 @@ async function checkEmptyProducts(owner, reader) {
     }
     await expect(empty(owner)).toContainText('Trash is empty.');
   }
-  await owner.goto(products);
+  await button(owner, 'Remove filter Deleted only').click();
+  await expect(owner).toHaveURL(/\/panel\/demo-products$/);
   await expect(rows).toHaveCount(3);
 }

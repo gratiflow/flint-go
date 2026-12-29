@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { grantOrderReports, previewOrderReports, readRows, signInDirectory } from './support.js';
+import { directoryOwnerSession, grantOrderReports, previewOrderReports, readRows, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -7,17 +7,7 @@ const checkbox = (scope, name) => scope.getByRole('checkbox', { name, exact: tru
 const csrf = page => page.locator('meta[name="csrf-token"]').getAttribute('content');
 const selection = page => page.getByRole('group', { name: 'Export selected records' });
 
-// Actions, exports and history share the starter's login throttle. Keep each
-// browser context isolated and reuse only the owner's initial session cookies.
-let ownerCookies;
-test.beforeEach(async ({ page }) => {
-  if (ownerCookies) {
-    await page.context().addCookies(ownerCookies);
-  } else {
-    await signInDirectory(page);
-    ownerCookies = await page.context().cookies();
-  }
-});
+test.beforeEach(directoryOwnerSession());
 
 async function downloadRows(page, scope, format) {
   const pending = page.waitForEvent('download');
@@ -222,12 +212,10 @@ test('exports a cross-page selection in list order and reports only the number o
   await button(page, 'Apply filters').click();
   await expect(highBox).toBeChecked();
   await expect(toolbar).toContainText('Selected 2 of 500');
-  await page.getByRole('link', { name: 'Next', exact: true }).click();
-  await expect(checkbox(page, 'Select record ' + low)).toBeChecked();
-  await page.getByRole('link', { name: 'Previous', exact: true }).click();
-  await expect(highBox).toBeChecked();
+  // The oldest of the new orders moves onto page one when sorted by ID.
   await button(page.getByRole('columnheader', { name: 'ID', exact: true }), 'ID').click();
   await expect(page).toHaveURL(/[?&]sort=id(?:&|$)/);
+  await expect(checkbox(page, 'Select record ' + low)).toBeChecked();
   await expect(toolbar).toContainText('Selected 2 of 500');
 
   await page.setViewportSize({ width: 390, height: 844 });

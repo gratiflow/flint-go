@@ -332,10 +332,31 @@ test('clearing search drops page and cursor, retaining trash, sort, view hint an
 })
 
 test('reset filters keeps the exact search applied by the host', () => {
-  for (const q of [' pickup ', '   ']) {
-    assert.deepEqual(appliedSearchFilters({ ...products, filters: { q, deleted: 'true', status: '' } }), { q })
+  for (const key of ['q', 'search']) {
+    const resource = { ...products.resource, filters: [{ key, label: 'Search', kind: 'search' }] }
+    for (const term of [' pickup ', '   ']) {
+      const filters = appliedSearchFilters({ ...products, resource, filters: { [key]: term, deleted: 'true', status: '' } })
+      assert.deepEqual(filters, { [key]: term })
+      const result = listResult({ ...products, resource, filters }, 'en', false, false)
+      assert.equal(result.empty.label, 'No results for this search.')
+      assert.equal(result.searchValue, term)
+    }
   }
   assert.deepEqual(appliedSearchFilters({ ...products, filters: { status: 'available' } }), {})
+})
+
+test('removing the store leaves the trash filter until it too is removed', () => {
+  const resource = { ...products.resource, filters: [
+    { key: 'deleted', label: 'Deleted only', kind: 'toggle' },
+    { key: 'stores.name', label: 'Stores', kind: 'text' },
+  ] }
+  const trash = { ...products, resource, filters: { deleted: 'true' } }
+  const scoped = { ...trash, filters: { ...trash.filters, 'stores.name': 'Riverside' } }
+  assert.equal(withoutListFilter(scoped, 'stores.name'), '/office/products?filter.deleted=true')
+  const result = listResult(trash, 'en', false, false)
+  assert.deepEqual(result.activeFilters, [{ key: 'deleted', label: 'Deleted only', value: '' }])
+  assert.equal(result.empty.label, 'Trash is empty.')
+  assert.equal(withoutListFilter(trash, 'deleted'), '/office/products')
 })
 
 test('export waits for the last list visit and ignores background requests', () => {
