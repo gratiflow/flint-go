@@ -491,6 +491,24 @@ test "$2" != "$FAIL_TARGET"
                 rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
                 self.assertNotEqual(rc, 0)
 
+    def test_sql_repeated_runs_require_consistent_complete_events(self):
+        name = 'TestTable/mysql'
+        start, run, passed, end = self.go_events(CORE, name).splitlines()
+        skipped = self.go_events(CORE, name, 'skip').splitlines()[2]
+        for events, success in (
+                ([start, run, passed, run, passed, end], True),
+                ([start, run, skipped, run, passed, end], False),
+                ([start, run, passed, run, end], False),
+                ([start, run, run, passed, end], False),
+                ([start, run, passed, passed, end], False),
+                ([start, run, passed, end, start], False),
+                ([start, run, end, passed], False),
+                ([start, passed, run, end], False)):
+            output = '\n'.join(events)
+            with self.subTest(events=events), patch('go_modules.run_step', return_value=(0, output)):
+                rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
+                self.assertEqual(rc == 0, success)
+
     def test_optional_sql_skip_only_for_its_own_missing_service(self):
         pkg, name = CORE + '/integrations/locks', 'TestLaravelRedisCoordinatesApplications'
         cases = {(pkg, name): ['FLINT_TEST_LOCKS_REDIS_URL']}

@@ -187,7 +187,7 @@ def cmd_lint(env, workers):
 def test_results(output, rc):
     """Read real terminal events once. Preserve the full diagnostics on failure."""
     results, log = {}, []
-    started = set()
+    active = set()
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -195,11 +195,25 @@ def test_results(output, rc):
             log.append(line + '\n')
             continue
         action = event.get('Action')
-        key = event.get('Package'), event.get('Test', '')
+        pkg, name = event.get('Package'), event.get('Test', '')
+        key = pkg, name
+        # A package can run the same test repeatedly (for example with -cpu).
+        # Pair each run with its own result before accepting another run.
         if action in ('start', 'run'):
-            started.add(key)
-        if action in ('pass', 'skip', 'fail'):
-            results[key] = action
+            if action == 'start':
+                valid = pkg and not name and key not in results
+            else:
+                valid = name and (pkg, '') in active
+            if not valid or key in active:
+                rc = 1
+                log.append(f'Unexpected Go {action} event for {key}\n')
+            active.add(key)
+        elif action in ('pass', 'skip', 'fail'):
+            previous = results.setdefault(key, action)
+            if key not in active or (pkg, '') not in active or previous != action:
+                rc = 1
+                log.append(f'Unmatched or inconsistent Go {action} event for {key}\n')
+            active.discard(key)
         if action in ('output', 'build-output'):
             message = event['Output']
             if rc or (not key[1] and message != 'PASS\n'):
@@ -207,7 +221,7 @@ def test_results(output, rc):
             if not key[1] and message.startswith('ok ') and '(cached)' in message:
                 rc = 1
                 log.append('Unexpected cached Go result\n')
-    if not started or started != results.keys() or 'fail' in results.values():
+    if not results or active or 'fail' in results.values():
         rc = 1
         log.append('Incomplete or failed Go test events\n')
     return rc, ''.join(log), results
