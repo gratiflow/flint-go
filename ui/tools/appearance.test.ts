@@ -313,3 +313,38 @@ test('project surfaces preview independently with readable text and discard clea
   editor.discard()
   assert.deepEqual(editor.getState().draft, original)
 })
+
+test('a concurrent project save can be accepted or reapplied without a duplicate success message', async t => {
+  const initial = currentAppearance.getState().project
+  const project = { ...initial, palette: 'graphite', revision: String(BigInt(initial.revision) + 1n) } as const
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    requests.push(body.revision)
+    return response({ project }, body.revision === project.revision ? 200 : 409)
+  })
+
+  const different = createProjectEditor(initial)
+  different.set({ palette: 'mono' })
+  await different.submit()
+  assert.deepEqual(different.getState().conflict, project)
+  assert.equal(different.getState().draft.palette, 'mono')
+  different.discard()
+  assert.deepEqual(different.getState().draft, project)
+  assert.equal(different.getState().dirty, false)
+  assert.equal(different.getState().conflict, undefined)
+
+  const same = createProjectEditor(initial)
+  same.set({ palette: 'graphite' })
+  await same.submit()
+  assert.deepEqual(same.getState().conflict, project)
+  await same.submit()
+  assert.deepEqual(requests, [initial.revision, initial.revision])
+  await same.submit(true)
+  assert.deepEqual(same.getState().draft, project)
+  assert.equal(same.getState().dirty, false)
+  assert.equal(same.getState().conflict, undefined)
+  assert.equal(same.getState().message, '')
+  await same.submit()
+  assert.deepEqual(requests, [initial.revision, initial.revision, project.revision])
+})

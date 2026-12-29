@@ -151,7 +151,7 @@ export async function signIn(page, email = demoEmail) {
 
 // Use the real host form in a fresh context when the test starts on a
 // panel page. Keep signIn for UI login and host-to-panel navigation.
-export async function openPanelPage(page, path) {
+export async function signInHostByRequest(page) {
   const form = await page.request.get('/login');
   expect(form.status()).toBe(200);
   const token = (await form.text()).match(/name="_token" value="([^"]+)"/)?.[1];
@@ -166,6 +166,10 @@ export async function openPanelPage(page, path) {
   const { component, props } = JSON.parse(data);
   expect(component).toBe('Host/Home');
   expect(props.signedIn).toBe(true);
+}
+
+export async function openPanelPage(page, path) {
+  await signInHostByRequest(page);
   return page.goto(path);
 }
 

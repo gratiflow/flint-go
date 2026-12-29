@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, SectionDescriptor, SectionForm } from '../src/shared/contracts.ts'
+import { gallerySection } from '../src/shared/gallerySections.ts'
 import { createSectionEditorState, sectionIdentity } from '../src/shared/sectionEditor.ts'
 import { sectionView } from '../src/shared/sectionFields.ts'
 import {
@@ -166,6 +167,48 @@ test('restoreFocus prefers connected enabled primary target and falls back safel
   } as unknown as HTMLElement
   assert.equal(focusFirstInvalid(container), true)
   assert.equal(invalidInput.focused, true)
+})
+
+test('gallery sections rebase or discard conflicts independently of a sibling draft', async t => {
+  setupBrowserGlobals(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const contact = gallerySection('contact', 'Reception', 'Required')
+  const delivery = gallerySection('delivery', 'Front door', 'Required')
+  const first = createSectionEditorState(contact.initial, contact.options)
+  const second = createSectionEditorState(delivery.initial, delivery.options)
+  async function save(editor: typeof first) {
+    const pending = editor.save()
+    assert.equal(editor.getState().saving, true)
+    t.mock.timers.tick(300)
+    await pending
+  }
+
+  first.setValue('value', 'Dispatch')
+  second.setValue('value', 'Rear door')
+  contact.simulateChange()
+  await save(first)
+  assert.equal(first.getState().conflict?.values.value, 'Reception · 2')
+  first.resolveConflict(true)
+  assert.equal(first.getState().section.snapshot, '2')
+  await save(first)
+  assert.equal(first.getState().section.values.value, 'Dispatch')
+  assert.equal(first.getState().dirty, false)
+  assert.equal(second.getState().values.value, 'Rear door')
+  assert.equal(second.getState().section.snapshot, '1')
+  assert.equal(second.getState().dirty, true)
+  await save(second)
+  assert.equal(second.getState().section.values.value, 'Rear door')
+
+  first.setValue('value', '   ')
+  await save(first)
+  assert.equal(first.getState().errors.value, 'Required')
+  first.setValue('value', 'New draft')
+  contact.simulateChange()
+  await save(first)
+  first.resolveConflict(false)
+  assert.equal(first.getState().values.value, 'Reception · 4')
+  assert.equal(first.getState().dirty, false)
+  assert.equal(second.getState().section.values.value, 'Rear door')
 })
 
 test('createSectionEditorState mirrors SessionTitle 422/409/in-flight edit invariants', async t => {

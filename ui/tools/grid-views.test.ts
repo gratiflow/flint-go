@@ -325,6 +325,36 @@ test('without Workspace an Inertia refresh does not reapply the URL view after R
   assert.equal(grid.getSnapshot().layout.density, undefined)
 })
 
+test('clearing a filter and explicit filters both bypass the default view after reload', t => {
+  const url = new URL(list.resource.url, 'https://panel.test')
+  Object.defineProperty(globalThis, 'location', { configurable: true, value: url })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'location') })
+  const writes = t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 500 }))
+  const settings = { active: office.id, defaultId: office.id, views: [office] }
+  const visits: string[] = []
+  for (const [query, filters] of [
+    ['?view=~', {}],
+    ['?filter.name=Restricted', { name: 'Restricted' }],
+    ['?filter.name=Missing', { name: 'Missing' }],
+  ] as const) {
+    url.search = query
+    const props = { ...page('1', settings), filters }
+    const grid = createGridViews(props, target => visits.push(target))
+    grid.sync(props)
+    const state = grid.getSnapshot()
+    assert.equal(state.modified, true)
+    assert.equal(state.defaultID, office.id)
+    assert.ok(gridViewPicker(state, text => text).options.some(option => option.label === 'Only office ★'))
+    grid.dispose()
+  }
+  assert.deepEqual(visits, [])
+  assert.equal(writes.mock.callCount(), 0)
+  url.search = ''
+  const props = page('1', settings)
+  createGridViews(props, target => visits.push(target)).sync(props)
+  assert.deepEqual(visits, ['/admin/categories?filter.name=Office'])
+})
+
 test('a clean URL marks an active filtered view as modified and allows reapplying the saved filter', async t => {
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) =>
     Response.json({ revision: '2', value: JSON.parse(String(init.body)).value }))

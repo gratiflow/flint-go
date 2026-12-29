@@ -224,11 +224,10 @@ test.describe('touch navigation', () => {
 });
 
 test('only the matching sidebar destination is active', async ({ page }) => {
-  await signIn(page);
   const sidebar = page.getByRole('navigation', { name: 'Administration' });
   const active = sidebar.locator('a[aria-current="page"]');
 
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   await expect(active).toHaveText('Home');
   await expect(sidebar.getByRole('link', { name: 'Profile', exact: true })).toHaveCount(0);
   await expect(sidebar.getByRole('link', { name: 'Appearance', exact: true })).toHaveCount(0);

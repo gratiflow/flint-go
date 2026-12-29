@@ -1,7 +1,57 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 
-import { searchOptions, selectedResultIndex, workspaceShortcut } from '../src/shared/recordNavigation.ts'
+import { recordResults, searchMessage, searchOptions, selectedResultIndex, workspaceShortcut } from '../src/shared/recordNavigation.ts'
+
+test('record search reports pending, empty and unavailable results independently of local matches', () => {
+  assert.equal(searchMessage('idle', 0), 'No matching pages.')
+  assert.equal(searchMessage('loading', 0), 'Searching records…')
+  assert.equal(searchMessage('ready', 0), 'No matching pages or records.')
+  assert.equal(searchMessage('loading', 1), undefined)
+  assert.equal(searchMessage('ready', 1), undefined)
+  assert.equal(searchMessage('failed', 1), 'Record search unavailable.')
+  assert.equal(searchMessage('failed', 0), 'Record search unavailable.')
+})
+
+test('record search debounces edits and ignores late replies after cancellation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  Object.assign(globalThis, { window: { location: { href: 'https://panel.test/admin' }, setTimeout, clearTimeout } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  const props = { recordNavigation: { url: '/navigation/records', resources: ['products'], badgeSeconds: 0 } }
+  const receive = t.mock.fn()
+  const late = Promise.withResolvers<Response>()
+  const request = t.mock.method(globalThis, 'fetch', () => late.promise)
+  assert.equal(recordResults(props, ' ', receive), undefined)
+  const cancel = recordResults(props, 'D', receive)
+  t.mock.timers.tick(199)
+  cancel!()
+  const abort = recordResults(props, ' DEMO-LAMP ', receive)
+  t.mock.timers.tick(199)
+  assert.equal(request.mock.callCount(), 0)
+  t.mock.timers.tick(1)
+  assert.equal(request.mock.callCount(), 1)
+  const [url, options] = request.mock.calls[0].arguments
+  assert.equal(String(url), 'https://panel.test/navigation/records?q=DEMO-LAMP')
+  assert.equal(options?.credentials, 'same-origin')
+  abort!()
+  assert.equal(options?.signal?.aborted, true)
+
+  request.mock.mockImplementationOnce(async () => Response.json({ items: [] }))
+  recordResults(props, 'missing-lamp', receive)
+  t.mock.timers.tick(200)
+  await setImmediate()
+  assert.deepEqual(receive.mock.calls.map(call => call.arguments), [[[]]])
+  late.resolve(Response.json({ items: [{ title: 'Signal Lamp' }] }))
+  await setImmediate()
+  assert.equal(receive.mock.callCount(), 1)
+
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }))
+  recordResults(props, 'Demo products', receive)
+  t.mock.timers.tick(200)
+  await setImmediate()
+  assert.deepEqual(receive.mock.calls.map(call => call.arguments), [[[]], [[], true]])
+})
 
 test('an explicit selection follows the page when recent records arrive', () => {
   const props = { searchItems: [

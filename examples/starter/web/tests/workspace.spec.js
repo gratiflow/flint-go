@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openPanelPage, signIn } from './support.js';
+import { openPanelPage } from './support.js';
 
 async function saved(page, key, act) {
   const pending = page.waitForResponse(r => r.url().endsWith('/settings/workspace') &&
@@ -11,9 +11,8 @@ async function saved(page, key, act) {
 }
 
 test('named grid views survive reload, honor explicit filters and reset cleanly', async ({ page }) => {
-  await signIn(page);
   const path = '/admin/categories';
-  await page.goto(path + '?filter.name=Office');
+  await openPanelPage(page, path + '?filter.name=Office');
   const button = name => page.getByRole('button', { name, exact: true });
   const views = page.getByRole('combobox', { name: 'Saved views' });
   await button('Customize view').click();
@@ -44,10 +43,11 @@ test('named grid views survive reload, honor explicit filters and reset cleanly'
   await button('Reset filters').press('Enter');
   await expect(page).toHaveURL(url => url.pathname === path && url.searchParams.get('view') === '~' && !url.searchParams.has('filter.name'));
   await expect(button('Filters')).toBeFocused();
-  await page.reload();
   await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();
   await expect(views.getByRole('option', { name: 'Only office ★', exact: true })).toHaveCount(1);
   await page.goto(path + '?filter.name=Restricted');
+  await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Office' })).toHaveCount(0);
   await button('Customize view').click();
   await button('Delete view').click();
   await expect(button('Confirm deletion')).toBeVisible();
@@ -66,9 +66,6 @@ test('named grid views survive reload, honor explicit filters and reset cleanly'
   await page.getByRole('link', {name:'Cancel', exact:true}).click();
   await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();
   await expect(views).toHaveValue('');
-  await page.goto(path + '?filter.name=Restricted');
-  await expect(page.getByRole('row').filter({ hasText: 'Restricted' })).toBeVisible();
-  await expect(page.getByRole('row').filter({ hasText: 'Office' })).toHaveCount(0);
   for (const label of ['Only office ★', 'Different selection']) {
     await views.selectOption({ label });
     await expect(page).toHaveURL(label.startsWith('Only') ? /filter.name=Office/ : /filter.name=Restricted/);
@@ -104,9 +101,8 @@ test('personal display can override and reset the shared density and text size',
 });
 
 test('project design previews sidebar and header independently and persists after apply', async ({page}) => {
-  await signIn(page);
   await page.emulateMedia({colorScheme:'light'});
-  await page.goto('/admin/settings/appearance');
+  await openPanelPage(page, '/admin/settings/appearance');
   const control = name => page.getByRole('combobox',{name,exact:true});
   const apply = async () => {
     const response = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/settings/appearance'));

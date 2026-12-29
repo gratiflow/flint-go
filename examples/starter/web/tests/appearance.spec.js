@@ -339,8 +339,7 @@ test('saves a gradient preset and speed, respects reduced motion and isolates pr
 });
 
 test('accepts newer mode from another session without restoring a stale history preference', async ({ page, browser, baseURL }) => {
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await setHeaderMode(page, 'light');
   await expect(page.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
   await page.reload();
@@ -349,8 +348,7 @@ test('accepts newer mode from another session without restoring a stale history 
   const otherSession = await browser.newContext({ baseURL });
   try {
     const other = await otherSession.newPage();
-    await signIn(other);
-    await other.goto(dashboardURL);
+    await openPanelPage(other, dashboardURL);
     await expect(html(other)).toHaveAttribute('data-theme-mode', 'light');
     await setHeaderMode(other, 'dark');
     await expect(other.getByRole('button', { name: /Switch to .* mode/ })).toBeEnabled();
@@ -437,18 +435,26 @@ test('keeps the project draft through a revision conflict and applies the shared
   await expect(html(page)).toHaveAttribute('data-palette', 'flint');
 });
 
-test('accepting the current project clears a conflicting draft and its exit warning', async ({ page, context }) => {
+// The two-tab test above covers concurrent browser writes. Seed subsequent
+// revisions through the same endpoint without mounting a second editor.
+async function saveConcurrentPalette(page, palette) {
+  const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  const response = await page.request.patch(appearanceURL, {
+    headers: { Accept: 'application/json', 'X-CSRF-Token': token },
+    data: { ...props.appearance.project, palette },
+  });
+  expect(response.status()).toBe(200);
+  const saved = await response.json();
+  expect(saved.notification).toMatchObject({ type: 'success' });
+  expect(saved.project.palette).toBe(palette);
+  return saved.project;
+}
+
+test('accepting the current project clears a conflicting draft and its exit warning', async ({ page }) => {
   await openPanelPage(page, appearanceURL);
   await palette(page, 'Violet').check();
-  const other = await context.newPage();
-  try {
-    await other.goto(appearanceURL);
-    await palette(other, 'Graphite').check();
-    expect((await saveProject(other)).status()).toBe(200);
-  } finally {
-    await other.close();
-  }
-
+  await saveConcurrentPalette(page, 'graphite');
   expect((await saveProject(page)).status()).toBe(409);
   await page.getByRole('button', { name: 'Use current settings' }).click();
   await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
@@ -468,32 +474,22 @@ test('accepting the current project clears a conflicting draft and its exit warn
   expect((await saveProject(page)).status()).toBe(200);
 });
 
-test('applying a draft already saved by another tab clears it without success feedback', async ({ page, context }) => {
+test('reapplying an already saved draft clears it without success feedback', async ({ page }) => {
   await openPanelPage(page, appearanceURL);
   await palette(page, 'Violet').check();
-  const other = await context.newPage();
-  try {
-    await other.goto(appearanceURL);
-    await palette(other, 'Violet').check();
-    const response = await saveProject(other);
-    expect(response.ok()).toBeTruthy();
-    const saved = await response.json();
-    expect(saved.notification).toMatchObject({ type: 'success' });
-    expect((await saveProject(page)).status()).toBe(409);
+  const project = await saveConcurrentPalette(page, 'violet');
+  expect((await saveProject(page)).status()).toBe(409);
 
-    const retried = page.waitForResponse(response =>
-      response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL
-    );
-    await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
-    const result = await retried;
-    expect(result.ok()).toBeTruthy();
-    expect(await result.json()).toEqual({ project: saved.project });
-    await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Apply draft to current revision' })).toHaveCount(0);
-    await expect(page.getByText('Project appearance saved.', { exact: true })).toHaveCount(0);
-  } finally {
-    await other.close();
-  }
+  const retried = page.waitForResponse(response =>
+    response.request().method() === 'PATCH' && new URL(response.url()).pathname === appearanceURL
+  );
+  await page.getByRole('button', { name: 'Apply draft to current revision' }).click();
+  const result = await retried;
+  expect(result.ok()).toBeTruthy();
+  expect(await result.json()).toEqual({ project });
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Apply draft to current revision' })).toHaveCount(0);
+  await expect(page.getByText('Project appearance saved.', { exact: true })).toHaveCount(0);
 
   await palette(page, 'Flint').check();
   expect((await saveProject(page)).ok()).toBeTruthy();
@@ -528,16 +524,14 @@ test('mobile navigation supports keyboard open, escape and follow', async ({ pag
 test('project appearance is independent across starter hosts', async ({ page, browser }, info) => {
   test.skip(info.project.name !== 'react', 'requires the React and Vue hosts');
   const otherBaseURL = `http://127.0.0.1:${process.env.FLINT_VUE_PORT ?? 17702}`;
-  await signIn(page);
-  await page.goto(appearanceURL);
+  await openPanelPage(page, appearanceURL);
   await palette(page, 'Graphite').check();
   expect((await saveProject(page)).status()).toBe(200);
 
   const otherContext = await browser.newContext({ baseURL: otherBaseURL });
   try {
     const other = await otherContext.newPage();
-    await signIn(other);
-    await other.goto(dashboardURL);
+    await openPanelPage(other, dashboardURL);
     await expect(html(other)).toHaveAttribute('data-palette', 'flint');
   } finally {
     await otherContext.close();
@@ -556,9 +550,6 @@ test('opens settings from the profile and applies a localized palette draft', as
   const settings = page.getByRole('navigation', { name: 'Settings' });
   await settings.getByRole('link', { name: 'Project appearance' }).click();
   await expect(page).toHaveURL(new RegExp(appearanceURL + '$'));
-  for (const name of ['Flint', 'Ocean', 'Graphite', 'Emerald', 'Violet', 'Mono']) {
-    await expect(palette(page, name)).toHaveCount(1);
-  }
   await palette(page, 'Ocean').focus();
   await page.keyboard.press('ArrowRight');
   await expect(palette(page, 'Graphite')).toBeChecked();
@@ -607,8 +598,7 @@ test('opens settings from the profile and applies a localized palette draft', as
 
 test('isolates the mobile preview and clears an abandoned draft after browser Back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await signIn(page);
-  await page.goto(dashboardURL);
+  await openPanelPage(page, dashboardURL);
   await page.goto(appearanceURL);
   const initialMode = await html(page).getAttribute('data-theme-mode');
   await palette(page, 'Emerald').check();

@@ -149,14 +149,48 @@ test('editing visible widgets preserves the position and visibility of temporari
 
 const cards: Widget[] = ['total', 'actions'].map(key => ({ key, title: key, kind: 'metric', span: 3 }))
 
-test('a network failure shows a safe message and leaves the draft and confirmed layout separate', async t => {
+test('a failed widget save retries the same draft and revision without duplicating a confirmed write', async t => {
   const page = { workspace: { url: '/prefs', dashboardWidths: true, entries: {} } }
   const saved = dashboardLayout(page, cards)
-  const draft = resizeWidget(saved, 'total', '6')
-  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('private transport detail') })
+  const draft = resizeWidget(moveWidget(saved, 'actions', -1), 'total', '6')
+  const bodies: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    bodies.push(body)
+    if (bodies.length === 1) throw new TypeError('private transport detail')
+    return Response.json({ revision: '1', value: body.value })
+  })
   await assert.rejects(saveDashboardLayout(page, cards, draft), { message: 'Could not save settings.' })
   assert.equal(selectedWidth(draft, 'total'), 6)
   assert.deepEqual(dashboardLayout(page, cards), saved)
+  await saveDashboardLayout(page, cards, draft)
+  assert.deepEqual(dashboardLayout(page, cards), draft)
+  await saveDashboardLayout(page, cards, draft)
+  const expected = { key: 'dashboard', revision: '0', value: { order: ['actions', 'total'], hidden: [], spans: { total: 6 } } }
+  assert.deepEqual(bodies, [expected, expected])
+})
+
+test('reset preserves a missing widget pin until that provider returns with a new default', async t => {
+  const value = { order: ['total', 'actions'], hidden: [], spans: { total: 3, actions: 9 } }
+  const workspace = { url: '/prefs', dashboardWidths: true, entries: { dashboard: { revision: '7', value } } }
+  const bodies: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body))
+    bodies.push(body)
+    return Response.json({ revision: String(7 + bodies.length), value: body.value })
+  })
+  const available = [cards[1]]
+  await saveDashboardLayout({ workspace }, available, defaultLayout(available))
+  assert.deepEqual(dashboardLayout({ workspace }, available).spans, {})
+  const restored = [{ ...cards[0], span: 6 }, cards[1]]
+  const widths = () => dashboardCards(restored, dashboardLayout({ workspace }, restored), 'en').map(card => card.span)
+  assert.deepEqual(widths(), [3, 3])
+  await saveDashboardLayout({ workspace }, restored, defaultLayout(restored))
+  assert.deepEqual(widths(), [6, 3])
+  assert.deepEqual(bodies, [
+    { key: 'dashboard', revision: '7', value: { ...value, spans: { total: 3 } } },
+    { key: 'dashboard', revision: '8', value: { ...value, spans: {} } },
+  ])
 })
 
 test('a numeric width pins even the current default and can be cleared without a reload', async t => {

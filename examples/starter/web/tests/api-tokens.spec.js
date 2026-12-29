@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './support.js';
+import { openPanelPage } from './support.js';
 
 test('personal and admin API tokens work end-to-end across React and Vue', async ({ page, request }) => {
-  await signIn(page);
-
   // 1. Self-service Settings -> API tokens: verify default lifetime is 30 days,
   //    selecting 7 days persists when toggling scopes (Vue regression check),
   //    one-time plaintext banner works and clears on Close, and Bearer /api/me succeeds.
-  await page.goto('/admin/settings/api-tokens');
+  await openPanelPage(page, '/admin/settings/api-tokens');
   await expect(page.getByRole('heading', { name: 'API tokens', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Create token', exact: true }).click();

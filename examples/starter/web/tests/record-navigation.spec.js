@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openPanelPage, signIn, visitListWith } from './support.js';
+import { openPanelPage, signInHostByRequest, visitListWith } from './support.js';
 
 test('styles dashboard actions and separates the wrapped return link', async ({ page }, info) => {
   await page.setViewportSize({ width: 1050, height: 900 });
@@ -40,6 +40,7 @@ test('styles dashboard actions and separates the wrapped return link', async ({ 
 });
 
 test('record search distinguishes pending, empty and unavailable responses', async ({ page }) => {
+  await page.clock.install();
   await openPanelPage(page, '/admin');
   const pending = Promise.withResolvers();
   await page.route('**/navigation/records?q=*', async route => {
@@ -57,6 +58,7 @@ test('record search distinguishes pending, empty and unavailable responses', asy
   try {
     const started = page.waitForRequest('**/navigation/records?q=missing-lamp');
     await input.fill('missing-lamp');
+    await page.clock.fastForward(200);
     await started;
     await expect(message).toHaveText('Searching records…');
     await expect(results).toHaveAttribute('aria-busy', 'true');
@@ -66,6 +68,7 @@ test('record search distinguishes pending, empty and unavailable responses', asy
   await expect(message).toHaveText('No matching pages or records.');
   await expect(results).toHaveAttribute('aria-busy', 'false');
   await input.fill('Demo products');
+  await page.clock.fastForward(200);
   await expect(message).toHaveText('Record search unavailable.');
   await expect(search.getByRole('option', { name: /Demo products/ })).toBeVisible();
 });
@@ -78,9 +81,9 @@ async function workspaceSaved(page, key) {
 }
 
 test('pins permitted menu links and opens authorized search results and recent records', async ({ page }) => {
-  await openPanelPage(page, '/admin');
+  await page.clock.install();
   // Reopening the most recent record intentionally skips the write we assert below.
-  await writeLayout(page, { favoriteIDs: [], recent: [] }, 'navigation');
+  await openDashboard(page, { favoriteIDs: [], recent: [] }, 'navigation');
   const nav = page.locator('#flint-sidebar nav');
   const favorite = nav.getByRole('group', { name: 'Favorites' });
   await nav.getByRole('button', { name: 'Pin Demo products', exact: true }).click();
@@ -91,6 +94,7 @@ test('pins permitted menu links and opens authorized search results and recent r
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: 'Search administration' });
   await search.getByRole('combobox').fill('DEMO-LAMP');
+  await page.clock.fastForward(200);
   const found = search.getByRole('option', { name: /Signal Lamp/ });
   await expect(found).toBeVisible();
   const saved = workspaceSaved(page, 'navigation');
@@ -120,6 +124,7 @@ test('pins permitted menu links and opens authorized search results and recent r
     await route.continue();
   }, { times: 1 });
   await input.fill('DEMO');
+  await page.clock.fastForward(200);
   await input.press('ArrowDown');
   await expect(selected).toContainText('Demo sellers');
   results.resolve();
@@ -176,21 +181,33 @@ test('keyboard focus follows a moved pin, including a folded Favorites group', a
   await expect(home).toBeFocused();
 });
 
-async function openDashboard(page, value) {
-  await openPanelPage(page, dashboard);
-  await writeLayout(page, value);
+// Seed the actual Workspace before the first render. The dashboard document
+// owns the revision and the CSRF token, even when the test starts elsewhere.
+async function seedLayout(page, value, key = 'dashboard') {
+  await signInHostByRequest(page);
+  const home = await page.request.get(dashboard);
+  expect(home.status()).toBe(200);
+  await writeLayout(page, value, key, await home.text());
 }
 
-// Vary the host's dashboard declarations for a single Inertia visit. All reads
-// and writes of the personal layout still use the starter's Workspace.
-async function visitWidgetVariant(page, configure) {
+async function openDashboard(page, value, key) {
+  await seedLayout(page, value, key);
+  await page.goto(dashboard);
+}
+
+// Vary the host declarations on a single Inertia visit.
+async function visitWidgetVariant(page, configure, layout) {
+  if (layout) await seedLayout(page, layout);
+  else await signInHostByRequest(page);
   await page.goto(dashboard + '/categories');
-  await visitListWith(page, dashboard, 'Dashboard', configure);
+  await visitListWith(page, dashboard, 'Dashboard', props => {
+    if (!layout) delete props.workspace.entries.dashboard;
+    configure(props);
+  });
   await expect(page.locator('.flint-widget-editor')).toBeVisible();
 }
 
 test('mobile search keeps the selected result visible after scrolling, filtering and reopening', async ({ page }) => {
-  await signIn(page);
   const longTitle = 'Shipment' + 'Q'.repeat(96);
   await visitWidgetVariant(page, props => {
     props.searchItems = Array.from({ length: 14 }, (_, i) => ({
@@ -232,15 +249,20 @@ test('mobile search keeps the selected result visible after scrolling, filtering
   await expect(input).toBeInViewport({ ratio: 1 });
 });
 
-async function writeLayout(page, value, key = 'dashboard') {
-  const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
-  const revision = props.workspace.entries?.[key]?.revision ?? '0';
-  const saved = await page.request.post(props.workspace.url, {
-    headers: { 'X-CSRF-Token': await page.locator('meta[name="csrf-token"]').getAttribute('content') },
+async function writeLayout(page, value, key = 'dashboard', html) {
+  const { workspace, token } = await page.evaluate(html => {
+    const doc = html === undefined ? document : new DOMParser().parseFromString(html, 'text/html');
+    return {
+      workspace: JSON.parse(doc.querySelector('script[data-page]').textContent).props.workspace,
+      token: doc.querySelector('meta[name="csrf-token"]').content,
+    };
+  }, html);
+  const revision = workspace.entries?.[key]?.revision ?? '0';
+  const saved = await page.request.post(workspace.url, {
+    headers: { 'X-CSRF-Token': token },
     data: { key, revision, value },
   });
   expect(saved.status()).toBe(200);
-  await page.reload();
 }
 
 function widgetEditor(page) {
@@ -260,7 +282,6 @@ function widgetEditor(page) {
 }
 
 test('a metric destination leaves the links inside the card clickable', async ({ page }) => {
-  await signIn(page);
   await visitWidgetVariant(page, props => {
     props.dashboardWidgets = [{
       kind: 'metric', key: 'visits', title: 'Visits', span: 6, value: '3', metricUrl: dashboard,
@@ -274,7 +295,6 @@ test('a metric destination leaves the links inside the card clickable', async ({
 });
 
 test('widget empty states follow the language and stay distinct from errors and zero', async ({ page }) => {
-  await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
     // Keep this independent of changes made to the starter's categories by other tests.
     props.dashboardWidgets = [
@@ -401,13 +421,16 @@ test('rapid widget moves and an immediate save use the latest draft', async ({ p
     .toEqual(['category-activity', 'product-count', 'category-state', 'quick-actions']);
 });
 
-test('widget feedback follows the active language while the editor remains open', async ({ page }) => {
+test('a failed widget save preserves focus, feedback and draft across language changes and retry', async ({ page }) => {
   await openDashboard(page, { order: [], hidden: [], spans: {} });
-  const { editor, button, toggle } = widgetEditor(page);
+  const { editor, button, toggle, width, save } = widgetEditor(page);
   await toggle();
   await button('Move up · Total products').click();
+  await width().selectOption('6');
   await page.route('**/settings/workspace', route => route.abort(), { times: 1 });
-  await button('Save').click();
+  await button('Save').press('Enter');
+  await expect(editor.getByRole('alert')).toBeFocused();
+  await expect(width()).toHaveValue('6');
   await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
   await page.locator('.flint-locale summary').click();
   await page.getByRole('button', { name: 'Русский', exact: true }).click();
@@ -420,20 +443,10 @@ test('widget feedback follows the active language while the editor remains open'
     await page.getByRole('button', { name: 'English', exact: true }).click();
   }
   await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
-  await button('Cancel').click();
-});
-
-test('a failed widget request focuses the error and keeps the draft for retry', async ({ page }) => {
-  await openDashboard(page, { order: [], hidden: [], spans: {} });
-  const { editor, button, toggle, width, save } = widgetEditor(page);
-  await toggle();
-  await width().selectOption('6');
-  await page.route('**/settings/workspace', route => route.abort(), { times: 1 });
-  await button('Save').press('Enter');
-  await expect(editor.getByRole('alert')).toHaveText('Could not save settings.');
-  await expect(editor.getByRole('alert')).toBeFocused();
   await expect(width()).toHaveValue('6');
-  expect((await save()).spans).toEqual({ 'product-count': 6 });
+  const saved = await save();
+  expect(saved.spans).toEqual({ 'product-count': 6 });
+  expect(saved.order[0]).toBe('product-count');
   await expect(editor.locator('summary')).toBeFocused();
   await toggle();
   await button('Reset widgets').click();
@@ -442,7 +455,7 @@ test('a failed widget request focuses the error and keeps the draft for retry', 
 
 test('changes widget layout across reloads and restores defaults', async ({ page }) => {
   // Unknown providers retain their slots and widths, including keys used by Vue.
-  const unavailable = { hasOwnProperty: 5, __v_isReactive: 7, constructor: 8, ['__proto__']: 2 };
+  const unavailable = { returning: 3, hasOwnProperty: 5, __v_isReactive: 7, constructor: 8, ['__proto__']: 2 };
   await openDashboard(page, {
     order: ['quick-actions', 'hasOwnProperty', 'product-count', 'category-activity', 'category-state'],
     hidden: ['constructor', 'category-state'], spans: unavailable,
@@ -476,6 +489,21 @@ test('changes widget layout across reloads and restores defaults', async ({ page
   await page.reload();
   await expect(headings).toHaveText(['Recent category changes', 'Total products', 'Category status', 'Quick actions']);
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
+
+  // A restored provider now declares a different default. Verify both renderers
+  // use the retained override until Reset, then show the new host width.
+  await page.goto(dashboard + '/categories');
+  await visitListWith(page, dashboard, 'Dashboard', props => {
+    props.dashboardWidgets.push({ kind: 'metric', key: 'returning', title: 'Returning', span: 6, value: '1' });
+  });
+  const returning = page.getByRole('region', { name: 'Returning' });
+  await expect(returning).toHaveCSS('grid-column-start', 'span 3');
+  await toggle();
+  await button('Reset widgets').click();
+  await expect(returning).toHaveCSS('grid-column-start', 'span 6');
+  expect((await save()).spans).toEqual({ hasOwnProperty: 5, __v_isReactive: 7, constructor: 8, ['__proto__']: 2 });
+  await page.reload();
+  await expect(returning).toHaveCount(0);
   await writeLayout(page, { order: [], hidden: [], spans: {} });
 });
 
@@ -557,6 +585,7 @@ test('previews, cancels and saves explicit widget widths without redundant write
   await expect(card).toHaveCSS('grid-column-start', 'span 6');
   // A client without a width picker only submits order and visibility.
   await writeLayout(page, { order: ['product-count'], hidden: ['category-state'] });
+  await page.reload();
   await expect(card).toHaveCSS('grid-column-start', 'span 6');
   await toggle();
   await expect(width()).toHaveValue('6');
@@ -622,34 +651,11 @@ test('a late widget save cannot lend its revision to an older draft after Back',
   await expect(card).toHaveCSS('grid-column-start', 'span 6');
 });
 
-test('a returning widget keeps its pinned width until reset, then follows the host default', async ({ page }) => {
-  await openDashboard(page, { order: [], hidden: [], spans: { 'product-count': 3, 'quick-actions': 9 } });
-  const { card, toggle, save, button } = widgetEditor(page);
-  await visitWidgetVariant(page, props => {
-    props.dashboardWidgets = props.dashboardWidgets.filter(widget => widget.key !== 'product-count');
-  });
-  await expect(card).toHaveCount(0);
-  await toggle();
-  await button('Reset widgets').click();
-  expect((await save()).spans).toEqual({ 'product-count': 3 });
-  await visitWidgetVariant(page, props => {
-    props.dashboardWidgets.find(widget => widget.key === 'product-count').span = 6;
-  });
-  await expect(card).toHaveCSS('grid-column-start', 'span 3');
-  await toggle();
-  await button('Reset widgets').click();
-  await expect(card).toHaveCSS('grid-column-start', 'span 6');
-  expect((await save()).spans).toEqual({});
-  await page.reload();
-  await expect(card).toHaveCSS('grid-column-start', 'span 3');
-});
-
 test('without the widget width flag the original editor keeps drafts and omits spans', async ({ page }) => {
-  await openDashboard(page, { order: [], hidden: [], spans: { 'product-count': 6 } });
   await visitWidgetVariant(page, props => {
     delete props.workspace.dashboardWidths;
     delete props.workspace.entries.dashboard.value.spans;
-  });
+  }, { order: [], hidden: [], spans: { 'product-count': 6 } });
   const { card, editor, toggle, button } = widgetEditor(page);
   await expect(card).toHaveCSS('grid-column-start', 'span 3');
   await toggle();
@@ -732,7 +738,6 @@ test('phone widget editor keeps desktop widths available on demand without chang
 });
 
 test('narrow widget contents and the editor fit desktop, tablet and mobile layouts', async ({ page }) => {
-  await openDashboard(page, { order: [], hidden: [], spans: {} });
   await visitWidgetVariant(page, props => {
     props.dashboardWidgets.push({
       kind: 'activity', key: 'long', title: 'Recent changes to the online store categories', span: 3,
@@ -766,7 +771,7 @@ test('narrow widget contents and the editor fit desktop, tablet and mobile layou
 });
 
 test('a default sort keeps a record opened from global search in view', async ({ page }) => {
-  await signIn(page);
+  await page.clock.install();
   const list = '/admin/demo-products';
   const views = page.getByRole('combobox', { name: 'Saved views' });
   const button = name => page.getByRole('button', { name, exact: true });
@@ -778,12 +783,13 @@ test('a default sort keeps a record opened from global search in view', async ({
     await Promise.all([workspaceSaved(page, 'grid:demo-products'), button('Make default').click()]);
     await button('Done').click();
   };
-  await page.goto(list);
+  await openPanelPage(page, list);
   await chooseDefault('by-name');
   await page.goto('/admin');
   await page.getByRole('button', { name: 'Search administration' }).click();
   const search = page.getByRole('dialog', { name: 'Search administration' });
   await search.getByRole('combobox').fill('DEMO-LAMP');
+  await page.clock.fastForward(200);
   await search.getByRole('option', { name: /Signal Lamp/ }).click();
   const detail = page.locator('.flint-record-detail[open]');
   await expect(detail).toContainText('Signal Lamp');

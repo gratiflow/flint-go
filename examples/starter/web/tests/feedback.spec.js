@@ -5,6 +5,7 @@ import { field, fulfillModified, isFormSubmission, openPanelPage, signIn, visitW
 const categoriesURL = '/admin/categories';
 
 test('visible progress ends before the explicit refresh notification expires', async ({ page }) => {
+  await page.clock.install();
   await openPanelPage(page, categoriesURL);
   const initial = JSON.parse(await page.locator('script[data-page]').textContent());
   expect(initial.props.feedbackMessages?.['Could not refresh the list.']?.type).toBe('error');
@@ -31,6 +32,7 @@ test('visible progress ends before the explicit refresh notification expires', a
 
   try {
     await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await page.clock.fastForward(250);
     await expect(progress).toBeVisible();
     await expect(notice).toHaveCount(0);
   } finally {
@@ -88,8 +90,7 @@ test('narrow notifications and confirmations have reachable controls with reduce
 });
 
 test('uses the saved-page notification verbatim without replaying it through history', async ({ page }) => {
-  await signIn(page);
-  await page.goto(categoriesURL);
+  await openPanelPage(page, categoriesURL);
   await page.getByRole('link', { name: 'New record' }).click();
   await expect(page.getByRole('heading', { name: 'New record' })).toBeVisible();
   await field(page, 'Name').fill('Server notification fixture');
@@ -149,8 +150,7 @@ for (const followup of ['network error', 'forbidden redirect']) {
 }
 
 test('technical details of a failed page visit expire from browser history', async ({ page }) => {
-  await signIn(page);
-  await page.goto('/admin');
+  await openPanelPage(page, '/admin');
   const link = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Categories' });
   await visitWithResponse(page, { path: categoriesURL, link, heading: '500', status: 500 }, route => route.fulfill({
     status: 500,

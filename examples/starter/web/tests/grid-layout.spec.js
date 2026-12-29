@@ -96,6 +96,7 @@ test('Tab reaches a scrollable product table only while it overflows', async ({ 
 });
 
 test('gallery preserves Unicode paste and ignores stale server choices', async ({ page, context }) => {
+  await page.clock.install();
   await openPanelPage(page, '/admin/ui-gallery');
   const text = page.locator('#gallery-field-summary');
   const limit = page.locator('#gallery-field-summary-limit');
@@ -139,9 +140,11 @@ test('gallery preserves Unicode paste and ignores stale server choices', async (
   });
   const sent = page.waitForRequest('**/ui-gallery/choices?q=LT');
   await input.fill('LT');
+  await page.clock.fastForward(200);
   await sent;
   try {
     await input.fill('NB');
+    await page.clock.fastForward(200);
     await expect(page.getByRole('option', { name: 'NB-018' })).toBeVisible();
   } finally {
     release();
@@ -307,23 +310,6 @@ test('gallery keeps personal column widths only on explicit save', async ({ page
   await expect(mode.getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('gallery sections preserve sibling drafts and resolve a version conflict', async ({ page }) => {
-  await openPanelPage(page, '/admin/ui-gallery');
-  const contact = page.getByRole('form', { name: 'Contact details' });
-  const delivery = page.getByRole('form', { name: 'Delivery instructions' });
-  await contact.getByLabel('Draft').fill('Dispatch');
-  await delivery.getByLabel('Draft').fill('Rear door');
-  await contact.getByRole('button', { name: 'Simulate conflict' }).click();
-  await expect(contact.getByLabel('Draft')).toHaveAccessibleDescription(/Section changed.*Reception/);
-  await contact.getByRole('button', { name: 'Keep my draft' }).click();
-  await expect(contact.getByLabel('Draft')).toBeFocused();
-  await contact.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(contact.getByRole('status')).toContainText('Dispatch');
-  await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
-  await delivery.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(delivery.getByRole('status')).toContainText('Rear door');
-});
-
 test('gallery previews a command before updating the sample row', async ({ page }) => {
   await openPanelPage(page, '/admin/ui-gallery');
   const quantity = page.getByLabel('New quantity', { exact: false });
@@ -375,7 +361,13 @@ test('gallery shows table feedback and a keyboard accessible drawer on desktop a
   }
 });
 
-test('gallery protects both drafts on Inertia visits and Back until the last section is saved', async ({ page }) => {
+test('gallery protects sibling drafts on Inertia visits, conflict and Back until the last save', async ({ page }) => {
+  await page.clock.install();
+  // Advance the demo transport after the real submit has started.
+  const submit = async (form, name) => {
+    await form.getByRole('button', { name, exact: true }).click();
+    await page.clock.fastForward(300);
+  };
   await openPanelPage(page, '/admin');
   await page.getByRole('link', { name: 'Component gallery', exact: true }).click();
   const contact = page.getByRole('form', { name: 'Contact details' });
@@ -386,12 +378,17 @@ test('gallery protects both drafts on Inertia visits and Back until the last sec
   await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
   await discard.getByRole('button', { name: 'Cancel' }).click();
   await expect(contact.getByLabel('Draft')).toHaveValue('Dispatch');
-  await contact.getByRole('button', { name: 'Save', exact: true }).click();
+  await submit(contact, 'Simulate conflict');
+  await expect(contact.getByLabel('Draft')).toHaveAccessibleDescription(/Section changed.*Reception/);
+  await contact.getByRole('button', { name: 'Keep my draft' }).click();
+  await expect(contact.getByLabel('Draft')).toBeFocused();
+  await submit(contact, 'Save');
   await expect(contact.getByRole('status')).toContainText('Dispatch');
+  await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
   await page.evaluate(() => history.back());
   await discard.getByRole('button', { name: 'Cancel' }).click();
   await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
-  await delivery.getByRole('button', { name: 'Save', exact: true }).click();
+  await submit(delivery, 'Save');
   await expect(delivery.getByRole('status')).toContainText('Rear door');
   await page.evaluate(() => history.back());
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
