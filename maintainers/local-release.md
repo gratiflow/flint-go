@@ -10,7 +10,7 @@ workflow stay independent.
 ## Build or verify without credentials
 
 For a local preview, install the UI dependencies and run
-`make release-build VERSION=1.0.0-rc.2`. This builds the clients, packs the
+`make release-build VERSION=1.0.0-rc.3`. This builds the clients, packs the
 four SDKs and tests the generated Go module. The preview requires no release
 credentials.
 
@@ -19,7 +19,7 @@ After the reviewed changes merge into `main`, follow the
 commit in a clean checkout with all existing tags available.
 
 ```sh
-make verify-release VERSION=1.0.0-rc.2
+make verify-release VERSION=1.0.0-rc.3
 ```
 
 Keep the entire `flint-verify-*/` directory printed on success in trusted
@@ -29,7 +29,7 @@ that directory. Inspect the candidate patches, then verify the local inputs
 again from the same clean checkout with the same built client files.
 
 ```sh
-python3 -B scripts/local_release.py --version 1.0.0-rc.2 --report "$REPORT"
+python3 -B scripts/local_release.py --version 1.0.0-rc.3 --report "$REPORT"
 ```
 
 This checks the release evidence and snapshots the four reviewed archives
@@ -109,7 +109,7 @@ The following command writes public, immutable versions. Check the version,
 commit, remote permissions and intended npm channel before running it.
 
 ```sh
-make release-publish VERSION=1.0.0-rc.2 REPORT="$REPORT"
+make release-publish VERSION=1.0.0-rc.3 REPORT="$REPORT"
 ```
 
 The publisher recreates the dependency-only commits in a temporary clone.

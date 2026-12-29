@@ -2,6 +2,27 @@
 
 All notable changes to Flint are documented in this file.
 
+## [v1.0.0-rc.3]
+
+Flint RC.3 builds on `v1.0.0-rc.2` with Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`. Use matching prebuilt assets or rebuild custom clients with SDK `1.0.0-rc.3` to use the new panel behavior.
+
+### Highlights
+
+- **Panel routes and handlers.** Override the path, supported HTTP method or handler of a single CRUD operation with `Resource.Routes` and `Resource.Handlers`. Typed callbacks keep the panel response format. A Laravel Go HTTP handler takes responsibility for data access checks and the response. Existing REST and MCP operations keep their own configuration.
+- **Record actions.** Use `AuthorizeIndependently` to grant a specific command without general update access. Record scope, read-only mode and field restrictions still apply.
+- **Action forms.** Use select, multiselect and write-only password fields in commands. `PanelActionForm` exposes the form for custom pages. Collection handlers can opt into `[]string` with `fields.CollectionAsSlice()`. The default remains a string.
+- **Dashboard counts.** `Metric.CountFrom` uses one filtered `ResourceLink` for the count and the list link, respecting the operator’s access.
+- **React and Vue.** Replace an individual form control, grid cell or row action by key while keeping the surrounding component.
+
+### Fixes
+
+- Embedded workers start the first recovery pass immediately. Enabled tasks run in order, starting with administrator invitations, followed by Laravel workflows and operations maintenance. Laravel’s workflow recovery delay still applies.
+- Collection commands no longer show an empty selection count. Bulk actions retain the selection summary. Russian invitation screens now translate the password and SSO controls.
+
+### Verification
+
+- The test suite runs external SQL cases separately from Go and SQLite tests and shares setup across browser checks while verifying each consumer independently.
+
 ## [v1.0.0-rc.2]
 
 Additive release candidate built on `v1.0.0-rc.1` (Go 1.27.5, Laravel Go `v0.7.0`, zero breaking Go or npm SDK API changes).
