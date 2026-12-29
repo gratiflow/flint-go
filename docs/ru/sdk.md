@@ -90,18 +90,18 @@ import { Form } from '@gratiflow/flint-vue-components/form'
 
 ## Обновление SDK
 
-Для Flint `v1.0.0-rc.2` зафиксируйте версию npm-пакета `1.0.0-rc.2`.
+Для Flint `v1.0.0-rc.3` зафиксируйте версию npm-пакета `1.0.0-rc.3`.
 Предрелизные версии выходят в канале `next`.
 
 ```sh
 go run . flint:upgrade --apply
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.2`.
+Для Vue укажите `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.3`.
 
 Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),

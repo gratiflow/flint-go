@@ -1,6 +1,6 @@
 # Installation
 
-Use Flint `v1.0.0-rc.2` with Laravel Go `v0.7.0`. If you already run Flint,
+Use Flint `v1.0.0-rc.3` with Laravel Go `v0.7.0`. If you already run Flint,
 follow the [upgrade guide](upgrading.md).
 
 | Component | Tested version |
@@ -37,7 +37,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-You can also pass `--branch v1.0.0-rc.2` to `git clone` to check out the published RC.2 tag.
+You can also pass `--branch v1.0.0-rc.3` to `git clone` to check out the published RC.3 tag.
 Use `make minimal-react` for React. The command prints a local address and
 temporary password. Open the URL, choose **Open Flint** and sign in.
 
@@ -107,14 +107,14 @@ go run . key:generate
 Install Flint and its prebuilt React and Vue clients at the same version.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.2
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go@v1.0.0-rc.3
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Expect `github.com/gratiflow/flint-go v1.0.0-rc.2` and
+Expect `github.com/gratiflow/flint-go v1.0.0-rc.3` and
 `go.laravel.com v0.7.0`. Install only the [optional adapters](integrations.md#install-matching-versions)
-you need, at `v0.1.0-rc.2`.
+you need, at `v0.1.0-rc.3`.
 
 If your site already has its own sign-in page, continue with
 [Existing site with a staff policy](#existing-site-with-a-staff-policy).
@@ -297,12 +297,12 @@ page or capability, update your npm SDK package and rebuild:
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.2`.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.3`.
 Deploy the complete `dist` directory alongside the matching Go binary. Inspect
 `info` in
 `go run . flint:doctor --json` (`goModuleVersion`, `sdkVersion`,
