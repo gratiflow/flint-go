@@ -1,13 +1,13 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.2` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.7.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
-> **Version alignment (`v1.0.0-rc.1` and `v1.0.0-rc.2`):**
+> **Version alignment**
 > Keep `go.laravel.com`, `flint-go`, `flint-go-assets`, optional `integrations/*`
-> adapters, and custom npm SDK builds on the same release line. New APIs
-> introduced on `main` (presets `BaseModules`/`FullModules`, `PasswordHasher`,
+> adapters, and custom npm SDK builds on the same release line. APIs
+> introduced in RC.2 (presets `BaseModules`/`FullModules`, `PasswordHasher`,
 > `WithEmbeddedBackground`, `monitor.Health`, `TypedSettingsPage`, `MoneyMinor`,
 > `ScaledInt`, `useTusUpload`, `MediaPreview`) require `v1.0.0-rc.2+`.
 > Back up the database and verify `flint:doctor --strict --json` before opening
@@ -17,12 +17,25 @@ backup before modifying dependencies.
 
 | Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
-| Previous RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Current RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
+| Previous RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Current RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+
+## Upgrading from RC.2
+
+Laravel Go stays at `v0.7.0`. Update the prebuilt clients or rebuild your
+custom client with SDK `1.0.0-rc.3` before using [custom CRUD routes](routing.md).
+Existing resources keep their default routes and action permissions unless
+you override them.
+
+If you use [embedded workers](background-operations.md), the first recovery
+pass now starts immediately. When your app needs a database lock or a
+running service first, declare that dependency with `Module.Requires`
+and acquire it in `ServerRuntime`.
 
 ## Optional Resource API modules
 
-In RC.2, you can opt into the [Resource API](resource-api.md).
+Starting with RC.2, you can opt into the [Resource API](resource-api.md).
 Updating a host alone installs no publications or OAuth endpoints. Keep the
 Laravel Go session model, token middleware and personal token table in place.
 Apply migrations only for the modules you register. Configure identical
@@ -238,11 +251,11 @@ the full command list and breaking-change migration notes.
 1. Install Laravel Go and both Flint modules together.
    ```sh
    go get go.laravel.com@v0.7.0
-   go get github.com/gratiflow/flint-go@v1.0.0-rc.2
-   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
+   go get github.com/gratiflow/flint-go@v1.0.0-rc.3
+   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
    ```
 2. Update the [optional adapters](integrations.md#install-matching-versions)
-   your application uses to `v0.1.0-rc.2`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   your application uses to `v0.1.0-rc.3`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
    migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -281,12 +294,12 @@ from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.2`.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.3`.
 If you import a components package
 directly, pin it to the same version.
 

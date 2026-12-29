@@ -1,13 +1,13 @@
 # Обновление Flint
 
 Инструкция описывает обновление приложения до предрелизного кандидата Flint
-`v1.0.0-rc.2` и Laravel Go `v0.7.0`. Перед обновлением сделайте резервную копию
+`v1.0.0-rc.3` и Laravel Go `v0.7.0`. Перед обновлением сделайте резервную копию
 базы данных и зафиксируйте текущие версии зависимостей.
 
-> **Согласованность версий (`v1.0.0-rc.1` и `v1.0.0-rc.2`):**
+> **Согласованность версий**
 > Обновляйте `go.laravel.com`, `flint-go`, `flint-go-assets`, опциональные
 > адаптеры `integrations/*` и собственный npm SDK синхронно на одном канале.
-> Новые API из `main` (`BaseModules`/`FullModules`, `PasswordHasher`,
+> API из RC.2 (`BaseModules`/`FullModules`, `PasswordHasher`,
 > `WithEmbeddedBackground`, `monitor.Health`, `TypedSettingsPage`, `MoneyMinor`,
 > `ScaledInt`, `useTusUpload`, `MediaPreview`) требуют `v1.0.0-rc.2+`.
 > Сделайте резервную копию БД и выполните `go run . flint:doctor --strict --json`
@@ -17,12 +17,24 @@
 
 | Канал | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
-| Предыдущий RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Текущий RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
+| Предыдущий RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Текущий RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+
+## Переход с RC.2
+
+Версия Laravel Go остаётся `v0.7.0`. Прежде чем [менять маршруты CRUD](routing.md),
+обновите готовые клиенты или пересоберите свой клиент с SDK `1.0.0-rc.3`.
+Если вы не переопределяете маршруты и права на действия, они останутся прежними.
+
+[Встроенные воркеры](background-operations.md) теперь запускают восстановление
+сразу при старте. Если сначала нужно получить блокировку базы данных или
+запустить сервис, укажите зависимость через `Module.Requires` и подготовьте
+сервис или блокировку в `ServerRuntime`.
 
 ## Подключаемые модули API
 
-В RC.2 [REST API ресурсов](resource-api.md) подключается явно.
+Начиная с RC.2, [REST API ресурсов](resource-api.md) подключается явно.
 Само обновление хоста не публикует ресурсы и маршруты OAuth. Сохраните
 модель сессии Laravel Go, обработчик и таблицу персональных токенов.
 Выполните миграции только подключённых модулей. До включения делегирования
@@ -98,12 +110,12 @@ go run . flint:upgrade --json
 
 ```sh
 go get go.laravel.com@v0.7.0
-go get github.com/gratiflow/flint-go@v1.0.0-rc.2
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go@v1.0.0-rc.3
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
 ```
 
 Обновите [подключённые адаптеры](integrations.md#установка-согласованных-версий)
-до `v0.1.0-rc.2`.
+до `v0.1.0-rc.3`.
 Затем проверьте зависимости и убедитесь, что в `go.mod` нет локальных замен
 `replace` для Flint.
 
@@ -215,12 +227,12 @@ import { createWriteState, type WriteEngine } from '@gratiflow/flint-react/contr
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.2
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.2`.
+Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.3`.
 Если вы напрямую используете пакет
 компонентов, зафиксируйте ту же версию для него.
 

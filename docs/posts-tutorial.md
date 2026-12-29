@@ -43,13 +43,13 @@ with `sqlite.Driver` added in `bootstrap/app.go` as shown in
 [Installation](installation.md#new-project-without-a-site-login)) or an empty
 PostgreSQL database, set `APP_URL=http://127.0.0.1:8000` and
 `SESSION_DRIVER=database`, generate the application key once and install Flint
-and its prebuilt client assets. Use Flint `v1.0.0-rc.2` with Laravel Go `v0.7.0`.
+and its prebuilt client assets. Use Flint `v1.0.0-rc.3` with Laravel Go `v0.7.0`.
 
 ```sh
 go mod tidy
 go run . key:generate
-go get github.com/gratiflow/flint-go@v1.0.0-rc.2
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.2
+go get github.com/gratiflow/flint-go@v1.0.0-rc.3
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
 ```
 
 Replace `main.go` with this entry point.
