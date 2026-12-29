@@ -19,10 +19,9 @@ import (
 )
 
 const (
-	routePrefix          = "/_actions/"
-	errorsKey            = "errors"
-	formErrorKey         = "_form"
-	fieldRequiredMessage = "This field is required."
+	routePrefix  = "/_actions/"
+	errorsKey    = "errors"
+	formErrorKey = "_form"
 )
 
 // URL returns the mutation URL for a registered panel action, or an empty
@@ -47,6 +46,10 @@ func Compile(modules []panelweb.Module) error {
 			if owner, dup := seen[action.Key]; dup {
 				return fmt.Errorf("flint: duplicate panel action %q in modules %q and %q", action.Key, owner, mod.ID)
 			}
+			input, err := laravelmodel.CompileMapActionFields(action.Fields, false)
+			if err != nil {
+				return fmt.Errorf("flint: module %q panel action %q: %w", mod.ID, action.Key, err)
+			}
 			seen[action.Key] = mod.ID
 			authorize := action.Authorize
 			if authorize == nil && action.Permission == "" && mod.DefaultAuthorize != nil {
@@ -64,7 +67,7 @@ func Compile(modules []panelweb.Module) error {
 				Feature:    spec.Feature,
 				Authorize:  authorize,
 				Handler: func(r *web.Request) *web.Response {
-					return run(r, moduleID, spec)
+					return run(r, moduleID, spec, input)
 				},
 			})
 		}
@@ -72,7 +75,7 @@ func Compile(modules []panelweb.Module) error {
 	return nil
 }
 
-func run(r *web.Request, moduleID string, action panelweb.PanelAction) *web.Response {
+func run(r *web.Request, moduleID string, action panelweb.PanelAction, input laravelmodel.MapActionFields) *web.Response {
 	ctx := r.Context()
 	if !accesscheck.AllowsMutation(ctx) {
 		return panelweb.PanelRejection(r, http.StatusForbidden, "Access denied.")
@@ -96,7 +99,7 @@ func run(r *web.Request, moduleID string, action panelweb.PanelAction) *web.Resp
 			errorsKey: map[string]string{formErrorKey: "Confirmation is required."},
 		}).WithStatus(http.StatusUnprocessableEntity)
 	}
-	values, err := decodeFields(action.Fields, payload.Values)
+	values, err := input.Decode(payload.Values)
 	if err != nil {
 		var ve *resource.ValidationError
 		if errors.As(err, &ve) {
@@ -136,81 +139,4 @@ func run(r *web.Request, moduleID string, action panelweb.PanelAction) *web.Resp
 		out["notification"] = panelweb.Notice(r, tone, effect.Notice)
 	}
 	return web.JSON(out)
-}
-
-func decodeFields(fields []resource.Field, raw map[string]json.RawMessage) (map[string]any, error) {
-	if len(fields) == 0 {
-		return map[string]any{}, nil
-	}
-	out := make(map[string]any, len(fields))
-	problems := make(map[string]string)
-	for _, f := range fields {
-		data, provided := raw[f.Key]
-		trimmed := strings.TrimSpace(string(data))
-		empty := !provided || trimmed == "" || trimmed == "null" || trimmed == `""`
-		if empty {
-			if f.Required && f.Kind != resource.Boolean {
-				problems[f.Key] = fieldRequiredMessage
-				continue
-			}
-			if f.Kind == resource.Boolean {
-				out[f.Key] = false
-			}
-			continue
-		}
-		val, problem := decodeFieldValue(f, data)
-		if problem != "" {
-			problems[f.Key] = problem
-			continue
-		}
-		out[f.Key] = val
-	}
-	if len(problems) > 0 {
-		return nil, &resource.ValidationError{Fields: problems}
-	}
-	return out, nil
-}
-
-func decodeFieldValue(f resource.Field, data json.RawMessage) (any, string) {
-	switch f.Kind {
-	case resource.Boolean:
-		var b bool
-		if err := json.Unmarshal(data, &b); err != nil {
-			return nil, "Provide a valid boolean value."
-		}
-		return b, ""
-	case resource.Integer:
-		var n int64
-		if err := json.Unmarshal(data, &n); err != nil {
-			return nil, "Provide a valid whole number."
-		}
-		return n, ""
-	case resource.Float:
-		var v float64
-		if err := json.Unmarshal(data, &v); err != nil {
-			return nil, "Provide a valid number."
-		}
-		return v, ""
-	case resource.MultiSelect, resource.Tags:
-		var items []string
-		if err := json.Unmarshal(data, &items); err != nil {
-			return nil, "Provide a valid list of values."
-		}
-		return items, ""
-	case resource.JSON, resource.JSONObject, resource.KeyValue, resource.JSONRepeater:
-		var v any
-		if err := json.Unmarshal(data, &v); err != nil {
-			return nil, "Provide valid JSON."
-		}
-		return v, ""
-	default:
-		var s string
-		if err := json.Unmarshal(data, &s); err != nil {
-			return nil, "Provide a valid text value."
-		}
-		if f.Required && strings.TrimSpace(s) == "" {
-			return nil, fieldRequiredMessage
-		}
-		return s, ""
-	}
 }

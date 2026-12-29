@@ -114,6 +114,7 @@ test('handles row, detail and bulk order actions with conflicts and cancellation
   await all.check();
   const process = 'Start processing 9 of 10';
   await button(bulk, process).click();
+  await expect(page.locator('.flint-action-selection')).toContainText('Records to update: 9 of 10');
   await post(page, orders + '/10/actions/process', { revision: '2', confirmed: true });
   const raced = page.waitForResponse(response => response.url().endsWith('/bulk-actions/process'));
   await button(page.locator(':modal'), process).click();
@@ -361,3 +362,67 @@ async function checkEmptyProducts(owner, reader) {
   await expect(owner).toHaveURL(/\/panel\/demo-products$/);
   await expect(rows).toHaveCount(3);
 }
+
+test('collection dialog cancels and submits fresh inputs without a record selection', async ({ page }, info) => {
+  await page.goto(orders);
+  const target = orders + '/collection-actions/sync';
+  const writes = [];
+  await page.route(url => url.pathname === target, async route => {
+    writes.push(route.request().postDataJSON());
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.route(url => url.pathname === orders, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.props.collectionActions = [{
+      key: 'sync', label: 'Sync orders', url: target, confirm: true,
+      form: {
+        fields: [
+          { key: 'channel', label: 'Channel', kind: 'select', create: true, read: true, required: true },
+          { key: 'teams', label: 'Teams', kind: 'multiselect', create: true, read: true },
+          { key: 'secret', label: 'New password', kind: 'password', create: true, read: false, required: true },
+        ],
+        choices: {
+          channel: [{ value: 'web', label: 'Online' }, { value: 'other', label: 'Other' }],
+          teams: [{ value: 'a', label: 'Team A' }, { value: 'b', label: 'Team B' }],
+        },
+      },
+    }];
+    await fulfillModified(route, response, { json });
+  }, { times: 2 });
+  await button(page, 'Refresh').click();
+  const open = button(page, 'Sync orders');
+  await open.click();
+  const dialog = page.locator('.flint-action-dialog:modal');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.flint-action-selection')).toHaveCount(0);
+  const password = dialog.locator('input[type=password]');
+  await password.fill('discarded');
+  await button(dialog, 'Close').click();
+  await expect(dialog).toHaveCount(0);
+  await open.click();
+  await expect(password).toHaveValue('');
+  expect(writes).toEqual([]);
+  await dialog.getByLabel('Channel').selectOption('web');
+  const teams = dialog.getByRole('combobox', { name: 'Teams' });
+  await teams.click();
+  await dialog.getByRole('option', { name: 'Team A' }).click();
+  await button(dialog, 'Clear all').click();
+  await teams.click();
+  await dialog.getByRole('option', { name: 'Team B' }).click();
+  if (process.env.FLINT_TEST_ACTION_SCREENSHOTS === '1') {
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await password.focus();
+    await page.mouse.move(1, 1);
+    await dialog.screenshot({ path: info.outputPath('collection-action.png'), animations: 'disabled' });
+  }
+  await password.fill('fresh-input');
+  await button(dialog, 'Sync orders').click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toEqual([{ confirmed: true, values: { channel: 'web', teams: ['b'], secret: 'fresh-input' } }]);
+  await expect(open).toBeEnabled();
+  await open.click();
+  await expect(password).toHaveValue('');
+  await button(dialog, 'Close').click();
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('fresh-input');
+});

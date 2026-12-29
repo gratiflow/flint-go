@@ -5,7 +5,7 @@ import test, { type TestContext } from 'node:test'
 import {
   actionButtonView, createActionButton, type ActionDescriptor, type RecordActionButtonProps,
 } from '../src/shared/actionButton.ts'
-import { actionFields, actionPayload, actionSummary, newActionDraft } from '../src/shared/recordActions.ts'
+import { actionFields, actionPayload, actionSummary, changeActionValue, newActionDraft, reviewActionDraft } from '../src/shared/recordActions.ts'
 
 const collectionUrl = '/admin/tickets'
 const bulkUrl = collectionUrl + '/bulk-actions/move'
@@ -294,4 +294,19 @@ test('a refused destination does not prevent a new form for an authorized row af
   await button.submit(current)
   assert.equal(requests.length, 2)
   assert.deepEqual(requests[1].body, { confirmed: true, revision: '1', values: { queue: 'support' } })
+})
+
+test('password input is fresh on open and after a changed selection', () => {
+  const control = actionButtonView(action, 'en')!.control!
+  control.action = { ...control.action, form: {
+    fields: [{ key: 'secret', label: 'New password', kind: 'password', required: true,
+      nullable: false, read: false, filter: false, create: true, update: false }],
+    initialValues: { secret: 'stale' },
+  } }
+  const draft = newActionDraft(control)
+  assert.deepEqual(draft.values, {})
+  const changed = changeActionValue(draft, 'secret', 'fresh')
+  assert.deepEqual(actionPayload(control, changed).values, { secret: 'fresh' })
+  const review = reviewActionDraft(changed, { ...control, records: control.records.slice(1) })
+  assert.deepEqual(review?.values, {})
 })

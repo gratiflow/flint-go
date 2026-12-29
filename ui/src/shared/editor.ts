@@ -181,9 +181,10 @@ function ssoRejected(status: number, reason?: string | null) {
   return status === 503 && reason === 'sso-unavailable'
 }
 type FormFlash = Result & { formId?: string, success?: boolean }
+const inertiaMethod = { POST: 'post', PATCH: 'patch', PUT: 'put', DELETE: 'delete' } as const
 type FormRequest = {
   url: string
-  method: 'post' | 'patch' | 'delete'
+  method: keyof typeof inertiaMethod
   values: Values
   pivotValues?: PivotMap
   draft?: FormChanges
@@ -233,7 +234,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
     }
     const started = visitStarted(onStart => router.visit(form.url, {
       onStart,
-      method: form.method,
+      method: inertiaMethod[form.method],
       data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft, form.pivotValues),
       headers: {
         'X-Flint-Form': '1', 'X-Flint-Form-Id': formId,
@@ -428,6 +429,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     return sections && Object.values(sections).find(group => Object.hasOwn(group.values, key))
   }
 
+  function submitMethod() {
+    return props.submitMethod ?? (props.mode === 'create' ? 'POST' : 'PATCH')
+  }
+
   async function validateField(key: string) {
     const field = fields.find(item => item.key === key)
     if (!field?.precognitive || !props.submitUrl || nested || state.busy || state.conflict ||
@@ -442,7 +447,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const url = new URL(props.submitUrl, window.location.href)
       url.searchParams.set('field', key)
       const { response, data } = await panelRequest<{ errors?: { value?: string[] } }>(url.href, {
-        method: props.mode === 'create' ? 'POST' : 'PATCH',
+        method: submitMethod(),
         body: { value: state.values[key] }, signal: controller.signal, precognition: ['value'],
       })
       if (controller.signal.aborted || state.busy || state.conflict || state.section?.stopped ||
@@ -839,7 +844,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
     const url = target + query + (continueEditing ? (query ? '&' : '?') + 'continue=edit' : '')
     const revision = compare ? state.conflict?.record.revision : baseRevision
-    const method = deleting ? 'delete' : props.mode === 'create' ? 'post' : 'patch'
+    const method = deleting ? props.deleteMethod ?? 'DELETE' : submitMethod()
     const values = wizard ? wizardValues(props, state.values)
       : props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
     const source = typeof window === 'undefined' ? undefined : window.location.href
@@ -864,7 +869,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const outcome: FormReply | undefined = await (native
         ? visitForm(native, { url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method.toUpperCase(), formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
+        : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)

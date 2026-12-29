@@ -288,6 +288,61 @@ function add() {
 </template>
 ```
 
+### Replace one control, cell or action by key
+
+Keep the existing `formProps` and `gridProps`, including the change, submit
+and action handlers. In this example the form has a `title` field, the grid
+has a `status` column and each eligible row lists a `finish` action. Only
+these keys use custom output. Omit the maps to restore the defaults.
+
+**React**
+
+```tsx
+<Form {...formProps} fieldRenderers={{
+  title: ({ attrs, field, edit }) => <input {...attrs} type="search" value={field.value}
+    onChange={event => edit(event.currentTarget)} />,
+}} />
+<DataGrid {...gridProps}
+  cellRenderers={{ status: ({ row }) => <strong>{String(row.values.status)}</strong> }}
+  actionRenderers={{ finish: ({ attrs }) => <button {...attrs}>Complete task</button> }} />
+```
+
+**Vue**
+
+```vue
+<script setup lang="ts">
+import { h } from 'vue'
+import { Form } from '@gratiflow/flint-vue-components/form'
+import { DataGrid } from '@gratiflow/flint-vue-components/datagrid'
+</script>
+
+<template>
+  <Form v-bind="formProps" :field-renderers="{
+    title: ({ attrs, field, edit }) => h('input', { ...attrs, type: 'search', value: field.value,
+      onInput: (event: Event) => edit(event.currentTarget as HTMLInputElement) }),
+  }" />
+  <DataGrid v-bind="gridProps"
+    :cell-renderers="{ status: ({ row }) => h('strong', String(row.values.status)) }"
+    :action-renderers="{ finish: ({ attrs }) => h('button', attrs, 'Complete task') }" />
+</template>
+```
+
+- `Form` and `SelectionForm` keep the label, hint, counter and error. Spread
+  `attrs` on the focusable control to connect its label and error. Call
+  `edit(input)` for native text edits to enforce strict limits. For other
+  controls use `change(value)`, e.g. `change(!field.checked)` for a checkbox.
+- `cellRenderers` takes precedence over React’s `renderCell` or Vue’s
+  `cell` slot for matching columns in both table and summary views.
+- `actionRenderers` applies to the built-in action list. Keep `onAction`
+  and spread `attrs` on a native button for keyboard activation, disabled
+  state and tooltip. The grid skips row navigation for interactive targets.
+  Supplying `renderActions` or the `actions` slot replaces the entire list.
+
+The standalone application in `ui/tools/renderer-host/` uses the public
+`FieldRenderers` and `GridRenderers` types from `/form` and `/datagrid`.
+Run `make test-api-consumers` with `FLINT_API_BASE` set to the comparison
+commit to exercise both installed packages in a browser.
+
 ### Connect the controls to your application
 
 | Data or event | React | Vue |

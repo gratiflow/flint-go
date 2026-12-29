@@ -58,13 +58,14 @@ func (s *store[T]) DescribeAction(
 }
 
 func (s *store[T]) authorizeActionTarget(ctx context.Context, a *boundAction[T], row *T) error {
-	if err := s.checkAccess(ctx, resource.List, row); err != nil {
-		return err
-	}
-	// As in actionOperations, a transition can remain available when ordinary
-	// editing is disabled by AuthorizeEdit.
-	if err := s.authorizeResource(ctx, resource.Update, row); err != nil {
-		return err
+	// A transition can remain available when ordinary editing is disabled by AuthorizeEdit.
+	if !a.independent {
+		if err := s.checkAccess(ctx, resource.List, row); err != nil {
+			return err
+		}
+		if err := s.authorizeResource(ctx, resource.Update, row); err != nil {
+			return err
+		}
 	}
 	return s.actionPolicy(ctx, a, row)
 }

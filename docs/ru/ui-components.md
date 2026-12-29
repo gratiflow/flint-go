@@ -152,3 +152,60 @@ function add() {
 Попробовать каждый компонент интерактивно и скопировать готовый код React/Vue
 можно в [галерее компонентов](../ui-components.md) (или в стартере на
 `/admin/ui-gallery` в демо-стартере).
+
+### Как заменить одно поле, ячейку или кнопку по ключу
+
+Сохраните существующие `formProps` и `gridProps` вместе с обработчиками
+изменения, отправки формы и команды. В примере форма содержит поле `title`,
+таблица — колонку `status`, а строки, для которых доступна команда, — действие
+`finish`. Остальные элементы сохраняют обычный вид. Уберите карты функций,
+чтобы вернуть стандартный вывод для всех ключей.
+
+**React**
+
+```tsx
+<Form {...formProps} fieldRenderers={{
+  title: ({ attrs, field, edit }) => <input {...attrs} type="search" value={field.value}
+    onChange={event => edit(event.currentTarget)} />,
+}} />
+<DataGrid {...gridProps}
+  cellRenderers={{ status: ({ row }) => <strong>{String(row.values.status)}</strong> }}
+  actionRenderers={{ finish: ({ attrs }) => <button {...attrs}>Complete task</button> }} />
+```
+
+**Vue**
+
+```vue
+<script setup lang="ts">
+import { h } from 'vue'
+import { Form } from '@gratiflow/flint-vue-components/form'
+import { DataGrid } from '@gratiflow/flint-vue-components/datagrid'
+</script>
+
+<template>
+  <Form v-bind="formProps" :field-renderers="{
+    title: ({ attrs, field, edit }) => h('input', { ...attrs, type: 'search', value: field.value,
+      onInput: (event: Event) => edit(event.currentTarget as HTMLInputElement) }),
+  }" />
+  <DataGrid v-bind="gridProps"
+    :cell-renderers="{ status: ({ row }) => h('strong', String(row.values.status)) }"
+    :action-renderers="{ finish: ({ attrs }) => h('button', attrs, 'Complete task') }" />
+</template>
+```
+
+- `Form` и `SelectionForm` выводят подпись, подсказку, счётчик и ошибку.
+  Передайте `attrs` элементу, который получает фокус, чтобы связать его с
+  подписью и ошибкой. Для текстового ввода вызывайте `edit(input)`, чтобы
+  сохранить строгий лимит длины. Для других элементов используйте
+  `change(value)`, например `change(!field.checked)` для флажка.
+- Для указанных колонок `cellRenderers` имеет приоритет над `renderCell`
+  в React и слотом `cell` в Vue в таблице и в сводке.
+- `actionRenderers` работает внутри штатного списка команд. Сохраните
+  `onAction` и передайте `attrs` обычной кнопке для управления с клавиатуры,
+  блокировки и подсказки. Нажатие кнопки не открывает строку. Если передать
+  `renderActions` или слот `actions`, они заменят весь список.
+
+Отдельное приложение в `ui/tools/renderer-host/` использует публичные типы
+`FieldRenderers` и `GridRenderers` из `/form` и `/datagrid`. Чтобы проверить
+оба установленных пакета в браузере, укажите в `FLINT_API_BASE` коммит для
+сравнения и выполните `make test-api-consumers`.

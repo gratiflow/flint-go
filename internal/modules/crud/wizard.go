@@ -103,7 +103,7 @@ func (h resourceHandler) putWizard(r *web.Request, props inertia.Props, definiti
 // A choice that was valid on page load may have become private. Replace
 // that control's options only after rechecking the current create policy.
 func (h resourceHandler) wizardChoices(r *web.Request, codes map[string]string) map[string][]resource.Choice {
-	if r.Method != http.MethodPost || len(codes) == 0 || panelweb.IsInertiaForm(r) {
+	if (h.mutation != resource.Create && r.Method != http.MethodPost) || len(codes) == 0 || panelweb.IsInertiaForm(r) {
 		return nil
 	}
 	form, ok := h.resource.(laravelmodel.WizardForm)
@@ -111,7 +111,7 @@ func (h resourceHandler) wizardChoices(r *web.Request, codes map[string]string) 
 		return nil
 	}
 	base := h.collectionURL(r)
-	if r.URL.Path != base && r.URL.Path != base+wizardStepPath && r.URL.Path != base+wizardDraftPath {
+	if h.mutation != resource.Create && r.URL.Path != base+wizardStepPath && r.URL.Path != base+wizardDraftPath {
 		return nil
 	}
 	var invalid []string

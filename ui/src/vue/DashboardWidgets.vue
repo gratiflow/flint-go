@@ -113,9 +113,13 @@ async function save() {
     </div>
   </details>
   <div class="flint-widgets">
-    <section v-for="{ widget, heading, span, chart, rows, maximum } in cards" :key="widget.key" class="flint-panel flint-widget"
+    <section v-for="{ widget, heading, span, chart, rows, maximum, countUrl } in cards" :key="widget.key" class="flint-panel flint-widget"
              :data-kind="widget.kind" :data-widget-key="widget.key" :aria-label="heading" :style="{ '--widget-span': span }">
-      <h2 :data-flint-tooltip="widget.tooltip && t(widget.tooltip)" :tabindex="widget.tooltip && !widget.metricUrl ? 0 : undefined">
+      <Link v-if="countUrl" class="flint-count-link" :href="countUrl" :aria-label="heading" :aria-description="widget.value">
+        <h2 :data-flint-tooltip="widget.tooltip && t(widget.tooltip)">{{ heading }}<Icon :name="metricIcon(shell, countUrl)" /></h2>
+        <div class="flint-metric-card-value-row"><strong>{{ widget.value }}</strong></div>
+      </Link>
+      <h2 v-else :data-flint-tooltip="widget.tooltip && t(widget.tooltip)" :tabindex="widget.tooltip && !widget.metricUrl ? 0 : undefined">
         <Link v-if="widget.metricUrl" :href="widget.metricUrl">{{ heading }}<Icon :name="metricIcon(shell, widget.metricUrl)" /></Link>
         <template v-else>{{ heading }}</template>
       </h2>
@@ -127,7 +131,7 @@ async function save() {
         <p v-else class="flint-widget-empty">{{ widgetEmptyText(widget, locale.language) }}</p>
       </template>
       <template v-else>
-        <div v-if="widget.value" class="flint-metric-card-value-row">
+        <div v-if="!countUrl && widget.value" class="flint-metric-card-value-row">
           <strong>{{ widget.value }}</strong>
           <Badge v-if="widget.delta?.text" :tone="widget.delta.tone ?? 'neutral'">{{ widget.delta.text }}</Badge>
         </div>

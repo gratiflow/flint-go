@@ -67,7 +67,7 @@ test('only a mounted draft guards reload and Inertia navigation, including files
   expectGuard(false)
 })
 
-function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>, urls?: string[]) {
+function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>, urls?: string[], methods?: string[]) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
   t.after(() => {
@@ -77,6 +77,7 @@ function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Arra
   const requests: unknown[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     urls?.push(url)
+    methods?.push(init.method!)
     requests.push(init.body instanceof FormData ? init.body : JSON.parse(String(init.body)))
     const reply = replies.shift()
     assert.ok(reply)
@@ -652,4 +653,39 @@ test('a native collection edit distinguishes omitted links from clearing and can
     { values: { name: '' }, revision: '1' },
     { values: { products: [] }, revision: '1' },
   ])
+})
+
+test('JSON and Inertia use the declared operation independently of the form mode', async t => {
+  const cases = [
+    ['edit', 'save', 'POST', 'POST'], ['edit', 'save', 'PUT', 'PUT'], ['edit', 'save', undefined, 'PATCH'],
+    ['create', 'save', 'PATCH', 'PATCH'], ['create', 'save', undefined, 'POST'],
+    ['edit', 'delete', 'PUT', 'PUT'], ['edit', 'delete', undefined, 'DELETE'],
+  ] as const
+  const urls: string[] = []
+  const methods: string[] = []
+  const json = mockRequest(t, cases.map(() => ({ status: 422, body: {} })), urls, methods)
+  const native: unknown[] = []
+  const visit: Router['visit'] = (url, options) => {
+    native.push([url, options?.method, options?.data])
+    options?.onFinish?.({} as never)
+  }
+  for (const [mode, operation, method, expected] of cases) {
+    const deleting = operation === 'delete'
+    const target = deleting ? '/office/tasks/42/remove' : '/office/tasks/42/save'
+    for (const nativeForms of [false, true]) {
+      const editor = createEditor({
+        resource, mode, nativeForms, submitUrl: '/office/tasks/42/save', deleteUrl: '/office/tasks/42/remove',
+        submitMethod: deleting ? 'POST' : method, deleteMethod: deleting ? method : 'PUT',
+        record: mode === 'edit' ? { id: '42', revision: '7', values: { name: 'Before' } } : undefined,
+      }, () => {}, { visit, on: () => () => {} })
+      editor.set('name', 'After')
+      await editor.submit(operation)
+    }
+    assert.equal(urls.shift(), target)
+    assert.equal(methods.shift(), expected)
+    const body = json.shift()
+    if (mode === 'edit') assert.deepEqual(body, { revision: '7', values: deleting ? {} : { name: 'After' } })
+    assert.deepEqual(JSON.parse(JSON.stringify(native.shift())), [target, expected.toLowerCase(), body])
+  }
+  assert.equal(json.length + native.length, 0)
 })

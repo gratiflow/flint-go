@@ -42,12 +42,13 @@ type RecordActionInfo struct {
 // ActionForm describes the input shared by every selected record. Neither
 // model bindings nor the action's output columns are client input.
 type ActionForm struct {
-	Fields        []Field                   `json:"fields"`
-	Rules         map[string]FieldRules     `json:"rules,omitempty"`
-	InitialValues map[string]any            `json:"initialValues,omitempty"`
-	Choices       map[string][]ActionChoice `json:"choices,omitempty"`
-	ChoiceSearch  []string                  `json:"choiceSearch,omitempty"`
-	ChoicesURL    string                    `json:"choicesUrl,omitempty"`
+	AuthorizeTargets bool                      `json:"authorizeTargets,omitempty"`
+	Fields           []Field                   `json:"fields"`
+	Rules            map[string]FieldRules     `json:"rules,omitempty"`
+	InitialValues    map[string]any            `json:"initialValues,omitempty"`
+	Choices          map[string][]ActionChoice `json:"choices,omitempty"`
+	ChoiceSearch     []string                  `json:"choiceSearch,omitempty"`
+	ChoicesURL       string                    `json:"choicesUrl,omitempty"`
 }
 
 // ActionChoice adds optional translations to a static action form choice.

@@ -57,14 +57,14 @@
   grid-column: span var(--widget-span);
   overflow-wrap: anywhere;
 }
-.flint-widget > h2:first-child, .flint-dashboard-resources > h2 {
+.flint-widget > h2:first-child, .flint-count-link > h2, .flint-dashboard-resources > h2 {
   margin: 0 0 calc(8px + var(--flint-density-y));
   font-size: 1.21rem;
   line-height: 1.4;
   letter-spacing: -.01em;
   font-weight: 600;
 }
-.flint-widget[data-kind="metric"] > h2 {
+.flint-widget[data-kind="metric"] > h2, .flint-count-link > h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -74,6 +74,7 @@
   letter-spacing: normal;
 }
 .flint-widget[data-kind="metric"] { position: relative; display: flex; flex-direction: column; }
+.flint-count-link { color: inherit; text-decoration: none; }
 .flint-widget[data-kind="metric"] > h2 a {
   display: flex;
   align-items: center;
@@ -92,7 +93,7 @@
   inset: 0;
   border-radius: var(--flint-panel-radius);
 }
-.flint-widget[data-kind="metric"] > h2 svg {
+.flint-widget[data-kind="metric"] h2 svg {
   color: var(--flint-link);
   flex: none;
   inline-size: 32px;
@@ -213,7 +214,7 @@
   .flint-widget-items li .flint-button { padding-inline: min(5%, .5rem); }
 }
 @container flint-widget (max-width: 8.5rem) {
-  .flint-widget[data-kind="actions"] .flint-button svg, .flint-widget[data-kind="metric"] > h2 svg { display: none; }
+  .flint-widget[data-kind="actions"] .flint-button svg, .flint-widget[data-kind="metric"] h2 svg { display: none; }
 }
 .flint-widget-editor { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .flint-widget-editor .flint-widget-width-toggle { display: none; }
@@ -299,7 +300,7 @@
   .flint-widgets { gap: 12px; }
   .flint-widget { grid-column: 1 / -1; padding: 16px; }
   .flint-widget[data-kind="metric"] { padding: 12px; }
-  .flint-widget[data-kind="metric"] > h2 { margin-block-end: 4px; }
+  .flint-widget[data-kind="metric"] > h2, .flint-count-link > h2 { margin-block-end: 4px; }
   .flint-widget[data-kind="metric"] > strong { font-size: 1.86rem; }
 }
 @media (min-width: 20rem) and (max-width: 42rem) {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
@@ -61,8 +60,9 @@ type CollectionActionExecutable interface {
 }
 
 type boundCollectionAction struct {
-	spec CollectionAction
-	info CollectionActionInfo
+	spec  CollectionAction
+	input MapActionFields
+	info  CollectionActionInfo
 }
 
 func (s *store[T]) bindCollectionActions() error {
@@ -100,18 +100,14 @@ func compileCollectionActions(specs []CollectionAction) ([]boundCollectionAction
 			Danger:  spec.Danger,
 			Confirm: spec.Confirm,
 		}
-		if len(spec.Fields) > 0 {
-			formFields := make([]resource.Field, len(spec.Fields))
-			for i, f := range spec.Fields {
-				f.Create = true
-				f.Update = true
-				formFields[i] = f
-			}
-			info.Form = &resource.ActionForm{Fields: formFields}
+		input, err := CompileMapActionFields(spec.Fields, true)
+		if err != nil {
+			return nil, fmt.Errorf("collection action %q: %w", spec.Key, err)
 		}
 		out = append(out, boundCollectionAction{
-			spec: spec,
-			info: info,
+			spec:  spec,
+			input: input,
+			info:  info,
 		})
 	}
 	return out, nil
@@ -185,11 +181,7 @@ func authorizedCollectionActionsFor(
 		cloned := action.info
 		cloned.Labels = maps.Clone(cloned.Labels)
 		cloned.Titles = maps.Clone(cloned.Titles)
-		if cloned.Form != nil {
-			f := *cloned.Form
-			f.Fields = slices.Clone(f.Fields)
-			cloned.Form = &f
-		}
+		cloned.Form = action.input.Form()
 		out = append(out, cloned)
 	}
 	return out, nil
@@ -223,67 +215,9 @@ func executeCollectionActionFor(
 	if target.spec.Confirm && len(target.spec.Fields) == 0 && !confirmed {
 		return resource.ActionEffect{}, &resource.ValidationError{Fields: map[string]string{formErrorKey: "Confirmation is required."}}
 	}
-	values, err := decodeSimpleFieldValues(target.spec.Fields, raw)
+	values, err := target.input.Decode(raw)
 	if err != nil {
 		return resource.ActionEffect{}, err
 	}
 	return target.spec.Run(writeAuthorityContext(ctx), values)
-}
-
-// decodeSimpleFieldValues validates and decodes plain form-action inputs against
-// a declared slice of resource.Field definitions.
-func decodeSimpleFieldValues(fields []resource.Field, raw map[string]json.RawMessage) (map[string]any, error) {
-	if len(fields) == 0 {
-		return map[string]any{}, nil
-	}
-	out := make(map[string]any, len(fields))
-	problems := make(map[string]string)
-	for _, f := range fields {
-		data, provided := raw[f.Key]
-		trimmed := strings.TrimSpace(string(data))
-		empty := !provided || trimmed == "" || trimmed == jsonNullLiteral || trimmed == `""`
-		if empty {
-			if f.Required && f.Kind != resource.Boolean {
-				problems[f.Key] = fieldRequiredMessage
-				continue
-			}
-			if f.Kind == resource.Boolean {
-				out[f.Key] = false
-			}
-			continue
-		}
-		var val any
-		switch f.Kind {
-		case resource.Boolean:
-			var b bool
-			if err := json.Unmarshal(data, &b); err != nil {
-				problems[f.Key] = "Provide a valid boolean value."
-				continue
-			}
-			val = b
-		case resource.Integer:
-			var n int64
-			if err := json.Unmarshal(data, &n); err != nil {
-				problems[f.Key] = "Provide a valid whole number."
-				continue
-			}
-			val = n
-		default:
-			var str string
-			if err := json.Unmarshal(data, &str); err != nil {
-				problems[f.Key] = "Provide a valid text value."
-				continue
-			}
-			if f.Required && strings.TrimSpace(str) == "" {
-				problems[f.Key] = "This field is required."
-				continue
-			}
-			val = str
-		}
-		out[f.Key] = val
-	}
-	if len(problems) > 0 {
-		return nil, &resource.ValidationError{Fields: problems}
-	}
-	return out, nil
 }

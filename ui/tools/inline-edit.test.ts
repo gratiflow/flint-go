@@ -58,3 +58,26 @@ test('a refreshed cell retains its draft but cannot silently adopt a newer revis
   assert.equal(draft.revision, '4')
   assert.equal(draft.value, 'M')
 })
+
+test('inline writes use the declared method and cannot move an open draft to another method', async t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test/office/tasks' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const requests: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    requests.push([url, init.method, JSON.parse(String(init.body))])
+    return Response.json({ errors: { size: 'Invalid' } }, { status: 422 })
+  })
+  const props = product('S')
+  const router = { reload: () => assert.fail('unexpected reload') }
+  props.row.inlineUrl = '/office/tasks/42/save'
+  for (const method of [undefined, 'POST', 'PUT'] as const) {
+    props.row.inlineMethod = method
+    const draft = { ...inlineDraft(props), value: 'M' }
+    assert.equal(await saveInline(props, draft, router), 'Invalid')
+    props.row.inlineMethod = method === 'POST' ? 'PATCH' : 'POST'
+    assert.equal(sameInlineCell(props, draft), false)
+    await saveInline(props, draft, router)
+  }
+  assert.deepEqual(requests, ['PATCH', 'POST', 'PUT'].map(method =>
+    ['/office/tasks/42/save', method, { revision: '4', values: { size: 'M' } }]))
+})

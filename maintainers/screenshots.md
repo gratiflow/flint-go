@@ -60,6 +60,13 @@ temporary SQLite databases.
 FLINT_TEST_SECTION_SCREENSHOTS=1 make test-browser-sections
 ```
 
+## Collection action dialog
+
+Run `FLINT_TEST_ACTION_SCREENSHOTS=1 make test-browser-actions` to capture
+the English dialog before entering a password. Compare the React and Vue
+`collection-action.png` files in `examples/starter/web/test-results/` and
+copy the React capture to [the command fields example](../docs/starter-collection-action-react.png).
+
 ## Record actions on custom pages
 
 Capture the [React ticket selection](../docs/starter-actions-react.png) and the

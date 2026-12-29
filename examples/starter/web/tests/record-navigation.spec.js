@@ -281,6 +281,30 @@ function widgetEditor(page) {
   };
 }
 
+test('the heading and count share one keyboard-accessible filtered list link', async ({ page }) => {
+  const metricUrl = dashboard + '/demo-products?filter.search=Signal';
+  const showCount = props => {
+    delete props.workspace.entries.dashboard;
+    props.dashboardWidgets = [{
+      kind: 'metric', key: 'lamps', title: 'Lamps', span: 3, value: '1', metricUrl,
+    }];
+  };
+  await openPanelPage(page, dashboard + '/categories');
+  for (const target of ['h2', 'strong', 'keyboard']) {
+    await visitListWith(page, dashboard, 'Dashboard', showCount);
+    const card = page.getByRole('region', { name: 'Lamps' });
+    const link = card.getByRole('link');
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAccessibleName('Lamps');
+    await expect(link).toHaveAccessibleDescription('1');
+    await expect(link).toHaveAttribute('href', metricUrl);
+    if (target === 'keyboard') await link.press('Enter');
+    else await link.locator(target).click();
+    await expect(page).toHaveURL(metricUrl);
+    await expect(page.getByRole('cell', { name: 'Signal Lamp', exact: true })).toBeVisible();
+  }
+});
+
 test('a metric destination leaves the links inside the card clickable', async ({ page }) => {
   await visitWidgetVariant(page, props => {
     props.dashboardWidgets = [{

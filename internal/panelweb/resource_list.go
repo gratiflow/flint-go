@@ -14,8 +14,10 @@ import (
 // ResourcePage describes a resource and its server-authorized create action.
 type ResourcePage struct {
 	resource.Descriptor
-	URL       string `json:"url"`
-	CanCreate bool   `json:"canCreate"`
+	URL           string `json:"url"`
+	CreateURL     string `json:"createUrl,omitempty"`
+	CollectionURL string `json:"collectionUrl,omitempty"`
+	CanCreate     bool   `json:"canCreate"`
 }
 
 // ResourceFileInfo carries display information for an authorized mixed file field.
@@ -27,6 +29,9 @@ type ResourceFileInfo struct {
 
 // ResourceListRow carries display values and already-authorized row actions.
 type ResourceListRow struct {
+	InlineMethod   string                      `json:"inlineMethod,omitempty"`
+	DeleteMethod   string                      `json:"deleteMethod,omitempty"`
+	ViewMode       string                      `json:"viewMode,omitempty"`
 	ViewURL        string                      `json:"viewUrl,omitempty"`
 	DetailURL      string                      `json:"detailUrl,omitempty"`
 	FieldTooltips  map[string]string           `json:"fieldTooltips,omitempty"`

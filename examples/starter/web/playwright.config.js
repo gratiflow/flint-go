@@ -128,7 +128,7 @@ export default defineConfig({
     preferences ? {testMatch: '**/notification-preferences.spec.js'} :
     messages ? {testMatch: ['**/richtext.spec.js', '**/richtext_media.spec.js']} : monitoring ? {testMatch: '**/monitoring.spec.js'} :
     relations ? {testMatch: ['**/relation-manager.spec.js', '**/collections.spec.js']} :
-    actions ? {testMatch: ['**/actions.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
+    actions ? {testMatch: ['**/actions.spec.js', '**/crud-routes.spec.js', '**/exports.spec.js', '**/history.spec.js']} :
     imports ? {testMatch: '**/imports.spec.js'} :
     commands ? {testMatch: '**/mcp-commands.spec.js'} :
     operations ? {testMatch: '**/operations.spec.js'} :
@@ -143,7 +143,7 @@ export default defineConfig({
     adminDirectory ? {testMatch: '**/administrator-directory.spec.js'} : independent
     ? {testMatch: '**/accounts.spec.js'} : profiles ? {testMatch: '**/admin-profile.spec.js'} : {
       testIgnore: [...(skipAppearance ? ['**/appearance.spec.js'] : []), '**/minimal.spec.js', '**/bundle-profile.spec.js', '**/screenshots.spec.js', '**/profile-editor.spec.js', '**/accounts.spec.js', '**/administrator-directory.spec.js', '**/administrator-api-tokens.spec.js', '**/posts.spec.js', '**/relation-manager.spec.js', '**/monitoring.spec.js',
-        '**/collections.spec.js', '**/actions.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/wizard.spec.js', '**/sections.spec.js',
+        '**/collections.spec.js', '**/actions.spec.js', '**/crud-routes.spec.js', '**/action-forms.spec.js', '**/batch-edit.spec.js', '**/staff-profiles.spec.js', '**/tree-picker.spec.js', '**/gallery.spec.js', '**/exports.spec.js', '**/history.spec.js', '**/imports.spec.js', '**/orders.spec.js', '**/inspector.spec.js', '**/model-fields.spec.js', '**/wizard.spec.js', '**/sections.spec.js',
         '**/operations.spec.js', '**/mcp*.spec.js', '**/richtext.spec.js', '**/richtext_media.spec.js', '**/admin-profile.spec.js', '**/slug.spec.js'],
     }),
   fullyParallel: false,
@@ -181,6 +181,7 @@ export default defineConfig({
         ? process.env.FLINT_TEST_METRICS_DIR + '/' + (client || 'react')
         : '',
       FLINT_TEST_SQL_FIXTURE: sqlFixture ?? '',
+      FLINT_TEST_STORE_ROUTES: String(actions),
       FLINT_TEST_ACTION_DESKS: String(!!actionForms),
       FLINT_TEST_BATCH_EDIT_APP: String(!!batchEdit),
       FLINT_TEST_STAFF_PROFILES_APP: String(staffProfiles),

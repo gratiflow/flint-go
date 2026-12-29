@@ -116,7 +116,23 @@ func (s *store[T]) HasActionChoiceLoaders() bool {
 	return slices.ContainsFunc(s.recordActions, func(a boundAction[T]) bool { return len(a.choiceLoaders) > 0 })
 }
 
+// TargetChoices checks the selected records when a policy requires them.
+func TargetChoices(
+	ctx context.Context, actions ActionExecutable, key, field, term string, ids []string,
+) ([]resource.Choice, error) {
+	if loader, ok := actions.(interface {
+		targetChoices(ctx context.Context, key, field, term string, ids []string) ([]resource.Choice, error)
+	}); ok {
+		return loader.targetChoices(ctx, key, field, term, ids)
+	}
+	return actions.ActionChoices(ctx, key, field, term)
+}
+
 func (s *store[T]) ActionChoices(ctx context.Context, actionKey, fieldKey, term string) ([]resource.Choice, error) {
+	return s.targetChoices(ctx, actionKey, fieldKey, term, nil)
+}
+
+func (s *store[T]) targetChoices(ctx context.Context, actionKey, fieldKey, term string, ids []string) ([]resource.Choice, error) {
 	if !accesscheck.AllowsMutation(ctx) {
 		return nil, resource.ErrForbidden
 	}
@@ -127,20 +143,41 @@ func (s *store[T]) ActionChoices(ctx context.Context, actionKey, fieldKey, term 
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return nil, err
 	}
-	if a.permission != "" {
-		decision := accesscheck.From(ctx)
-		if decision == nil {
-			return nil, resource.ErrForbidden
-		}
-		if err := s.checkPermission(ctx, decision, a.permission, nil); err != nil {
-			return nil, err
-		}
+	if err := s.authorizeChoiceTargets(ctx, a, ids); err != nil {
+		return nil, err
 	}
 	loader := a.choiceLoaders[fieldKey]
 	if loader == nil {
 		return nil, resource.ErrNotFound
 	}
 	return loader(ctx, strings.TrimSpace(term))
+}
+
+func (s *store[T]) authorizeChoiceTargets(ctx context.Context, a *boundAction[T], ids []string) error {
+	if !a.independent {
+		return s.actionGrant(ctx, a, nil)
+	}
+	if len(ids) == 0 || len(ids) > 1 && !a.info.Bulk {
+		return resource.ErrForbidden
+	}
+	refs := make([]resource.RevisionedID, len(ids))
+	for i, id := range ids {
+		refs[i] = resource.RevisionedID{ID: id, Revision: "0"}
+	}
+	rows, err := s.actionRows(ctx, refs)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		row, ok := rows[id]
+		if !ok {
+			return resource.ErrNotFound
+		}
+		if err := s.authorizeActionTarget(ctx, a, &row); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) RecordActionInfo(key string) (resource.RecordActionInfo, bool) {
@@ -162,18 +199,24 @@ func (s *store[T]) availableRecordActions(ctx context.Context, row T, canEdit bo
 	if !accesscheck.AllowsMutation(ctx) {
 		return nil, nil
 	}
-	if !canEdit {
-		if s.options.AuthorizeEdit == nil {
-			return nil, nil
-		}
-		if err := s.authorizeResource(ctx, resource.Update, &row); err != nil {
-			return nil, displayPolicyError(err)
-		}
-	}
+	checked := canEdit || s.options.AuthorizeEdit == nil
 	var states []resource.RecordActionState
 	for i := range s.recordActions {
 		action := &s.recordActions[i]
 		if !featuregate.Active(ctx, action.feature) {
+			continue
+		}
+		if !action.independent && !checked {
+			checked = true
+			err := s.authorizeResource(ctx, resource.Update, &row)
+			if err != nil {
+				if failure := displayPolicyError(err); failure != nil {
+					return nil, failure
+				}
+			}
+			canEdit = err == nil
+		}
+		if !action.independent && !canEdit {
 			continue
 		}
 		if err := s.actionPolicy(ctx, action, &row); err != nil {
@@ -197,10 +240,37 @@ func (a *boundAction[T]) state(ctx context.Context, row T) resource.RecordAction
 }
 
 func (s *store[T]) actionPolicy(ctx context.Context, a *boundAction[T], row *T) error {
+	if a.independent {
+		if err := s.authorizeIndependentAction(ctx, a, row); err != nil {
+			return err
+		}
+	}
 	if err := s.actionGrant(ctx, a, row); err != nil {
 		return err
 	}
 	return a.authorize(writeAuthorityContext(ctx), *row)
+}
+
+func (s *store[T]) authorizeIndependentAction(ctx context.Context, a *boundAction[T], row *T) error {
+	if s.options.ReadOnly || !accesscheck.AllowsMutation(ctx) {
+		return resource.ErrForbidden
+	}
+	if err := s.authorize(ctx, resource.List, row); err != nil {
+		return err
+	}
+	if len(a.outputs) == 0 {
+		return nil
+	}
+	fp, err := s.effectiveFieldPolicy(ctx, row)
+	if err != nil {
+		return err
+	}
+	for _, out := range a.outputs {
+		if !fp.canUpdate(out.field) {
+			return resource.ErrForbidden
+		}
+	}
+	return nil
 }
 
 func (s *store[T]) actionGrant(ctx context.Context, a *boundAction[T], row *T) error {

@@ -429,6 +429,10 @@ The resource list can refresh the current query, preview its readable fields, an
 
 Choose the [presentation of each resource](fields-and-files.md#resource-presentation) in Go. For example, the starter opens product details in a drawer, creates products in a dialog and edits them on a full page with localized tabs. Set `Presentation.RowClick` to `resource.RowClickNavigate` (navigate to view/edit) or `resource.RowClickDrawer` (open the record detail drawer) to make ordinary table cells clickable without hijacking checkboxes, links or row menus; the default is `resource.RowClickOff`.
 
+If you override `Routes.Show` or `Handlers.Show`, the View link and row clicks
+in either mode use the configured record route. The link is available even
+when the list provides no local detail fields.
+
 ### List search and relation filters
 
 Mark a readable mapped text field with `fields.Searchable()` to include it

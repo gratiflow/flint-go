@@ -64,6 +64,9 @@ const panelPath = panelweb.PanelPath
 // Key determines the resource URL under the panel. Fields, Relations and Repeaters
 // declare exposed data; Scope and Authorize are required and fail closed.
 type Resource[T any] struct {
+	// Routes overrides individual panel endpoints. Handlers supplies typed business operations.
+	Routes   ResourceRoutes
+	Handlers ResourceHandlers[T]
 	// Identity, navigation and presentation.
 	Key              string
 	Title            string
@@ -134,6 +137,15 @@ type Resource[T any] struct {
 	Export             *operations.ExportOptions[T]
 	Import             *operations.ImportOptions[T]
 }
+
+// ResourceRoutes overrides panel CRUD endpoints independently of REST publications.
+type ResourceRoutes = panelweb.ResourceRoutes
+
+// ResourceHandlers replaces selected panel operations with model-aware functions.
+type ResourceHandlers[T any] = laravelmodel.ResourceHandlers[T]
+
+// ResourceUpdate is a validated panel update with the original row and changed fields.
+type ResourceUpdate[T any] = laravelmodel.ResourceUpdate[T]
 
 // Field declares a model field exposed to the panel.
 type Field = resource.Field
@@ -382,6 +394,8 @@ func Model[T any](res Resource[T]) Registration {
 		Presentation:     res.Presentation,
 	}
 	options := laravelmodel.Options[T]{
+		Targets:               panelweb.RouteTargets(res.Routes, res.Key),
+		Handlers:              res.Handlers,
 		Translations:          res.Translations,
 		Wizard:                res.Wizard,
 		Connection:            res.Connection,
@@ -423,7 +437,7 @@ func Model[T any](res Resource[T]) Registration {
 		Reactive:           res.Reactive,
 		Repeaters:          res.Repeaters,
 	}
-	return panelweb.Model(definition, options)
+	return panelweb.WithResourceRoutes(panelweb.Model(definition, options), res.Routes)
 }
 
 // Panel is a Laravel package that mounts a Flint administrative panel.

@@ -17,7 +17,7 @@ func compileInitialValues(fields []binding, filters []resource.Filter) (map[stri
 		if initial == nil {
 			continue
 		}
-		if !declared.Create || declared.Upload != nil || declared.Kind == resource.RichText {
+		if !declared.Create || declared.Upload != nil || declared.Kind == resource.RichText || declared.Kind == resource.Password {
 			return nil, fmt.Errorf("field %q does not support an initial value on create", declared.Key)
 		}
 		// A custom decoder may expect a different representation from the

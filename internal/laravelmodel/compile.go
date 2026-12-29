@@ -27,6 +27,8 @@ import (
 
 // Options connects resource operations to application scopes and policies.
 type Options[T any] struct {
+	Targets      PanelTargets
+	Handlers     ResourceHandlers[T]
 	Translations *resource.TranslationColumns
 	// Wizard enables step checks for a model's create layout.
 	Wizard *Wizard[T]
@@ -49,7 +51,7 @@ type Options[T any] struct {
 	// Return resource.ErrForbidden for an ordinary denial.
 	Authorize func(context.Context, resource.Operation, *T) error
 	// AuthorizeEdit further restricts ordinary editing and legacy updates.
-	// Actions still require Update and their own action policy.
+	// Actions require Update unless explicitly authorized independently.
 	AuthorizeEdit func(context.Context, T) error
 	// AuthorizeFields narrows static field visibility and editability once per
 	// request across lists, filters, sorting, search, forms, exports, imports,
@@ -163,6 +165,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	captureCreate      func(T)
 	wizard             *wizardPlan
 	observe            func(context.Context, string) context.Context
 	slugs              []slugPlan
@@ -235,6 +238,9 @@ func Compile[T any](def resource.Definition[T], options Options[T]) (Compiled, e
 	}
 	if err := compiled.compileSections(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)
+	}
+	if err := compiled.checkPanelHandlers(); err != nil {
+		return nil, err
 	}
 	if err := compiled.bindRecordActions(); err != nil {
 		return nil, fmt.Errorf("resource %s: %w", def.Key, err)

@@ -36,7 +36,7 @@ watch([() => props.draft.validation, () => props.busy], ([validation, busy]) => 
           <div>{{ t('Previously selected: {count}', { count: draft.previousCount }) }}</div>
           <strong>{{ t('Available now: {count}', { count: draft.control.records.length }) }}</strong>
         </div>
-        <div class="flint-action-selection">
+        <div v-if="!draft.control.collection" class="flint-action-selection">
           <strong v-if="!draft.control.row && draft.previousCount === undefined">{{ t('Records to update: {count} of {total}', {
             count: draft.control.records.length, total: summary.total,
           }) }}</strong>

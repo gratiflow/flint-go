@@ -23,6 +23,7 @@ type boundAction[T any] struct {
 	info           resource.RecordActionInfo
 	permission     string
 	feature        string
+	independent    bool
 	authorize      func(context.Context, T) error
 	available      func(context.Context, T) string
 	disabledLabels map[string]map[string]string
@@ -46,6 +47,7 @@ type ActionBuilder[T, I, H any] struct {
 	permission     string
 	permissionSet  bool
 	feature        string
+	independent    bool
 	authorize      func(context.Context, T) error
 	available      func(context.Context, T) string
 	disabledLabels map[string]map[string]string
@@ -165,6 +167,16 @@ func (a ActionBuilder[T, I, H]) ConfirmLabels(labels map[string]string) ActionBu
 // Authorize requires a policy granting this action on a specific record.
 func (a ActionBuilder[T, I, H]) Authorize(check func(context.Context, T) error) ActionBuilder[T, I, H] {
 	a.authorize = check
+	a.independent = false
+	return a
+}
+
+// AuthorizeIndependently grants this command through its own policy without
+// granting general Update access. List visibility, Permission, field policies,
+// read-only mode and the record revision still apply. The last policy wins.
+func (a ActionBuilder[T, I, H]) AuthorizeIndependently(check func(context.Context, T) error) ActionBuilder[T, I, H] {
+	a.authorize = check
+	a.independent = true
 	return a
 }
 
@@ -327,7 +339,8 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 		return bound, err
 	}
 	bound = boundAction[T]{
-		info: a.info, permission: a.permission, feature: a.feature, authorize: a.authorize, available: a.available,
+		independent: a.independent, info: a.info, permission: a.permission, feature: a.feature,
+		authorize: a.authorize, available: a.available,
 		disabledLabels: a.disabledLabels, choiceLoaders: maps.Clone(a.choiceLoaders), outputs: outputs,
 	}
 	if a.effectOnly {
@@ -337,6 +350,7 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 	}
 	if a.withForm {
 		bound.info.Form = input.actionForm(a.choiceLabels, dynamicKeys)
+		bound.info.Form.AuthorizeTargets = a.independent && len(dynamicKeys) > 0
 	}
 	return bound, nil
 }

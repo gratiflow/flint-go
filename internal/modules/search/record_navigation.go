@@ -78,7 +78,7 @@ func RecordNavigation(options RecordNavigationOptions, resolve func(*web.Request
 		var routes []panelweb.DerivedRoute
 		for _, source := range sources {
 			key, ok := strings.CutPrefix(source.Destination, panelweb.ResourceIDPrefix)
-			if !ok || !slices.Contains(keys, key) || source.Method != http.MethodGet || source.Path != "/"+key {
+			if !ok || !slices.Contains(keys, key) || source.Method != http.MethodGet || strings.Contains(source.Path, "{") {
 				continue
 			}
 			path := navigationPath + "/" + key + "/{id}"

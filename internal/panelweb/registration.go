@@ -51,6 +51,7 @@ func PatchApply(p ResourcePatch, target any) error {
 
 // Registration binds a typed model declaration to a resource at startup.
 type Registration struct {
+	routes      ResourceRoutes
 	key         string
 	modelType   reflect.Type
 	defaultAuth func(*web.Request) error
@@ -73,6 +74,15 @@ func WithDefaultAuthorize(r Registration, auth func(*web.Request) error) Registr
 	}
 	return r
 }
+
+// WithResourceRoutes binds the HTTP declarations to the compiled targets.
+func WithResourceRoutes(r Registration, routes ResourceRoutes) Registration {
+	r.routes = routes
+	return r
+}
+
+// RegistrationRoutes returns the resource-specific endpoints.
+func RegistrationRoutes(r Registration) ResourceRoutes { return r.routes }
 
 // RegistrationKey returns the declared resource key.
 func RegistrationKey(r Registration) string { return r.key }

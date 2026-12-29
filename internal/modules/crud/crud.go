@@ -213,7 +213,10 @@ func installRegistration(
 	if module == nil {
 		return nil
 	}
-	installResource(module, compiled, definition, order, resources)
+	routes := panelweb.RegistrationRoutes(registration)
+	if err := installResource(module, compiled, definition, order, resources, routes); err != nil {
+		return err
+	}
 	if aud, ok := compiled.(laravelmodel.Auditable); ok && (aud.HasExternalHistory() || (history && aud.HasHistory())) {
 		handlerFor(compiled, resources, definition, "/"+definition.Key).installHistoryRoutes(module)
 	}
@@ -256,8 +259,8 @@ func scanResourceFieldRoutes(fields []resource.Field) fieldRouteFlags {
 
 func installResource(
 	module *panelweb.Module, compiled laravelmodel.Compiled, definition resource.Descriptor, order int,
-	resources map[string]laravelmodel.Compiled,
-) {
+	resources map[string]laravelmodel.Compiled, routes panelweb.ResourceRoutes,
+) error {
 	id := panelweb.ResourceIDPrefix + definition.Key
 	createID := id + ".create"
 	editID := id + ".edit"
@@ -268,7 +271,7 @@ func installResource(
 		panelweb.Navigation{
 			ID: id, Title: definition.Title, Titles: definition.Titles, Icon: definition.Navigation.Icon,
 			Tooltip: definition.Navigation.Tooltip,
-			Path:    path, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
+			Path:    h.targets.List, Parent: cmp.Or(definition.Navigation.Parent, panelweb.HomeDestination),
 			Order: cmp.Or(definition.Navigation.Order, order), Hidden: definition.Navigation.Hidden, Authorize: canList,
 		},
 		panelweb.Navigation{ID: createID, Title: "New record", Titles: map[string]string{"ru": "Создание"}, Parent: id, Hidden: true},
@@ -276,53 +279,17 @@ func installResource(
 			ID: editID, Title: "Edit record", Titles: map[string]string{"ru": "Редактирование"}, Parent: id, Hidden: true,
 		},
 	)
-	module.Routes = append(module.Routes,
-		panelweb.Route{Method: http.MethodGet, ReadOnlyView: true, Path: path, Page: indexPage, Destination: id, Handler: h.index},
-		panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/create", Page: formComponent,
-			Destination: createID, Handler: h.createForm,
-		},
-		panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/edit", Page: formComponent,
-			Destination: editID, Handler: h.editForm,
-		},
-		panelweb.Route{
-			Method: http.MethodPost, Path: path, Handler: h.create, Precognition: h.precognition(resource.Create),
-		},
-		panelweb.Route{
-			Method: http.MethodPatch, Path: path + "/{id}", Handler: h.update, Precognition: h.precognition(resource.Update),
-		},
-		panelweb.Route{Method: http.MethodDelete, Path: path + "/{id}", Handler: h.delete},
-	)
+	if err := h.installPanelRoutes(module, routes, id, createID, editID); err != nil {
+		return err
+	}
 	if ca, ok := compiled.(laravelmodel.CollectionActionExecutable); ok && ca.HasCollectionActions() {
 		panelweb.MarkPanelJournalWriter(module)
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodPost, Path: path + "/collection-actions/{action}", Handler: h.runCollectionAction,
-		})
+		h.installCommandRoute(module, "/collection-actions/", h.operations.CollectionKeys, h.runCollectionAction)
 	}
 	h.wizardRoutes(module, path)
 	if definition.Presentation != nil && definition.Presentation.LazyDetail {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}" + detailPath, Handler: h.detailValues,
-		})
-	}
-	fullPageView := definition.Presentation != nil && definition.Presentation.View == resource.FullPage
-	if fullPageView {
-		viewID := id + ".view"
-		module.Navigation = append(module.Navigation, panelweb.Navigation{
-			ID: viewID, Title: "View record", Titles: map[string]string{"ru": "Просмотр"}, Parent: id, Hidden: true,
-		})
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: showComponent,
-			Destination: viewID, Handler: h.show,
-		})
-	} else if definition.DirectView {
-		module.Routes = append(module.Routes, panelweb.Route{
-			Method: http.MethodGet, ReadOnlyView: true, Path: path + "/{id}/view", Page: indexPage,
-			Destination: id, Handler: func(r *web.Request) *web.Response {
-				return OpenRecord(r, resources, definition.Key, r.PathValue("id"))
-			},
-		})
+		detail := panelweb.ResourceDetailRoute(routes.Show, path+"/{id}"+detailPath, h.detailValues)
+		module.Routes = append(module.Routes, detail)
 	}
 	if exp, ok := compiled.(laravelmodel.Exportable); ok && len(exp.ExportFormats()) != 0 {
 		panelweb.MarkPanelJournalWriter(module)
@@ -394,6 +361,7 @@ func installResource(
 	if mgrs, ok := compiled.(laravelmodel.ManagerHost); ok && mgrs.HasManagers() {
 		h.installRelationRoutes(module)
 	}
+	return nil
 }
 
 func (h resourceHandler) installListActions(module *panelweb.Module, definition resource.Descriptor) {
@@ -410,9 +378,7 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 	}
 	if actions, ok := h.actions(); ok {
 		if len(actions.BulkUpdates()) != 0 {
-			module.Routes = append(module.Routes, panelweb.Route{
-				Method: http.MethodPost, Path: path + "/bulk-update/{action}", Handler: h.updateMany,
-			})
+			h.installCommandRoute(module, "/bulk-update/", h.operations.UpdateKeys, h.updateMany)
 		}
 		if actions.HasActions() {
 			module.Routes = append(module.Routes, panelweb.Route{
@@ -420,9 +386,7 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 			})
 		}
 		if actions.HasBulkActions() {
-			module.Routes = append(module.Routes, panelweb.Route{
-				Method: http.MethodPost, Path: path + "/bulk-actions/{action}", Handler: h.runBulkAction,
-			})
+			h.installCommandRoute(module, "/bulk-actions/", h.operations.BulkKeys, h.runBulkAction)
 		}
 		if actions.HasActionChoiceLoaders() {
 			module.Routes = append(module.Routes, panelweb.Route{
@@ -453,7 +417,15 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 func handlerFor(
 	compiled laravelmodel.Compiled, resources map[string]laravelmodel.Compiled, definition resource.Descriptor, path string,
 ) resourceHandler {
-	h := resourceHandler{resource: compiled, resources: resources, base: path}
+	h := resourceHandler{
+		resource: compiled, resources: resources, base: path,
+		targets: panelweb.ResourceTargets(compiled, definition.Key),
+	}
+	if src, ok := compiled.(interface {
+		PanelOperations() laravelmodel.PanelOperations
+	}); ok {
+		h.operations = src.PanelOperations()
+	}
 	for _, field := range definition.Fields {
 		if field.Read && !field.HideOnDetail && field.RichTextUpload != nil {
 			h.detailFields = append(h.detailFields, field)

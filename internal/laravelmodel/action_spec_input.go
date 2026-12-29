@@ -105,15 +105,16 @@ func prepareActionControls(
 }
 
 func actionControl(f resource.Field) bool {
-	return actionControlFor(f, false)
+	return f.Kind != resource.Password && actionControlFor(f, false)
 }
 
 func actionControlFor(f resource.Field, hasChoiceLoader bool) bool {
-	if !f.Read || f.Component != "" || f.Upload != nil || f.UploadProfile != nil || f.ConfigureUpload != nil || f.Display != "" {
+	if f.Read == (f.Kind == resource.Password) || f.Component != "" || f.Upload != nil ||
+		f.UploadProfile != nil || f.ConfigureUpload != nil || f.Display != "" {
 		return false
 	}
 	switch f.Kind {
-	case resource.Text, resource.Textarea, resource.Boolean, resource.Integer,
+	case resource.Password, resource.Text, resource.Textarea, resource.Boolean, resource.Integer,
 		resource.Date, resource.DateTime, resource.Decimal, resource.Float,
 		resource.Color, resource.Tags, resource.KeyValue, resource.JSONRepeater,
 		resource.ActionFile:

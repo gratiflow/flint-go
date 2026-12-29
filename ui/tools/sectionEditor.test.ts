@@ -531,3 +531,21 @@ test('a validation reply does not attach an outdated error to newer input', asyn
   await editor.saveSection('shipping')
   assert.deepEqual(requests[1].body, { snapshot: 'Paris', values: { city: 'Rome' } })
 })
+
+test('field validation follows custom submission while a section keeps its own PATCH route', async t => {
+  const { requests } = mock(t,
+    new Response(null, { status: 204, headers: { 'Precognition-Success': 'true' } }),
+    saved('shipping', baseline('2', 'Rome')))
+  const props = form()
+  props.submitUrl = path + '/save'
+  props.submitMethod = 'POST'
+  for (const field of props.resource.fields) field.precognitive = true
+  const editor = createEditor(props, () => {})
+  editor.set('city', 'Rome')
+  await editor.validateField('city')
+  await editor.saveSection('shipping')
+  assert.deepEqual(requests.map(({ method, path }) => [method, path]), [
+    ['POST', '/office/orders/42/save'], ['PATCH', '/office/orders/42/sections/shipping'],
+  ])
+  assert.deepEqual(requests[0].body, { value: 'Rome' })
+})

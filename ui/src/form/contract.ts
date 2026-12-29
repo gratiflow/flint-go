@@ -67,3 +67,40 @@ export function formControls({ fields, values, errors, disabled, translateLimit 
     }
   })
 }
+
+type Control = ReturnType<typeof formControls>[number]
+
+/** Render only the control. The form keeps the label, descriptions and errors. */
+export type FieldRenderers<Node> = Readonly<Record<string, (context: {
+  field: Control
+  attrs: Control['attrs'] & { readOnly?: boolean }
+  /** Use for native text inputs to keep strict limits and rejection feedback. */
+  edit: (input: HTMLInputElement | HTMLTextAreaElement) => void
+  change: (value: SelectionValues[string]) => void
+}) => Node>>
+
+export function fieldRenderer<Node>(renderers: FieldRenderers<Node> | undefined, field: Control) {
+  return renderers && Object.hasOwn(renderers, field.key) ? renderers[field.key] : undefined
+}
+
+export function fieldContext(field: Control, edit: (field: Control, input: HTMLInputElement | HTMLTextAreaElement) => void,
+  change: (key: string, value: FormValue) => void, selection?: (key: string, values: string[]) => void,
+  keyvalue?: (key: string, value: Record<string, string>) => void) {
+  const locked = field.attrs.disabled || field.readOnly
+  return {
+    field, attrs: { ...field.attrs, readOnly: field.readOnly },
+    edit(input: HTMLInputElement | HTMLTextAreaElement) {
+      if (!locked) edit(field, input)
+    },
+    change(value: SelectionValues[string]) {
+      if (locked) return
+      if (field.kind === 'multiselect' || field.kind === 'tags') {
+        if (Array.isArray(value)) selection?.(field.key, value)
+      } else if (field.kind === 'keyvalue') {
+        if (value && typeof value === 'object' && !Array.isArray(value)) keyvalue?.(field.key, value)
+      } else if (typeof value === 'boolean' || typeof value === 'string') {
+        change(field.key, value)
+      }
+    },
+  }
+}

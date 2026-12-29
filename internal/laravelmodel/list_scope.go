@@ -53,16 +53,6 @@ func (s *store[T]) effectiveFiltersFor(submitted map[string]string, fp resolvedF
 	return values, nil
 }
 
-// listQuery is shared by resource lists, counts, navigation and exports.
-// Record resolution and relation managers retain their own query context.
-func (s *store[T]) listQuery(ctx context.Context, submitted map[string]string, trashed bool) (*model.Builder[T], error) {
-	fp, err := s.schemaFieldPolicy(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return s.listQueryFor(ctx, submitted, trashed, fp)
-}
-
 func (s *store[T]) listQueryFor(
 	ctx context.Context, submitted map[string]string, trashed bool, fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {

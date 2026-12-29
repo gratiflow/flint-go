@@ -142,3 +142,27 @@ export function changeGridSize(url: string, onNavigate: GridPagerProps['onNaviga
     else window.location.assign(url)
   }
 }
+
+/** Per-key renderers for visible columns and the actions supplied by each row. */
+export interface GridRenderers<Row extends GridRow, Node> {
+  cellRenderers?: Readonly<Record<string, (context: { row: Row, column: GridColumn }) => Node>>
+  actionRenderers?: Readonly<Record<string, (context: {
+    row: Row
+    action: GridAction
+    attrs: { type: 'button', disabled?: boolean, 'data-flint-tooltip'?: string, onClick: () => void }
+  }) => Node>>
+}
+
+export function gridRenderer<T>(renderers: Readonly<Record<string, T>> | undefined, key: string) {
+  return renderers && Object.hasOwn(renderers, key) ? renderers[key] : undefined
+}
+
+export function actionContext<Row extends GridRow>(props: GridProps<Row>, row: Row, action: GridAction) {
+  return {
+    row, action,
+    attrs: {
+      type: 'button' as const, disabled: props.busy, 'data-flint-tooltip': action.tooltip,
+      onClick() { if (!props.busy) props.onAction?.(row, action) },
+    },
+  }
+}

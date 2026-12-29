@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { formControls } from '../src/form/contract.ts'
+import { fieldContext, fieldRenderer, formControls } from '../src/form/contract.ts'
 import { pageBack } from '../src/shared/page.ts'
 import { createStandaloneForm, formProps, type StandaloneForm } from '../src/shared/standaloneForm.ts'
 import { sdkPackage } from './sdk.mjs'
@@ -273,4 +273,22 @@ test('a read-only field cannot take focus away from the first editable error', a
   await editor.submit()
   assert.equal(editor.getState().message, 'Category closed.')
   assert.deepEqual(editor.getState().errors, { title: 'Title is required.' })
+})
+
+test('field overrides require own keys and preserve locked controls and selection events', () => {
+  const fields = formControls({ fields: [
+    { key: 'constructor', label: 'Title', kind: 'text', readOnly: true },
+    { key: 'team', label: 'Team', kind: 'multiselect' },
+    { key: 'settings', label: 'Settings', kind: 'keyvalue' },
+  ], values: {} }, 'host')
+  assert.equal(fieldRenderer({}, fields[0]), undefined)
+  const events: unknown[] = []
+  const fail = () => assert.fail('unexpected scalar edit')
+  const context = (index: number) => fieldContext(fields[index], fail, fail,
+    (key, values) => events.push([key, values]), (key, value) => events.push([key, value]))
+  assert.ok(context(0).attrs.readOnly)
+  context(0).change('replaced')
+  context(1).change(['a'])
+  context(2).change({ theme: 'dark' })
+  assert.deepEqual(events, [['team', ['a']], ['settings', { theme: 'dark' }]])
 })

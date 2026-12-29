@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"context"
 	"net/http"
 
 	"go.laravel.com/inertia"
@@ -19,10 +20,25 @@ func OpenRecord(r *web.Request, resources map[string]laravelmodel.Compiled, key,
 		return web.Abort(http.StatusNotFound)
 	}
 	h := handlerFor(source, resources, source.Definition(), "/"+key)
+	if h.targets.CustomShow {
+		// Follow the registered route so all of its middleware and policies run.
+		return web.Redirect(panelweb.ResourceURL(r, h.targets.Show, id))
+	}
 	if def := source.Definition(); def.Presentation != nil && def.Presentation.View == resource.FullPage {
 		return h.showRecord(r, id)
 	}
-	record, err := source.FocusedRecord(r, id)
+	return h.openRecord(r, id)
+}
+
+func (h resourceHandler) focusedRecord(ctx context.Context, id string) (resource.Record, error) {
+	if h.operations.Show != nil {
+		return h.operations.Show(ctx, id)
+	}
+	return h.resource.FocusedRecord(ctx, id)
+}
+
+func (h resourceHandler) openRecord(r *web.Request, id string) *web.Response {
+	record, err := h.focusedRecord(r, id)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -35,7 +51,7 @@ func (h resourceHandler) show(r *web.Request) *web.Response {
 }
 
 func (h resourceHandler) showRecord(r *web.Request, id string) *web.Response {
-	record, err := h.resource.FocusedRecord(r, id)
+	record, err := h.focusedRecord(r, id)
 	if err != nil {
 		return h.resourceError(r, err)
 	}
@@ -43,10 +59,10 @@ func (h resourceHandler) showRecord(r *web.Request, id string) *web.Response {
 	if err != nil {
 		return h.resourceError(r, err)
 	}
-	rows, _ := h.indexRows(r, []resource.Record{record}, definition, nil, false)
+	rows, _ := h.indexRows(r, []resource.Record{record}, definition, false, false)
 	rows[0].RichTextDocs = record.RichTextDocs
 	h.putRelationLinks(r, rows, nil)
-	collection := h.collectionURL(r)
+	collection := h.indexURL(r)
 	canCreate := h.resource.Authorize(r, resource.Create) == nil
 	query, _ := listQuery(r)
 	selection := panelweb.ListSelection(query)
@@ -55,13 +71,9 @@ func (h resourceHandler) showRecord(r *web.Request, id string) *web.Response {
 		backURL += "?" + selection
 	}
 	props := inertia.Props{
-		resourceProp: panelweb.ResourcePage{
-			Descriptor: definition,
-			URL:        collection,
-			CanCreate:  canCreate,
-		},
-		recordProp: rows[0],
-		"backUrl":  backURL,
+		resourceProp: h.page(r, definition, canCreate),
+		recordProp:   rows[0],
+		"backUrl":    backURL,
 	}
 	if selection != "" {
 		props["formQuery"] = selection

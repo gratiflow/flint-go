@@ -239,6 +239,8 @@ type Field struct {
 	Rating           *RatingOptions    `json:"rating,omitempty"`
 	Slug             *SlugOptions      `json:"slug,omitempty"`
 	ChoiceMode       string            `json:"choiceMode,omitempty"`
+	// CollectionAsSlice opts a collection action MultiSelect into []string input.
+	CollectionAsSlice bool `json:"-"`
 	// RelationMany is a form selection backed by native pivot rows, never a JSON column.
 	RelationMany bool `json:"relationMany,omitempty"`
 	// PivotFields declares editable attributes stored on a belongs_to_many join table.

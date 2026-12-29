@@ -148,6 +148,10 @@ func MultiSelect(key, label string, choices []resource.Choice, options ...Option
 	return result
 }
 
+// CollectionAsSlice opts a collection action MultiSelect into []string input.
+// Without this option, existing collection handlers receive one string key.
+func CollectionAsSlice() Option { return func(f *resource.Field) { f.CollectionAsSlice = true } }
+
 // LocalChoices enables filtering over the already loaded choices of a multiselect.
 func LocalChoices() Option { return func(f *resource.Field) { f.ChoiceMode = "local" } }
 

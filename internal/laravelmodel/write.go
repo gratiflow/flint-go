@@ -109,6 +109,10 @@ func (s *store[T]) createInTransaction(
 			return resource.Record{}, err
 		}
 	}
+	if s.captureCreate != nil {
+		s.captureCreate(row)
+		return resource.Record{}, nil
+	}
 	if err := create(ctx, &row); err != nil {
 		return resource.Record{}, err
 	}
@@ -299,7 +303,7 @@ func (s *store[T]) claimReplacements(ctx context.Context, id string, mutation re
 func (s *store[T]) operationsFor(input resource.Mutation, plan writePlan[T]) recordupdate.Store[T] {
 	var before audit.Entry
 	ops := recordupdate.Store[T]{
-		Prepare: s.prepareUpdate(input),
+		Prepare: s.prepareUpdate(input, nil),
 		Lock: func(ctx context.Context, id string) (T, error) {
 			query, err := s.writeScope(ctx, resource.Update)
 			if err != nil {
@@ -525,7 +529,11 @@ func (s *store[T]) after(
 	// Both the native writer and the transactional hook can change the
 	// destination. Recheck any additional grant on each stored version.
 	reload := func() (T, error) {
-		written, err := s.findWritten(ctx, id, operation)
+		grant := operation
+		if plan.independent {
+			grant = resource.List
+		}
+		written, err := s.findWritten(ctx, id, grant)
 		if err == nil && plan.checkScope != nil {
 			err = plan.checkScope(ctx, &written)
 		}

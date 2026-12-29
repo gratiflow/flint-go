@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test'
 
 import type { ReloadOptions, Router } from '@inertiajs/core'
 
+import { actionContext, gridRenderer } from '../src/datagrid/contract.ts'
 import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
 import { restoreToolbarFocus } from '../src/shared/toolbarFocus.ts'
 
@@ -242,4 +243,16 @@ test('gridControls maps date, checkbox, and multiselect filters and formats appl
     { key: 'active', label: 'Active', value: 'Yes' },
     { key: 'tags', label: 'Tags', value: 'Go, Vue' },
   ])
+})
+
+test('keyed grid overrides ignore inherited names and busy action callbacks', () => {
+  const action = { key: 'constructor', label: 'Build' }
+  const row = { id: '42', values: {}, actions: [action] }
+  assert.equal(gridRenderer({}, action.key), undefined)
+  const render = () => 'Build now'
+  assert.equal(gridRenderer({ [action.key]: render }, action.key), render)
+  const props = { columns: [], rows: [row], emptyLabel: '', busy: true, onAction: () => assert.fail('busy') }
+  const { attrs } = actionContext(props, row, action)
+  assert.ok(attrs.disabled)
+  attrs.onClick()
 })

@@ -71,7 +71,7 @@ func (h resourceHandler) detailValues(r *web.Request) *web.Response {
 	if !ok || !actor.Valid() {
 		return web.Abort(http.StatusForbidden)
 	}
-	record, err := h.resource.FocusedRecord(db.Writer(r), r.PathValue("id"))
+	record, err := h.focusedRecord(db.Writer(r), r.PathValue("id"))
 	if err != nil {
 		return h.resourceError(r, err)
 	}

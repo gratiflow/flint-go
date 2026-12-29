@@ -59,8 +59,9 @@ export function dashboardEmpty({ slots }: ShellProps, widgets?: Widget[], resour
 }
 
 export function metricIcon(shell: ShellProps, url: string) {
-  const link = shell.navigation?.find(item => item.url === url)
-  return navigationIcon(url, link?.id ? shell.navigationBadges?.[link.id]?.icon : undefined, link?.icon)
+  const path = url.split('?', 1)[0]
+  const link = shell.navigation?.find(item => item.url === path)
+  return navigationIcon(path, link?.id ? shell.navigationBadges?.[link.id]?.icon : undefined, link?.icon)
 }
 
 export function widgetDetail(kind: Widget['kind'], item: NonNullable<Widget['items']>[number], language: Language) {
@@ -231,6 +232,9 @@ export function dashboardCards(arranged: Widget[], layout: Layout, language: Lan
     return {
       widget,
       heading: localizedTitle(language, widget),
+      // A compound card keeps its own interactive children outside the heading link.
+      countUrl: widget.kind === 'metric' && !widget.failed && widget.value && !items.length &&
+        !widget.delta && !widget.chart && !widget.table ? widget.metricUrl : undefined,
       span: selectedWidth(layout, widget.key) ?? widget.span,
       chart: widget.kind === 'chart' && items.length > 1 ? chartLine(widget) : '',
       maximum: widget.kind === 'distribution' ? maxValue(widget) : undefined,
