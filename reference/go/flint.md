@@ -695,9 +695,9 @@ WithAppearancePolicy supplies an explicit authorization callback for ProjectAppe
 
 ### WithEmbeddedBackground
 
-`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L59)
+`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L70)
 
-WithEmbeddedBackground installs an opt-in module that runs configured Laravel queue workers and periodic recovery ticks inside the HTTP server process (laravel.HostServer via RunServerRuntime). Ordinary CLI commands (such as migrate or flint:doctor) never start these workers.
+WithEmbeddedBackground runs Laravel queue workers and recovery only during HTTP serving via &#91;Panel.Run&#93; or &#91;Panel.RunServerRuntime&#93;. Ordinary CLI commands such as migrate and flint:doctor do not start them.
 
 ### WithInbox
 
@@ -1155,16 +1155,16 @@ EffectActionSpec configures a side-effect action without a form.
 
 `type EmbeddedBackgroundConfig struct` · [Source](../../background.go#L31)
 
-EmbeddedBackgroundConfig configures opt-in single-binary background workers and periodic invitation/workflow recovery ticks inside the HTTP server process.
+EmbeddedBackgroundConfig configures queue workers, recovery and operations maintenance inside the HTTP server process.
 
 | Field | Type and behavior |
 | --- | --- |
 | [`Queues`](../../background.go#L33) | `[]EmbeddedQueueWorker` Queues configures optional in-process Laravel queue workers. |
-| [`RecoveryInterval`](../../background.go#L36) | `time.Duration` RecoveryInterval controls how often invitation and workflow recovery ticks run. Zero defaults to 1 minute. |
-| [`InviteRecovery`](../../background.go#L39) | `*bool` InviteRecovery enables periodic invitation workflow recovery. Nil defaults to true whenever administrator invitations are enabled on the panel. |
-| [`WorkflowRecovery`](../../background.go#L42) | `*bool` WorkflowRecovery enables periodic native workflow.Recover ticks. Nil defaults to true whenever a Laravel database workflow store is configured. |
-| [`OperationsMaintenance`](../../background.go#L48) | `bool` OperationsMaintenance explicitly enables periodic operations maintenance ticks (recovery of interrupted operations, expiration, file/receipt cleanup, acknowledgement retries, and notice dispatch) inside the HTTP process. When true, operations.Module must be enabled and Queues must include a worker polling the operations connection and queue. |
-| [`DrainTimeout`](../../background.go#L52) | `time.Duration` DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may finish after the HTTP server begins shutting down, before app.Close runs. Zero defaults to 15 seconds. |
+| [`RecoveryInterval`](../../background.go#L37) | `time.Duration` RecoveryInterval sets the ticker period for all enabled recovery and maintenance tasks. The ticker starts after the initial pass. Zero defaults to one minute. |
+| [`InviteRecovery`](../../background.go#L40) | `*bool` InviteRecovery enables administrator invitation recovery at startup and on each tick. Nil defaults to true whenever administrator invitations are enabled on the panel. |
+| [`WorkflowRecovery`](../../background.go#L43) | `*bool` WorkflowRecovery enables Laravel workflow recovery at startup and on each tick. Nil defaults to true whenever a Laravel database workflow store is configured. |
+| [`OperationsMaintenance`](../../background.go#L49) | `bool` OperationsMaintenance enables operations maintenance at startup and on each tick (recovery of interrupted operations, expiration, file/receipt cleanup, acknowledgement retries, and notice dispatch). When true, operations.Module must be enabled and Queues must include a worker polling the operations connection and queue. |
+| [`DrainTimeout`](../../background.go#L53) | `time.Duration` DrainTimeout gives in-flight jobs and recovery tasks time to finish on shutdown before Flint cancels their context and waits for them to return. Zero defaults to 15 seconds. |
 
 ### EmbeddedQueueWorker
 
@@ -1700,7 +1700,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
-| [`Operations`](../../background.go#L164) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
+| [`Operations`](../../background.go#L175) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L201) | `Records() RecordService` Records returns the resource record operations for this panel. |
 | [`Register`](../../flint.go#L578) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |

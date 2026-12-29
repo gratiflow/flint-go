@@ -12,6 +12,7 @@ each fixture below. Tests run migrations, write rows, and may clean up tables.
 
 - `FLINT_TEST_POSTGRES_URL`, `FLINT_TEST_MYSQL_URL` — Starter application tests
 - `FLINT_TEST_INBOX_POSTGRES_URL`, `FLINT_TEST_INBOX_MYSQL_URL` — Notification inbox delivery and reads
+- `FLINT_TEST_EMBEDDED_RECOVERY_POSTGRES_URL`, `FLINT_TEST_EMBEDDED_RECOVERY_MYSQL_URL` — Embedded recovery of administrator invitations and lost workflow jobs across server restarts
 - `FLINT_TEST_MCP_QUEUE_POSTGRES_URL`, `FLINT_TEST_MCP_QUEUE_MYSQL_URL` — Queued MCP session invalidation checks
 - `FLINT_TEST_ANALYTICS_POSTGRES_URL`, `FLINT_TEST_ANALYTICS_MYSQL_URL` — Analytics publication tests
 - `FLINT_TEST_IMPORT_POSTGRES_URL`, `FLINT_TEST_IMPORT_MYSQL_URL` — Resource imports on a separate business database

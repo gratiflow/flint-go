@@ -359,27 +359,37 @@ func runRecoveryLoop(
 	tasks recoveryTasks,
 	obs telemetry.Observer,
 ) {
-	runOperationsMaintenance := func() {
-		if tasks.maintainOp == nil {
+	runStep := func(name, warning string, fn func(context.Context) error) {
+		if fn == nil || reserveCtx.Err() != nil {
 			return
 		}
 		start := time.Now()
-		err := tasks.maintainOp(drainCtx)
 		outcome := telemetryOutcomeOK
-		if err != nil {
+		if err := fn(drainCtx); err != nil {
 			outcome = telemetryOutcomeError
-			slog.WarnContext(drainCtx, "Flint embedded operations maintenance failed", "error", err)
+			slog.WarnContext(drainCtx, warning, "error", err)
 		}
 		obs.Observe(drainCtx, telemetry.Event{
 			Kind:     telemetryKindEmbeddedRecovery,
-			Name:     "operations",
+			Name:     name,
 			Outcome:  outcome,
 			Duration: time.Since(start),
 		})
 	}
-	if tasks.maintainOp != nil && reserveCtx.Err() == nil {
-		runOperationsMaintenance()
+	runCycle := func() {
+		if tasks.runInvites {
+			runStep("invitations", "Flint embedded invitation recovery failed", tasks.invites)
+		}
+		if tasks.runWF && tasks.workflows != nil {
+			runStep("workflows", "Flint embedded workflow recovery failed", func(ctx context.Context) error {
+				_, err := tasks.workflows.Recover(ctx)
+				return err
+			})
+		}
+		runStep("operations", "Flint embedded operations maintenance failed", tasks.maintainOp)
 	}
+
+	runCycle()
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -387,40 +397,7 @@ func runRecoveryLoop(
 		case <-reserveCtx.Done():
 			return
 		case <-ticker.C:
-			if reserveCtx.Err() != nil {
-				return
-			}
-			if tasks.runInvites && tasks.invites != nil {
-				start := time.Now()
-				err := tasks.invites(drainCtx)
-				outcome := telemetryOutcomeOK
-				if err != nil {
-					outcome = telemetryOutcomeError
-					slog.WarnContext(drainCtx, "Flint embedded invitation recovery failed", "error", err)
-				}
-				obs.Observe(drainCtx, telemetry.Event{
-					Kind:     telemetryKindEmbeddedRecovery,
-					Name:     "invitations",
-					Outcome:  outcome,
-					Duration: time.Since(start),
-				})
-			}
-			if tasks.runWF && tasks.workflows != nil {
-				start := time.Now()
-				_, err := tasks.workflows.Recover(drainCtx)
-				outcome := telemetryOutcomeOK
-				if err != nil {
-					outcome = telemetryOutcomeError
-					slog.WarnContext(drainCtx, "Flint embedded workflow recovery failed", "error", err)
-				}
-				obs.Observe(drainCtx, telemetry.Event{
-					Kind:     telemetryKindEmbeddedRecovery,
-					Name:     "workflows",
-					Outcome:  outcome,
-					Duration: time.Since(start),
-				})
-			}
-			runOperationsMaintenance()
+			runCycle()
 		}
 	}
 }

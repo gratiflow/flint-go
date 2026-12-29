@@ -22,6 +22,7 @@
     "TestDoctorStrictIndependentLogin": {"local": ["sqlite"], "external": {"mysql": ["FLINT_TEST_DOCTOR_MYSQL_URL"], "postgres": ["FLINT_TEST_DOCTOR_POSTGRES_URL"]}},
     "TestDormantPermissionsSurviveRoleEdit": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
     "TestDuplicateInvitationRunsDoNotDuplicateDeliveryOrAccount": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
+    "TestEmbeddedInvitationRecovery": {"local": ["SQLite"], "external": {"MySQL": [], "PostgreSQL": []}},
     "TestFileUploadSQLDialects": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
     "TestInboxStorage": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
     "TestIndependentProfileEditor": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},

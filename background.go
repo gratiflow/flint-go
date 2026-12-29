@@ -26,36 +26,47 @@ type EmbeddedQueueWorker struct {
 	PollInterval time.Duration
 }
 
-// EmbeddedBackgroundConfig configures opt-in single-binary background workers
-// and periodic invitation/workflow recovery ticks inside the HTTP server process.
+// EmbeddedBackgroundConfig configures queue workers, recovery and operations
+// maintenance inside the HTTP server process.
 type EmbeddedBackgroundConfig struct {
 	// Queues configures optional in-process Laravel queue workers.
 	Queues []EmbeddedQueueWorker
-	// RecoveryInterval controls how often invitation and workflow recovery ticks run.
-	// Zero defaults to 1 minute.
+	// RecoveryInterval sets the ticker period for all enabled recovery and
+	// maintenance tasks. The ticker starts after the initial pass. Zero defaults
+	// to one minute.
 	RecoveryInterval time.Duration
-	// InviteRecovery enables periodic invitation workflow recovery.
+	// InviteRecovery enables administrator invitation recovery at startup and on each tick.
 	// Nil defaults to true whenever administrator invitations are enabled on the panel.
 	InviteRecovery *bool
-	// WorkflowRecovery enables periodic native workflow.Recover ticks.
+	// WorkflowRecovery enables Laravel workflow recovery at startup and on each tick.
 	// Nil defaults to true whenever a Laravel database workflow store is configured.
 	WorkflowRecovery *bool
-	// OperationsMaintenance explicitly enables periodic operations maintenance
-	// ticks (recovery of interrupted operations, expiration, file/receipt cleanup,
-	// acknowledgement retries, and notice dispatch) inside the HTTP process.
+	// OperationsMaintenance enables operations maintenance at startup and on
+	// each tick (recovery of interrupted operations, expiration, file/receipt
+	// cleanup, acknowledgement retries, and notice dispatch).
 	// When true, operations.Module must be enabled and Queues must include a worker
 	// polling the operations connection and queue.
 	OperationsMaintenance bool
-	// DrainTimeout bounds how long in-flight embedded jobs and recovery ticks may
-	// finish after the HTTP server begins shutting down, before app.Close runs.
+	// DrainTimeout gives in-flight jobs and recovery tasks time to finish on
+	// shutdown before Flint cancels their context and waits for them to return.
 	// Zero defaults to 15 seconds.
 	DrainTimeout time.Duration
 }
 
-// WithEmbeddedBackground installs an opt-in module that runs configured Laravel
-// queue workers and periodic recovery ticks inside the HTTP server process
-// (laravel.HostServer via RunServerRuntime). Ordinary CLI commands (such as
-// migrate or flint:doctor) never start these workers.
+// WithEmbeddedBackground runs Laravel queue workers and recovery only during
+// HTTP serving via [Panel.Run] or [Panel.RunServerRuntime]. Ordinary CLI
+// commands such as migrate and flint:doctor do not start them.
+//
+// At startup one goroutine immediately runs administrator invitation recovery,
+// Laravel workflow recovery, then operations maintenance. It skips disabled
+// tasks and repeats the sequence on each RecoveryInterval tick.
+// Passes in this goroutine never overlap. HTTP serving and queue workers do
+// not wait for the first pass to finish.
+//
+// If the host needs a database lock before workers or recovery start, register
+// a readiness [Module] and append its ID to the returned module's Requires.
+// In the readiness module's ServerRuntime, acquire the lock before calling
+// next(ctx) and hold it until next returns, including during shutdown.
 func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module {
 	workers := make([]embeddedbg.QueueWorker, len(cfg.Queues))
 	for i, w := range cfg.Queues {
