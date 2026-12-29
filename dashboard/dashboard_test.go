@@ -11,7 +11,17 @@ import (
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/resource"
 )
+
+func TestCountFromRequiresPanelRequest(t *testing.T) {
+	widget := dashboard.Metric("orders", "Orders").CountFrom(flint.ResourceLink("orders"))
+	for _, r := range []*web.Request{nil, {}} {
+		if data, err := widget.Load(r); !errors.Is(err, resource.ErrForbidden) || data.Value != "" {
+			t.Fatalf("count without a panel request = %q, %v", data.Value, err)
+		}
+	}
+}
 
 func TestWidgetDefaultWidths(t *testing.T) {
 	metric := dashboard.Metric("count", "Count").ForResource("orders")

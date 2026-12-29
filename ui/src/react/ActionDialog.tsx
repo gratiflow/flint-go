@@ -37,7 +37,7 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
           <div>{t('Previously selected: {count}', { count: draft.previousCount })}</div>
           <strong>{t('Available now: {count}', { count: control.records.length })}</strong>
         </div>}
-        <div className="flint-action-selection">
+        {!control.collection && <div className="flint-action-selection">
           {!control.row && draft.previousCount === undefined && <strong>{t('Records to update: {count} of {total}', { count: control.records.length, total: summary.total })}</strong>}
           {!!summary.visible.length && <div className="flint-action-ids">
             {summary.visible.map(row => <span key={row.id}>#{row.id}</span>)}
@@ -51,7 +51,7 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
             {summary.excluded.map(item => <div key={item.id}>#{item.id} · {item.reason}</div>)}
             {!!summary.hidden && <div>{t('Unavailable: {count}', { count: summary.hidden })}</div>}
           </details>}
-        </div>
+        </div>}
         {draft.message && <p role="alert" data-validation-summary="" tabIndex={-1} className="flint-field-error">{t(draft.message)}</p>}
         {actionFields(draft, language).map(({ field, value, error, choices, searchUrl }) =>
           <EditorField key={field.key} prefix={id + '-'} field={field} choices={choices} searchUrl={searchUrl} allowEmptySelection value={value}

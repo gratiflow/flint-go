@@ -13,7 +13,7 @@ const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
-import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
@@ -130,7 +130,7 @@ export function IndexPage(props: ListProps) {
     return () => request.abort()
   }, [Detail, viewed, resource.fields])
   const [attachments, setAttachments] = useState<{ row: ListRecord; data: RecordAttachments } | null>(null)
-  const attachmentsLink = viewed && !Detail && props.detailAttachments ? recordAttachmentsURL(resource.url, viewed.id) : ''
+  const attachmentsLink = viewed && !Detail && props.detailAttachments ? recordAttachmentsURL(resource.collectionUrl ?? resource.url, viewed.id) : ''
   useEffect(() => {
     setAttachments(null)
     if (!attachmentsLink || !viewed) return
@@ -196,15 +196,8 @@ export function IndexPage(props: ListProps) {
   }
   const rowClickMode = resource.presentation?.rowClick
   const canOpenDetail = detailFields.length > 0 || !!props.detailAttachments
-  const handleRowClick = rowClickMode === 'drawer'
-    ? (canOpenDetail ? (row: ListRecord) => view(row) : undefined)
-    : rowClickMode === 'navigate'
-      ? (row: ListRecord) => {
-          const target = row.viewUrl || row.editUrl
-          if (target) router.get(target + formSuffix)
-          else if (canOpenDetail) view(row)
-        }
-      : undefined
+  const handleRowClick = rowClickHandler(rowClickMode, rows, canOpenDetail ? view : undefined,
+    target => router.get(target + formSuffix))
 
   const eligible = selectableRows(props)
   const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
@@ -266,7 +259,7 @@ export function IndexPage(props: ListProps) {
             checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /></label> : undefined}
           renderActions={row => {
             return <div className="flint-list-actions" data-viewing={detailSource?.id === row.id || undefined}>
-              {rowActionGroups(resource, row, detailFields.length > 0 || !!props.detailAttachments,
+              {rowActionGroups(resource, row, canOpenDetail,
                 recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
                 const buttons = kinds.map(kind => {
                   const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
@@ -322,7 +315,7 @@ export function IndexPage(props: ListProps) {
   ) : props.titleAction ? (
     <p className="flint-list-title-hint" tabIndex={props.titleAction.tooltip ? 0 : undefined} data-flint-tooltip={props.titleAction.tooltip && t(props.titleAction.tooltip)}>{localized(language, props.titleAction.label, props.titleAction.labels)}</p>
   ) : resource.canCreate ? (
-    <a className="flint-button" href={resource.url + '/create' + formSuffix} data-flint-form-trigger="" data-flint-create=""
+    <a className="flint-button" href={createFormURL(resource, formSuffix)} data-flint-form-trigger="" data-flint-create=""
       onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
   ) : null
 

@@ -84,13 +84,14 @@ func independentDemoCatalog(
 		modules = append(modules, video.Transport)
 	}
 	if surfaces.catalog {
-		nameMode := ""
+		var fixture catalogFixture
 		if env.String("APP_ENV", "") == localEnvironment {
-			nameMode = env.String("FLINT_TEST_NAME_TRANSLATION", "")
+			fixture.nameMode = env.String("FLINT_TEST_NAME_TRANSLATION", "")
+			fixture.storeRoutes = env.Bool("FLINT_TEST_STORE_ROUTES", false)
 		}
 		modules = append(modules, flint.Module{
 			ID: "starter.catalog", Resources: demoCatalog(editable, photoUploads, editable && hasVideo,
-				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports, nameMode),
+				panel.Journal != nil, env.Bool("FLINT_DEMO_LAZY_ORDERS", false), imports, fixture),
 		})
 	}
 	if editable && env.Bool(venuesFlag, true) {
@@ -107,12 +108,17 @@ func independentDemoCatalog(
 	return modules, photoUploads
 }
 
+type catalogFixture struct {
+	nameMode    string
+	storeRoutes bool
+}
+
 func demoCatalog(editable, photoUploads, video, audited, lazyOrders bool,
-	imports telemetry.ImportObserver, nameMode string,
+	imports telemetry.ImportObserver, fixture catalogFixture,
 ) []flint.Registration {
 	resources := []flint.Registration{
-		demoProducts(editable, photoUploads, video, audited, imports, nameMode), demoSellers(editable, video),
-		demoStores(editable), demoOrders(editable, lazyOrders),
+		demoProducts(editable, photoUploads, video, audited, imports, fixture.nameMode), demoSellers(editable, video),
+		demoStores(editable, fixture.storeRoutes), demoOrders(editable, lazyOrders),
 	}
 	if editable {
 		resources = append(resources, demoCollections())

@@ -107,7 +107,10 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 	}
 	// Offer a drill-down only through the request's authorized navigation.
 	if item.Kind == panelweb.MetricWidget && item.Destination != "" {
-		widget.MetricURL = links[item.Destination]
+		widget.MetricURL = values.MetricURL()
+		if widget.MetricURL == "" {
+			widget.MetricURL = links[item.Destination]
+		}
 	}
 	widget.Data = values.Data
 	for _, entry := range values.Items {
@@ -232,6 +235,6 @@ func widgetDestination(r *web.Request, item panelweb.WidgetItem, links map[strin
 	if err != nil {
 		return "", false, err
 	}
-	action := panelweb.MutationURL(r, target+"/create")
+	action := panelweb.MutationURL(r, panelweb.ResourceURL(r, panelweb.ResourceTargets(source, key).CreateForm, ""))
 	return action, action != "", nil
 }

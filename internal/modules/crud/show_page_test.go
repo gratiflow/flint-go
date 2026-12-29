@@ -201,3 +201,34 @@ func TestTrashedRowOmitsViewURLAndDeleteDeniedSurfacesMessage(t *testing.T) {
 		AssertStatus(http.StatusUnprocessableEntity)
 	assertDeleteDenied("restore", restore.Body)
 }
+
+func TestTypedShowRichTextRespectsBothPolicies(t *testing.T) {
+	t.Parallel()
+	const original = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Original"}]}]}`
+	const replacement = `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Replacement"}]}]}`
+	var hidden string
+	res := flint.Resource[article]{
+		Key: "articles", Title: "Articles", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Scope: flint.AllRows[article], Authorize: func(context.Context, resource.Operation, *article) error { return nil },
+		Fields: []flint.Field{fields.RichText("name", "Name", fields.HideOnIndex(), fields.Editable())},
+		AuthorizeRecordFields: func(_ context.Context, row article) (resource.FieldPolicy, error) {
+			if row.Name == hidden {
+				return resource.AllFields().Hide("name"), nil
+			}
+			return resource.AllFields(), nil
+		},
+	}
+	res.Handlers.Show = func(_ context.Context, row article) (article, error) { row.Name = replacement; return row, nil }
+	c := articleClient(t, flint.Model(res))
+	if err := model.Create(c.Context(), &article{Name: original, Revision: 1}); err != nil {
+		t.Fatal(err)
+	}
+	const url = articlesPath + "/1/view"
+	doc := c.Get(url).AssertOK().Prop[string]("record.richTextDocs.name")
+	if !strings.Contains(doc, "Replacement") || strings.Contains(doc, "Original") {
+		t.Fatal(doc)
+	}
+	for _, hidden = range []string{original, replacement} {
+		c.Get(url).AssertOK().AssertPropMissing("record.richTextDocs.name").AssertPropMissing("record.values.name")
+	}
+}

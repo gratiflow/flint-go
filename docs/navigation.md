@@ -272,6 +272,7 @@ to preserve saved layouts. Adding empty states requires no database migration.
 | Declaration | Data |
 | --- | --- |
 | `Metric(...).ForResource(key).Count()` | Exact number of active records visible to the viewer |
+| `Metric(...).CountFrom(link)` | Exact count and a link to the matching list |
 | `Metric(...).Value(fn)` | Host-formatted text, such as a monetary value |
 | `Actions(...).Items(...)` | One or more shortcuts to panel pages |
 | `Chart(...).Rows(fn)` | Numeric points in the supplied order |
@@ -298,6 +299,30 @@ It counts the default unfiltered list without loading rows or relationships.
 The result is exact with counted, simple and cursor pagination. Define
 visibility with predicates in `flint.Resource[T].Scope`. Leave `Limit` and `Offset`
 to pagination so the count and the list cover the same records.
+
+Use `CountFrom` to open the records behind a number. For example, with
+search enabled and an exact integer filter on `category_id`, pass one
+selection to the metric.
+
+```go
+selection := flint.ResourceLink("products").Filters(
+    crud.Key[string](resource.Search).Set("lamp"),
+    crud.Key[int64]("category_id").Set(7),
+)
+widget := dashboard.Metric("lamps", "Lamps").CountFrom(selection)
+```
+
+The heading and value share one link. The count covers all matching rows
+under the viewer’s list and field permissions, scope and default filters.
+The link opens the first page with the same conditions and bypasses a
+personal default view. The list checks current data and permissions again.
+A denied selection hides the metric. Invalid filters, blank arguments,
+a cursor or a page after the first fail startup validation. Set `PerPage`
+or `Sort` on the link to control presentation. Omit `ForResource` because
+the link already identifies the resource. If you replace the list handler,
+keep the same query and policies to preserve the match. With a typed
+`Handlers.List`, return the exact total for the whole selection. A negative
+`Total` means the count is unknown, so Flint hides the metric.
 
 For custom metrics and filtered aggregates, pass
 `func(*web.Request) (string, error)` to `Value`. For row widgets, pass

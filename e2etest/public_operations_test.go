@@ -62,25 +62,10 @@ func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
 		calls++
 		return map[string]any{"price": row.Price + 1}, nil
 	})
-	p := flint.New(cfg, flint.CRUD(flint.Model(flint.Resource[historyProduct]{
-		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
-		Fields: []flint.Field{fields.Integer("price", "Price", fields.Editable())},
-
-		Scope:     func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q },
+	p, ctx := directActionPanel(t, cfg, flint.Resource[historyProduct]{
 		Authorize: func(context.Context, resource.Operation, *historyProduct) error { return nil },
 		Actions:   []flint.RecordAction[historyProduct]{action},
-	},
-	)))
-	client := laraveltest.New(t, appearanceAppOptions(t, p, "direct_"))
-	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
-	for _, sql := range []string{
-		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
-		"INSERT INTO history_products VALUES (1, 10, 1, 'First', 'private', 'north')",
-	} {
-		if _, err := db.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	run := func(rev string) error {
 		_, err := p.Records().RunAction(ctx, "products", "1", "raise", resource.ActionCommand{Revision: rev})
 		return err
@@ -106,6 +91,81 @@ func TestDirectRecordActionChecksRevisionAndAdmission(t *testing.T) {
 	if err != nil || row.Price != 11 || row.Revision != 2 || calls != 1 {
 		t.Fatalf("row %+v, calls %d, error %v", row, calls, err)
 	}
+}
+
+func TestDirectIndependentRecordActions(t *testing.T) {
+	t.Parallel()
+	var writes, reminders int
+	allow := func(context.Context, historyProduct) error { return nil }
+	raise := func(_ context.Context, row historyProduct) (map[string]any, error) {
+		writes++
+		return map[string]any{"price": row.Price + 1}, nil
+	}
+	res := flint.Resource[historyProduct]{
+		Authorize: func(_ context.Context, op resource.Operation, _ *historyProduct) error {
+			if op != resource.List {
+				return resource.ErrForbidden
+			}
+			return nil
+		},
+		Actions: []flint.RecordAction[historyProduct]{
+			flint.Action[historyProduct]("raise", "Raise").AuthorizeIndependently(allow).Writes("price").Handle(raise),
+			flint.Action[historyProduct]("legacy", "Legacy").AuthorizeIndependently(allow).Authorize(allow).Writes("price").Handle(raise),
+			flint.EffectAction[historyProduct]("remind", "Remind").AuthorizeIndependently(allow).
+				Handle(func(context.Context, historyProduct) (flint.ActionEffect, error) {
+					reminders++
+					return flint.ActionEffect{Notice: "Sent"}, nil
+				}),
+		},
+	}
+	p, ctx := directActionPanel(t, panelConfig(), res)
+	cmd := resource.ActionCommand{Revision: "1"}
+	run := func(key string) (resource.ActionOutcome, error) {
+		return p.Records().RunAction(ctx, "products", "1", key, cmd)
+	}
+	if _, err := run("legacy"); !errors.Is(err, resource.ErrForbidden) {
+		t.Fatalf("Authorize must restore the Update requirement: %v", err)
+	}
+	if out, err := run("remind"); err != nil || out.Effect == nil || out.Effect.Notice != "Sent" {
+		t.Fatalf("reminder: %+v, %v", out, err)
+	}
+	if out, err := run("raise"); err != nil || out.Changed != 1 {
+		t.Fatalf("price change: %+v, %v", out, err)
+	}
+	if _, err := run("remind"); !errors.As(err, new(*resource.ConflictError)) {
+		t.Fatalf("stale reminder: %v", err)
+	}
+	row, err := model.Query[historyProduct]().Find(ctx, 1)
+	if err != nil || row.Revision != 2 || row.Price != 11 || writes != 1 || reminders != 1 {
+		t.Fatalf("row %+v, writes %d, reminders %d, error %v", row, writes, reminders, err)
+	}
+	res.ReadOnly = true
+	locked, lockedCtx := directActionPanel(t, panelConfig(), res)
+	for _, key := range []string{"raise", "remind"} {
+		_, err := locked.Records().RunAction(lockedCtx, "products", "1", key, cmd)
+		if !errors.Is(err, resource.ErrForbidden) || writes != 1 || reminders != 1 {
+			t.Fatalf("read-only %s: writes %d, reminders %d, error %v", key, writes, reminders, err)
+		}
+	}
+}
+
+func directActionPanel(t *testing.T, cfg flint.Config, res flint.Resource[historyProduct]) (*flint.Panel, context.Context) {
+	t.Helper()
+	res.Key, res.Title, res.Concurrency = "products", "Products", flint.Revision("revision")
+	res.Fields = []flint.Field{fields.Integer("price", "Price", fields.Editable())}
+	res.Scope = func(_ context.Context, q *model.Builder[historyProduct]) *model.Builder[historyProduct] { return q }
+	p := flint.New(cfg, flint.CRUD(flint.Model(res)))
+	client := laraveltest.New(t, appearanceAppOptions(t, p, "direct_"))
+	ctx := flint.WithPrincipal(client.Context(), flint.Principal{Namespace: "staff", Subject: "staff"})
+	for _, sql := range []string{
+		"CREATE TABLE history_products (id INTEGER PRIMARY KEY, price INTEGER, revision INTEGER, name TEXT, secret TEXT, team TEXT)",
+		"INSERT INTO history_products VALUES (1, 10, 1, 'First', 'private', 'north')",
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return p, ctx
 }
 
 func TestRejectedOperationsLeaveRecordAndJournalIntact(t *testing.T) {

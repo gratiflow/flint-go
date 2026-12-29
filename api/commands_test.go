@@ -98,6 +98,42 @@ func TestActionPolicyBeforeExecution(t *testing.T) {
 	alice.PostJSON(many, batch("1")).AssertOK()
 }
 
+func TestIndependentActionWithoutUpdate(t *testing.T) {
+	t.Parallel()
+	cfg := commands(api.Endpoint{Kind: api.Action, Key: "review", Fields: []string{"note"}})
+	cfg.Publications[0].Update = []string{"note"}
+	res := articles()
+	res.Authorize = func(_ context.Context, op resource.Operation, row *article) error {
+		if op == resource.Update || (op == resource.List && row != nil && row.ID == 4) {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	var hits atomic.Int32
+	res.Actions = []flint.RecordAction[article]{
+		flint.Action[article]("review", "Review").
+			AuthorizeIndependently(func(context.Context, article) error { return nil }).
+			Writes("note").Handle(func(context.Context, article) (map[string]any, error) {
+			hits.Add(1)
+			return map[string]any{"note": "checked"}, nil
+		}),
+	}
+	cfg.Resources[0] = flint.Model(res)
+	alice := newApp(t, cfg).WithToken("alice")
+	const review = "/-/action.review"
+	call := map[string]string{"revision": "1"}
+	alice.PatchJSON(commandPath+"2", map[string]any{"revision": "1", "values": map[string]string{"note": "edit"}}).AssertForbidden()
+	alice.PostJSON(commandPath+"1"+review, call).AssertForbidden() // Hidden note.
+	alice.PostJSON(commandPath+"3"+review, call).AssertNotFound()  // Outside the owner scope.
+	alice.PostJSON(commandPath+"4"+review, call).AssertForbidden() // List denied for this row.
+	alice.PostJSON(commandPath+"2"+review, call).AssertOK().AssertJSONPath("records.0.revision", "2")
+	alice.PostJSON(commandPath+"2"+review, call).AssertConflict()
+	alice.GetJSON(commandPath+"2").AssertOK().AssertJSONPath("data.note", "checked").AssertJSONPath("revision", "2")
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("review handler ran %d times", n)
+	}
+}
+
 func TestBulkActionLocksSelectionOnceBeforeHandlers(t *testing.T) {
 	t.Parallel()
 	var hits, reads atomic.Int32

@@ -1,7 +1,7 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, RowAction } from './contracts.ts'
+import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, ResourcePresentation, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
@@ -328,6 +328,10 @@ export function pageURL(props: ListLocation, view?: string) {
   return params.size ? `${props.resource.url}?${params}` : props.resource.url
 }
 
+export function createFormURL(resource: Resource, suffix: string) {
+  return (resource.createUrl ?? resource.url + '/create') + suffix
+}
+
 export function formQuerySuffix({ formQuery, gridScroll }: Pick<ListProps, 'formQuery' | 'gridScroll'>, visibleSearch = globalThis.location?.search) {
   if (!formQuery) return ''
   if (!gridScroll || visibleSearch === undefined) return '?' + formQuery
@@ -535,7 +539,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
 
   function remove(props: ListProps, row: ListRecord) {
     const partialMessage = props.resource.softDelete ? 'Record moved to trash. Could not refresh the list.' : 'Record deleted. Could not refresh the list.'
-    return mutate(props, row.deleteUrl, 'DELETE', trashPayload(row), partialMessage, row)
+    return mutate(props, row.deleteUrl, { delete: row.deleteMethod ?? 'DELETE' }, trashPayload(row), partialMessage, row)
   }
 
   function restore(props: ListProps, row: ListRecord) {
@@ -557,7 +561,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         trigger,
       })
       if (confirmed && window.location.href === source && listeners.size > 0) {
-        await mutate(props, row.forceDeleteUrl, 'DELETE', trashPayload(row),
+        await mutate(props, row.forceDeleteUrl, { delete: 'DELETE' }, trashPayload(row),
           'Record permanently deleted. Could not refresh the list.', row)
       }
     } finally {
@@ -628,7 +632,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
 
   function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {
     return mutate(props, control.url, 'POST', actionPayload(control, draft), control.row
-      ? 'Record updated. Could not refresh the list.' : 'Selected records updated. Could not refresh the list.', control.row, draft)
+      ? 'Record updated. Could not refresh the list.' : 'Selected records updated. Could not refresh the list.', control.row, draft, control.collection)
   }
 
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
@@ -667,15 +671,17 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       'Selected records updated. Could not refresh the list.')
   }
 
-  async function mutate(props: ListProps, url: string | undefined, method: 'DELETE' | 'PATCH' | 'POST', body: unknown, partialMessage: string, row?: ListRecord, draft?: ActionDraft) {
+  async function mutate(props: ListProps, url: string | undefined, operation: 'PATCH' | 'POST' | { delete: NonNullable<ListRecord['deleteMethod']> }, body: unknown, partialMessage: string, row?: ListRecord, draft?: ActionDraft, collection = false) {
     if (!url || state.busy || state.needsRefresh) return
+    const deleting = typeof operation === 'object'
+    const method = deleting ? operation.delete : operation
 
     const source = window.location.href
     const ownsPage = () => window.location.href === source && listeners.size > 0
     let nextForm: ActionDraft | undefined
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<ActionValidation & { location: string, record: RecordData, message?: string, effect?: ActionEffect }>(url, method, body)
+      const { response, data } = await requestJSON<ActionValidation & { ok?: boolean, location?: string, record: RecordData, message?: string, effect?: ActionEffect }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && (data.effect || data.location === props.resource.url)) notifyServer(data.notification)
@@ -697,12 +703,13 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         update({ error: result.status === 'failed', message: result.status === 'failed' ? refreshError : '', needsRefresh: result.status !== 'loaded' })
         return
       }
-      if (response.ok && method === 'DELETE' && options?.onDeleted) {
+      if (response.ok && deleting && options?.onDeleted) {
         notifyServer(readNotification(data.notification), details)
         options.onDeleted(data.location === props.resource.url ? data.location : props.resource.url)
         return
       }
-      if (response.ok && data.location !== props.resource.url || response.status >= 500) {
+      const confirmedCollection = collection && data.ok === true && data.location === undefined
+      if (response.ok && !confirmedCollection && data.location !== props.resource.url || response.status >= 500) {
         const notice = feedbackMessage(unknownDelete)
         update({ error: true, message: unknownDelete, needsRefresh: true })
         notifyServer(notice, details)
@@ -739,7 +746,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       const failed = result.status === 'failed'
       const partial = failed && response.ok
       // An unchanged row action succeeds without a write notification.
-      const failedRefresh = row && method === 'POST' && !notice ? refreshError : partialMessage
+      const failedRefresh = row && operation === 'POST' && !notice ? refreshError : partialMessage
       const outcome = partial ? feedbackMessage(failedRefresh) : notice
       const message = partial ? failedRefresh : notice?.message ?? ''
       update({ error: !response.ok || failed, message: response.ok && !failed ? '' : message, needsRefresh: result.status !== 'loaded', conflict })
@@ -811,13 +818,35 @@ export function entryValue(kind: string, input: HTMLInputElement | HTMLTextAreaE
   return input.value
 }
 
+// A custom Show owns the view. Ordinary full-page links still allow a local drawer on row click.
+function rowView(row: ListRecord, canOpenDetail: boolean, mode?: ResourcePresentation['rowClick']) {
+  if (row.viewMode === 'unavailable') return
+  const local = canOpenDetail && row.viewMode !== 'route'
+  if (row.viewUrl && (mode !== 'drawer' || !local)) return 'route'
+  if (local) return 'detail'
+}
+
+export function rowClickHandler(
+  mode: ResourcePresentation['rowClick'], rows: ListRecord[],
+  openDetail: ((row: ListRecord) => void) | undefined, navigate: (url: string) => void,
+) {
+  if (mode !== 'drawer' && mode !== 'navigate') return
+  if (mode === 'drawer' && !rows.some(row => rowView(row, !!openDetail, mode))) return
+  return (row: ListRecord) => {
+    const view = rowView(row, !!openDetail, mode)
+    const target = view === 'route' ? row.viewUrl : mode === 'navigate' && row.editUrl
+    if (target) navigate(target)
+    else if (view === 'detail') openDetail?.(row)
+  }
+}
+
 // Partition the row's available actions; placement never creates a capability.
 export function rowActionGroups(
-  resource: ListProps['resource'], row: ListRecord, canView: boolean, commands: ActionControl[] = [],
+  resource: ListProps['resource'], row: ListRecord, canOpenDetail: boolean, commands: ActionControl[] = [],
 ) {
   const placements = resource.overflowActions ?? (resource.compactActions ? ['delete'] : [])
   const available = [
-    canView && 'view', row.editUrl && 'edit', row.restoreUrl && 'restore', row.deleteUrl && 'delete',
+    rowView(row, canOpenDetail) && 'view', row.editUrl && 'edit', row.restoreUrl && 'restore', row.deleteUrl && 'delete',
     row.forceDeleteUrl && 'forceDelete',
   ].filter((action): action is RowAction => Boolean(action))
   return [false, true].map(overflow => ({

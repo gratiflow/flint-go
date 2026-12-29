@@ -34,8 +34,8 @@ func DescribeAction(
 	if err != nil || d == nil {
 		return d, err
 	}
-	h := resourceHandler{base: "/" + model.Definition().Key}
-	d.CollectionURL = h.collectionURL(r)
+	h := resourceHandler{base: "/" + model.Definition().Key, targets: panelweb.ResourceTargets(model, model.Definition().Key)}
+	d.CollectionURL = h.indexURL(r)
 	for i, row := range d.Rows {
 		if !row.Stale {
 			d.Rows[i].URL = h.actionURL(r, row.ID, key)
@@ -176,7 +176,7 @@ func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
 			Outcome(audit.Success)
 		_ = journal.Log(r.Context(), ev)
 	}
-	out := map[string]any{"ok": true}
+	out := map[string]any{"ok": true, locationKey: h.indexURL(r)}
 	if effect != (resource.ActionEffect{}) {
 		out["effect"] = effect
 	}
@@ -252,12 +252,12 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 		return h.actionEffectResponse(r, *outcome.Effect)
 	}
 	if outcome.Changed == 0 {
-		return mutationSuccess(r, h.collectionURL(r), "")
+		return mutationSuccess(r, h.indexURL(r), "")
 	}
 	if input.Bulk {
-		return mutationSuccess(r, h.collectionURL(r), "Selected records updated.")
+		return mutationSuccess(r, h.indexURL(r), "Selected records updated.")
 	}
-	return mutationSuccess(r, h.collectionURL(r), "Record updated.")
+	return mutationSuccess(r, h.indexURL(r), "Record updated.")
 }
 
 func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.ActionEffect) *web.Response {
@@ -267,7 +267,7 @@ func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.Actio
 		dl.Data = nil
 		eff.Download = &dl
 	}
-	location := h.collectionURL(r)
+	location := h.indexURL(r)
 	if eff.RedirectURL != "" {
 		location = eff.RedirectURL
 	}
@@ -276,8 +276,8 @@ func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.Actio
 		tone = "success"
 	}
 	payload := map[string]any{
-		"location": location,
-		"effect":   eff,
+		locationKey: location,
+		"effect":    eff,
 	}
 	if eff.Notice != "" {
 		payload["notification"] = panelweb.Notice(r, tone, eff.Notice)
@@ -290,7 +290,9 @@ func (h resourceHandler) actionChoices(r *web.Request) *web.Response {
 	if !ok {
 		return h.resourceError(r, resource.ErrNotFound)
 	}
-	choices, err := actions.ActionChoices(r.Context(), r.PathValue("action"), r.URL.Query().Get("field"), r.URL.Query().Get("q"))
+	query := r.URL.Query()
+	choices, err := laravelmodel.TargetChoices(r.Context(), actions, r.PathValue("action"),
+		query.Get("field"), query.Get("q"), query["id"])
 	if err != nil {
 		return h.resourceError(r, err)
 	}

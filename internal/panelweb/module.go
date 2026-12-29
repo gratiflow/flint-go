@@ -474,12 +474,13 @@ type WidgetTable struct {
 
 // WidgetData is display data, never executable content.
 type WidgetData struct {
-	Value string       `json:"value,omitempty"`
-	Delta *WidgetDelta `json:"delta,omitempty"`
-	Chart *WidgetChart `json:"chart,omitempty"`
-	Table *WidgetTable `json:"table,omitempty"`
-	Items []WidgetItem `json:"items,omitempty"`
-	Data  any          `json:"data,omitempty"`
+	metricURL string
+	Value     string       `json:"value,omitempty"`
+	Delta     *WidgetDelta `json:"delta,omitempty"`
+	Chart     *WidgetChart `json:"chart,omitempty"`
+	Table     *WidgetTable `json:"table,omitempty"`
+	Items     []WidgetItem `json:"items,omitempty"`
+	Data      any          `json:"data,omitempty"`
 }
 
 // WidgetItem links to an authorized panel destination. Create additionally

@@ -23,6 +23,7 @@ type writePlan[T any] struct {
 	onWritten      func(T)
 	action, group  string
 	recordAction   string
+	independent    bool
 	scenario       string
 	requireHistory bool
 	skipBeforeSave bool

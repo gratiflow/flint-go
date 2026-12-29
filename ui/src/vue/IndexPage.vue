@@ -15,7 +15,7 @@ const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import ExportControls from './ExportControls.vue'
 const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
-import { appliedSearchFilters, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import ListFilters from './ListFilters.vue'
@@ -159,7 +159,7 @@ watch([viewed, detail], ([row, customDetail], _, onCleanup) => {
 })
 const attachments = shallowRef<RecordAttachments | null>(null)
 const attachmentsLink = computed(() => viewed.value && !detail.value && props.detailAttachments
-  ? recordAttachmentsURL(props.resource.url, viewed.value.id) : '')
+  ? recordAttachmentsURL(props.resource.collectionUrl ?? props.resource.url, viewed.value.id) : '')
 watch([attachmentsLink, viewed], ([link], _, onCleanup) => {
   attachments.value = null
   if (!link) return
@@ -293,19 +293,8 @@ function view(row: ListRecord) {
 }
 const rowClickMode = computed(() => props.resource.presentation?.rowClick)
 const canOpenDetail = computed(() => readableDetail.value.length > 0 || !!props.detailAttachments)
-const handleRowClick = computed(() => {
-  if (rowClickMode.value === 'drawer') {
-    return canOpenDetail.value ? (row: ListRecord) => view(row) : undefined
-  }
-  if (rowClickMode.value === 'navigate') {
-    return (row: ListRecord) => {
-      const target = row.viewUrl || row.editUrl
-      if (target) router.get(target + formSuffix.value)
-      else if (canOpenDetail.value) view(row)
-    }
-  }
-  return undefined
-})
+const handleRowClick = computed(() => rowClickHandler(rowClickMode.value, result.value.rows,
+  canOpenDetail.value ? view : undefined, target => router.get(target + formSuffix.value)))
 
 function actionLabel(kind: RowAction) {
   return t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
@@ -335,7 +324,7 @@ function actionLabel(kind: RowAction) {
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>
         <p v-else-if="titleAction" class="flint-list-title-hint" :tabindex="titleAction.tooltip ? 0 : undefined" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
+        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="createFormURL(resource, formSuffix)">
           <Icon name="plus" />{{ t('New record') }}
         </a>
       </div>
@@ -344,7 +333,7 @@ function actionLabel(kind: RowAction) {
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>
         <p v-else-if="titleAction" class="flint-list-title-hint" :tabindex="titleAction.tooltip ? 0 : undefined" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">{{ localized(locale.language, titleAction.label, titleAction.labels) }}</p>
-        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="resource.url + '/create' + formSuffix">
+        <a v-else-if="resource.canCreate" data-flint-form-trigger="" data-flint-create="" @click="openResourceForm($event, router, props, locale.language)" class="flint-button" :href="createFormURL(resource, formSuffix)">
           <Icon name="plus" />{{ t('New record') }}
         </a>
       </template>
@@ -479,7 +468,7 @@ function actionLabel(kind: RowAction) {
         </template>
         <template #actions="{ row }">
           <div class="flint-list-actions" :data-viewing="detailSource?.id === row.id || undefined">
-            <component v-for="group in rowActionGroups(resource, row, readableDetail.length > 0 || !!detailAttachments,
+            <component v-for="group in rowActionGroups(resource, row, canOpenDetail,
               recordActionControls(catalog, row, locale.language))" :key="String(group.overflow)"
               :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
               <ActionButtons :menu="group.overflow" :controls="group.commands" :blocked="blocked" @start="startAction" />

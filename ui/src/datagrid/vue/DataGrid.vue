@@ -1,13 +1,14 @@
 <script setup lang="ts" generic="Row extends GridRow">
-import { computed, ref, watch } from 'vue'
+import { type VNodeChild, computed, ref, watch } from 'vue'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
+import { actionContext, gridRenderer, type GridRenderers, isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import Pager from './Pager.vue'
 import GridImage from './GridImage.vue'
 
-const props = defineProps<GridProps<Row>>()
+const props = defineProps<GridProps<Row> & GridRenderers<Row, VNodeChild>>()
+const Render = (props: { node: VNodeChild }) => props.node
 const slots = defineSlots<{
   leadingHeader?: () => unknown
   leadingCell?: (slot: { row: Row }) => unknown
@@ -100,7 +101,9 @@ function resize(key: string) {
                 <div v-for="column in fields" :key="column.key" :data-grid-column="column.key">
                   <dt>{{ column.label }}</dt>
                   <dd :tabindex="cellTooltip(row, column) ? 0 : undefined" :data-flint-tooltip="cellTooltip(row, column)">
-                    <slot name="cell" :row="row" :column="column">
+                    <Render v-if="gridRenderer(cellRenderers, column.key)"
+                            :node="cellRenderers?.[column.key]({ row, column })" />
+                    <slot v-else name="cell" :row="row" :column="column">
                       <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />
                       <template v-else>{{ String(row.values[column.key] ?? '') }}</template>
                     </slot>
@@ -112,8 +115,11 @@ function resize(key: string) {
           <div v-if="actions" class="datagrid-summary-actions">
             <slot name="actions" :row="row">
               <div class="datagrid-action-list">
-                <button v-for="action in row.actions" :key="action.key" type="button" :disabled="busy"
-                        :data-flint-tooltip="action.tooltip" @click="onAction?.(row, action)">{{ action.label }}</button>
+                <template v-for="action in row.actions" :key="action.key">
+                  <Render v-if="gridRenderer(actionRenderers, action.key)"
+                          :node="actionRenderers?.[action.key](actionContext(props, row, action))" />
+                  <button v-else v-bind="actionContext(props, row, action).attrs">{{ action.label }}</button>
+                </template>
               </div>
             </slot>
           </div>
@@ -159,7 +165,9 @@ function resize(key: string) {
           <td v-for="{ column, pin, position } in headers" :key="column.key" :data-grid-column="column.key"
               :tabindex="cellTooltip(row, column) ? 0 : undefined" :data-flint-tooltip="cellTooltip(row, column)"
               :data-grid-pin="pin" :style="position">
-            <slot name="cell" :row="row" :column="column">
+            <Render v-if="gridRenderer(cellRenderers, column.key)"
+                    :node="cellRenderers?.[column.key]({ row, column })" />
+            <slot v-else name="cell" :row="row" :column="column">
               <GridImage v-if="column.image" :value="row.values[column.key]" :display="column.image" :alt="column.imageAlt ?? column.label" />
               <template v-else>{{ String(row.values[column.key] ?? '') }}</template>
             </slot>
@@ -167,8 +175,11 @@ function resize(key: string) {
           <td v-if="actions" class="datagrid-actions">
             <slot name="actions" :row="row">
               <div class="datagrid-action-list">
-                <button v-for="action in row.actions" :key="action.key" type="button" :disabled="busy"
-                        :data-flint-tooltip="action.tooltip" @click="onAction?.(row, action)">{{ action.label }}</button>
+                <template v-for="action in row.actions" :key="action.key">
+                  <Render v-if="gridRenderer(actionRenderers, action.key)"
+                          :node="actionRenderers?.[action.key](actionContext(props, row, action))" />
+                  <button v-else v-bind="actionContext(props, row, action).attrs">{{ action.label }}</button>
+                </template>
               </div>
             </slot>
           </td>

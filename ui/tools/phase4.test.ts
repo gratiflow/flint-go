@@ -220,6 +220,9 @@ test('actionChoiceSource builds field-scoped choices URL for dynamic action sele
   const draft = newActionDraft(control)
   assert.equal(actionChoiceSource(draft, 'channel'), '/office/orders/actions/send/choices?field=channel')
   assert.equal(actionChoiceSource(draft, 'other'), undefined)
+  control.action.form!.authorizeTargets = true
+  control.records.push({ id: '2', revision: '2' })
+  assert.equal(actionChoiceSource(draft, 'channel'), '/office/orders/actions/send/choices?field=channel&id=1&id=2')
 })
 
 test('React and Vue SDKs expose symmetrical Phase 4 layout, rich field, and command exports', () => {

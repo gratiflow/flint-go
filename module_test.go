@@ -253,3 +253,33 @@ func testClient(contract int) fs.FS {
 		"flint-manifest.json": {Data: []byte(manifest)},
 	}
 }
+
+func TestResourceRouteValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		route flint.Route
+		typed bool
+		want  string
+	}{
+		{"read method on write", flint.Route{Method: "GET"}, false, "invalid method"},
+		{"lost id", flint.Route{Path: "/tasks/save"}, false, "requires an {id}"},
+		{"extra id", flint.Route{Path: "/tasks/{id}/save/{id}"}, false, "invalid resource path"},
+		{"colliding shapes", flint.Post("/tasks/{id}/save", testRoute), false, "invalid module routes"},
+		{"two handlers", flint.Post("/tasks/{id}/apply", testRoute), true, "both HTTP and typed handlers"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := flint.Resource[v1Category]{
+				Key: "tasks", Title: "Tasks",
+				Fields:    []flint.Field{{Key: "name", Label: "Name", Kind: resource.Text, Read: true}},
+				Scope:     func(_ context.Context, b *model.Builder[v1Category]) *model.Builder[v1Category] { return b },
+				Authorize: func(context.Context, resource.Operation, *v1Category) error { return nil },
+			}
+			res.Routes.Update = tc.route
+			if tc.typed {
+				res.Handlers.Update = func(context.Context, flint.ResourceUpdate[v1Category]) error { return nil }
+			}
+			routes := flint.Module{ID: "host.routes", Routes: []flint.Route{flint.Post("/tasks/{other}/save", testRoute)}}
+			assertStartupError(t, flint.New(panelConfig(), flint.CRUD(flint.Model(res)), routes), tc.want)
+		})
+	}
+}

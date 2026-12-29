@@ -1,12 +1,12 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
-import { isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
+import { actionContext, gridRenderer, type GridRenderers, isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
 import { Pager } from './Pager.tsx'
 import { GridImage } from './GridImage.tsx'
 
-interface ReactGridProps<Row extends GridRow> extends GridProps<Row> {
+interface ReactGridProps<Row extends GridRow> extends GridProps<Row>, GridRenderers<Row, ReactNode> {
   renderCell?: (row: Row, column: GridColumn) => ReactNode
   renderLeadingHeader?: () => ReactNode
   renderLeadingCell?: (row: Row) => ReactNode
@@ -45,6 +45,8 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     return (width?: number) => props.onLayoutChange?.(changeColumn(layout, key, { width }))
   }
   function cell(row: Row, column: GridColumn) {
+    const render = gridRenderer(props.cellRenderers, column.key)
+    if (render) return render({ row, column })
     if (renderCell) return renderCell(row, column)
     return column.image
       ? <GridImage value={row.values[column.key]} display={column.image} alt={column.imageAlt ?? column.label} />
@@ -52,8 +54,11 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   }
   function rowActions(row: Row) {
     return renderActions ? renderActions(row) : <div className="datagrid-action-list">
-      {row.actions?.map(action => <button key={action.key} type="button" disabled={busy} data-flint-tooltip={action.tooltip}
-        onClick={() => onAction?.(row, action)}>{action.label}</button>)}
+      {row.actions?.map(action => {
+        const render = gridRenderer(props.actionRenderers, action.key)
+        const context = actionContext(props, row, action)
+        return <Fragment key={action.key}>{render ? render(context) : <button {...context.attrs}>{action.label}</button>}</Fragment>
+      })}
     </div>
   }
   function values(row: Row, fields: GridColumn[]) {
@@ -162,7 +167,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </nav>}
   </>
 }
-export type { GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridRowClickMode, GridSort, GridSummaryItem, GridValue } from '../contract.ts'
+export type { GridRenderers, GridAction, GridColumn, GridColumnState, GridDensity, GridLayout, GridNarrowMode, GridPin, GridPage, GridPagerData, GridProps, GridRow, GridRowClickMode, GridSort, GridSummaryItem, GridValue } from '../contract.ts'
 export { isGridInteractiveTarget } from '../contract.ts'
 export { normalizeGridLayout, visibleGridColumns } from '../layout.ts'
 export { GridLayoutEditor } from './GridLayoutEditor.tsx'

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { FormProps, FormValue } from '../contract.ts'
+import type { VNodeChild } from 'vue'
+import type { FieldRenderers, FormProps, FormValue } from '../contract.ts'
 import SelectionForm from './SelectionForm.vue'
 
-const props = defineProps<FormProps>()
+const props = defineProps<FormProps & { fieldRenderers?: FieldRenderers<VNodeChild> }>()
 const emit = defineEmits<{ change: [key: string, value: FormValue], submit: [] }>()
 </script>
 

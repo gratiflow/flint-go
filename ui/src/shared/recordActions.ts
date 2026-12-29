@@ -135,6 +135,7 @@ export function newActionDraft(control: ActionControl, trigger?: HTMLElement): A
   const form = control.action.form
   const values = { ...form?.initialValues }
   for (const field of form?.fields ?? []) {
+    if (field.kind === 'password') delete values[field.key]
     if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(values, field.key)) values[field.key] = false
   }
   return { control, values, trigger, validation: 0 }
@@ -163,9 +164,9 @@ export function reviewActionDraft(draft: ActionDraft, control?: ActionControl): 
   const before = new Set(draft.control.records.map(({ id }) => id))
   if (control.records.some(({ id }) => !before.has(id))) return
   const next = newActionDraft(control, draft.trigger)
-  const original = new Set(draft.control.action.form?.fields.map(field => field.key))
-  for (const { key } of control.action.form?.fields ?? []) {
-    if (!original.has(key)) continue
+  const original = new Set(draft.control.action.form?.fields.filter(field => field.kind !== 'password').map(field => field.key))
+  for (const { key, kind } of control.action.form?.fields ?? []) {
+    if (kind === 'password' || !original.has(key)) continue
     if (Object.hasOwn(draft.values, key)) next.values[key] = draft.values[key]
     else delete next.values[key] // An explicitly cleared field must stay unset.
   }
@@ -211,6 +212,10 @@ export function actionChoiceSource(draft: ActionDraft, key: string): string | un
   if (!form?.choicesUrl || !form.choiceSearch?.includes(key)) return undefined
   const target = new URL(form.choicesUrl, 'https://panel.invalid')
   target.searchParams.set('field', key)
+  if (form.authorizeTargets) {
+    target.searchParams.delete('id')
+    for (const { id } of draft.control.records) target.searchParams.append('id', id)
+  }
   return target.pathname + target.search
 }
 

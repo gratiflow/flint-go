@@ -178,6 +178,8 @@ export interface Resource {
   title: string
   titles?: Localized
   url: string
+  createUrl?: string
+  collectionUrl?: string
   fields: Field[]
   filters?: Filter[]
   canCreate: boolean
@@ -396,6 +398,7 @@ export interface RecordData {
 
 export interface ListRecord extends RecordData {
   viewUrl?: string
+  viewMode?: 'route' | 'unavailable'
   detailUrl?: string
   exportContext?: string
   relationsUrl?: string
@@ -406,6 +409,7 @@ export interface ListRecord extends RecordData {
   canAttach?: boolean
   inlineValues?: Record<string, FieldValue>
   inlineUrl?: string
+  inlineMethod?: 'POST' | 'PUT' | 'PATCH'
   duplicateUrl?: string
   rowActions?: BulkUpdateAction[]
   recordActions?: { key: string; url: string; disabled?: string; disabledLabels?: Localized; description?: RecordAction }[]
@@ -416,6 +420,7 @@ export interface ListRecord extends RecordData {
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video', size?: number }>
   editUrl?: string
   deleteUrl?: string
+  deleteMethod?: 'DELETE' | 'POST' | 'PUT' | 'PATCH'
   restoreUrl?: string
   forceDeleteUrl?: string
   trashed?: boolean
@@ -461,6 +466,7 @@ export interface RecordAction {
     rules?: Record<string, FieldRules>
     initialValues?: Values
     choices?: Record<string, FieldChoice[]>
+    authorizeTargets?: boolean
     choiceSearch?: string[]
     choicesUrl?: string
   }
@@ -780,7 +786,9 @@ export interface FormProps extends ShellProps {
   quickCreateForms?: Record<string, QuickCreateForm>
   record?: RecordData
   submitUrl?: string
+  submitMethod?: 'POST' | 'PUT' | 'PATCH'
   deleteUrl?: string
+  deleteMethod?: 'DELETE' | 'POST' | 'PUT' | 'PATCH'
 }
 
 export interface DiagnosticDetails {

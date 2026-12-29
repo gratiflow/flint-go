@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/model"
 	"go.laravel.com/schema"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/crud"
@@ -13,7 +14,7 @@ import (
 	"github.com/gratiflow/flint-go/resource/fields"
 )
 
-func demoStores(editable bool) flint.Registration {
+func demoStores(editable, customRoutes bool) flint.Registration {
 	definition := flint.Resource[models.DemoStore]{
 		Key: "demo-stores", Title: "Demo stores", Titles: map[string]string{"ru": demoStoresRU},
 		Navigation:   resource.Navigation{Icon: demoStoreIcon},
@@ -36,6 +37,21 @@ func demoStores(editable bool) flint.Registration {
 		definition.Authorize = demoCatalogPermission[models.DemoStore]
 		definition.AfterWrite = protectAssignedStore
 		demoCatalogWriters(&definition, "store")
+		if customRoutes {
+			definition.Routes = flint.ResourceRoutes{
+				Show: flint.Get("/my-tasks/{id}/show", func(r *web.Request) *web.Response {
+					return flint.Info(r, "Store overview", "Custom store page")
+				}).Renders(flint.InfoPage),
+				CreateForm: flint.Route{Path: "/my-tasks/new"},
+				Update:     flint.Route{Method: "POST", Path: "/my-tasks/{id}/save"},
+			}
+			definition.Presentation.Inline = []string{demoCatalogNameKey}
+			definition.Presentation.RowClick = resource.RowClickDrawer
+			definition.Presentation.TitleField = ""
+			for i := range definition.Fields {
+				definition.Fields[i].HideOnDetail = true
+			}
+		}
 	}
 	return flint.Model(definition)
 }

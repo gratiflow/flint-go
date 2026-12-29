@@ -92,6 +92,9 @@ func TestTypedSettingsPageAndPanelActionsEndToEnd(t *testing.T) {
 					fields.Text("target", "Target", fields.Required()),
 					fields.Integer("limit", "Limit"),
 					fields.Boolean("dry_run", "Dry run"),
+					fields.Select("region", "Region", []resource.Choice{{Value: "eu", Label: "Europe"}}),
+					fields.MultiSelect("groups", "Groups", []resource.Choice{{Value: "a", Label: "A"}}),
+					fields.Password("secret", "Secret"),
 				},
 				Run: func(_ *web.Request, values map[string]any) (resource.ActionEffect, error) {
 					target, _ := values["target"].(string)
@@ -213,6 +216,19 @@ func TestTypedSettingsPageAndPanelActionsEndToEnd(t *testing.T) {
 		AssertJSONPath("effect.notice", "Cache purged.")
 	if actionRuns.Load() != 1 {
 		t.Fatalf("expected 1 purge_cache run, got %d", actionRuns.Load())
+	}
+
+	// A direct POST cannot bypass the options on the custom page.
+	form, err := flint.PanelActionForm(opsMod.Actions[1])
+	if err != nil || len(form.Choices["region"]) != 1 || len(form.Choices["groups"]) != 1 || len(form.InitialValues) != 0 {
+		t.Fatalf("unexpected panel form: %+v, %v", form, err)
+	}
+	for key, bad := range map[string]any{"region": "gone", "groups": []string{"a", "a"}} {
+		actor.PostJSON("/office/_actions/sync_bucket", map[string]any{"values": map[string]any{"target": "failed", key: bad}}).
+			AssertStatus(http.StatusUnprocessableEntity).AssertJSONPath("errors."+key, "Select an available option.")
+	}
+	if receivedTarget != "" {
+		t.Fatalf("invalid choice reached handler: %q", receivedTarget)
 	}
 
 	// Parameterized PanelAction validates fields, respects DefaultAuthorize, and logs audit entry.

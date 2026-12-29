@@ -358,6 +358,15 @@ func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *w
 	return response
 }
 
+func inspectorResourceKey(route registeredRoute) string {
+	if key := panelregistry.DestinationResourceKey(route.Destination); key != "" {
+		return key
+	}
+	// Auxiliary pages without a resource destination retain their fixed prefix.
+	key, _, _ := strings.Cut(strings.TrimPrefix(route.Path, "/"), "/")
+	return key
+}
+
 func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
 	inertia.WithoutSSR(r)
 	if panelweb.IsInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -372,7 +381,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 			scope.Page = "/"
 		}
 		if route.Module == "flint.crud" {
-			scope.Resource, _, _ = strings.Cut(strings.TrimPrefix(route.Path, "/"), "/")
+			scope.Resource = inspectorResourceKey(route)
 		}
 		if (name == rootRouteName || route.Page != "") && !h.panel.accessService().Superseded(r.Context()) {
 			r = observe.Begin(r, scope)

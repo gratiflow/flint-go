@@ -19,6 +19,18 @@ test('dashboard shortcuts use the same declared icons and badge overrides as nav
   assert.equal(metricIcon({ navigation, navigationBadges: { posts: { icon: 'folder' } } }, url), 'folder')
 })
 
+test('a count links the whole value, including zero, without wrapping secondary links', () => {
+  const metricUrl = '/staff/posts?filter.search=News&perPage=5'
+  const widget: Widget = { key: 'posts', title: 'News', kind: 'metric', span: 3, value: '0', metricUrl }
+  const [count, mixed, failed] = dashboardCards([
+    widget, { ...widget, items: [{ label: 'New', value: 1, url: '/staff/create' }] }, { ...widget, failed: true },
+  ], { order: [], hidden: [] }, 'en')
+  assert.equal(count.countUrl, metricUrl)
+  assert.equal(mixed.countUrl, undefined)
+  assert.equal(failed.countUrl, undefined)
+  assert.equal(metricIcon({ navigation: [{ id: 'posts', title: 'Posts', icon: 'folder', url: '/staff/posts' }] }, metricUrl), 'folder')
+})
+
 test('the host catalog translates headings and shortcuts while preserving live values', () => {
   registerMessages('ru', { 'Editorial desk': 'Редакция', 'Spring': 'Весна' })
   const item = { label: 'Spring', value: 0 }

@@ -70,13 +70,20 @@ func (h resourceHandler) putReactive(r *web.Request, props inertia.Props, record
 	if err != nil {
 		return err
 	}
-	spec.URL = panelweb.MutationURL(r.Context(), r.URL.EscapedPath()+"/preview")
+	base := r.URL.EscapedPath()
+	if m == nil {
+		base = h.collectionURL(r) + "/create"
+		if id != "" {
+			base = h.recordURL(r, id) + "/edit"
+		}
+	}
+	spec.URL = panelweb.MutationURL(r.Context(), base+"/preview")
 	if target, ok := h.resource.(laravelmodel.TagResource); ok && m == nil && target.HasTags() {
 		modes, err := target.TagModes(r, id)
 		if err != nil {
 			return err
 		}
-		putTagModes(r, props, modes)
+		putTagModes(r, props, modes, base)
 	}
 	props["reactive"] = spec
 	return nil
@@ -136,13 +143,13 @@ func (h resourceHandler) readPreview(r *web.Request, m laravelmodel.Manager) *we
 
 const tagModeKey = "mode"
 
-func putTagModes(r *web.Request, props inertia.Props, modes map[string]tags.Mode) {
+func putTagModes(r *web.Request, props inertia.Props, modes map[string]tags.Mode, base string) {
 	if len(modes) > 0 {
 		config := make(map[string]map[string]string, len(modes))
 		for key, mode := range modes {
 			control := map[string]string{tagModeKey: string(mode), "field": key}
 			if mode != tags.OnSave {
-				control["url"] = panelweb.MutationURL(r.Context(), r.URL.EscapedPath()+"/tags")
+				control["url"] = panelweb.MutationURL(r.Context(), base+"/tags")
 			}
 			if mode == tags.Temporary {
 				control["draft"] = tags.NewDraft()

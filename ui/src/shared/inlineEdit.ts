@@ -20,13 +20,13 @@ export function inlineEnabled({ row, field }: InlineProps) {
 // A list reload replaces the row object. Keep the revision from the moment
 // editing started, even if another cell's save refreshes this row.
 export function inlineDraft({ row, field }: InlineProps) {
-  return { id: row.id, url: row.inlineUrl, revision: row.revision, key: field.key, value: String(row.inlineValues?.[field.key] ?? '') }
+  return { id: row.id, url: row.inlineUrl, method: row.inlineMethod ?? 'PATCH', revision: row.revision, key: field.key, value: String(row.inlineValues?.[field.key] ?? '') }
 }
 
 export type InlineDraft = ReturnType<typeof inlineDraft> & { saved?: boolean }
 
 export function sameInlineCell({ row, field }: InlineProps, draft: InlineDraft) {
-  return row.id === draft.id && row.inlineUrl === draft.url && field.key === draft.key
+  return row.id === draft.id && row.inlineUrl === draft.url && (row.inlineMethod ?? 'PATCH') === draft.method && field.key === draft.key
 }
 
 export function inlineInput({ row, field, choices }: InlineProps) {
@@ -62,7 +62,7 @@ export async function saveInline(props: InlineProps, draft: InlineDraft, router:
   if (draft.value === inlineInput(props).value) return ''
   const source = window.location.href
   try {
-    const result = await mutate(row.inlineUrl!, 'PATCH', { [field.key]: inlineValue(field, draft.value) }, draft.revision)
+    const result = await mutate(row.inlineUrl!, draft.method, { [field.key]: inlineValue(field, draft.value) }, draft.revision)
     const { response, data } = result
     if (response.status === 409) return translate(language, 'The record changed. Reload the list.')
     if (response.status === 422) {

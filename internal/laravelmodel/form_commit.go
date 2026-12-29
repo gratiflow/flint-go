@@ -40,14 +40,17 @@ func (s *store[T]) prepareCreate(
 // All regular updates, actions and bulk changes enter through this hook.
 // A change to a driver also revalidates values omitted from the patch.
 func (s *store[T]) prepareUpdate(
-	input resource.Mutation,
+	input resource.Mutation, candidate *T,
 ) func(context.Context, T, map[string]any) (func(context.Context, T) error, error) {
 	return func(ctx context.Context, original T, changes map[string]any) (func(context.Context, T) error, error) {
 		if len(s.many) == 0 && len(changes) == 0 && len(input.Repeaters) == 0 && len(input.Removed) == 0 {
 			return nil, nil
 		}
 		if !s.HasReactiveForm() {
-			return nil, s.validateUpdateCandidate(ctx, original, nil, changes)
+			if candidate != nil {
+				*candidate = s.applyCandidate(original, nil, resource.Update, changes)
+			}
+			return nil, s.validateUpdateCandidate(ctx, original, candidate, changes)
 		}
 		fp, err := s.effectiveFieldPolicy(ctx, &original)
 		if err != nil {
@@ -65,12 +68,17 @@ func (s *store[T]) prepareUpdate(
 		if err != nil {
 			return nil, err
 		}
-		s.dropUnchanged(original, changes)
+		if candidate == nil {
+			s.dropUnchanged(original, changes)
+		}
 		if len(changes) == 0 && len(writes) == 0 {
 			return nil, nil
 		}
 		if err := s.validateUpdateCandidate(ctx, original, &draft.Current, changes); err != nil {
 			return nil, err
+		}
+		if candidate != nil {
+			*candidate = draft.Current
 		}
 		if len(writes) == 0 {
 			return nil, nil

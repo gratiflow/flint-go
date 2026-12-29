@@ -57,7 +57,7 @@ articles := flint.Model(res)
 is read-only in ordinary forms. The browser supplies the expected revision
 and any action inputs. The handler computes the changes on the server.
 
-- `Authorize` is required. Return `resource.ErrForbidden` to hide an action
+- By default use `Authorize`. Return `resource.ErrForbidden` to hide an action
   and deny a direct call. Resource visibility, update permission and the
   host policy still apply. Role preview is read-only.
 - `Permission("orders.cancel")` adds a separate [role permission](access.md).
@@ -69,6 +69,32 @@ and any action inputs. The handler computes the changes on the server.
   and existing row or bulk updates. This lets staff process a confirmed
   order while keeping the order editor locked. Check deletion separately
   in the resource's `Authorize` policy.
+
+### Permit a command without general editing
+
+On a versioned resource the application can grant either command, both,
+or neither. Each policy takes a context and the visible task and returns
+an error on denial. The reminder returns a `flint.ActionEffect`.
+
+```go
+tasks.Actions = []flint.RecordAction[Task]{
+    flint.EffectAction[Task]("remind", "Remind").
+        AuthorizeIndependently(canRemind).Handle(sendReminder),
+    flint.Action[Task]("complete", "Complete").
+        AuthorizeIndependently(canComplete).Writes("status").
+        Handle(func(context.Context, Task) (map[string]any, error) {
+            return map[string]any{"status": "done"}, nil
+        }),
+}
+```
+
+`AuthorizeIndependently` replaces the general update requirement only for
+that command. The last policy setter wins. Existing `Authorize` and
+`Permission` calls alone never opt in. Scope, list access, read-only mode,
+role preview, action permissions and revision checks still apply. The model
+writer restricts changes to declared, permitted fields. The application owns
+external side effects. Keep `Update` and `Delete` denied separately. A custom
+[panel save handler](routing.md) can coexist with these actions.
 
 Use `fields.Badges` to display a translated state with a tone. See the
 [text statuses on orders](../examples/starter/bootstrap/orders.go) and
@@ -126,7 +152,7 @@ res.Actions = append(res.Actions, cancel)
 ```
 
 Use text, textarea, integer, decimal, float, date, datetime, color, Boolean,
-tags, key-value, JSON repeater, static select, multiselect, async choice
+tags, key-value, JSON repeater, password, static select, multiselect, async choice
 (`.ChoiceLoader(field, fn)` on the action builder) and inline file
 (`fields.ActionFile(key, label, maxBytes, mediaTypes, options...)` decoded
 into `flint.ActionFileValue`) controls in action modals.
@@ -234,7 +260,7 @@ controls what it displays. The descriptor describes only the action.
 
 - Supply up to 100 unique IDs and their nonnegative integer revisions as
   strings. Flint looks up the page in one scoped query, preserves the input
-  order and checks list access, update rights and the action policy.
+  order and checks list access, the action policy and, by default, update rights.
   `AuthorizeEdit` still governs ordinary edits separately.
 - Hidden rows are omitted. An authorized but unavailable row can carry a
   translated reason. A stale row keeps the submitted revision and has no
@@ -358,6 +384,36 @@ For resources with limited write capabilities, set flat flags directly on
   `flint.PanelActionURL(ctx, key)`, inherits `Module.DefaultAuthorize` when no
   action-level `Permission` or `Authorize` is set, is blocked in `RolePreview`,
   and writes a `panel.action` entry to `Config.Journal` when configured.
+
+### Input fields for commands
+
+A collection command runs without selecting rows. Its confirmation dialog
+shows the command's inputs and omits the row counts. Bulk actions still
+show how many selected records are eligible.
+
+![Sync orders with a channel, a team and an empty password field](starter-collection-action-react.png)
+
+Use `fields.Select` for one string key. For multiple keys use
+`fields.MultiSelect` with `db.JSON[[]string]` in a typed record input or
+`[]string` in a panel handler. Collection handlers receive **one string**
+by default, so the dialog shows one choice. Opt into an array explicitly
+when the handler expects `values["teams"].([]string)`:
+
+```go
+fields.MultiSelect("teams", "Teams", choices, fields.CollectionAsSlice())
+```
+
+An explicit empty array clears an optional list. When an optional select
+or multiselect is omitted, its key stays absent in map handlers. Required
+fields reject an empty selection. Flint rejects unknown option values and
+duplicate selections before dispatch. For a custom
+panel page, call `flint.PanelActionForm(action)` after checking access to
+obtain the fields and choices. It returns a nil form for a command without inputs.
+
+`fields.Password("secret", "New password", fields.Required())` accepts
+fresh input only. Flint rejects initial passwords and never preloads a stored
+secret. Blank CRUD updates preserve the saved value. The handler is responsible
+for hashing a password before storage and keeping it out of messages and logs.
 
 With scoped access, Flint checks an additional
 action permission against the proposed destination and the stored row,

@@ -90,10 +90,34 @@ func matchesCursorOrder(cursor pagination.Cursor, key, column string) bool {
 
 // Count applies the default list scope without loading rows or their relations.
 func (s *store[T]) Count(ctx context.Context) (int, error) {
+	return s.countQuery(ctx, resource.Query{})
+}
+
+// CountList uses the same source and selection as the panel list.
+func (s *store[T]) CountList(ctx context.Context, query resource.Query) (int, error) {
+	if s.options.Handlers.List != nil {
+		page, err := s.panelList(ctx, query)
+		return page.Total, err
+	}
+	return s.countQuery(ctx, query)
+}
+
+func (s *store[T]) countQuery(ctx context.Context, query resource.Query) (int, error) {
 	if err := s.Authorize(ctx, resource.List); err != nil {
 		return 0, err
 	}
-	builder, err := s.listQuery(ctx, nil, false)
+	fp, err := s.schemaFieldPolicy(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.sortTargetFor(query.Sort, fp); err != nil {
+		return 0, err
+	}
+	filters, mode, err := s.trashFilter(query.Filters)
+	if err != nil {
+		return 0, err
+	}
+	builder, err := s.listQueryForMode(ctx, filters, mode, fp)
 	if err != nil {
 		return 0, err
 	}
@@ -260,13 +284,28 @@ func (s *store[T]) records(ctx context.Context, rows []T) ([]resource.Record, er
 }
 
 func (s *store[T]) recordsFor(ctx context.Context, rows []T, schemaFP resolvedFieldPolicy) ([]resource.Record, error) {
-	morphLabels, err := s.resolveMorphLabels(ctx, rows, schemaFP)
+	return s.recordsForDisplay(ctx, rows, nil, schemaFP)
+}
+
+// When provided, display rows correspond one-to-one with stored rows.
+func (s *store[T]) recordsForDisplay(
+	ctx context.Context, rows, display []T, schemaFP resolvedFieldPolicy,
+) ([]resource.Record, error) {
+	labelsFor := rows
+	if display != nil {
+		labelsFor = display
+	}
+	morphLabels, err := s.resolveMorphLabels(ctx, labelsFor, schemaFP)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]resource.Record, 0, len(rows))
-	for _, row := range rows {
-		record, err := s.listRecordWithMorphs(ctx, row, schemaFP, morphLabels)
+	for i, row := range rows {
+		var values *T
+		if display != nil {
+			values = &display[i]
+		}
+		record, err := s.listRecordWithMorphs(ctx, row, values, schemaFP, morphLabels)
 		if err != nil {
 			return nil, err
 		}
@@ -289,16 +328,10 @@ func (s *store[T]) listRecordFor(ctx context.Context, row T, schemaFP resolvedFi
 	if err != nil {
 		return resource.Record{}, err
 	}
-	return s.listRecordWithMorphs(ctx, row, schemaFP, morphLabels)
+	return s.listRecordWithMorphs(ctx, row, nil, schemaFP, morphLabels)
 }
 
-func (s *store[T]) listRecordWithMorphs(
-	ctx context.Context, row T, schemaFP resolvedFieldPolicy, morphLabels map[string]map[string]string,
-) (resource.Record, error) {
-	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
-	if err != nil {
-		return resource.Record{}, err
-	}
+func (s *store[T]) listRecordControls(ctx context.Context, row T, rowFP resolvedFieldPolicy) (resource.Record, error) {
 	record, err := s.projectFor(ctx, row, rowFP)
 	if err != nil {
 		return resource.Record{}, err
@@ -325,7 +358,37 @@ func (s *store[T]) listRecordWithMorphs(
 	if record.CanUpdate && !s.isTrashed(row) && s.HasBatchEdit() && accesscheck.AllowsMutation(ctx) {
 		record.BatchEditValues = s.batchEditValuesFor(row, rowFP)
 	}
-	s.formatDisplayValuesFor(row, record.Values, rowFP, morphLabels, func(f *resource.Field) bool {
+	return record, nil
+}
+
+func (s *store[T]) listRecordWithMorphs(
+	ctx context.Context, row T, display *T, schemaFP resolvedFieldPolicy, morphLabels map[string]map[string]string,
+) (resource.Record, error) {
+	rowFP, err := s.recordFieldPolicy(ctx, schemaFP, row)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	record, err := s.listRecordControls(ctx, row, rowFP)
+	if err != nil {
+		return resource.Record{}, err
+	}
+	// A handler may return a partial model. Only its readable display values
+	// replace stored data, after all controls and edit buffers are resolved.
+	hideUploads := false
+	if display != nil {
+		rowFP, err = s.recordFieldPolicy(ctx, rowFP, *display)
+		if err != nil {
+			return resource.Record{}, err
+		}
+		record.Values = s.visibleValuesFor(reflect.ValueOf(*display), rowFP)
+		hideUploads = record.Trashed || s.isTrashed(*display)
+	} else {
+		display = &row
+	}
+	s.formatDisplayValuesFor(*display, record.Values, rowFP, morphLabels, func(f *resource.Field) bool {
+		if hideUploads && f.Upload != nil {
+			return false
+		}
 		// The browser uses the same row to render both the table and the preview.
 		index, detail := BrowserVisibility(s.descriptor.Fields, f)
 		return index || detail

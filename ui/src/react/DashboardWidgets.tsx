@@ -128,12 +128,15 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
       </div>
     </details>}
     <div className="flint-widgets">
-      {cards.map(({ widget, heading, span, chart, rows, maximum }) => (
+      {cards.map(({ widget, heading, span, chart, rows, maximum, countUrl }) => (
         <section className="flint-panel flint-widget" key={widget.key} data-kind={widget.kind}
           data-widget-key={widget.key} aria-label={heading} style={{ '--widget-span': span } as CSSProperties}>
-          <h2 data-flint-tooltip={widget.tooltip && t(widget.tooltip)} tabIndex={widget.tooltip && !widget.metricUrl ? 0 : undefined}>{widget.metricUrl
+          {countUrl ? <Link className="flint-count-link" href={countUrl} aria-label={heading} aria-description={widget.value}>
+            <h2 data-flint-tooltip={widget.tooltip && t(widget.tooltip)}>{heading}<Icon name={metricIcon(shell, countUrl)} /></h2>
+            <div className="flint-metric-card-value-row"><strong>{widget.value}</strong></div>
+          </Link> : <h2 data-flint-tooltip={widget.tooltip && t(widget.tooltip)} tabIndex={widget.tooltip && !widget.metricUrl ? 0 : undefined}>{widget.metricUrl
             ? <Link href={widget.metricUrl}>{heading}<Icon name={metricIcon(shell, widget.metricUrl)} /></Link>
-            : heading}</h2>
+            : heading}</h2>}
           {widget.failed ? <p className="flint-widget-error" role="status">{t('Unable to load widget.')}</p>
             : widget.kind === 'custom' ? (() => {
               const Custom = widget.component ? customWidgets[widget.component] : undefined
@@ -143,7 +146,7 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
               }
               return <Custom {...shell} widget={widget} data={widget.data} />
             })() : <>
-            {widget.value && <div className="flint-metric-card-value-row">
+            {!countUrl && widget.value && <div className="flint-metric-card-value-row">
               <strong>{widget.value}</strong>
               {widget.delta?.text && <Badge tone={widget.delta.tone ?? 'neutral'}>{widget.delta.text}</Badge>}
             </div>}

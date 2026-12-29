@@ -158,24 +158,29 @@ func (s *listLinks) target(key string) (listTarget, error) {
 // URL resolves a panel-relative link for a verified request. Invalid or
 // inaccessible selections return an error and never an unfiltered fallback.
 func (l ResourceListLink) URL(ctx context.Context) (string, error) {
-	if ctx == nil {
-		return "", resource.ErrForbidden
-	}
-	links, ok := ctx.Value(listLinksKey{}).(*listLinks)
-	principal, err := VerifiedPrincipal(ctx)
-	if !ok || err != nil || links.principal != principal {
-		return "", resource.ErrForbidden
-	}
-	if l.invalid || l.key == "" {
-		return "", resource.ErrInvalidQuery
-	}
-	to, err := links.target(l.key)
-	if err != nil {
-		return "", err
-	}
-	q, err := l.query(to)
+	to, q, err := l.resolve(ctx)
 	if err != nil {
 		return "", err
 	}
 	return ListLocation(to.path, q), nil
+}
+
+func (l ResourceListLink) resolve(ctx context.Context) (listTarget, resource.Query, error) {
+	if ctx == nil {
+		return listTarget{}, resource.Query{}, resource.ErrForbidden
+	}
+	links, ok := ctx.Value(listLinksKey{}).(*listLinks)
+	principal, err := VerifiedPrincipal(ctx)
+	if !ok || err != nil || links.principal != principal {
+		return listTarget{}, resource.Query{}, resource.ErrForbidden
+	}
+	if l.invalid || l.key == "" {
+		return listTarget{}, resource.Query{}, resource.ErrInvalidQuery
+	}
+	to, err := links.target(l.key)
+	if err != nil {
+		return listTarget{}, resource.Query{}, err
+	}
+	q, err := l.query(to)
+	return to, q, err
 }

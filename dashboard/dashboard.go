@@ -217,6 +217,19 @@ func (s MetricSpec) Authorize(check func(*web.Request) error) MetricSpec {
 	return s
 }
 
+// CountFrom counts all rows in a resource selection and opens its first page.
+// Pass a flint.ResourceLink with optional filters, sort and page size instead of ForResource.
+func (s MetricSpec) CountFrom(link panelweb.ResourceListLink) Widget {
+	s.forResource(link.ResourceKey())
+	widget := s.build(func(r *web.Request) (WidgetData, error) {
+		if r == nil || r.Request == nil {
+			return WidgetData{}, resource.ErrForbidden
+		}
+		return panelweb.CountMetric(r, link)
+	})
+	return panelweb.WithCountLink(widget, link)
+}
+
 // Count counts the viewer's active records in the resource selected by ForResource.
 func (s MetricSpec) Count() Widget {
 	key := s.resource

@@ -82,7 +82,7 @@ watch([() => props.record, detail], ([row, customDetail], _, onCleanup) => {
 
 const attachments = shallowRef<RecordAttachments | null>(null)
 const attachmentsLink = computed(() => !detail.value && props.detailAttachments
-  ? recordAttachmentsURL(props.resource.url, props.record.id) : '')
+  ? recordAttachmentsURL(props.resource.collectionUrl ?? props.resource.url, props.record.id) : '')
 watch([attachmentsLink, () => props.record], ([link], _, onCleanup) => {
   attachments.value = null
   if (!link) return

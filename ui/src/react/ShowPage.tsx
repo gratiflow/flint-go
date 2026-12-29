@@ -76,7 +76,7 @@ export function ShowPage(props: ShowPageProps) {
   }, [Detail, record, resource.fields])
 
   const [attachments, setAttachments] = useState<{ row: ListRecord; data: RecordAttachments } | null>(null)
-  const attachmentsLink = !Detail && props.detailAttachments ? recordAttachmentsURL(resource.url, record.id) : ''
+  const attachmentsLink = !Detail && props.detailAttachments ? recordAttachmentsURL(resource.collectionUrl ?? resource.url, record.id) : ''
   useEffect(() => {
     setAttachments(null)
     if (!attachmentsLink) return

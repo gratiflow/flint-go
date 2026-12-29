@@ -221,3 +221,68 @@ can open the three routes. Ordinary staff can enter the panel and open
 Support, but see no sales links and get 403 at each sales URL. The site
 continues to serve `/` and `/api/version`. Run `make docs-test-install`
 to exercise this flow with both [embedded clients](installation.md).
+
+## Change one operation on a model
+
+Start with a configured `flint.Resource[Task]` named `tasks`. Set the following
+options before calling `flint.Model(tasks)`. With `BasePath: "/office"`, both
+the editor and inline editing send task 42 to `POST /office/tasks/42/save`.
+The original PATCH endpoint is removed. The other operations keep their defaults.
+
+```go
+tasks.Routes.Update = flint.Route{Method: "POST", Path: "/tasks/{id}/save"}
+tasks.Handlers.Update = func(ctx context.Context, in flint.ResourceUpdate[Task]) error {
+    return service.Save(ctx, in.Original.ID, in.Values, in.Revision)
+}
+```
+
+Set just `Path`, just `Method` or just the callback to replace one part.
+Use panel-relative paths with exactly one `{id}` segment for record operations.
+`List`, `Show`, `CreateForm` and `EditForm` use GET. `Create` and `Update`
+accept POST, PUT or PATCH. `Delete` also accepts DELETE. Route conflicts,
+invalid paths and two handlers on one operation fail at startup.
+The change is local to the panel. Existing REST, MCP, record actions and
+`panel.Records()` retain their declared behavior.
+
+With `DirectView`, the built-in record dialog renders the list too. Both
+`List` and `Show` must allow the request, including their middleware.
+SQL Inspector uses the registered resource key even if the page path changes.
+
+### Typed application functions
+
+`flint.ResourceHandlers[Task]` keeps the standard panel response and field
+errors. `List` receives the validated query. The application must scope,
+filter and paginate its data source for the current operator, including the
+total. Flint checks the returned IDs against the model scope and keeps
+permissions, versions and edit buffers from the stored rows. `Show` receives a visible record and must keep its ID. Form functions
+return values keyed by readable, writable field names. Passwords and file
+inputs cannot be prefilled.
+
+For flat forms, Flint validates the submitted values, checks access and
+compares the revision before dispatch. Field validation alone never calls
+the save function. `Original` and `Candidate` contain the old and prepared
+models. Check key presence in `Values` to distinguish an omitted input from
+an explicit clear or zero. `BeforeSave` adjustments are included. Empty
+patches skip the service. `Create` receives the prepared model and `Delete`
+receives the authorized row. Use the native writer or an HTTP handler for
+nested groups, multi-step forms, sections and file persistence.
+
+The service owns the write. Compare the expected revision atomically there,
+including for RPC. Flint performs no second ORM save or automatic retry.
+Return a `*resource.ValidationError` with public field keys to display field
+errors. Keep the existing resource persistence hooks for native writes.
+
+### Laravel Go HTTP handlers
+
+To handle the entire request, use the following declaration on its own.
+
+```go
+tasks.Routes.Update = flint.Post("/tasks/{id}/save", h.Update)
+```
+
+`h.Update` accepts `*web.Request` and returns `*web.Response`. The panel still
+applies admission, session, CSRF and role preview rules. The handler owns
+input parsing, data access checks, error mapping and the response expected
+by the client. Call `panel.Records().Update` to use the registered model's
+checks and writer. For a service call, enforce those rules at the service
+boundary.

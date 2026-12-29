@@ -30,5 +30,5 @@ func (h resourceHandler) formSelection(r *web.Request) resource.Query {
 }
 
 func (h resourceHandler) listLocation(r *web.Request) string {
-	return panelweb.ListLocation(h.collectionURL(r), h.formSelection(r))
+	return panelweb.ListLocation(h.indexURL(r), h.formSelection(r))
 }

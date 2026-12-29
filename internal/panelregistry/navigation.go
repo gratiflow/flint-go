@@ -16,7 +16,7 @@ func FilterRequestSlots(
 	allowPresentation func(panelweb.Slot) bool,
 	destination string,
 ) (map[string][]panelweb.Slot, map[string]bool) {
-	resourceKey := destinationResourceKey(destination)
+	resourceKey := DestinationResourceKey(destination)
 	slots := make(map[string][]panelweb.Slot, len(registered))
 	allowed := make(map[string]bool)
 	for position, available := range registered {
@@ -37,16 +37,16 @@ func FilterRequestSlots(
 	return slots, allowed
 }
 
-func destinationResourceKey(destination string) string {
+// DestinationResourceKey resolves the model key independently of its route template.
+func DestinationResourceKey(destination string) string {
 	rest, ok := strings.CutPrefix(destination, panelweb.ResourceIDPrefix)
 	if !ok || rest == "" {
 		return ""
 	}
-	if key, found := strings.CutSuffix(rest, ".create"); found {
-		return key
-	}
-	if key, found := strings.CutSuffix(rest, ".edit"); found {
-		return key
+	for _, suffix := range []string{".create", ".edit", ".view"} {
+		if key, found := strings.CutSuffix(rest, suffix); found {
+			return key
+		}
 	}
 	return rest
 }

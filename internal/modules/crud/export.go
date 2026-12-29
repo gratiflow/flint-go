@@ -154,7 +154,7 @@ func (h resourceHandler) exportRecords(r *web.Request) *web.Response {
 				// An empty URL would reapply the user's default saved view.
 				selection.View = "~"
 			}
-			target := panelweb.ListPageURL(h.collectionURL(r), selection, 0)
+			target := panelweb.ListPageURL(h.indexURL(r), selection, 0)
 			return web.Redirect(target.String()).WithStatus(http.StatusSeeOther)
 		}
 		return panelweb.PanelRejection(r, http.StatusUnprocessableEntity, message)

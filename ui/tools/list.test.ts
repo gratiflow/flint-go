@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
 import type { Field, ListProps, ListRecord, RecordAction } from '../src/shared/contracts.ts'
-import { appliedSearchFilters, createListActions, entryValue, formQuerySuffix, listFilterLinks, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
+import { appliedSearchFilters, createFormURL, createListActions, entryValue, formQuerySuffix, listFilterLinks, listFilterURL, listFilters, listResult, listSearchFilters, pageURL, recordChanges, rowActionGroups, rowClickHandler, selectableRows, toggleChecked, watchListNavigation, withoutListFilter } from '../src/shared/list.ts'
 import { recordDetailProps, viewedRecord } from '../src/shared/recordDetail.ts'
 import { actionCatalog, actionFields, actionPayload, fieldBadge, recordActionControls } from '../src/shared/recordActions.ts'
 
@@ -398,7 +398,7 @@ test('stock form links use the server query and the visible position for infinit
   assert.equal(formQuerySuffix({ formQuery: 'cursor=next', gridScroll }, ''), '')
 })
 
-function mockBrowser(t: TestContext, status: number, body: object) {
+function mockBrowser(t: TestContext, status: number, body: object, routes?: string[]) {
   const globals = { document: { querySelector: () => null }, window: { location: { href: 'https://app.test/admin/categories?page=3' } } }
   for (const [name, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -409,7 +409,8 @@ function mockBrowser(t: TestContext, status: number, body: object) {
     })
   }
   const requests: unknown[] = []
-  t.mock.method(globalThis, 'fetch', async (_: string, init: RequestInit) => {
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    routes?.push(init.method + ' ' + url)
     requests.push(JSON.parse(String(init.body)))
     return Response.json(body, { status })
   })
@@ -888,6 +889,46 @@ test('bulk update sends only selected editable row IDs and revisions', async t =
   assert.deepEqual(visits, ['reload'])
 })
 
+test('a server-provided Show URL makes View available without local detail fields', () => {
+  const record: ListRecord = { id: '41', values: {}, viewMode: 'route', viewUrl: '/admin/work/41/show' }
+  assert.deepEqual(rowActionGroups(props.resource, record, false), [
+    { overflow: false, actions: ['view'], commands: [] },
+  ])
+  assert.deepEqual(rowActionGroups(props.resource, { ...record, viewUrl: undefined }, true), [])
+  assert.deepEqual(rowActionGroups(props.resource, { ...record, viewMode: 'unavailable' }, true), [])
+})
+
+test('drawer clicks prefer Show and never fall back to Edit, even on mixed pages', () => {
+  const editable = { ...row, editUrl: '/admin/categories/41/edit' }
+  const custom: ListRecord = { ...row, id: '42', viewMode: 'route', viewUrl: '/admin/work/42/show', editUrl: '/admin/categories/42/edit' }
+  const fullPage = { ...row, id: '43', viewUrl: '/admin/categories/43/view' }
+  const unavailable: ListRecord = { ...row, id: '44', viewMode: 'unavailable' }
+  const rows = [editable, custom, fullPage, unavailable]
+  const visits: string[] = []
+  const navigate = (url: string) => visits.push(url)
+  const view = (record: ListRecord) => visits.push('detail:' + record.id)
+  assert.equal(rowClickHandler('off', rows, view, navigate), undefined)
+  assert.equal(rowClickHandler('drawer', [editable], undefined, navigate), undefined)
+  assert.equal(rowClickHandler('drawer', [unavailable], view, navigate), undefined)
+  const showOnly = rowClickHandler('drawer', rows, undefined, navigate)!
+  showOnly(editable)
+  showOnly(custom)
+  assert.deepEqual(visits.splice(0), [custom.viewUrl])
+  const drawer = rowClickHandler('drawer', rows, view, navigate)!
+  drawer(custom)
+  drawer(editable)
+  drawer(fullPage)
+  drawer(unavailable)
+  assert.deepEqual(visits.splice(0), [custom.viewUrl, 'detail:41', 'detail:43'])
+  const click = rowClickHandler('navigate', rows, view, navigate)!
+  click(custom)
+  click(editable)
+  click(fullPage)
+  click(unavailable)
+  click(row)
+  assert.deepEqual(visits, [custom.viewUrl, editable.editUrl, fullPage.viewUrl, 'detail:41'])
+})
+
 test('row action placement keeps legacy defaults and never exposes missing row actions', () => {
   const resource = { ...props.resource, compactActions: true }
   const editable = { ...row, editUrl: '/admin/categories/41/edit' }
@@ -924,4 +965,38 @@ test('the stock single confirmation reopens with the new revision after a confli
   assert.deepEqual(draft.control.records, [{ id: row.id, revision: '7' }])
   await actions.submitAction(reviewPage)
   assert.deepEqual(requests[1], { revision: '7', confirmed: true })
+})
+
+test('the create form has its own path and keeps the list query', () => {
+  const resource = { ...props.resource, url: '/office/tasks/browse', createUrl: '/office/tasks/new' }
+  assert.equal(createFormURL(resource, '?page=2'), '/office/tasks/new?page=2')
+  assert.equal(createFormURL(props.resource, '?page=2'), '/admin/categories/create?page=2')
+})
+
+test('custom delete methods keep detail navigation separate from other row actions', async t => {
+  const routes: string[] = []
+  const requests = mockBrowser(t, 200, { location: props.resource.url }, routes)
+  const deleted: string[] = []
+  const { router, visits } = mockRouter(41)
+  const actions = createListActions(router, { onDeleted: url => deleted.push(url) })
+  t.after(actions.subscribe(() => {}))
+  const action = { label: 'Review', url: '/office/tasks/42/review' }
+  const task = { ...row, deleteUrl: '/office/tasks/42/remove', rowActions: [action] }
+  for (const deleteMethod of ['POST', 'PATCH', 'PUT', undefined] as const) {
+    await actions.remove(props, { ...task, deleteMethod })
+  }
+  await actions.runAction(props, { ...task, deleteMethod: 'PUT' }, action)
+  assert.deepEqual(routes, ['POST /office/tasks/42/remove', 'PATCH /office/tasks/42/remove',
+    'PUT /office/tasks/42/remove', 'DELETE /office/tasks/42/remove', 'POST /office/tasks/42/review'])
+  assert.deepEqual(requests, Array(5).fill({ revision: '3' }))
+  assert.deepEqual(deleted, Array(4).fill(props.resource.url))
+  assert.deepEqual(visits, ['reload'])
+})
+
+test('a POST deletion reports a confirmed write when the list cannot refresh', async t => {
+  mockBrowser(t, 200, { location: props.resource.url })
+  const actions = createListActions(mockRouter(41, true).router)
+  t.after(actions.subscribe(() => {}))
+  await actions.remove(props, { ...row, deleteMethod: 'POST' })
+  assert.equal(actions.getState().message, 'Record deleted. Could not refresh the list.')
 })

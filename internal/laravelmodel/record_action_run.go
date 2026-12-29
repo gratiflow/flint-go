@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 
 	"go.laravel.com/db"
@@ -217,15 +218,9 @@ func extractActionChoiceValue(key string, values map[string]any, raw map[string]
 		}
 		return ""
 	}
-	if values != nil {
-		switch v := values[key].(type) {
-		case string:
-			return v
-		case *string:
-			if v != nil {
-				return *v
-			}
-		}
+	// The typed input decoder accepts named strings as well as string.
+	if v := reflect.Indirect(reflect.ValueOf(values[key])); v.Kind() == reflect.String {
+		return v.String()
 	}
 	return ""
 }
@@ -243,6 +238,7 @@ func (s *store[T]) actionTargets(request ActionRequest) ([]resource.RevisionedID
 func (s *store[T]) actionOperations(ctx context.Context, a *boundAction[T], bulk bool) recordupdate.Store[T] {
 	plan := s.actionPlan(ctx, a.info.Key, bulk)
 	plan.recordAction = a.info.Key
+	plan.independent = a.independent
 	if a.permission != "" && s.options.AccessScopes != nil {
 		plan.checkScope = func(ctx context.Context, written *T) error { return s.actionGrant(ctx, a, written) }
 	}
@@ -252,10 +248,7 @@ func (s *store[T]) actionOperations(ctx context.Context, a *boundAction[T], bulk
 	// Loading the edit form would require unrelated repeater permissions.
 	ops.Project = s.project
 	ops.Authorize = func(ctx context.Context, row *T) error {
-		if err := s.authorizeResource(ctx, resource.Update, row); err != nil {
-			return err
-		}
-		return s.actionPolicy(ctx, a, row)
+		return s.authorizeActionTarget(ctx, a, row)
 	}
 	// The registered outputs are ordinary scalar fields independent of reactive
 	// inputs. Do not reprice or resave an unrelated collection on a transition.
@@ -275,8 +268,19 @@ func (s *store[T]) validateActionCandidate(ctx context.Context, a *boundAction[T
 			return s.actionGrant(ctx, a, prospective)
 		}
 	}
+	if a.independent {
+		opts.AccessOps = []resource.Operation{resource.List}
+	}
 	opts.IsPatch = true
 	_, err := s.evaluateUpdateCandidate(ctx, row, changes, opts)
+	if err == nil && a.independent {
+		// A normalization hook must not expand the independently granted write set.
+		for key := range changes {
+			if !slices.ContainsFunc(a.outputs, func(out binding) bool { return out.field.Column == key }) {
+				return resource.ErrForbidden
+			}
+		}
+	}
 	return err
 }
 

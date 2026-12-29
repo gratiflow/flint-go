@@ -262,6 +262,9 @@ async function check(work, dir) {
       }
       report.grid = ['react', 'vue', 'layout.columns', 'narrowMode']
     }
+    // The upgrade probe must keep the previous application unchanged. Exercise new
+    // renderer APIs separately against the candidate archives in both execution modes.
+    execFileSync(process.execPath, [join(ui, 'tools/test-renderer-host.mjs')], { stdio: 'inherit' })
     report.archives = JSON.parse(readFileSync(evidence, 'utf8'))
     for (const client of ['react', 'vue']) {
       for (const suffix of ['', '-components']) {
