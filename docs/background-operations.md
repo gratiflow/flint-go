@@ -74,8 +74,14 @@ Flint publishes the result after the catalogue transaction commits.
 ## Embedded background workers (single-binary mode)
 
 Running `queue:work` and `schedule:work` as separate processes remains the
-default. For smaller single-binary or single-container deployments, add the
-opt-in `flint.WithEmbeddedBackground` module:
+default. For a small deployment, add `bg` to the modules passed to `flint.New`.
+It starts only during HTTP serving through `panel.Run` or
+[`panel.RunServerRuntime`](modules-and-slots.md#optional-server-services).
+Commands such as `migrate` and `flint:doctor` never start the workers.
+
+To route administrator invitations or deferred inbox notifications to dedicated
+queues, set `InvitationConnection` / `InvitationQueue` on `adminauth.Config`
+and `Connection` / `Queue` on `inbox.Options`.
 
 ```go
 bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
@@ -88,21 +94,66 @@ bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
 })
 ```
 
-- Workers and periodic invitation/workflow recovery ticks start **only** during
-  HTTP server execution (`panel.Run` or `panel.RunServerRuntime`), never during
-  CLI commands such as `migrate` or `flint:doctor`.
-- Set `OperationsMaintenance: true` explicitly to run periodic `flint.operations`
-  maintenance (stalled-operation recovery, expiry, file/receipt cleanup,
-  acknowledgement retries, and notice dispatch) inside the HTTP process. Flint
-  validates at startup and in `flint:doctor` that `Queues` includes a worker
-  polling the configured `operations` connection and queue. When omitted, keep
-  an external `go run . queue:work` process running on that queue.
-- On shutdown, Flint stops reserving new jobs immediately and waits up to
-  `DrainTimeout` for in-flight jobs and recovery ticks to finish before
-  `app.Close()` closes database pools.
-- To route administrator invitations or deferred inbox notifications to dedicated
-  queues, set `InvitationConnection` / `InvitationQueue` on `adminauth.Config`
-  and `Connection` / `Queue` on `inbox.Options`.
+At startup, Flint immediately runs a recovery pass in a background goroutine.
+HTTP serving and queue workers can process requests and jobs during recovery.
+Each pass runs the enabled tasks in the following order.
+
+1. Recover administrator invitations. `InviteRecovery` defaults to enabled
+   when the panel supports invitations.
+2. Recover Laravel workflows. `WorkflowRecovery` defaults to enabled with
+   Laravel's database workflow store.
+3. Run operations maintenance once if `OperationsMaintenance` is true. This
+   covers stalled operations, expiry, file and receipt cleanup, acknowledgement
+   retries and notice dispatch. Flint checks at startup and in `flint:doctor`
+   that a worker in `Queues` polls the operations connection and queue. If you
+   leave maintenance disabled, keep an external `queue:work` on that queue.
+
+After the first pass, Flint starts a ticker at `RecoveryInterval` (one minute
+by default). The same goroutine repeats the sequence without overlapping
+passes. A task error produces a warning and an `embedded_recovery` telemetry
+event with outcome `error`. The remaining enabled tasks still run.
+
+Recovery can defer or repeat work. On queue connections that support delayed
+jobs, Laravel skips `pending` and `waiting` workflows for the first 15 minutes
+after their scheduled `WakeAt`. The original job may still be queued. Keep
+job handlers idempotent.
+
+On shutdown, Flint stops reserving jobs and skips any remaining recovery
+steps. It gives work in progress `DrainTimeout` (15 seconds by default),
+then cancels its context and waits for it to return before `app.Close()`.
+
+### Acquire a database lock before startup
+
+If the host requires a database lock before workers or recovery start, use
+`Module.Requires` to make `bg` depend on a readiness module. Pass both
+modules to `flint.New`. The host supplies `acquireDatabaseLock`
+with signature `func(context.Context) (func(), error)`. On success, the lock
+must remain held until the returned release function runs.
+
+```go
+ready := flint.Module{
+    ID: "app.database-ready",
+    ServerRuntime: func(ctx context.Context, next func(context.Context) error) error {
+        release, err := acquireDatabaseLock(ctx)
+        if err != nil {
+            return err
+        }
+        defer release()
+        return next(ctx)
+    },
+}
+bg.Requires = append(bg.Requires, ready.ID)
+modules = append(modules, ready, bg)
+```
+
+If acquisition fails, `ServerRuntime` returns the error before the embedded
+workers, recovery or HTTP serving start. On shutdown, `next(ctx)` returns
+after the embedded workers and recovery have stopped. Releasing the lock on
+context cancellation alone could leave in-flight work unprotected.
+
+When enabled, Access and the authentication mail worker start before the
+module chain. If those services also need the lock, acquire it in the host
+before calling `panel.RunServerRuntime` and hold it until that call returns.
 
 ## Identity and data scope
 
@@ -272,12 +323,14 @@ returns `ErrOperationConflict`. Send an `Idempotency-Key` header and the normal
 CSRF credentials for browser submissions. The embedded clients use the
 server-provided URLs and expect HTTP 202. Do not send account or disk names.
 
-Each worker runs bounded maintenance on startup and every minute. Database
-claims coordinate concurrent workers. Interrupted jobs can restart from the
-beginning with a new attempt and a separate temporary object. The current
-attempt alone can publish a result. A transient error permits up to three
-execution attempts. Reconciliation retries have a separate capped backoff. The audit records the final export outcome once when a
-journal is installed.
+Each matching external `queue:work` process runs bounded maintenance on
+startup and every minute. Embedded maintenance follows `RecoveryInterval`
+after its startup pass. Database claims coordinate concurrent workers.
+Interrupted jobs can restart from the beginning with a new attempt and a
+separate temporary object. The current attempt alone can publish a result.
+A transient error permits up to three execution attempts. Reconciliation
+retries have a separate capped backoff. The audit records the final export
+outcome once when a journal is installed.
 
 Keep the worker's temporary directory private. On Unix the export scratch
 file is unlinked before writing, so a terminated worker releases it on exit.

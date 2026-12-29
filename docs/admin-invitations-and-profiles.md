@@ -62,6 +62,7 @@ MySQL database. SQLite uses separate temporary database files.
 - `FLINT_TEST_INVITE_WORKFLOW_{POSTGRES,MYSQL}_URL` runs the standalone workflow tests.
 - `FLINT_TEST_INVITE_{POSTGRES,MYSQL}_URL` runs the panel HTTP invitation tests.
 - `FLINT_TEST_INVITE_DUPLICATE_{POSTGRES,MYSQL}_URL` tests duplicate workflow runs.
+- `FLINT_TEST_EMBEDDED_RECOVERY_{POSTGRES,MYSQL}_URL` tests [embedded recovery](background-operations.md#embedded-background-workers-single-binary-mode) after a restart.
 
 These suites each create Laravel's queue and workflow tables. Separate Flint
 table prefixes still share Laravel's migration journal within one database.

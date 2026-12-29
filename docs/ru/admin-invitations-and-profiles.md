@@ -52,6 +52,11 @@ panel := flint.New(cfg, flint.Shell(
 go run . flint:invitations:recover --isolated
 ```
 
+При использовании [встроенных воркеров](background-operations.md#встроенные-воркеры-в-процессе-http-сервера)
+Flint проверяет приглашения и запуски Laravel Workflow сразу при старте сервера.
+Для теста восстановления после перезапуска укажите отдельные пустые тестовые БД
+в `FLINT_TEST_EMBEDDED_RECOVERY_POSTGRES_URL` и `FLINT_TEST_EMBEDDED_RECOVERY_MYSQL_URL`.
+
 ## Расширение собственного профиля (`ProfileEditor` и `ProfileFieldsFromForm`)
 
 Чтобы сотрудник мог редактировать дополнительные поля своего профиля на

@@ -26,18 +26,6 @@ panel := flint.New(flint.Config{
 
 - Запускайте воркер очередью Laravel Go из того же бинарника:
   `go run . queue:work --queue=flint-operations`.
-- Для небольших single-binary установок доступен опциональный модуль
-  `flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{...})`: он
-  запускает воркер выбранных очередей и периодические тики восстановления
-  приглашений/сценариев только внутри HTTP-сервера (`panel.Run` или
-  `panel.RunServerRuntime`, никогда в `migrate` или `flint:doctor`) и ждёт
-  завершения активных задач в пределах `DrainTimeout` до `app.Close()`.
-  Чтобы полностью заменить внешний `queue:work` для `operations.Module`
-  (восстановление зависших операций, очистка файлов и receipts, повтор
-  подтверждений и уведомлений), явно задайте `OperationsMaintenance: true` и
-  укажите очередь `operations` в `Queues` (проверяется при старте и в
-  `flint:doctor`). Без этого флага обслуживание `operations` выполняет
-  внешний `queue:work`.
 - Кастомные подключения и очереди для приглашений и отложенных уведомлений
   задаются через `InvitationConnection` / `InvitationQueue` в `adminauth.Config`
   и `Connection` / `Queue` в `inbox.Options`.
@@ -47,6 +35,90 @@ panel := flint.New(flint.Config{
   `operations.Failed` (`code = "forbidden"`).
 - Поставить экспорт в очередь программно можно через
   `panel.Operations().QueueExport(ctx, "orders", operations.QueueExportRequest{...})`.
+
+## Встроенные воркеры в процессе HTTP-сервера
+
+Чтобы запускать воркеры в одном процессе с панелью, передайте модуль `bg`
+в `flint.Shell(ops, inbox.Module(), bg)` в примере выше. Воркеры запускаются
+только при старте HTTP-сервера через `panel.Run` или
+[`panel.RunServerRuntime`](modules-and-slots.md#жизненный-цикл-и-panelrun).
+Команды `migrate` и `flint:doctor` их не запускают.
+
+```go
+bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
+    Queues: []flint.EmbeddedQueueWorker{
+        {Queues: []string{"default", "flint-operations"}, Concurrency: 2},
+    },
+    OperationsMaintenance: true,
+    RecoveryInterval:      time.Minute,
+    DrainTimeout:          15 * time.Second,
+})
+```
+
+При запуске одна фоновая горутина сразу выполняет первый проход. HTTP-сервер
+и воркеры могут обрабатывать запросы и задания, пока идёт восстановление.
+В каждом проходе Flint выполняет включённые этапы по порядку.
+
+1. Восстанавливает приглашения администраторов. По умолчанию `InviteRecovery`
+   включён, если панель поддерживает приглашения.
+2. Восстанавливает сценарии Laravel. По умолчанию `WorkflowRecovery` включён,
+   если Laravel хранит состояние сценариев в базе данных.
+3. Один раз обслуживает операции, если задано `OperationsMaintenance: true`.
+   Flint восстанавливает зависшие операции, помечает устаревшие результаты,
+   очищает файлы и квитанции, повторяет подтверждения и отправляет уведомления.
+   При запуске и в `flint:doctor` Flint проверяет, что воркер из `Queues`
+   слушает нужную очередь на том же подключении, что и `operations.Module`.
+   Если флаг выключен, оставьте для этой очереди внешний `queue:work`.
+
+После первого прохода Flint запускает таймер с интервалом `RecoveryInterval`
+(по умолчанию одна минута). Та же горутина повторяет этапы последовательно,
+поэтому проходы в ней не пересекаются. При ошибке этапа Flint записывает
+предупреждение, отправляет событие телеметрии `embedded_recovery` с результатом
+`error` и продолжает проход.
+
+На подключениях с поддержкой отложенных заданий Laravel пропускает сценарии
+в состояниях `pending` и `waiting`, если с назначенного времени `WakeAt`
+прошло меньше 15 минут. Исходное задание ещё может находиться в очереди.
+Возможны повторные запуски, поэтому обработчики должны быть идемпотентными.
+
+При остановке Flint прекращает брать новые задания и пропускает оставшиеся
+этапы восстановления. Уже начатым задачам он даёт `DrainTimeout` (по умолчанию
+15 секунд), затем отменяет их контекст и ждёт завершения до `app.Close()`.
+
+### Блокировка базы данных перед запуском
+
+Если до запуска воркеров и восстановления нужно получить блокировку БД,
+укажите модуль готовности как зависимость `bg` через `Module.Requires`.
+Flint запускает зависимости первыми. Функцию `acquireDatabaseLock` с сигнатурой
+`func(context.Context) (func(), error)` реализует приложение. Блокировка должна
+действовать до вызова возвращённой функции `release`.
+
+```go
+ready := flint.Module{
+    ID: "app.database-ready",
+    ServerRuntime: func(ctx context.Context, next func(context.Context) error) error {
+        release, err := acquireDatabaseLock(ctx)
+        if err != nil {
+            return err
+        }
+        defer release()
+        return next(ctx)
+    },
+}
+bg.Requires = append(bg.Requires, ready.ID)
+modules := flint.Shell(ops, inbox.Module(), ready, bg)
+```
+
+Передайте `modules...` в `flint.New`. Если получить блокировку не удалось,
+`ServerRuntime` вернёт ошибку до запуска воркеров, восстановления и HTTP-сервера.
+При остановке `next(ctx)` вернёт управление после завершения воркеров и
+восстановления. Если снять блокировку сразу при отмене контекста, активные
+задания могут остаться без защиты.
+
+Если включены Access и обработчик почты для входа в панель, они запускаются
+до вызова `ServerRuntime` модулей. Если этим службам тоже нужна блокировка,
+получите её в приложении перед вызовом `panel.RunServerRuntime` и удерживайте
+до его завершения.
 
 ## Центр уведомлений (`inbox.Module`)
 
