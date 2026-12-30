@@ -124,7 +124,7 @@ a modified bundle or changes to host code on their own, run
 Use a local Docker daemon with the images `postgres:17-alpine` and
 `mysql:8.4` already available. The [matrix](../scripts/upgrade_matrix.py)
 builds the shop above from two trusted commits. The target defaults to
-`HEAD`, so commit the candidate first. For RC.3 the default source is
+`HEAD`, so commit the candidate first. For RC.4 the default source is
 the compatibility baseline `129df100`. It predates the published RC.1 tag.
 Once there is a stable predecessor, the
 matrix defaults to the latest supported stable release in
@@ -133,7 +133,7 @@ The source revision needs the directory fixture, section editor and queued CSV e
 The target needs strict diagnostics. Mixed SDK fixtures are rejected.
 
 ```sh
-FLINT_SDK_VERSION=1.0.0-rc.3 FLINT_CANDIDATE_RC=3 \
+FLINT_SDK_VERSION=1.0.0-rc.4 FLINT_CANDIDATE_RC=4 \
   make test-upgrade-matrix FLINT_TEST_UPGRADE_FROM=129df100 FLINT_TEST_UPGRADE_TO=HEAD
 
 # Also exercise the last pre-feature checkout.
@@ -146,7 +146,7 @@ sh scripts/test-upgrade.sh --matrix mysql
 ```
 
 The separate [tagged RC migration](../scripts/release_policy.py) applies
-only to future upgrades from `v1.0.0-rc.3` or later in the same series.
+only to upgrades from `v1.0.0-rc.3` or later in the same series.
 Its source tag must be an ancestor of a newer RC or the stable release.
 For that rehearsal, fetch the source tag and pass it as
 `FLINT_TEST_UPGRADE_FROM`. Set `FLINT_SDK_VERSION` and `FLINT_CANDIDATE_RC`
