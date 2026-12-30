@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"go.laravel.com/db"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/resource"
@@ -238,5 +239,47 @@ func TestActionFormPartialSelection(t *testing.T) {
 	req.Values["recipients"] = json.RawMessage(`["one","two","three"]`)
 	if _, err := a.resolve(t.Context(), specRecord{}, req); err == nil {
 		t.Fatal("accepted excessive draft")
+	}
+}
+
+func TestActionFormPartialRepeater(t *testing.T) {
+	t.Parallel()
+	type item struct {
+		Name string `json:"name"`
+	}
+	type input struct{ Items db.JSON[[]item] }
+	spec := FormEffectAction[specRecord, input]("test", "Test").Authorize(specPolicy).
+		Fields(fields.JSONRepeater[item]("items", "Items", []resource.Field{
+			fields.Text("name", "Name", fields.Required(), fields.MaxLength(3, fields.StrictLimit)),
+		})).
+		ResolveForm(ActionFormResolver[specRecord, input]{
+			Dependencies: []string{"items"},
+			Resolve: func(context.Context, ActionFormInput[specRecord, input]) (ActionFormState, error) {
+				return ActionFormState{Values: map[string]any{"items": []item{{}}}}, nil
+			},
+		}).Handle(func(context.Context, specRecord, input) (resource.ActionEffect, error) {
+		return resource.ActionEffect{}, nil
+	})
+	a, err := spec.bindAction(actionSpecStore(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.resolve(t.Context(), specRecord{}, ActionFormRequest{}); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	req := ActionFormRequest{Changed: "items", Values: map[string]json.RawMessage{"items": json.RawMessage(`[{"name":""}]`)}}
+	if _, err := a.resolve(t.Context(), specRecord{}, req); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := a.prepareEffect(nil, req.Values); err == nil {
+		t.Fatal("accepted incomplete row")
+	}
+	req.Values["items"] = json.RawMessage(`[{"name":"long"}]`)
+	if _, err := a.resolve(t.Context(), specRecord{}, req); err == nil {
+		t.Fatal("lost nested length limit")
+	}
+	req.Values["items"] = json.RawMessage(`[{"name":"ok"}]`)
+	if _, err := a.prepareEffect(nil, req.Values); err != nil {
+		t.Fatalf("valid submit: %v", err)
 	}
 }

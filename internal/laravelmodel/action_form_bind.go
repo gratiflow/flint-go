@@ -129,6 +129,10 @@ func (b binding) actionDraftBinding() binding {
 	if b.field.JSONRepeater != nil {
 		cfg := *b.field.JSONRepeater
 		cfg.MinItems = 0
+		cfg.Fields = slices.Clone(cfg.Fields)
+		for i := range cfg.Fields {
+			cfg.Fields[i].Required = false
+		}
 		b.field.JSONRepeater = &cfg
 	}
 	return b
