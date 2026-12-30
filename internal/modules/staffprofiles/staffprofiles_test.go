@@ -379,6 +379,12 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 		t.Fatalf("unexpected StaffProfileUpdated events: %+v", events)
 	}
 
+	assertStaffConflictAccess(t, app, dir)
+}
+
+func assertStaffConflictAccess(t *testing.T, app *laraveltest.Client, dir *hrDirectory) {
+	t.Helper()
+
 	// Stale version -> 409 Conflict with fresh authorized values.
 	dir.mu.Lock()
 	dir.editableOnly = []string{"job_title"}
