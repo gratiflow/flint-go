@@ -185,8 +185,22 @@ func checkStarterMessageBulkTrash(
 	t *testing.T, app *laraveltest.Client, owner starterBrowser, messages string, headers http.Header,
 ) {
 	t.Helper()
-	list := owner.get(messages)
-	if !strings.Contains(list.body, messages+"/bulk-trash") || !strings.Contains(list.body, `"key":"id","label":"ID"`) {
+	// The document also lists registered transport routes. Only the Inertia
+	// page can offer a bulk action for the rows currently on screen.
+	list := func() map[string]json.RawMessage {
+		t.Helper()
+		var page struct {
+			Props map[string]json.RawMessage `json:"props"`
+		}
+		readCatalogPage(t, owner.get(messages), &page)
+		if _, ok := page.Props["rows"]; !ok {
+			t.Fatal("expected the message list")
+		}
+		return page.Props
+	}
+	initial := list()
+	if string(initial["bulkTrashUrl"]) != strconv.Quote(messages+"/bulk-trash") ||
+		!strings.Contains(string(initial["resource"]), `"key":"id","label":"ID"`) {
 		t.Fatal("owner grid must include ID and the bulk trash action")
 	}
 	ctx := app.Context()
@@ -241,7 +255,7 @@ func checkStarterMessageBulkTrash(
 	owner.send(http.MethodPost, messages+"/bulk-trash", payload(rows[0].Revision), headers).
 		wantStatus(t, http.StatusOK)
 	assertStored(true)
-	if strings.Contains(owner.get(messages).body, messages+"/bulk-trash") {
+	if _, offered := list()["bulkTrashUrl"]; offered {
 		t.Fatal("without live rows the owner must not receive a bulk trash action")
 	}
 }
