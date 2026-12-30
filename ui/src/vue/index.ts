@@ -101,3 +101,22 @@ export { registerSearchCommands, type SearchCommand } from '../shared/searchComm
 export { default as Shell } from './Shell.vue'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
 export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'
+export { default as ResourceListPage } from './IndexPage.vue'
+export type { ListProps as ResourceListProps } from '../shared/contracts.ts'
+export { useResourceList } from './resourceList.ts'
+export type {
+  ListCommand, ResourceListController, ResourceListFilters, ResourceListPager, ResourceListQuery, ResourceListRow,
+  ResourceListSelection, ResourceListViews,
+} from '../shared/resourceList.ts'
+export { default as ListHeaderActions } from './ListHeaderActions.vue'
+export { default as ListSearch } from './ResourceListSearch.vue'
+export { default as ListFilters } from './ResourceListFilters.vue'
+export { default as ListViews } from './ListViews.vue'
+export { default as ListTools } from './ListTools.vue'
+export { default as ListBulkActions } from './ListBulkActions.vue'
+export { default as ListResults } from './ListResults.vue'
+export { default as ListTable } from './ListTable.vue'
+export { default as ListPagination } from './ListPagination.vue'
+export { default as ListRowSelect } from './ListRowSelect.vue'
+export { default as ListCell } from './ListCell.vue'
+export { default as ListRowActions } from './ListRowActions.vue'

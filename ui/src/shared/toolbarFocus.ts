@@ -29,5 +29,7 @@ export function restoreToolbarFocus(source: object) {
     }
   }
   const selector = focus.control === 'search' ? '.flint-list-search input' : '[aria-controls="flint-list-filters"]'
-  document.querySelector<HTMLElement>(selector)?.focus()
+  const target = document.querySelector<HTMLElement>(selector)
+  if (target) target.focus()
+  else if (focus.control === 'filters') document.querySelector<HTMLElement>('#flint-list-filters button[type="submit"]')?.focus()
 }

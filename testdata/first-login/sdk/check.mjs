@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { chromium, expect } from '@playwright/test'
 
-const [origin, base, mode, digest] = process.argv.slice(2)
+import { checkOrders } from './orders.mjs'
+
+const [origin, base, mode, digest, client] = process.argv.slice(2)
 const panel = base === '/' ? '' : base
 const independent = mode === 'sdk-independent'
 const password = readFileSync(0, 'utf8')
@@ -260,8 +262,9 @@ try {
   expect(cookies.filter(cookie => cookie.name === 'flint_admin_session').map(cookie => cookie.path))
     .toEqual(independent ? [base] : [])
   await checkAssignments()
+  const station = await checkOrders(page, panel, client + ':' + base + ':' + mode.slice(4), menu, button)
   expect(errors).toEqual([])
-  console.log(`Desk passed ${mode} ${digest}`)
+  console.log(`Desk and orders passed ${station} ${digest}`)
 } finally {
   await browser.close()
 }

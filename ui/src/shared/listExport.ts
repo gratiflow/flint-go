@@ -20,7 +20,7 @@ export function exportScope(props: ListProps) {
     props.exportFields, props.exportMaxSelected, Object.entries(props.filters ?? {}).sort()])
 }
 
-interface ExportState {
+export interface ExportState {
   ids?: Set<string>
   fields?: string[]
   busy: boolean
