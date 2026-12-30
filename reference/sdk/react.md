@@ -368,7 +368,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### GalleryEditor
 
-`GalleryEditor({ id, label, gallery, options, onSaved }: GalleryEditorProps)` · [value source](../../ui/src/react/GalleryEditor.tsx#L18)
+`GalleryEditor({ id, label, gallery, disabled, options, onSaved }: GalleryEditorProps)` · [value source](../../ui/src/react/GalleryEditor.tsx#L19)
 
 ### GalleryEditorOptions
 
@@ -376,7 +376,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### GalleryEditorProps
 
-`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; options?: GalleryEditorOptions; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/react/GalleryEditor.tsx#L10)
+`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; disabled?: boolean; options?: GalleryEditorOptions; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/react/GalleryEditor.tsx#L10)
 
 ### GalleryItem
 

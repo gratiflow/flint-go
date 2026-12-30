@@ -399,7 +399,8 @@ Flint offers **Save and leave** when one confirmed write covers the entire
 draft. Examples include CRUD, a single independent section, an inline cell,
 a staff profile, a standalone form, typed settings, project appearance and
 a gallery with completed uploads. Removing a stored attachment requires an
-explicit gallery save.
+explicit gallery save. Save or discard pending gallery changes before
+submitting the parent form. The gallery stays locked while the parent saves.
 Switching between related appearance pages keeps the draft. Stay or Escape
 keeps editing. Leaving without saving issues no write. After a successful
 save Flint continues the original navigation once. If that navigation fails,

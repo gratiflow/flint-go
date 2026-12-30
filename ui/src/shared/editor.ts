@@ -11,7 +11,7 @@ import { currentLocale, feedbackMessage, localizedError, translate, type Languag
 import { rejectionNotice, requestJSON } from './request.ts'
 import { panelRequest } from './panelRequest.ts'
 import { visitStarted } from './visit.ts'
-import { renderedPageHref } from './renderedPage.ts'
+import { pendingHistoryCorrection, renderedPageHref } from './renderedPage.ts'
 import {
   completeSections, reconcileSections, resolveSectionConflict, sectionChanges, sectionDraft,
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
@@ -888,6 +888,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (compare && state.conflict?.operation !== operation) return
     const target = deleting ? props.deleteUrl : props.submitUrl
     if (!target) return
+    // Inertia checks other drafts in its before event. JSON writes that
+    // redirect must check before dispatch, while the parent is still editable.
+    const redirects = !nested && !forLeave
+    const native = redirects && !wizard && !continueEditing && props.nativeForms && router
+    if (redirects && !native && releaseGuard && !releaseGuard.canSubmitForm()) return
     // Keep the editor identity and resumable upload target independent of list navigation.
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
     const url = target + query + (continueEditing ? (query ? '&' : '?') + 'continue=edit' : '')
@@ -903,9 +908,6 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
     let resultKnown = false
     try {
-      // Inertia's form endpoint redirects as part of the write. Only the
-      // ordinary Save button owns that redirect. A guard resumes its own visit.
-      const native = !forLeave && !wizard && !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
       const submittedPivot = deleting ? undefined : (props.mode === 'create' ? state.pivotValues : state.changedPivot)
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
@@ -942,7 +944,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         if (forLeave) return
         if (native && outcome?.page) correctEmptyPage(outcome.page)
         if (nested && active) nested.saved()
-        else if (!native && data.location && ownsPage()) visitDestination(data.location)
+        else if (!native && data.location && ownsPage()) {
+          // Record the write immediately, but never start the follow-up GET
+          // from a history entry that Back is still restoring.
+          const correction = pendingHistoryCorrection()
+          if (correction) {
+            await correction
+            if (!subscribers.size || source !== window.location.href) return
+          }
+          visitDestination(data.location)
+        }
         return
       }
       // A host veto before dispatch leaves the draft editable. Interruption

@@ -366,10 +366,15 @@ async function checkEmptyProducts(owner, reader) {
 
 test('collection dialog cancels and submits fresh inputs without a record selection', async ({ page }, info) => {
   await page.goto(orders);
-  const target = orders + '/collection-actions/sync';
+  // Exercise the dialog on a registered POST. A URL invented in page props
+  // cannot opt an endpoint into the panel's transport.
+  const target = orders + '/collection-actions/manifest';
   const writes = [];
   await page.route(url => url.pathname === target, async route => {
-    writes.push(route.request().postDataJSON());
+    const request = route.request();
+    expect(request.method()).toBe('POST');
+    expect(request.headers()['x-flint-fetch']).toBe('panel');
+    writes.push(request.postDataJSON());
     await route.fulfill({ json: { ok: true } });
   });
   await page.route(url => url.pathname === orders, async route => {

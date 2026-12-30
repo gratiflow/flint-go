@@ -758,11 +758,72 @@ for (const navigation of [false, true]) {
   }
 }
 
-test('a native parent save cannot abandon a reordered gallery, and still awaits its own Inertia result', async t => {
+for (const independent of [false, true]) {
+  for (const navigation of [false, true]) {
+    test((independent ? 'independent' : 'host') + ' JSON save waits for Back to restore the address (' +
+        (navigation ? 'Navigation API' : 'history.go') + ')', async t => {
+      const page = browser(t, independent, navigation)
+      const reply = Promise.withResolvers<Response>()
+      const send = t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => {
+        assert.equal(init.method, 'POST')
+        return reply.promise
+      })
+      const editor = createEditor({
+        resource: { key: 'posts', title: 'Posts', url: '/admin/posts', fields: [], canCreate: true },
+        mode: 'create', submitUrl: '/admin/posts', nativeForms: false, backUrl: '/admin/posts',
+      }, () => assert.fail('the destination is the parent list'), page.router)
+      t.after(editor.subscribe(() => {}))
+      editor.set('title', 'First')
+      const save = editor.submit('save')
+      assert.equal(send.mock.callCount(), 1)
+      page.traverse(-1)
+      reply.resolve(Response.json({ location: '/admin/posts' }))
+      await setImmediate()
+      assert.equal(editor.getState().committed, true)
+      assert.equal(page.window.location.pathname, '/admin/-1')
+      assert.deepEqual(page.moves, [0])
+      const premature = [...page.visits]
+      page.nextMove(0)
+      await save
+      assert.deepEqual(premature, [])
+      assert.equal(page.window.location.pathname, '/admin/0')
+      assert.deepEqual(page.visits, ['/admin/posts'])
+      assert.deepEqual(page.unloads, [])
+      await editor.submit('save')
+      assert.equal(send.mock.callCount(), 1)
+    })
+  }
+}
+
+test('a completed JSON save does not redirect an editor that unmounted during history correction', async t => {
   const page = browser(t)
+  const reply = Promise.withResolvers<Response>()
+  const send = t.mock.method(globalThis, 'fetch', () => reply.promise)
   const editor = createEditor({
     resource: { key: 'posts', title: 'Posts', url: '/admin/posts', fields: [], canCreate: true },
-    mode: 'edit', submitUrl: '/admin/posts/2', nativeForms: true,
+    mode: 'create', submitUrl: '/admin/posts', nativeForms: false,
+  }, page.visit, page.router)
+  const unmount = editor.subscribe(() => {})
+  editor.set('title', 'First')
+  const save = editor.submit('save')
+  page.traverse(-1)
+  reply.resolve(Response.json({ location: '/admin/posts' }))
+  await setImmediate()
+  assert.equal(editor.getState().committed, true)
+  unmount()
+  page.nextMove(0)
+  await save
+  assert.deepEqual(page.visits, [])
+  assert.equal(send.mock.callCount(), 1)
+})
+
+async function saveWithDirtyGallery(t: TestContext, nativeForms: boolean) {
+  const page = browser(t)
+  const send = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) =>
+    Response.json({ location: '/admin/posts' }))
+  const editor = createEditor({
+    resource: { key: 'posts', title: 'Posts', url: '/admin/posts', fields: [], canCreate: true },
+    mode: 'edit', submitUrl: '/admin/posts/2', backUrl: '/admin/posts', nativeForms,
     record: { id: '2', revision: '1', values: { title: 'Before' } },
   }, () => assert.fail('native redirects belong to Inertia'), page.router)
   t.after(editor.subscribe(() => {}))
@@ -780,7 +841,10 @@ test('a native parent save cannot abandon a reordered gallery, and still awaits 
   gallery.moveItem(1, 0)
   assert.equal(gallery.getState().dirty, true)
   await editor.submit('save')
+  assert.equal(send.mock.callCount(), 0)
   assert.deepEqual(page.visits, [])
+  assert.equal(page.document.body.children.some(node => node.open), false)
+  assert.equal(!!editor.getState().committed, false)
   assert.equal(editor.getState().busy, false)
   assert.equal(editor.getState().values.title, 'After')
   assert.ok(editor.getState().message)
@@ -788,6 +852,11 @@ test('a native parent save cannot abandon a reordered gallery, and still awaits 
   assert.equal(gallery.getState().dirty, true)
   gallery.discard()
   assert.equal(gallery.getState().dirty, false)
+  return { page, editor, send }
+}
+
+test('a native parent save cannot abandon a reordered gallery, and still awaits its own Inertia result', async t => {
+  const { page, editor } = await saveWithDirtyGallery(t, true)
   page.holdVisit()
   const pending = editor.submit('save')
   await setImmediate()
@@ -798,6 +867,39 @@ test('a native parent save cannot abandon a reordered gallery, and still awaits 
   await pending
   assert.equal(editor.getState().committed, true)
   assert.equal(editor.shouldGuardExit(), false)
+  assert.equal(page.canUnload(), true)
+})
+
+test('a JSON parent save stops before PATCH with a reordered gallery and can retry once clean', async t => {
+  const { page, editor, send } = await saveWithDirtyGallery(t, false)
+  await editor.submit('save')
+  assert.equal(send.mock.callCount(), 1)
+  assert.equal(send.mock.calls[0].arguments[1].method, 'PATCH')
+  assert.deepEqual(page.visits, ['/admin/posts'])
+  assert.equal(editor.getState().committed, true)
+  assert.equal(page.canUnload(), true)
+})
+
+test('an explicit nested save updates the parent in place while its own draft remains guarded', async t => {
+  const page = browser(t)
+  const parent = page.register()
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ saved: true }))
+  let saved = 0
+  const child = createEditor({
+    resource: { key: 'tags', title: 'Tags', url: '/admin/tags', fields: [], canCreate: true },
+    mode: 'edit', submitUrl: '/admin/posts/2/relations/tags/records/4', nativeForms: false,
+    record: { id: '4', revision: '1', values: { title: 'Before' } },
+  }, () => assert.fail('unexpected redirect'), page.router, {
+    saved: () => { saved++ }, dismiss: () => assert.fail('unexpected dismissal'),
+  })
+  t.after(child.subscribe(() => {}))
+  child.set('title', 'After')
+  await child.submit('save')
+  assert.equal(send.mock.callCount(), 1)
+  assert.equal(saved, 1)
+  assert.deepEqual(page.visits, [])
+  assert.equal(page.canUnload(), false)
+  parent.sync(false)
   assert.equal(page.canUnload(), true)
 })
 

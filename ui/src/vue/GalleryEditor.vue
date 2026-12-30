@@ -14,6 +14,7 @@ const props = defineProps<{
   id: string
   label: string
   gallery: GalleryState
+  disabled?: boolean
   options?: GalleryEditorOptions
 }>()
 
@@ -32,8 +33,9 @@ const controller = createGalleryDraftEditor(props.gallery, {
   },
 })
 const state = ref(controller.getState())
+const locked = computed(() => props.disabled || state.value.write.busy)
 useDraftGuard(() => state.value.dirty || state.value.write.busy, {
-  get save() { return controller.saveForLeave },
+  get save() { return props.disabled ? undefined : controller.saveForLeave },
   revision: controller.getState,
 })
 const stopSub = controller.subscribe(() => {
@@ -56,14 +58,14 @@ const acceptAttr = computed(() => state.value.upload?.mediaTypes?.join(','))
 function onDropFiles(event: DragEvent) {
   event.preventDefault()
   dropActive.value = false
-  if (event.dataTransfer?.files?.length) {
+  if (!locked.value && event.dataTransfer?.files?.length) {
     controller.addFiles(event.dataTransfer.files)
   }
 }
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  if (input.files?.length) {
+  if (!locked.value && input.files?.length) {
     controller.addFiles(input.files)
     input.value = ''
   }
@@ -71,7 +73,7 @@ function onFileChange(event: Event) {
 
 function onDropCard(index: number, event: DragEvent) {
   event.preventDefault()
-  if (dragIndex.value !== null) {
+  if (!locked.value && dragIndex.value !== null) {
     controller.moveItem(dragIndex.value, index)
     dragIndex.value = null
   }
@@ -79,7 +81,7 @@ function onDropCard(index: number, event: DragEvent) {
 </script>
 
 <template>
-  <div class="flint-gallery-editor" :data-gallery-editor="state.field" :aria-label="label">
+  <fieldset class="flint-gallery-editor" :disabled="locked" :data-gallery-editor="state.field" :aria-label="label">
     <div class="flint-gallery-toolbar">
       <div class="flint-gallery-actions">
         <Badge tone="neutral">{{ t('Items: {count}', { count: activeCount }) }}</Badge>
@@ -112,7 +114,7 @@ function onDropCard(index: number, event: DragEvent) {
       v-if="state.canUpload && activeCount < state.maxItems"
       class="flint-gallery-dropzone"
       :data-drag-over="dropActive ? 'true' : undefined"
-      @dragover.prevent="dropActive = true"
+      @dragover.prevent="dropActive = !locked"
       @dragleave="dropActive = false"
       @drop="onDropFiles"
     >
@@ -142,9 +144,9 @@ function onDropCard(index: number, event: DragEvent) {
         :data-status="item.status"
         :data-cover="state.allowCover && !item.removed && state.coverUid === item.uid ? 'true' : undefined"
         :data-removed="item.removed ? 'true' : undefined"
-        :draggable="state.canSave && !item.removed"
-        @dragstart="dragIndex = index"
-        @dragover="dragIndex !== null && state.canSave && $event.preventDefault()"
+        :draggable="!locked && state.canSave && !item.removed"
+        @dragstart="dragIndex = locked ? null : index"
+        @dragover="!locked && dragIndex !== null && state.canSave && $event.preventDefault()"
         @drop="onDropCard(index, $event)"
         @dragend="dragIndex = null"
       >
@@ -211,5 +213,5 @@ function onDropCard(index: number, event: DragEvent) {
     </ol>
 
     <p class="flint-sr-only" role="status" aria-live="polite">{{ state.announcement }}</p>
-  </div>
+  </fieldset>
 </template>

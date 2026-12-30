@@ -11,11 +11,12 @@ export interface GalleryEditorProps {
   id: string
   label: string
   gallery: GalleryState
+  disabled?: boolean
   options?: GalleryEditorOptions
   onSaved?: (gallery: GalleryState) => void
 }
 
-export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryEditorProps) {
+export function GalleryEditor({ id, label, gallery, disabled, options, onSaved }: GalleryEditorProps) {
   const { t } = useLocale()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const validationRef = useRef<HTMLSpanElement>(null)
@@ -33,8 +34,9 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
     [gallery.field, gallery.saveUrl],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
+  const locked = disabled || state.write.busy
   useDraftGuard(state.dirty || state.write.busy, {
-    get save() { return controller.saveForLeave },
+    get save() { return disabled ? undefined : controller.saveForLeave },
     revision: controller.getState,
   })
 
@@ -51,7 +53,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
   const acceptAttr = state.upload?.mediaTypes?.join(',')
 
   return (
-    <div className="flint-gallery-editor" data-gallery-editor={state.field} aria-label={label}>
+    <fieldset className="flint-gallery-editor" disabled={locked} data-gallery-editor={state.field} aria-label={label}>
       <div className="flint-gallery-toolbar">
         <div className="flint-gallery-actions">
           <Badge tone="neutral">{t('Items: {count}', { count: activeCount })}</Badge>
@@ -92,13 +94,13 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
           data-drag-over={dropActive ? 'true' : undefined}
           onDragOver={event => {
             event.preventDefault()
-            setDropActive(true)
+            if (!locked) setDropActive(true)
           }}
           onDragLeave={() => setDropActive(false)}
           onDrop={event => {
             event.preventDefault()
             setDropActive(false)
-            if (event.dataTransfer?.files?.length) {
+            if (!locked && event.dataTransfer?.files?.length) {
               controller.addFiles(event.dataTransfer.files)
             }
           }}
@@ -112,7 +114,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
             accept={acceptAttr}
             hidden
             onChange={event => {
-              if (event.currentTarget.files?.length) {
+              if (!locked && event.currentTarget.files?.length) {
                 controller.addFiles(event.currentTarget.files)
                 event.currentTarget.value = ''
               }
@@ -138,14 +140,14 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
                 data-status={item.status}
                 data-cover={isCover ? 'true' : undefined}
                 data-removed={item.removed ? 'true' : undefined}
-                draggable={state.canSave && !item.removed}
-                onDragStart={() => setDragIndex(index)}
+                draggable={!locked && state.canSave && !item.removed}
+                onDragStart={() => setDragIndex(locked ? null : index)}
                 onDragOver={event => {
-                  if (dragIndex !== null && state.canSave) event.preventDefault()
+                  if (!locked && dragIndex !== null && state.canSave) event.preventDefault()
                 }}
                 onDrop={event => {
                   event.preventDefault()
-                  if (dragIndex !== null) {
+                  if (!locked && dragIndex !== null) {
                     controller.moveItem(dragIndex, index)
                     setDragIndex(null)
                   }
@@ -230,6 +232,6 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
       )}
 
       <p className="flint-sr-only" role="status" aria-live="polite">{state.announcement}</p>
-    </div>
+    </fieldset>
   )
 }

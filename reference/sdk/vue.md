@@ -366,7 +366,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryEditor
 
-`GalleryEditor · defineProps<{ id: string label: string gallery: GalleryState options?: GalleryEditorOptions }>() · defineEmits<{ saved: [gallery: GalleryState] }>()` · [value source](../../ui/src/vue/GalleryEditor.vue#L1)
+`GalleryEditor · defineProps<{ id: string label: string gallery: GalleryState disabled?: boolean options?: GalleryEditorOptions }>() · defineEmits<{ saved: [gallery: GalleryState] }>()` · [value source](../../ui/src/vue/GalleryEditor.vue#L1)
 
 ### GalleryEditorOptions
 

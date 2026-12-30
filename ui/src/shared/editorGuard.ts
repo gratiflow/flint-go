@@ -40,6 +40,7 @@ interface DraftScope extends DraftGuardOptions {
 
 export type DraftGuardRegistration = DraftGuard & (() => void) & {
   sync(active?: boolean, options?: DraftGuardOptions): void
+  canSubmitForm(): boolean
   startForm(id: string, dispatch: () => boolean): boolean
   requestUnload(url: URL, resume: () => void): Promise<boolean>
 }
@@ -165,7 +166,21 @@ function createGuard(router: EditorRouter) {
       }
     }
     sync()
-    return Object.assign(release, { sync, requestLeave, requestUnload, startForm })
+    return Object.assign(release, {
+      sync, requestLeave, requestUnload, startForm,
+      // The server chooses the JSON redirect after writing, so there is no
+      // destination yet against which to evaluate a sibling's keep policy.
+      canSubmitForm: () => editor.mounted && !pending && allowsForm(editor, active),
+    })
+  }
+
+  function allowsForm(owner: Editor, editors: Iterable<Editor>) {
+    for (const editor of editors) {
+      if (editor === owner) continue
+      owner.options.onFormBlocked?.()
+      return false
+    }
+    return true
   }
 
   function begin(editors: Editor[]): Attempt {
@@ -313,9 +328,8 @@ function createGuard(router: EditorRouter) {
         // caller. Replaying a cancelled POST would detach its result.
         const owner = formOwner
         if (!owner || owner.id !== visit.headers['X-Flint-Form-Id']) return false
-        if (!editors.some(editor => editor !== owner.editor)) return
-        owner.editor.options.onFormBlocked?.()
-        return false
+        if (!allowsForm(owner.editor, editors)) return false
+        return
       }
       if (!editors.length) return
       const attempt = begin(editors)

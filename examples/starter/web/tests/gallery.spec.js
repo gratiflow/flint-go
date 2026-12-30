@@ -102,6 +102,32 @@ test.describe('P3.2 Ordered Media Gallery', () => {
     await expect(reloadedCards.nth(0)).toHaveAttribute('data-cover', 'true');
     await expect(reloadedCards.nth(1)).toContainText('detail.png');
 
+    // A native parent save cannot carry gallery edits made while its PATCH is in flight.
+    const pending = Promise.withResolvers();
+    await page.route('**/panel/gallery-products/1', async route => {
+      await pending.promise;
+      await route.continue();
+    }, { times: 1 });
+    await name.fill('Updated product');
+    const saving = page.waitForRequest(request => request.method() === 'PATCH' &&
+      new URL(request.url()).pathname === '/panel/gallery-products/1');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await saving;
+    try {
+      await expect(editor.locator('[data-gallery-add]')).toBeDisabled();
+      await expect(editor.locator('[data-gallery-earlier]').last()).toBeDisabled();
+      await expect(editor.locator('[data-gallery-remove]').first()).toBeDisabled();
+      await expect(reloadedCards.first()).toHaveAttribute('draggable', 'false');
+      await reloadedCards.first().dispatchEvent('dragstart');
+      await reloadedCards.last().dispatchEvent('drop');
+      await expect(reloadedCards.first()).toContainText('side.png');
+      await expect(editor.getByRole('button', { name: 'Discard changes' })).toHaveCount(0);
+    } finally {
+      pending.resolve();
+    }
+    await expect(page).toHaveURL(/\/panel\/gallery-products(?:\?.*)?$/);
+    await expect(page.getByText('Updated product', { exact: true }).first()).toBeVisible();
+
     // 2. Independent second model (gallery-articles): no cover column & MaxItems=2.
     await page.goto('/panel/gallery-articles/1/edit');
     const articleEditor = page.locator('[data-gallery-editor="assets"]');
