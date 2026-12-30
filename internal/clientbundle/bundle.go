@@ -40,6 +40,7 @@ type Manifest struct {
 	RowClick              bool            `json:"rowClick,omitempty"`
 	CollectionActions     bool            `json:"collectionActions,omitempty"`
 	CollectionActionPlans bool            `json:"collectionActionPlans,omitempty"`
+	ActionFormState       bool            `json:"actionFormState,omitempty"`
 	DashboardTables       bool            `json:"dashboardTables,omitempty"`
 	MediaPreview          bool            `json:"mediaPreview,omitempty"`
 	LogoutChoice          bool            `json:"logoutChoice,omitempty"`
@@ -92,6 +93,7 @@ func Dev(client panelweb.Client) Bundle {
 			RowClick:              true,
 			CollectionActions:     true,
 			CollectionActionPlans: true,
+			ActionFormState:       true,
 			DashboardTables:       true,
 			MediaPreview:          true,
 			LogoutChoice:          true,
@@ -304,6 +306,11 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 	if b.DevHMR {
 		return nil
 	}
+	for _, comp := range definition.ActionComponents {
+		if !slices.Contains(b.Components, comp) {
+			return missingRegistration("flint: resource "+definition.Key+" action form", "component", comp, "fields")
+		}
+	}
 	if err := b.CheckCapabilities(definition); err != nil {
 		return err
 	}
@@ -327,6 +334,10 @@ func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 	if !b.RowClick && definition.Presentation != nil && definition.Presentation.RowClick != resource.RowClickOff {
 		return fmt.Errorf("flint: resource %s requires row click navigation/drawer (rowClick). Rebuild the client with the bundled SDK",
 			definition.Key)
+	}
+	if !b.ActionFormState && definition.HasActionFormState {
+		return fmt.Errorf("flint: resource %s requires action form resolution (actionFormState). "+
+			"Rebuild the client with the bundled SDK", definition.Key)
 	}
 	if !b.CollectionActionPlans && definition.HasCollectionPlans {
 		return fmt.Errorf("flint: resource %s requires collection action plans (collectionActionPlans). "+

@@ -55,6 +55,79 @@ tasks.Actions = []flint.RecordAction[Task]{
 приложение. Обычные `Update` и `Delete` запрещайте отдельно. С командами
 можно совместить [свой обработчик сохранения панели](routing.md).
 
+### Предзаполнение формы действия и зависимый выбор
+
+Параметр, который нужен только действию, можно объявить прямо в форме,
+например через `fields.Text`. Для повторного использования доступного на чтение
+поля того же ресурса передайте его в `fields.ForAction`.
+В [примере назначения сотрудника](../../testdata/first-login/sdk/assignments.go)
+`department` — список отделов из ресурса. Обязательной становится только
+копия поля. Политику, расчёт вариантов и сохранение задаёт приложение.
+
+```go
+assign := flint.FormAction[Assignment, AssignmentInput]("assign", "Назначить сотрудника").
+    Authorize(canAssign).
+    Fields(
+        fields.ForAction(department, fields.Required()),
+        fields.DynamicSelect("employee", "Сотрудник", fields.Required()),
+    ).
+    ResolveForm(flint.ActionFormResolver[Assignment, AssignmentInput]{
+        Dependencies: []string{"department"}, ChoiceFields: []string{"employee"},
+        Resolve: func(_ context.Context, in flint.ActionFormInput[Assignment, AssignmentInput]) (flint.ActionFormState, error) {
+            return assignmentState(in), nil
+        },
+    }).
+    Writes("department", "employee").Handle(saveAssignment)
+```
+
+`ForAction` копирует поддерживаемые настройки ввода. Привязка к модели,
+начальные значения, правила CRUD и права остаются у ресурса. Если оператору
+запрещено читать исходное поле записи, Flint запрещает действие. Для связей,
+загрузок, паролей и специализированных редакторов объявляйте отдельные
+параметры. `ForAction` и `ResolveForm` работают независимо в формах
+`FormAction` и `FormEffectAction` для одной записи. Оба несовместимы с `AllowBulk`.
+
+Выберите один способ расчёта без записи данных. Типизированная функция
+`Resolve` работает и вне HTTP. Для обычного `web.Handler` Laravel Go замените
+`Resolve` на `Handler: assignmentForm`. В этом случае даже для выполнения
+действия нужен веб-запрос. Flint убирает его тело, поэтому типизированные
+параметры берите из контекста запроса.
+
+```go
+func assignmentForm(r *web.Request) *web.Response {
+    in, ok := flint.ActionFormInputFrom[Assignment, AssignmentInput](r)
+    if !ok {
+        return web.Abort(http.StatusBadRequest)
+    }
+    return web.JSON(assignmentState(in))
+}
+```
+
+- При открытии заполните нетронутые поля из `in.Record` через
+  `ActionFormState.Values`. В `in.Input` попадают только зависимости и поля
+  выбора. `in.Values` позволяет отличить отсутствующий ключ от `null` и нулевого
+  значения. Файлы и пароли исключены. Возвращайте только доступные оператору данные.
+  При повторном открытии после конфликта рассчитывайте варианты по черновику.
+  Берите значение из записи только для отсутствующего в черновике ключа.
+- При изменении поля из `Dependencies` Flint повторяет расчёт. При смене отдела
+  (`in.Changed == "department"`) верните `Clear: []string{"employee"}`, чтобы
+  сбросить прежний выбор. В `Errors` передавайте сообщения по ключу поля или
+  `_form`. После открытия формы клиент игнорирует новые начальные значения.
+- **При каждом вызове**, включая отправку, возвращайте в `Choices` полный
+  разрешённый список для каждого ключа из `ChoiceFields`. Допускается до 250
+  уникальных вариантов на поле. Для пустого списка верните пустой срез.
+  У недоступного варианта можно указать причину в `Reason`. Для поиска
+  с частичной выдачей используйте `ChoiceLoader` в отдельном поле.
+- Перед `Handle` или `Effect` Flint заново проверяет права, ревизию записи
+  и доступность действия, затем повторяет расчёт с `Submitting: true`.
+  Ошибки и недоступные варианты блокируют выполнение. Все изменения данных
+  и побочные эффекты оставляйте в конечном обработчике.
+
+Штатные диалоги React и Vue поддерживают этот сценарий. Для `ResolveForm`
+в манифесте клиента нужен признак `actionFormState`. Старый собственный клиент
+потребуется пересобрать с подходящим SDK, иначе панель не запустится.
+Для существующих форм без `ResolveForm` этот признак не требуется.
+
 ### Пример отправки квитанции
 
 ```go

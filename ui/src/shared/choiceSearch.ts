@@ -88,6 +88,7 @@ function selectedIDs(value?: ChoiceValue) {
 export function remoteChoices(data: unknown): FieldChoice[] {
   if (!Array.isArray(data) || !data.every(item => item && typeof item.value === 'string' &&
     typeof item.label === 'string' && (item.disabled == null || typeof item.disabled === 'boolean') &&
+    (item.reason == null || typeof item.reason === 'string') &&
     (item.labels == null || (typeof item.labels === 'object' && Object.values(item.labels).every(label => typeof label === 'string'))))) {
     throw new Error('Invalid choice response')
   }

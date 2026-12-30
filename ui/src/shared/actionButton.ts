@@ -1,9 +1,10 @@
+import { createActionFormState } from './actionFormState.ts'
 import type { ActionEffect, EditorValue, FailureDetails, ListRecord, Localized, RecordAction } from './contracts.ts'
 import { notifyServer, readNotification } from './feedback.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
 import {
-  actionError, actionPayload, applyActionEffect, changeActionValue, confirmWithHost, invalidActionDraft, newActionDraft, recordActionControls,
+  actionError, actionFormBlocked, actionPayload, applyActionEffect, confirmWithHost, invalidActionDraft, newActionDraft, recordActionControls,
   reviewActionDraft, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { rejectionNotice } from './request.ts'
@@ -113,8 +114,23 @@ export function createActionButton() {
     publish()
   }
 
+  const formState = createActionFormState(
+    () => state.draft,
+    draft => update({ busy: false, draft }),
+    ({ status, headers }) => update({
+      busy: false, retry: { reason: status === 409 ? 'conflict' : 'denied' },
+      message: status === 409 ? 'Refresh the list before continuing.' : rejectionNotice(status, headers)?.message,
+    }),
+  )
+
+  function sync(props: ActionTarget) {
+    if (state.busy || !state.draft?.resolution) return
+    formState.sync(props.action?.collectionUrl === owner?.collectionUrl
+      ? actionButtonView(props, currentLocale.getState().language)?.control : undefined)
+  }
+
   function cancel() {
-    if (!state.busy && !state.retry) update({ busy: false })
+    if (!state.busy && !state.retry) formState.open()
   }
 
   async function begin(props: RecordActionButtonProps, trigger: HTMLElement) {
@@ -124,7 +140,7 @@ export function createActionButton() {
     owner = { key: control.action.key, collectionUrl: props.action.collectionUrl, href: window.location.href }
     const draft = newActionDraft(control, trigger)
     const approval = confirmWithHost(control, currentLocale.getState().language, trigger)
-    if (!approval) return update({ busy: false, draft })
+    if (!approval) return formState.open(draft)
     update({ busy: true })
     const approved = await approval
     update({ busy: false })
@@ -132,7 +148,7 @@ export function createActionButton() {
   }
 
   function change(key: string, value: EditorValue) {
-    if (state.draft && !state.busy) update({ busy: false, draft: changeActionValue(state.draft, key, value) })
+    if (state.draft && !state.busy) formState.change(state.draft, key, value)
   }
 
   async function reload(props: RecordActionButtonProps, task: Reload, signal: AbortSignal) {
@@ -152,7 +168,7 @@ export function createActionButton() {
         if (view?.stale) throw new Error('The refreshed records changed again')
         const draft = reviewActionDraft(previous, view?.control)
         if (draft) {
-          update({ busy: false, draft })
+          formState.open(draft)
           return
         }
       }
@@ -172,8 +188,9 @@ export function createActionButton() {
   }
 
   async function submit(props: RecordActionButtonProps, approved?: ActionDraft) {
+    sync(props)
     const draft = approved ?? state.draft
-    if (!draft || !draft.control.records.length || draft.control.disabled || state.busy || !owner) return
+    if (!draft || actionFormBlocked(draft) || !draft.control.records.length || draft.control.disabled || state.busy || !owner) return
     const source = props.action
     if (window.location.href !== owner.href || source?.action.key !== owner.key ||
         source.collectionUrl !== owner.collectionUrl || overlaps(owner.collectionUrl, draft.control, pendingWritesSnapshot()) ||
@@ -233,7 +250,7 @@ export function createActionButton() {
   }
 
   return {
-    begin, cancel, change, submit: (props: RecordActionButtonProps) => submit(props), refresh,
+    begin, cancel, change, submit: (props: RecordActionButtonProps) => submit(props), refresh, sync,
     getState: () => snapshot,
     subscribe(fn: () => void) {
       listeners.add(fn)
@@ -243,6 +260,7 @@ export function createActionButton() {
         listeners.delete(fn)
         unsubscribePending()
         if (!listeners.size) {
+          formState.abort()
           active?.abort()
           release()
         }

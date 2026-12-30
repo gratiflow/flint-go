@@ -176,7 +176,8 @@ func (e endpoint) executeAction(r *web.Request) (result, error) {
 		return result{}, resource.ErrForbidden
 	}
 	out, err := exec.ExecuteAction(r.Context(), laravelmodel.ActionRequest{
-		Key: e.ext.Key, Bulk: bulk, Confirmed: in.Confirmed, Records: in.Records, Raw: in.Values, APIFields: e.ext.AccessFields(),
+		Request: r, Key: e.ext.Key, Bulk: bulk, Confirmed: in.Confirmed, Records: in.Records,
+		Raw: in.Values, APIFields: e.ext.AccessFields(),
 	})
 	if err != nil {
 		return result{}, err

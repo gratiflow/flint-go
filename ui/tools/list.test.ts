@@ -1000,3 +1000,50 @@ test('a POST deletion reports a confirmed write when the list cannot refresh', a
   await actions.remove(props, { ...row, deleteMethod: 'POST' })
   assert.equal(actions.getState().message, 'Record deleted. Could not refresh the list.')
 })
+
+const reactiveReview = {
+  ...review, bulkUrl: undefined,
+  form: { ...review.form!, resolveUrl: '/admin/categories/action-forms/review', dependencies: ['notify'] },
+}
+const reactivePage = { ...reviewPage, recordActions: [reactiveReview] }
+
+test('list and detail forms recalculate without blocking cancellation, only the latest draft can submit', async t => {
+  const routes: string[] = []
+  const requests = mockBrowser(t, 200, { values: { note: 'Default' }, location: props.resource.url }, routes)
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reactivePage.recordActions, reviewable, 'en')
+  await actions.beginAction(reactivePage, control)
+  assert.equal(actions.getState().busy, false)
+  assert.equal(actions.getState().actionForm?.resolution?.pending, true)
+  actions.cancelAction()
+  await actions.beginAction(reactivePage, control)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(actions.getState().actionForm?.values.note, 'Default')
+  actions.changeActionField('note', 'Manual')
+  actions.changeActionField('notify', true)
+  await actions.submitAction(reactivePage)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests.length, 3)
+  assert.deepEqual(requests[2], { id: '41', revision: '3', changed: 'notify', values: { notify: true } })
+  await actions.submitAction(reactivePage)
+  assert.deepEqual(requests[3], { revision: '3', values: { reason: 'custom', notify: true, note: 'Manual' } })
+  assert.deepEqual(routes, [...Array(3).fill('POST https://app.test' + reactiveReview.form.resolveUrl), 'POST ' + grant.url])
+  assert.equal(actions.getState().actionForm, undefined)
+})
+
+test('a replaced list row retires its resolver before submit, a rejected read requires refresh', async t => {
+  const requests = mockBrowser(t, 403, { values: { note: 'Protected' } })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reactivePage.recordActions, reviewable, 'en')
+  await actions.beginAction(reactivePage, control)
+  actions.syncAction({ ...reactivePage, rows: [{ ...reviewable, revision: '4' }] })
+  assert.equal(actions.getState().actionForm, undefined)
+  await actions.beginAction(reactivePage, control)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(actions.getState().actionForm, undefined)
+  assert.equal(actions.getState().needsRefresh, true)
+  await actions.beginAction(reactivePage, control)
+  assert.equal(requests.length, 2)
+})

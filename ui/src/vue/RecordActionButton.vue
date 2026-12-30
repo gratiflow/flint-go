@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, shallowRef } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
 import { actionButtonView, createActionButton, type RecordActionButtonProps } from '../shared/actionButton.ts'
 import ActionDialog from './ActionDialog.vue'
@@ -13,6 +13,7 @@ const state = shallowRef(actions.getState())
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const view = computed(() => actionButtonView(props, locale.value.language, state.value.pending))
 const control = computed(() => view.value?.control)
+watch(view, () => actions.sync(props))
 </script>
 
 <template>

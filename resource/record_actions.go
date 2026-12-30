@@ -42,6 +42,11 @@ type RecordActionInfo struct {
 // ActionForm describes the input shared by every selected record. Neither
 // model bindings nor the action's output columns are client input.
 type ActionForm struct {
+	HasResolver  bool     `json:"-"`
+	ResolveURL   string   `json:"resolveUrl,omitempty"`
+	Dependencies []string `json:"dependencies,omitempty"`
+	ChoiceFields []string `json:"choiceFields,omitempty"`
+
 	AuthorizeTargets bool                      `json:"authorizeTargets,omitempty"`
 	Fields           []Field                   `json:"fields"`
 	Rules            map[string]FieldRules     `json:"rules,omitempty"`

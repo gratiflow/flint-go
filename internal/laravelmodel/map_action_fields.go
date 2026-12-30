@@ -25,6 +25,9 @@ func CompileMapActionFields(fields []resource.Field, collection bool) (MapAction
 	m := MapActionFields{fields: make([]binding, len(fields)), collection: collection}
 	seen := make(map[string]bool, len(fields))
 	for i, f := range fields {
+		if f.ActionSource != "" {
+			return MapActionFields{}, fmt.Errorf("input %q: field reuse requires a record action", f.Key)
+		}
 		if !identifier.Field.MatchString(f.Key) || seen[f.Key] {
 			return MapActionFields{}, fmt.Errorf("invalid or duplicate input %q", f.Key)
 		}

@@ -36,7 +36,9 @@ func (d *desk) document(r *web.Request) map[string]any {
 }
 
 func (d *desk) panel(cfg flint.Config, modules []flint.Module) *flint.Panel {
+	mode := "host"
 	if os.Getenv("DESK_INDEPENDENT") == "1" {
+		mode = "independent"
 		cfg.LoginURL, cfg.Authorize = "", nil
 		modules = flint.Shell(adminauth.Module())
 	}
@@ -65,7 +67,8 @@ func (d *desk) panel(cfg flint.Config, modules []flint.Module) *flint.Panel {
 			{Method: http.MethodGet, Path: "/desk/file", Handler: d.download},
 		},
 	})
-	return flint.New(cfg, append(modules, page)...)
+	station := string(cfg.Client) + ":" + cfg.BasePath + ":" + mode
+	return flint.New(cfg, append(modules, page, flint.CRUD(assignments(station)))...)
 }
 
 func (d *desk) routes(router *routing.Router, panel *flint.Panel) {

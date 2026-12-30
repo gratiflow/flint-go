@@ -1,13 +1,14 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
+import { createActionFormState } from './actionFormState.ts'
 import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, ResourcePresentation, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import {
-  actionCatalog, actionError, actionPayload, applyActionEffect, changeActionValue, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
+  actionCatalog, actionError, actionFormBlocked, actionPayload, applyActionEffect, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { batchCounts } from './gridControls.ts'
@@ -468,15 +469,18 @@ export function recordChanges(resource: Resource, conflict: ListState['conflict'
     !Object.is(before.values[key], current.values[key]))
 }
 
-function reviewListAction(draft: ActionDraft, page?: ListProps) {
+function currentListAction(draft: ActionDraft, page?: ListProps) {
   if (!page) return
   const { action, row, records } = draft.control
   const catalog = actionCatalog(page).filter(entry => entry.key === action.key)
   const target = row ? viewedRecord(page, row.id) : records.map(({ id }) =>
     viewedRecord(page, id) ?? { id, values: {} })
   if (!target) return
-  const [control] = recordActionControls(catalog, target, currentLocale.getState().language)
-  return reviewActionDraft(draft, control)
+  return recordActionControls(catalog, target, currentLocale.getState().language)[0]
+}
+
+function reviewListAction(draft: ActionDraft, page?: ListProps) {
+  return reviewActionDraft(draft, currentListAction(draft, page))
 }
 
 export interface ListActionsOptions {
@@ -494,6 +498,20 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     for (const listener of listeners) listener()
   }
 
+  const formState = createActionFormState(
+    () => state.actionForm,
+    actionForm => update({ actionForm }),
+    ({ status, headers }) => {
+      const notice = status === 409 ? feedbackMessage('Refresh the list before continuing.') : rejectionNotice(status, headers)
+      update({ actionForm: undefined, needsRefresh: true, error: true, message: notice?.message ?? 'Refresh the list before continuing.' })
+      notifyServer(notice)
+    },
+  )
+
+  function syncAction(props: ListProps) {
+    if (!state.busy && state.actionForm?.resolution) formState.sync(currentListAction(state.actionForm, props))
+  }
+
   async function refresh(props: ListProps, explicit = true) {
     if (state.busy) return
     update({ busy: true, error: false, message: '', conflict: undefined })
@@ -503,7 +521,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     if (!listeners.size || result.status === 'failed' && window.location.href !== source) return
     if (result.status === 'loaded') {
       if (awaitingReview) {
-        update({ actionForm: reviewListAction(awaitingReview, result.page) })
+        formState.open(reviewListAction(awaitingReview, result.page))
         awaitingReview = undefined
       }
       notifyServer(result.notification)
@@ -617,7 +635,8 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     if (confirming || state.actionForm || state.busy || state.needsRefresh || (!control.records.length && !control.collection) || control.disabled) return
     const approval = confirmWithHost(control, currentLocale.getState().language, trigger)
     if (!approval && (control.action.form || control.confirm)) {
-      update({ actionForm: newActionDraft(control, trigger), message: '', conflict: undefined })
+      if (state.message || state.conflict) update({ message: '', conflict: undefined })
+      formState.open(newActionDraft(control, trigger))
       return
     }
     const source = window.location.href
@@ -633,16 +652,19 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   function changeActionField(key: string, value: EditorValue) {
     const draft = state.actionForm
     if (!draft || state.busy) return
-    update({ actionForm: changeActionValue(draft, key, value) })
+    formState.change(draft, key, value)
   }
 
   function cancelAction() {
-    if (!state.busy) update({ actionForm: undefined })
+    if (!state.busy) formState.open()
   }
 
   function submitAction(props: ListProps) {
+    syncAction(props)
     const draft = state.actionForm
-    if ((draft?.control.records.length || draft?.control.collection) && !draft.control.disabled) return executeAction(props, draft.control, draft)
+    if ((draft?.control.records.length || draft?.control.collection) && !draft.control.disabled && !actionFormBlocked(draft)) {
+      return executeAction(props, draft.control, draft)
+    }
   }
 
   function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {
@@ -772,7 +794,10 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       update({ error: true, message: unknownDelete, needsRefresh: true })
       notifyServer(notice)
     } finally {
-      update({ busy: false, ...(draft && { actionForm: nextForm }) })
+      if (nextForm?.control.action.form?.resolveUrl && !nextForm.resolution && listeners.size) {
+        formState.open(nextForm)
+        update({ busy: false })
+      } else update({ busy: false, ...(draft && { actionForm: nextForm }) })
     }
   }
 
@@ -780,7 +805,10 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     getState: () => state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      return () => {
+        listeners.delete(listener)
+        if (!listeners.size) formState.abort()
+      }
     },
     refresh, refreshAfterCollection,
     confirmRemove,
@@ -788,6 +816,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     confirmForceDeleteSelected,
     runAction,
     beginAction,
+    syncAction,
     changeActionField,
     cancelAction,
     submitAction,

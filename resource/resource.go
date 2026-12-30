@@ -228,6 +228,9 @@ type MorphTargetOption struct {
 
 // Field declares a public form, list, or filter field. Column defaults to Key.
 type Field struct {
+	// ActionSource identifies the resource field reused by fields.ForAction.
+	// It is used for server-side validation and access checks only.
+	ActionSource     string            `json:"-"`
 	Translation      *Translation      `json:"-"`
 	TranslationInput *TranslationInput `json:"translationInput,omitempty"`
 	Placeholder      string            `json:"placeholder,omitempty"`
@@ -441,6 +444,8 @@ type Descriptor struct {
 	BulkForceDelete      bool              `json:"-"`
 	HasCollectionActions bool              `json:"-"`
 	HasCollectionPlans   bool              `json:"-"`
+	ActionComponents     []string          `json:"-"`
+	HasActionFormState   bool              `json:"-"`
 	BatchEdit            []string          `json:"batchEdit,omitempty"`
 	CompactActions       bool              `json:"compactActions,omitempty"`
 	OverflowActions      *[]RowAction      `json:"overflowActions,omitempty"`

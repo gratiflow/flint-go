@@ -1,6 +1,6 @@
-import type { ActionEffect, CollectionAction, EditorValue, Field, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
+import type { ActionEffect, CollectionAction, EditorValue, Field, FieldChoice, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
 import { confirmAction, hasConfirmationOverride, notify } from './feedback.ts'
-import { applyRules, fieldEntry } from './formRules.ts'
+import { applyRules, fieldEntry, type FormField } from './formRules.ts'
 import { icons, type IconName } from './icons.ts'
 import { localized, localizedError, translate, type Language, type Parameters } from './locale.ts'
 
@@ -129,6 +129,30 @@ export interface ActionDraft extends ActionValidation {
   validation: number
   previousCount?: number
   message?: string
+  resolution?: {
+    pending?: boolean
+    retry?: () => void
+    choices?: Record<string, FieldChoice[]>
+    errors?: Record<string, string>
+  }
+}
+
+// Local choice validity follows the current field rules. Resolver errors remain authoritative.
+function actionChoiceError(draft: ActionDraft, { key, inactive }: FormField) {
+  const options = fieldEntry(draft.resolution?.choices, key)
+  if (!options || inactive || draft.resolution?.pending) return
+  const value = fieldEntry(draft.values, key)
+  const ids = Array.isArray(value) ? value : [value]
+  if (ids.some(id => id != null && id !== '' && !options.some(item => item.value === id && !item.disabled))) {
+    return 'Select an available option.'
+  }
+}
+
+export function actionFormBlocked(draft: ActionDraft) {
+  const { resolution } = draft
+  if (!resolution) return false
+  return !!(resolution.pending || resolution.retry || Object.keys(resolution.errors ?? {}).length ||
+    actionFormFields(draft).some(field => actionChoiceError(draft, field)))
 }
 
 export function newActionDraft(control: ActionControl, trigger?: HTMLElement): ActionDraft {
@@ -185,7 +209,7 @@ export function actionSummary(draft: ActionDraft) {
   }
 }
 
-function fields({ control, values }: ActionDraft) {
+export function actionFormFields({ control, values }: ActionDraft) {
   const form = control.action.form
   if (!form) return []
   return form.fields.map(field => applyRules(form.fields, field, values, 'create', fieldEntry(form.rules, field.key)))
@@ -199,7 +223,7 @@ function validationMessage(validation: ActionValidation, language: Language, key
 // outside this action's form. Surface it in the summary instead of losing it.
 export function actionError(validation: ActionValidation, language: Language, draft?: ActionDraft) {
   const errors = Object.entries(validation.errors ?? {}).filter(([, message]) => typeof message === 'string' && message.trim())
-  const visible = draft && fields(draft).filter(field => !field.concealed)
+  const visible = draft && actionFormFields(draft).filter(field => !field.concealed)
   const error = errors.find(([key]) => key === '_form')
     ?? errors.find(([key]) => !visible?.some(field => field.key === key))
   if (!error) return
@@ -220,17 +244,27 @@ export function actionChoiceSource(draft: ActionDraft, key: string): string | un
 }
 
 export function actionFields(draft: ActionDraft, language: Language) {
-  return fields(draft).filter(field => !field.concealed).map(field => {
+  const form = draft.control.action.form
+  return actionFormFields(draft).filter(field => !field.concealed).map(field => {
     const key = field.key
-    const error = fieldEntry(draft.errors, key)
+    const value = fieldEntry(draft.values, key)
+    const dynamic = draft.resolution && form?.choiceFields?.includes(key)
+    const options = dynamic ? fieldEntry(draft.resolution?.choices, key) ?? [] : fieldEntry(form?.choices, key)
+    const choices = options?.map(choice => ({ ...choice, label: localized(language, choice.label, choice.labels) }))
+    if (dynamic && choices) {
+      // An omitted ID may have become private. Never reuse a previous label from the picker cache.
+      for (const id of Array.isArray(value) ? value : [value]) {
+        if (typeof id === 'string' && id && !choices.some(item => item.value === id)) {
+          choices.push({ value: id, label: translate(language, 'Unavailable'), disabled: true })
+        }
+      }
+    }
+    const error = fieldEntry(draft.resolution?.errors, key) ?? actionChoiceError(draft, field)
+    const submitted = fieldEntry(draft.errors, key)
     return {
-      field,
-      value: fieldEntry(draft.values, key),
-      choices: fieldEntry(draft.control.action.form?.choices, key)?.map(choice => ({
-        ...choice, label: localized(language, choice.label, choice.labels),
-      })),
-      searchUrl: actionChoiceSource(draft, key),
-      error: error && validationMessage(draft, language, key, error),
+      field, value, choices,
+      searchUrl: dynamic ? undefined : actionChoiceSource(draft, key),
+      error: error ? translate(language, error) : submitted && validationMessage(draft, language, key, submitted),
     }
   })
 }
@@ -309,7 +343,7 @@ export function applyActionEffect(
 }
 
 export function actionPayload(control: ActionControl, draft?: ActionDraft) {
-  const values = draft && control.action.form && Object.fromEntries(fields(draft)
+  const values = draft && control.action.form && Object.fromEntries(actionFormFields(draft)
     .filter(field => !field.inactive && Object.hasOwn(draft.values, field.key))
     .map(({ key }) => [key, draft.values[key]]))
   return {

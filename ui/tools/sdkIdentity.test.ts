@@ -118,6 +118,7 @@ for (const client of ['react', 'vue'] as const) {
     const { packageJSON } = sdkPackage(ui, client)
     assert.deepEqual(sdk.flint, packageJSON.flint)
     assert.equal(sdk.flint.collectionActionPlans, true)
+    assert.equal(sdk.flint.actionFormState, true)
 
     const embedded = JSON.parse(readFileSync(join(ui, 'dist', client, 'flint-manifest.json'), 'utf8'))
     const { flintBuild } = await import(pathToFileURL(join(pkgDir, 'build.mjs')).href)

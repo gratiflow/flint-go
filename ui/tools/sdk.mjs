@@ -103,6 +103,7 @@ export function sdkPackage(root, client) {
       rowClick: true,
       collectionActions: true,
       collectionActionPlans: true,
+      actionFormState: true,
       dashboardTables: true,
       mediaPreview: true,
       logoutChoice: true,

@@ -201,6 +201,11 @@ func snapshotResources(
 			}
 		}
 		customComponents, checkers := snapshotFieldDiagnostics(def.Fields, seenCheckers)
+		for _, comp := range def.ActionComponents {
+			if !slices.Contains(customComponents, comp) {
+				customComponents = append(customComponents, comp)
+			}
+		}
 		snap.uploadCheckers = append(snap.uploadCheckers, checkers...)
 		snap.resources = append(snap.resources, DoctorResource{
 			Key:              def.Key,
@@ -252,6 +257,7 @@ func clientMetadata(m clientbundle.Manifest) ClientMetadata {
 		"independentApiTokens": m.IndependentAPITokens,
 		"actionEffects":        m.ActionEffects, "collectionActions": m.CollectionActions, "dashboardTables": m.DashboardTables,
 		"collectionActionPlans": m.CollectionActionPlans,
+		"actionFormState":       m.ActionFormState,
 		"fullPageView":          m.FullPageView, "galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor,
 		"independentSections": m.IndependentSections, "jsonObjectField": m.JSONObjectField, "lazyDetail": m.LazyDetail,
 		"logoutChoice": m.LogoutChoice, "mediaPreview": m.MediaPreview, "morphToSelect": m.MorphToSelect,

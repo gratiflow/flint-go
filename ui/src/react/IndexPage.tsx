@@ -76,6 +76,7 @@ export function IndexPage(props: ListProps) {
   useEffect(() => { grid.sync(props) }, [grid, props])
   useLayoutEffect(() => () => grid.dispose(), [grid])
   const [actions] = useState(() => createListActions(router))
+  useLayoutEffect(() => actions.syncAction(props), [actions, props])
   const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
   const [editingCells, setEditingCells] = useState(0)
   const trackEditor = useCallback(() => {

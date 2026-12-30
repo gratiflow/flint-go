@@ -88,6 +88,9 @@ func (b binding) validateChoice(value reflect.Value) fieldProblem {
 	if b.field.Required && len(wrapped.V) == 0 {
 		return requiredFieldProblem()
 	}
+	if problem := itemCountProblem(len(wrapped.V), b.field.MinItems, b.field.MaxItems); problem.code != "" {
+		return problem
+	}
 	if len(wrapped.V) > len(b.choices) {
 		return invalidChoice()
 	}

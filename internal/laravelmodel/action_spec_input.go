@@ -35,6 +35,7 @@ func compileActionInput(
 	fields []resource.Field,
 	rules map[string]resource.FieldRules,
 	choiceLoaders map[string]func(context.Context, string) ([]resource.Choice, error),
+	resolved ...string,
 ) (*actionInputForm, []string, error) {
 	if !withForm {
 		if len(fields) != 0 || len(rules) != 0 || len(choiceLoaders) != 0 {
@@ -50,7 +51,7 @@ func compileActionInput(
 		return nil, nil, err
 	}
 	controls := slices.Clone(fields)
-	dynamicKeys, err := prepareActionControls(controls, choiceLoaders)
+	dynamicKeys, err := prepareActionControls(controls, choiceLoaders, resolved...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -77,11 +78,17 @@ func compileActionInput(
 func prepareActionControls(
 	controls []resource.Field,
 	choiceLoaders map[string]func(context.Context, string) ([]resource.Choice, error),
+	resolved ...string,
 ) ([]string, error) {
 	var dynamicKeys []string
 	for i, f := range controls {
 		loader := choiceLoaders[f.Key]
-		if !actionControlFor(f, loader != nil) || f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
+		control := f
+		// Form inputs can use a registered editor. Keep the restrictions on
+		// model writes and map-based commands independent of this form.
+		control.Component = ""
+		if !actionControlFor(control, loader != nil || slices.Contains(resolved, f.Key)) ||
+			f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
 			f.ToggleFilter.Key != "" || len(f.Badges) != 0 || f.ListText != nil || f.Currency != "" {
 			return nil, fmt.Errorf("unsupported action input %q", f.Key)
 		}
@@ -329,6 +336,8 @@ func (a boundAction[T]) publicInfo() resource.RecordActionInfo {
 	}
 	form.Rules = copyActionRules(form.Rules)
 	form.ChoiceSearch = slices.Clone(form.ChoiceSearch)
+	form.Dependencies = slices.Clone(form.Dependencies)
+	form.ChoiceFields = slices.Clone(form.ChoiceFields)
 	form.InitialValues = maps.Clone(form.InitialValues)
 	for key, value := range form.InitialValues {
 		form.InitialValues[key] = cloneInitialValue(value)

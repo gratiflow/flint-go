@@ -469,6 +469,9 @@ export interface RecordAction {
     authorizeTargets?: boolean
     choiceSearch?: string[]
     choicesUrl?: string
+    resolveUrl?: string
+    dependencies?: string[]
+    choiceFields?: string[]
   }
 }
 
@@ -588,6 +591,7 @@ export interface FieldChoice {
   label: string
   labels?: Localized
   disabled?: boolean
+  reason?: string
 }
 
 export interface TusLive {

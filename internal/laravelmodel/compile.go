@@ -916,6 +916,7 @@ func (s *store[T]) Definition() resource.Descriptor {
 func cloneDescriptor(descriptor resource.Descriptor) resource.Descriptor {
 	descriptor.Presentation = clonePresentation(descriptor.Presentation)
 	descriptor.Titles = maps.Clone(descriptor.Titles)
+	descriptor.ActionComponents = slices.Clone(descriptor.ActionComponents)
 	descriptor.Fields = slices.Clone(descriptor.Fields)
 	for i := range descriptor.Fields {
 		descriptor.Fields[i].Slug = cloneSlug(descriptor.Fields[i].Slug)
