@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.3` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.7.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
@@ -18,13 +18,31 @@ backup before modifying dependencies.
 | Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
 | RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Previous RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
-| Current RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+| RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Previous RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+| Current RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
+
+## Upgrading from RC.3
+
+Existing `Run` actions keep working. No new database migrations are required.
+To enable [record selection and confirmation plans](actions-and-data.md#select-records-and-calculate-the-effect-of-a-command),
+install the RC.4 prebuilt clients or rebuild your custom client with SDK
+`1.0.0-rc.4` and the `collectionActionPlans` capability.
+
+With `Selection`, declare `SelectionSource` if you replace the list handler
+or combine `ListScope` with `AllAccessibleRows`. Use `flint.ResourceSelection()`
+only when the standard resource rules match your needs. In `AllAccessibleRows`
+mode the standard source ignores both `DefaultFilters` and `ListScope`. Keep
+mandatory restrictions in `Scope` and access policies.
+
+When using `Plan`, check `PlanVersion` in the same transaction as the write
+in `Apply`. Enable `Idempotent` only if your application deduplicates requests
+by ID.
 
 ## Upgrading from RC.2
 
 Laravel Go stays at `v0.7.0`. Update the prebuilt clients or rebuild your
-custom client with SDK `1.0.0-rc.3` before using [custom CRUD routes](routing.md).
+custom client with SDK `1.0.0-rc.4` before using [custom CRUD routes](routing.md).
 Existing resources keep their default routes and action permissions unless
 you override them.
 
@@ -251,11 +269,11 @@ the full command list and breaking-change migration notes.
 1. Install Laravel Go and both Flint modules together.
    ```sh
    go get go.laravel.com@v0.7.0
-   go get github.com/gratiflow/flint-go@v1.0.0-rc.3
-   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
+   go get github.com/gratiflow/flint-go@v1.0.0-rc.4
+   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.4
    ```
 2. Update the [optional adapters](integrations.md#install-matching-versions)
-   your application uses to `v0.1.0-rc.3`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   your application uses to `v0.1.0-rc.4`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
    migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -294,12 +312,12 @@ from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.3`.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.4`.
 If you import a components package
 directly, pin it to the same version.
 
@@ -324,6 +342,13 @@ rehearsal from a candidate tag accepts sources starting at `v1.0.0-rc.3`.
 The source commit must be an ancestor of a newer candidate of the same series
 or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
 or verify publication.
+
+To rehearse the RC.3 to RC.4 upgrade, fetch both tags and run this command from the Flint repository root.
+
+```sh
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.4 \
+  FLINT_CANDIDATE_RC=4 FLINT_SDK_VERSION=1.0.0-rc.4 make test-upgrade-matrix
+```
 
 ## Verify before switching traffic
 
