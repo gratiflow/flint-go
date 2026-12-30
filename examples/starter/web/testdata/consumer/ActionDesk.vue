@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@gratiflow/flint-vue'
+import { Button, Checkbox, CollectionActionButton, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-vue'
 import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 
-type Desk = DeskData<ActionDescriptor>
+type Desk = DeskData<ActionDescriptor, CollectionAction>
 
 const props = defineProps<{ title: string, data: Desk, locale?: string, tickets: boolean }>()
 const desk = shallowRef(props.data)
@@ -31,6 +31,10 @@ async function refreshPage(reason: string) {
   selected.value = remainingSelection(reason, selected.value, result.data.rows)
   return result.data.action
 }
+
+async function refreshCollection() {
+  await refreshPage('success')
+}
 </script>
 
 <template>
@@ -54,6 +58,8 @@ async function refreshPage(reason: string) {
           <Button type="submit" variant="secondary">{{ labels.apply }}</Button>
         </form>
         <RecordActionButton :action="desk.action" :selected-ids="selected" :on-refresh="refreshPage" :focus-fallback="fallback" />
+        <CollectionActionButton :action="desk.collection" :selected-records="desk.rows.filter(row => selected.includes(row.id))"
+          :on-refresh="refreshCollection" />
       </div>
       <div class="desk-scroll">
         <table :aria-label="title">

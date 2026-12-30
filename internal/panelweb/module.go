@@ -210,6 +210,7 @@ type Route struct {
 	requiresPermission bool
 	additional         []string
 	api                bool
+	collectionCommand  bool
 	binary             bool
 	uploadLimit        int64
 	navigation         *Navigation

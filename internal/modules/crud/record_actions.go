@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	audit "github.com/assurrussa/laravel-go-audit"
 	"go.laravel.com/inertia"
@@ -118,7 +119,9 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 	}
 }
 
-func (h resourceHandler) putCollectionActions(r *web.Request, props inertia.Props) error {
+func (h resourceHandler) putCollectionActions(
+	r *web.Request, props inertia.Props, q resource.Query, rows []panelweb.ResourceListRow, records []resource.Record,
+) error {
 	ca, ok := h.resource.(laravelmodel.CollectionActionExecutable)
 	if !ok || !ca.HasCollectionActions() {
 		return nil
@@ -127,18 +130,32 @@ func (h resourceHandler) putCollectionActions(r *web.Request, props inertia.Prop
 	if err != nil {
 		return err
 	}
+	if h.targets.CustomList {
+		// DirectView and record navigation can render the native index even
+		// when the actual list lives in a host handler.
+		items = slices.DeleteFunc(items, func(a laravelmodel.CollectionActionInfo) bool { return len(a.Selection) != 0 })
+	}
 	if len(items) == 0 {
 		return nil
 	}
-	collection := h.collectionURL(r)
 	for i := range items {
-		items[i].URL = panelweb.MutationURL(r.Context(), collection+"/collection-actions/"+items[i].Key)
+		if err := h.bindCollectionAction(r, &items[i], q); err != nil {
+			return err
+		}
+		if slices.Contains(items[i].Selection, laravelmodel.SelectedRows) {
+			for j := range rows {
+				rows[j].Revision = records[j].Revision
+			}
+		}
 	}
 	props["collectionActions"] = items
 	return nil
 }
 
 func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
+	if commands, ok := h.resource.(laravelmodel.CollectionCommands); ok && commands.UsesCollectionCommand(r.PathValue("action")) {
+		return h.runCollectionCommand(r, commands)
+	}
 	ca, ok := h.resource.(laravelmodel.CollectionActionExecutable)
 	if !ok {
 		return h.resourceError(r, resource.ErrNotFound)
@@ -166,6 +183,11 @@ func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
 		}
 		return h.resourceError(r, err)
 	}
+	h.logCollectionAction(r, key)
+	return collectionEffectResponse(r, effect, h.indexURL(r))
+}
+
+func (h resourceHandler) logCollectionAction(r *web.Request, key string) {
 	if journal, actor, source := laravelmodel.ExportJournal(r.Context()); journal != nil &&
 		actor.Namespace != "" && actor.Subject != "" {
 		ev := audit.Event("collection.action").
@@ -176,9 +198,15 @@ func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
 			Outcome(audit.Success)
 		_ = journal.Log(r.Context(), ev)
 	}
-	out := map[string]any{"ok": true, locationKey: h.indexURL(r)}
+}
+
+func collectionEffectResponse(r *web.Request, effect resource.ActionEffect, location string) *web.Response {
+	out := map[string]any{"ok": true}
+	if location != "" {
+		out[locationKey] = location
+	}
 	if effect != (resource.ActionEffect{}) {
-		out["effect"] = effect
+		out["effect"] = encodeDownload(effect)
 	}
 	if effect.Notice != "" {
 		tone := effect.Tone
@@ -260,13 +288,18 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 	return mutationSuccess(r, h.indexURL(r), "Record updated.")
 }
 
-func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.ActionEffect) *web.Response {
+func encodeDownload(eff resource.ActionEffect) resource.ActionEffect {
 	if eff.Download != nil && len(eff.Download.Data) > 0 && eff.Download.DataBase64 == "" {
 		dl := *eff.Download
 		dl.DataBase64 = base64.StdEncoding.EncodeToString(dl.Data)
 		dl.Data = nil
 		eff.Download = &dl
 	}
+	return eff
+}
+
+func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.ActionEffect) *web.Response {
+	eff = encodeDownload(eff)
 	location := h.indexURL(r)
 	if eff.RedirectURL != "" {
 		location = eff.RedirectURL

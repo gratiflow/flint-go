@@ -514,6 +514,21 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     }
   }
 
+  async function refreshAfterCollection(props: ListProps) {
+    if (state.busy) throw new Error(refreshError)
+    update({ busy: true, error: false, message: '', conflict: undefined })
+    try {
+      const result = await refreshList(router, props, () => listeners.size > 0)
+      if (result.status !== 'loaded') throw new Error(refreshError)
+      update({ needsRefresh: false })
+    } catch (error) {
+      update({ needsRefresh: true })
+      throw error
+    } finally {
+      update({ busy: false })
+    }
+  }
+
   async function confirmRemove(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
     if (confirming || !row.deleteUrl || state.busy || state.needsRefresh) return
     confirming = true
@@ -767,7 +782,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    refresh,
+    refresh, refreshAfterCollection,
     confirmRemove,
     confirmForceDelete,
     confirmForceDeleteSelected,
@@ -787,7 +802,17 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
 export { rowActionTrigger } from './disclosure.ts'
 
 // Selection is presentation state, scoped to the latest page of server-authorized rows.
-export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows'> & { resource?: Pick<Resource, 'versioned'> }) {
+// Infinite scroll replaces only gridScroll.data. Keep explicit checks across
+// appended pages, but discard them when list scope or applied filters change.
+export function listSelectionScope(props: ListProps) {
+  return props.gridScroll ? JSON.stringify([props.resource.url, props.workspace?.scope, props.filters,
+    props.collectionActions?.map(item => [item.key, item.context])]) : props.rows
+}
+
+export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows' | 'gridScroll' | 'collectionActions'> & { resource?: Pick<Resource, 'versioned'> }) {
+  if (props.collectionActions?.some(item => item.url && item.selection?.includes('selected'))) {
+    return props.gridScroll?.data ?? props.rows ?? []
+  }
   const versioned = props.resource?.versioned
   return (props.rows ?? []).filter(row => {
     const canTrashRow = versioned === false || Boolean(row.revision || row.snapshot)

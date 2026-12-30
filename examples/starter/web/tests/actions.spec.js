@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { directoryOwnerSession, fulfillModified, signInDirectory } from './support.js';
 
@@ -425,4 +426,82 @@ test('collection dialog cancels and submits fresh inputs without a record select
   await expect(password).toHaveValue('');
   await button(dialog, 'Close').click();
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('fresh-input');
+});
+
+test('downloads one manifest containing just the checked cancelled orders', async ({ page }) => {
+  const path = orders + '?filter.status=cancelled';
+  await page.goto(path);
+  const manifest = page.locator('[data-collection-action="manifest"]');
+  const dialog = page.locator('.flint-action-dialog:modal');
+  await manifest.click();
+  await expect(dialog.getByRole('combobox')).toHaveCount(0);
+  await expect(dialog).toContainText('Selected: 0');
+  await expect(button(dialog, 'Confirm')).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(manifest).toBeFocused();
+  for (const id of [3, 2]) await page.getByRole('checkbox', { name: 'Select record ' + id, exact: true }).check();
+  await manifest.click();
+  await expect(dialog).toContainText('Selected: 2');
+  const files = [];
+  const writes = [];
+  page.on('download', file => files.push(file));
+  page.on('request', request => {
+    if (request.url().endsWith('/collection-actions/manifest')) writes.push(request.postDataJSON());
+  });
+  const downloaded = page.waitForEvent('download');
+  await button(dialog, 'Confirm').evaluate(element => { element.click(); element.click(); });
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe('orders.csv');
+  expect(await readFile(await file.path(), 'utf8')).toBe('Order,Revision\n2,3\n3,3\n');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Select record 2', exact: true })).not.toBeChecked();
+  await expect(page).toHaveURL(path);
+  expect(files).toHaveLength(1);
+  expect(writes).toHaveLength(1);
+  expect(writes[0].phase).toBe('apply');
+  expect(writes[0].requestId).toMatch(/^[a-f0-9]{32}$/);
+  expect(writes[0].selection.mode).toBe('selected');
+  expect(writes[0].selection.records.map(row => row.id).sort()).toEqual(['2', '3']);
+});
+
+test('calculates without records, invalidates the plan on edit and locks an uncertain write', async ({ page }) => {
+  await page.goto(orders);
+  const trigger = page.locator('[data-collection-action="labels"]');
+  await trigger.click();
+  const dialog = page.locator('.flint-action-dialog:modal');
+  const heading = dialog.getByLabel('Heading');
+  const calculate = button(dialog, 'Calculate');
+  const summary = dialog.locator('[data-collection-summary]');
+  const confirm = button(dialog, 'Confirm');
+  await expect(dialog).not.toContainText('0 of 0');
+  await heading.fill('x'.repeat(33));
+  await calculate.click();
+  await expect(summary).toHaveText('Use one line of up to 32 characters.');
+  await expect(confirm).toHaveCount(0);
+  await heading.fill('<b>Parcel</b>');
+  await calculate.press('Enter');
+  await expect(summary).toHaveText('8 labels · <b>Parcel</b>');
+  await expect(summary.locator('b')).toHaveCount(0);
+  await expect(summary).toBeFocused();
+  await heading.fill('Dispatch');
+  await expect(summary).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  await calculate.click();
+  await expect(summary).toHaveText('8 labels · Dispatch');
+  const writes = [];
+  await page.route('**/collection-actions/labels', async route => {
+    writes.push(route.request().postDataJSON());
+    await route.abort();
+  });
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Result unknown.');
+  await expect(confirm).toHaveCount(0);
+  await expect(button(dialog, 'Retry')).toHaveCount(0);
+  await button(dialog, 'Close').click();
+  await trigger.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Result unknown.');
+  expect(writes).toHaveLength(1);
+  expect(writes[0].selection).toBeUndefined();
+  expect(writes[0].values).toEqual({ heading: 'Dispatch' });
+  expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(writes[0].confirmation);
 });

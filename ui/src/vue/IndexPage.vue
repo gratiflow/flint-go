@@ -11,11 +11,12 @@ import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 import ActionButtons from './ActionButtons.vue'
+import CollectionActionButton from './CollectionActionButton.vue'
 const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import ExportControls from './ExportControls.vue'
 const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
-import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, listSelectionScope, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import ListFilters from './ListFilters.vue'
@@ -193,10 +194,10 @@ const selected = computed(() => eligible.value.filter(row => selection.value.has
 const selectedForTrash = computed(() => selected.value.filter(row => row.deleteUrl))
 const selectedForRestore = computed(() => selected.value.filter(row => row.restoreUrl))
 const selectedForForceDelete = computed(() => selected.value.filter(row => row.forceDeleteUrl))
-const selectedForUpdate = computed(() => selected.value.filter(row => row.editUrl))
+const selectedForUpdate = computed(() => selected.value.filter(row => row.editUrl && row.revision))
 const checks = computed(() => exportChecks(props, exportState.value.ids, eligible.value, selected.value))
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
-watch([() => props.rows, () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkForceDeleteUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
+watch([() => listSelectionScope(props), () => props.bulkTrashUrl, () => props.bulkRestoreUrl, () => props.bulkForceDeleteUrl, () => props.bulkUpdates], () => { selection.value = new Set() }, { flush: 'sync' })
 function changeCheck(event: Event, id?: string) {
   const control = event.target as HTMLInputElement
   if (exportState.value.ids) {
@@ -283,7 +284,11 @@ function startAction(control: ActionControl, trigger: HTMLElement) {
   void actions.beginAction(props, control, trigger)
 }
 const collectionActionControls = computed(() =>
-  (props.collectionActions ?? []).filter(a => !!a.url).map(action => collectionActionControl(action, locale.value.language)))
+  (props.collectionActions ?? []).filter(a => !!a.url).map(action => ({ action, control: collectionActionControl(action, locale.value.language) })))
+async function refreshAfterCollection() {
+  await actions.refreshAfterCollection(props)
+  selection.value = new Set()
+}
 function view(row: ListRecord) {
   void rememberRecord(props, props.resource.key, row.id)
   detailResult.value = undefined
@@ -313,13 +318,18 @@ function actionLabel(kind: RowAction) {
       </div>
       <div v-if="props.slots?.['resource.header.actions']?.length || collectionActionControls.length" class="flint-heading-actions">
         <ShellSlots v-if="props.slots?.['resource.header.actions']?.length" :entries="props.slots?.['resource.header.actions']" :props="{ ...props, resource }" />
-        <button v-for="control in collectionActionControls" :key="control.action.key" type="button"
-          :class="['flint-button', control.action.danger ? 'flint-button-danger' : 'flint-button-secondary']"
-          :disabled="blocked" :data-flint-tooltip="control.action.tooltip && t(control.action.tooltip)"
-          @click="startAction(control, $event.currentTarget as HTMLElement)">
-          <Icon v-if="control.icon" :name="control.icon" />
-          {{ control.label }}
-        </button>
+        <template v-for="{ action, control } in collectionActionControls" :key="action.key">
+          <CollectionActionButton v-if="action.plan || action.selection" :action="action" :selected-records="selected"
+            :disabled="blocked || navigating || !!batchSelection || !!exportState.ids || editingCells > 0"
+            :on-refresh="refreshAfterCollection" />
+          <button v-else type="button"
+            :class="['flint-button', control.action.danger ? 'flint-button-danger' : 'flint-button-secondary']"
+            :disabled="blocked" :data-flint-tooltip="control.action.tooltip && t(control.action.tooltip)"
+            @click="startAction(control, $event.currentTarget as HTMLElement)">
+            <Icon v-if="control.icon" :name="control.icon" />
+            {{ control.label }}
+          </button>
+        </template>
         <a v-if="titleAction?.url" class="flint-button" :href="titleAction.url" :data-flint-tooltip="titleAction.tooltip && t(titleAction.tooltip)">
           <Icon name="plus" />{{ localized(locale.language, titleAction.label, titleAction.labels) }}
         </a>

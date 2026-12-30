@@ -26,6 +26,7 @@ type ResourceRoutes struct {
 func RouteTargets(v ResourceRoutes, key string) laravelmodel.PanelTargets {
 	base := "/" + key
 	return laravelmodel.PanelTargets{
+		CustomList: v.List.Handler != nil,
 		CustomShow: v.Show.Path != "" || v.Show.Handler != nil || v.Show.Method != "" ||
 			v.Show.Permission != "" || v.Show.Feature != "" || v.Show.Authorize != nil || len(v.Show.Middleware) > 0,
 		List:         cmp.Or(v.List.Path, base),
@@ -50,6 +51,14 @@ func BindResourceHandler(r Route, handler web.Handler, page bool) Route {
 	}
 	return r
 }
+
+// CollectionCommand requires current admission and list membership on POST.
+func CollectionCommand(route, list Route) Route {
+	route.collectionCommand = true
+	return WithResourceListAccess(route, list)
+}
+
+func IsCollectionCommand(route Route) bool { return route.collectionCommand }
 
 // WithResourceListAccess protects a direct view which renders the entire list.
 // Both routes must admit the request before either data handler can run.

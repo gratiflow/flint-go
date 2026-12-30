@@ -50,7 +50,14 @@ selections, structured fields, rating and text.
 | Choose an existing item | `ChoicePicker`, `TreePicker` |
 | Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor`, `MediaPreview` |
 | Update part of a page | `SectionEditor`, `ProfileForm` |
-| Work with rows | `DataGrid`, `GridLayoutEditor`, `RecordActionButton`, `BatchEditor` |
+| Work with rows | `DataGrid`, `GridLayoutEditor`, `RecordActionButton`, `CollectionActionButton`, `BatchEditor` |
+
+Open **CollectionActionButton** and choose **Archive orders**. Type a reason.
+**Calculate** stays disabled because no orders are checked. The gallery sends
+no request. To connect the [React](../ui/src/shared/examples/CollectionActionButton.tsx)
+or [Vue](../ui/src/shared/examples/CollectionActionButton.vue) example to your
+list, pass the [server descriptor](actions-and-data.md#select-records-and-calculate-the-effect-of-a-command),
+checked rows and a callback that reloads the current list in the `list` prop.
 
 Try **SectionEditor**. Clear the delivery note, save it and correct the
 validation error. The example returns a local 422 response, then trims the

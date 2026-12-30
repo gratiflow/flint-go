@@ -146,6 +146,12 @@ func TestRC2AdditiveCapabilities(t *testing.T) {
 			grant: func(b *clientbundle.Bundle) { b.RowClick = true },
 		},
 		{
+			name:  "CollectionActionPlans",
+			def:   resource.Descriptor{Key: "orders", HasCollectionPlans: true},
+			want:  "collectionActionPlans",
+			grant: func(b *clientbundle.Bundle) { b.CollectionActionPlans = true },
+		},
+		{
 			name:  "CollectionActions",
 			def:   resource.Descriptor{Key: "orders", HasCollectionActions: true},
 			want:  "collectionActions",

@@ -13,6 +13,10 @@ const expectedRootExports = [
   'Badge',
   'Button',
   'ChoicePicker',
+  'CollectionActionButton',
+  'CollectionActionButtonProps',
+  'CollectionAction',
+  'CollectionSelectionMode',
   'Drawer',
   'FileUpload',
   'FormField',
@@ -115,7 +119,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 220, `Expected 220 root exports for ${client}, got ${rootNames.size}`)
+    assert.equal(rootNames.size, 224, `Expected 224 root exports for ${client}, got ${rootNames.size}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }

@@ -22,8 +22,8 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 	route := registered.Route
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
 	if registered.Module == operations.ModuleID || registered.Module == inbox.ModuleID || panelweb.IsUploadRoute(route) ||
-		(panelweb.IsFileRoute(route) && route.Method == http.MethodPost) {
-		// Avoid authorizing a file or background operation against a stale session or staff grant.
+		panelweb.IsCollectionCommand(route) || (panelweb.IsFileRoute(route) && route.Method == http.MethodPost) {
+		// Never authorize these commands against a stale session or staff grant.
 		// This must precede both principal resolution and panel admission.
 		ctx = db.ReadFromWriter(ctx)
 	}

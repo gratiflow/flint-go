@@ -525,7 +525,14 @@ export interface BatchEditApplyResult {
   notification?: unknown
 }
 
+export type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible'
+
 export interface CollectionAction {
+  selection?: CollectionSelectionMode[]
+  context?: string
+  attemptScope?: string
+  plan?: boolean
+  idempotent?: boolean
   key: string
   label: string
   labels?: Localized

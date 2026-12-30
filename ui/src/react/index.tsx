@@ -14,6 +14,9 @@ export type {
   ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
   ProfileOption, ProfileSection, ProfileValue, ProfileValues,
 } from '../shared/contracts.ts'
+export { CollectionActionButton } from './CollectionActionButton.tsx'
+export type { CollectionActionButtonProps } from '../shared/collectionActionButton.ts'
+export type { CollectionAction, CollectionSelectionMode } from '../shared/contracts.ts'
 export { RecordActionButton } from './RecordActionButton.tsx'
 export { BatchEditor, type BatchEditorProps } from './BatchEditor.tsx'
 export type {

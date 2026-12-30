@@ -376,7 +376,7 @@ For resources with limited write capabilities, set flat flags directly on
 ### Collection actions and global panel actions
 
 - **Resource `CollectionActions`:** add POST commands or form actions to
-  `flint.Resource[T].CollectionActions` to display row-independent commands in
+  `flint.Resource[T].CollectionActions` to display commands in
   the resource list header.
 - **Module `PanelActions`:** declare standalone administrative commands on
   `flint.Module.Actions` (for example, testing S3 connectivity or purging cache)
@@ -385,9 +385,178 @@ For resources with limited write capabilities, set flat flags directly on
   action-level `Permission` or `Authorize` is set, is blocked in `RolePreview`,
   and writes a `panel.action` entry to `Config.Journal` when configured.
 
+### Select records and calculate the effect of a command
+
+Use `Run` for a simple command such as synchronizing a service.
+To send the entire selection to one handler, set `Selection` and `Apply`.
+To calculate the consequences before confirmation, set `Plan` and
+`Apply`. The two options work together or independently.
+
+```go
+orders.CollectionActions = []flint.CollectionAction{
+    {Key: "sync", Label: "Sync", Run: service.Sync},
+    {
+        Key: "manifest", Label: "Download order manifest",
+        Selection: []flint.SelectionMode{flint.SelectedRows},
+        Apply: service.DownloadManifest,
+    },
+    {Key: "index", Label: "Rebuild index", Plan: service.PlanIndex, Apply: service.Rebuild},
+    {
+        Key: "archive", Label: "Archive", Permission: "orders.archive",
+        Selection: []flint.SelectionMode{
+            flint.SelectedRows, flint.FilteredRows, flint.AllAccessibleRows,
+        },
+        Plan: service.PlanArchive, Apply: service.Archive,
+        Idempotent: true, LookupResult: service.FindReceipt,
+    },
+}
+```
+
+The standard React and Vue lists provide the controls. Declare only the modes
+appropriate for each command. Suppose a custom queue shows 12 assigned orders
+out of 400 records readable through the model. A search matches five, and the
+operator checks two.
+
+| Mode | Records | Conditions |
+| --- | ---: | --- |
+| `SelectedRows` | 2 | Each checked record must still belong to the list. An empty selection never expands to the entire list. |
+| `FilteredRows` | 5 | All pages with the active search, filters and server defaults. With no filters this may cover the whole list. |
+| `AllAccessibleRows` | 12 | Ignore search and filters, including `DefaultFilters`. Retain mandatory restrictions, authorization and trash mode. |
+
+![The operator reviews a plan to archive two selected tickets before confirming it](starter-collection-plan-react.png)
+
+The choice affects only this command. A missing list context, rejected row,
+source error or size limit stops preparation before any callback receives a
+partial selection. Without `Plan`, membership is evaluated at execution time.
+If a default filter or the fields searched have changed since the page was
+opened, refresh the list before using the selection. With read replicas,
+Flint checks command access and selection on the writer for both POST phases.
+
+With a separate `Resource.Connection`, `Scope`, `ListScope` and
+`SelectionSource` receive the application connection just as they do when
+building the list. Model queries and the `Plan`, `Apply` and `LookupResult`
+callbacks use the resource connection.
+
+#### Own the list rules once
+
+Changing a route path, a detail handler or a save operation leaves the
+standard list selection intact. When you replace `Handlers.List` or
+`Routes.List.Handler`, choose the source once for all commands on that resource.
+
+```go
+orders.Handlers.List = service.ListOrders
+orders.SelectionSource = service.SelectOrders
+```
+
+`SelectOrders(ctx context.Context, q flint.SelectionQuery, emit func([]string) error) error`
+shares the same server-side membership rules as the list. Use `q.Mode`,
+`q.Filters`, `q.TrashedMode` and, for checked rows, `q.IDs`. For
+`AllAccessibleRows` no user filters or defaults are supplied. Emit all
+matching IDs synchronously in strictly increasing order (numeric keys by
+value, strings by byte order). Close the database cursor before calling
+`emit`, which can query the same connection. Return errors, including any
+incomplete read. Flint rechecks each ID against the registered resource.
+For external data with no matching model rows, use a command without
+`Selection` and enforce access in the service.
+
+If the custom handler changes presentation only, set
+`orders.SelectionSource = flint.ResourceSelection()`. This explicitly states
+that standard resource rules fully describe membership. The same choice is
+required for `AllAccessibleRows` with `ListScope`. The standard source omits
+`ListScope` in that mode. Keep mandatory conditions in `Scope`, permissions and
+record policies, or supply a source that preserves the required subset.
+
+When a host selects the current organization independently of Flint's
+operation partition, set `orders.SelectionScope` to a
+`func(context.Context) (string, error)` returning a stable nonempty tenant or
+access-version key. The key binds the displayed list and confirmation to
+that context. Keep the actual authorization rules in the resource.
+
+On a custom panel page call
+`flint.DescribeCollectionAction(r, "orders", "archive", query)` with the
+validated query used to display the list. Hide a nil descriptor. Pass the
+descriptor as `action`, checked `{id, revision}` references as `selectedRecords`
+and an asynchronous `onRefresh` callback to `CollectionActionButton` from
+`@gratiflow/flint-react` or `@gratiflow/flint-vue`. The server supplies the
+command URL. List access checks and middleware must also allow the command
+POST. Existing `Run` commands keep their original route rules.
+
+#### Calculate and apply
+
+`Plan(ctx, in flint.CollectionInput)` returns `(flint.ActionPlan, error)`.
+Return a plain-text `Summary`, `CanApply` and an opaque `Version` covering all
+business inputs that could change the decision. Set `CanApply: false` to
+explain why the command cannot proceed. Keep the calculation free of writes,
+outbound notifications and queued work. Editing the form invalidates it.
+
+`Apply(ctx, in flint.CollectionInput)` returns `(flint.ActionEffect, error)`.
+Both callbacks receive validated `in.Values`. Without row selection,
+`in.Selection` is nil. Otherwise read `Mode()`, `Count()` or iterate repeatedly
+over the same checked references during this callback.
+
+```go
+err := in.Selection.ForEachBatch(ctx, 500, func(rows []resource.RevisionedID) error {
+    return service.WriteManifestRows(ctx, rows)
+})
+```
+
+Flint verifies the actor, command, form inputs and exact membership with
+available revisions before calling `Apply`. Confirmation expires after 15
+minutes. Flint never invokes `Plan` again automatically. The application
+must validate `in.PlanVersion` atomically with the write, including changes
+not covered by row revisions. Return `flint.ErrPlanChanged` before making
+changes to request a fresh calculation. Own the transaction for the whole
+operation if partial writes are unacceptable. For background work persist
+your application inputs, enqueue once and return an `OperationID`. Recheck
+access and the version in the worker. The request's selection expires when
+the callback returns. See the [queue example](../e2etest/collection_queue_test.go)
+for an application that sends only the request ID to a Laravel Go worker.
+
+#### Storage and retries
+
+`flint.Config.SelectionStorage` defaults to `flint.MemoryOnly`. Each request
+can hold up to 4 MiB of encoded IDs and revisions in memory. The default
+upper bounds are 100,000 rows and 32 MiB of encoded references. The first
+applicable limit wins. The buffer budget excludes query results, form inputs
+and application allocations. To allow private temporary files, configure the
+panel explicitly.
+
+```go
+cfg.SelectionStorage = flint.SelectionStorage{
+    Mode: flint.MemoryThenTempFile,
+    MemoryBytes: 4 << 20, MaxBytes: 64 << 20, MaxRows: 500_000,
+    TempDir: privateTempDir,
+}
+```
+
+Above the memory threshold, Flint moves references to a temporary file
+for the current request. Allow space for simultaneous commands. Use a
+private directory and arrange cleanup after process crashes. This setting
+does not change export or upload storage.
+
+After a lost response the command may have committed. Flint does not
+automatically resend it. Set `Idempotent: true` only if the service durably
+deduplicates `in.RequestID`, checks `in.Fingerprint` and prevents concurrent
+duplicates atomically. Manual retry reuses the same attempt while the button
+remains mounted for the same operator, tenant and command. Sorting the list
+keeps an uncertain attempt. Reloading the page discards it.
+
+Optionally provide `LookupResult(ctx context.Context, attempt flint.CollectionAttempt)
+(*flint.ActionEffect, error)`. Check the caller's current right to see the
+result and match the fingerprint. A committed result can be returned
+before reselecting rows, even if the operation moved them outside the
+filter. Return `nil, nil` only when the attempt definitely did not run.
+Return an error for an unfinished or unknown attempt. Without this callback,
+a changed selection may block retry and leave the outcome unknown.
+
+See `examples/starter/bootstrap/order_documents.go` for the two independent
+features and `examples/starter/web/testdata/consumer/ticket_archive.go` for a
+transactional receipt. Rebuild custom clients with the updated SDK and
+`collectionActionPlans` capability before enabling the new commands.
+
 ### Input fields for commands
 
-A collection command runs without selecting rows. Its confirmation dialog
+A collection command with only `Run` works without selecting rows. Its confirmation dialog
 shows the command's inputs and omits the row counts. Bulk actions still
 show how many selected records are eligible.
 

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor } from '@gratiflow/flint-react'
+import { Button, Checkbox, CollectionActionButton, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-react'
 import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 
-type Desk = DeskData<ActionDescriptor>
+type Desk = DeskData<ActionDescriptor, CollectionAction>
 
 export default function ActionDesk({ title, data, locale, tickets }: {
   title: string, data: Desk, locale?: string, tickets: boolean
@@ -46,6 +46,8 @@ export default function ActionDesk({ title, data, locale, tickets }: {
           <Button type="submit" variant="secondary">{labels.apply}</Button>
         </form>
         <RecordActionButton {...actions} selectedIds={selected} />
+        <CollectionActionButton action={desk.collection} selectedRecords={desk.rows.filter(row => selected.includes(row.id))}
+          onRefresh={async () => { await refreshPage('success') }} />
       </div>
       <div className="desk-scroll">
         <table aria-label={title}>

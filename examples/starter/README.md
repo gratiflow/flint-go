@@ -784,6 +784,12 @@ empty databases:
 
 Use different database names for the two clients and discard the databases after the run.
 
+The [order document commands](bootstrap/order_documents.go) require
+`orders.manifest`. **Order manifest** downloads a single CSV with the IDs and
+revisions of the checked orders. **Blank labels** calculates a sheet of
+eight labels without using any rows. Change the heading to invalidate the
+calculation. A heading over 32 characters cannot be confirmed.
+
 The [independent consumer](web/testdata/consumer/action_desks.go) adds
 TicketDesk and OrderDesk under `/panel`. It registers its own ticket migration
 and seeder, and uses the starter's existing order cancellation action. Run
@@ -797,7 +803,12 @@ same scenarios on PostgreSQL and MySQL with four empty databases:
 | Vue | `FLINT_TEST_ACTION_FORMS_VUE_POSTGRES_URL` | `FLINT_TEST_ACTION_FORMS_VUE_MYSQL_URL` |
 
 The [browser tests](web/tests/action-forms.spec.js) move tickets, cancel an
-order, revoke an operator's access and recover from a conflict. See
+order, revoke an operator's access and recover from a conflict. They also
+download one manifest and interrupt the response to a committed
+[ticket archive](web/testdata/consumer/ticket_archive.go). The operator can
+retry the same request while the page remains open. The receipt and ticket
+revisions commit in one transaction. Replaying a matching request retrieves
+the receipt even after the tickets have left the original queue. See
 [using an action on a custom page](../../docs/actions-and-data.md#use-an-action-on-a-custom-page)
 for the Go, React and Vue contracts.
 
