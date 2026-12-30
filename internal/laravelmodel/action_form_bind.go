@@ -144,6 +144,10 @@ func (f *actionInputForm) draft(form *resource.ActionForm, req ActionFormRequest
 			continue
 		}
 		b.field.Required = false
+		// Incomplete multiselects can drive the next step before reaching their minimum.
+		if b.field.Kind == resource.MultiSelect {
+			b.field.MinItems = 0
+		}
 		var problem fieldProblem
 		if present {
 			val, problem = b.decode(raw, true, resource.Create)
@@ -248,13 +252,25 @@ func (s *ActionFormState) checkChoices(
 
 func (req ActionFormRequest) hasValue(key string) bool {
 	if raw, ok := req.Values[key]; ok {
-		return !isBlankPasswordInput(raw) && !bytes.Equal(bytes.TrimSpace(raw), []byte("[]"))
+		var value any
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return true
+		}
+		return hasFormValue(value)
 	}
-	value := req.typed[key]
-	if keys, ok := value.([]string); ok {
-		return len(keys) > 0
+	return hasFormValue(req.typed[key])
+}
+
+func hasFormValue(value any) bool {
+	v := reflect.Indirect(reflect.ValueOf(value))
+	switch v.Kind() {
+	case reflect.Invalid:
+		return false
+	case reflect.Slice, reflect.Map, reflect.String:
+		return v.Len() > 0
+	default:
+		return true
 	}
-	return value != nil && value != ""
 }
 
 func (s *ActionFormState) invalid(key string) {

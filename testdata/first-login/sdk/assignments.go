@@ -31,7 +31,8 @@ type AssignmentInput struct {
 func assignmentState(in flint.ActionFormInput[Assignment, AssignmentInput]) flint.ActionFormState {
 	state := flint.ActionFormState{}
 	department := in.Input.Department
-	if !in.Submitting && in.Changed == "" {
+	// Conflict review sends the existing draft even though no field just changed.
+	if _, present := in.Values["department"]; !present && !in.Submitting && in.Changed == "" {
 		department = in.Record.Department
 		state.Values = map[string]any{"department": department, "employee": in.Record.Employee}
 	} else if !in.Submitting && in.Changed == "department" {

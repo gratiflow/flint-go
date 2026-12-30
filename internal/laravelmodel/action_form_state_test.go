@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -169,5 +170,33 @@ func TestActionFormWireValuesAndClear(t *testing.T) {
 	}
 	if err := a.validateSubmittedState(t.Context(), specRecord{}, ActionRequest{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestActionFormMultiSelectBounds(t *testing.T) {
+	t.Parallel()
+	choices := []resource.Choice{{Value: "one", Label: "One"}, {Value: "two", Label: "Two"}}
+	source := fields.MultiSelect("recipients", "Recipients", choices, fields.MinItems(1))
+	control := fields.ForAction(source, fields.MaxItems(1))
+	form, _, err := compileActionInput(reflect.TypeFor[cancelInput](), true, []resource.Field{control}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, keys := range [][]string{{}, {"one"}, {"one", "two"}} {
+		raw, encodeErr := json.Marshal(keys)
+		if encodeErr != nil {
+			t.Fatal(encodeErr)
+		}
+		_, direct := form.decodeActionPayload(map[string]any{"recipients": keys}, nil)
+		_, wire := form.decodeActionPayload(nil, map[string]json.RawMessage{"recipients": raw})
+		if (direct == nil) != (i == 1) || (wire == nil) != (i == 1) {
+			t.Errorf("items %d: direct=%v, wire=%v", i, direct, wire)
+		}
+	}
+	for _, raw := range []string{"[]", "[ ]", "[\n\t]"} {
+		req := ActionFormRequest{Values: map[string]json.RawMessage{"recipients": json.RawMessage(raw)}}
+		if req.hasValue("recipients") {
+			t.Errorf("treated empty list %q as selected", raw)
+		}
 	}
 }

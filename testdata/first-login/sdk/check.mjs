@@ -82,6 +82,15 @@ try {
     const request = { headers: opened.headers(), data: opened.postData() }
     expect((await page.request.post(assign, request)).status()).toBe(200)
     expect((await page.request.post(notify, request)).status()).toBe(403)
+    // Reopening a draft after a conflict has no changed key. The draft's
+    // department still determines the choices, even when the row differs.
+    const headers = { ...opened.headers() }
+    delete headers['content-length']
+    const review = await page.request.post(assign, {
+      headers, data: { id, revision, values: { department: 'billing', employee: 'bea' } },
+    })
+    expect(review.status()).toBe(200)
+    expect((await review.json()).choices.employee.map(item => item.value)).toEqual(['bea'])
 
     const changed = await perform(assign, () => department.selectOption('billing'))
     expect(changed.postDataJSON()).toMatchObject({ changed: 'department', values: { department: 'billing' } })

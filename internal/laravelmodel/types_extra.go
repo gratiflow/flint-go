@@ -391,6 +391,16 @@ func (b binding) decodeKeyValueRaw(trimmed []byte) (any, fieldProblem) {
 	return b.decodeJSONRaw(normalized)
 }
 
+func itemCountProblem(n, minimum, maximum int) fieldProblem {
+	if minimum > 0 && n < minimum {
+		return fieldProblem{code: "too_few_items", message: "Add more items to meet the minimum."}
+	}
+	if maximum > 0 && n > maximum {
+		return fieldProblem{code: tooManyItemsCode, message: "Remove items to stay within the limit."}
+	}
+	return fieldProblem{}
+}
+
 func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
 	if problem := b.checkJSONLimits(trimmed); problem.code != "" {
 		return nil, problem
@@ -413,11 +423,8 @@ func (b binding) decodeJSONRepeaterRaw(trimmed []byte) (any, fieldProblem) {
 	if b.field.Required && len(rows) == 0 {
 		return nil, requiredFieldProblem()
 	}
-	if minItems > 0 && len(rows) < minItems {
-		return nil, fieldProblem{code: "too_few_items", message: "Add more items to meet the minimum."}
-	}
-	if maxItems > 0 && len(rows) > maxItems {
-		return nil, fieldProblem{code: tooManyItemsCode, message: "Remove items to stay within the limit."}
+	if problem := itemCountProblem(len(rows), minItems, maxItems); problem.code != "" {
+		return nil, problem
 	}
 	if cfg != nil && len(cfg.Fields) > 0 {
 		sanitized := make([]map[string]any, len(rows))

@@ -211,7 +211,9 @@ func assignmentForm(r *web.Request) *web.Response {
 - On open, use `in.Record` to seed untouched fields via `ActionFormState.Values`.
   The draft in `in.Input` contains only dependencies and choice fields.
   `in.Values` distinguishes omitted, null and zero values. Passwords and files
-  cannot participate. Return only data the operator may see.
+  cannot participate. Return only data the operator may see. When a dialog
+  reopens after a conflict, calculate choices from the submitted draft.
+  Use the saved record only for keys missing from the draft.
 - Changing a field listed in `Dependencies` triggers another calculation.
   For `in.Changed == "department"`, return `Clear: []string{"employee"}`
   to reset the old choice. Use `Errors` for messages keyed by field or
