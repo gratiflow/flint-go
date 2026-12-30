@@ -418,7 +418,7 @@ test('a late host confirmation cannot write after the same URL receives a new li
   const props: ListProps = {
     resource: { key: 'orders', title: 'Orders', url: '/admin/orders', fields: [], canCreate: false },
     page: 1, total: 1, pageSize: 10, rows: [row],
-    recordActions: [{ key: action.key, label: action.label, danger: true }],
+    recordActions: [{ key: action.key, label: action.label, danger: true, bulkUrl: action.url }],
   }
   const router = { on: () => () => {} } as unknown as Parameters<typeof createResourceList>[1]
   const store = createResourceList(props, router, 'en', () => {})
@@ -429,5 +429,55 @@ test('a late host confirmation cannot write after the same URL receives a new li
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(approvals, 1)
     assert.deepEqual(bodies, [])
+    store.sync(props, 'en')
+    store.getSnapshot().list.selection.selectLoaded()
+    store.getSnapshot().list.bulkActions[0].run({ isConnected: true } as HTMLElement)
+    store.getSnapshot().list.selection.clear()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(approvals, 2)
+    assert.deepEqual(bodies, [])
   } finally { dispose() }
 })
+
+for (const idempotent of [false, true]) {
+  test('refresh reads through a hidden uncertain attempt, idempotent=' + idempotent, async t => {
+    const { bodies } = setup(t, new Error('lost'), Response.json({ ok: true }))
+    const item = { ...action, idempotent, plan: false, form: undefined, attemptScope: 'orders' }
+    const props: ListProps = {
+      resource: { key: 'orders', title: 'Orders', url: '/admin/orders', fields: [], canCreate: false },
+      page: 1, total: 1, pageSize: 10, rows: [{ id: '1', revision: 'r', values: {} }],
+      collectionActions: [item, { ...item, key: 'other' }],
+    }
+    let reads = 0
+    const router = {
+      on: () => () => {},
+      reload(options: { onStart(): void, onBeforeUpdate(): void, onSuccess(page: { props: ListProps }): void, onFinish(): void }) {
+        options.onStart()
+        reads++
+        const fresh = { ...props, collectionActions: props.collectionActions!.map(action => ({ ...action, context: 'signed-' + reads })) }
+        options.onBeforeUpdate()
+        store.sync(fresh, 'en')
+        options.onSuccess({ props: fresh })
+        options.onFinish()
+      },
+    } as unknown as Parameters<typeof createResourceList>[1]
+    const store = createResourceList(props, router, 'en', () => {})
+    t.after(store.mount())
+    const list = () => store.getSnapshot().list
+    list().selection.selectLoaded()
+    list().collectionActions[0].run(trigger)
+    await store.submitCollection()
+    store.collection.cancel()
+    assert.equal(store.collection.getState().hidden, true)
+    await list().refresh()
+    assert.equal(reads, 1)
+    assert.equal(bodies.length, 1)
+    assert.equal(store.collection.getState().phase, 'unknown')
+    assert.equal(list().collectionActions[1].disabled, true)
+    list().collectionActions[0].run(trigger)
+    assert.equal(store.getSnapshot().collectionDialog.submitLabel, idempotent ? 'Retry' : undefined)
+    await store.submitCollection()
+    assert.equal(bodies.length, idempotent ? 2 : 1)
+    if (idempotent) assert.deepEqual(bodies[1], bodies[0])
+  })
+}

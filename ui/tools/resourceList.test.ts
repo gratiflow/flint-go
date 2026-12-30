@@ -47,7 +47,7 @@ test('loaded checks intersect current grants and never reappear after removal or
   sync(feed([makeRow('1')]))
   list().selection.selectLoaded()
   list().selection.selectLoaded()
-  const old = list().rowActions(list().rows[0]).find(command => command.key === 'flint:edit')!
+  const old = list().rowActions(list().rows[0]).find(command => command.key === 'builtin:edit')!
   sync(feed(base.rows!))
   assert.equal(list().selection.count, 1)
   assert.equal(list().selection.isSelected(list().rows[0]), true)
@@ -86,7 +86,7 @@ test('ordinary row replacement resets selection, rendering and a frozen batch do
   store.setBatchSelection()
   list().selection.toggle(row)
   assert.equal(list().selection.count, 0)
-  const command = list().rowActions(list().rows[1]).find(item => item.key === 'flint:edit')!
+  const command = list().rowActions(list().rows[1]).find(item => item.key === 'builtin:edit')!
   assert.equal(command.href, '/orders/3')
   stop()
   command.run()
@@ -144,7 +144,7 @@ test('opening a row never runs an application command named view, even when view
   const { store, list, sync, visits, stop } = setup(page)
   list().open(row)
   assert.deepEqual(visits, ['detail:1'])
-  assert.deepEqual(list().rowActions(row).map(item => item.key), ['view', 'flint:view', 'flint:edit'])
+  assert.deepEqual(list().rowActions(row).map(item => item.key), ['view', 'builtin:view', 'builtin:edit'])
   const hidden = { ...row, viewMode: 'unavailable' as const }
   sync({ ...page, rows: [hidden] })
   list().open(hidden)
@@ -194,12 +194,12 @@ test('filtering updates by permission never retargets a row or bulk command key'
   const keys = () => {
     list().selection.selectLoaded()
     return [list().bulkActions, list().rowActions(list().rows[0])].map(commands =>
-      commands.map(item => item.key).filter(key => key.startsWith('flint:update:')))
+      commands.map(item => item.key).filter(key => key.startsWith('builtin:update:')))
   }
-  const before = ['flint:update:approve', 'flint:update:cancel']
+  const before = ['builtin:update:approve', 'builtin:update:cancel']
   assert.deepEqual(keys(), [before, before])
   sync(page([cancel]))
-  assert.deepEqual(keys(), [['flint:update:cancel'], ['flint:update:cancel']])
+  assert.deepEqual(keys(), [['builtin:update:cancel'], ['builtin:update:cancel']])
   stop()
 })
 

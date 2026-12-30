@@ -73,7 +73,7 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 на другую страницу и без предупреждения о несохранённом вводе.
 
 Именованные команды сохраняют ключ из Go. У встроенных есть префикс,
-например `flint:view`, `flint:edit`, `flint:batchEdit` и `flint:update:approve`
+например `builtin:view`, `builtin:edit`, `builtin:batchEdit` и `builtin:update:approve`
 для массового обновления с ключом `approve`.
 Для своей кнопки найдите команду по `key` в `rowActions(row)`, `bulkActions`
 или `collectionActions`. Покажите переведённую подпись `label`, учитывайте

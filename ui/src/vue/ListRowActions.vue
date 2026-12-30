@@ -36,7 +36,7 @@ function activate(kind: RowAction, event: MouseEvent) {
     if (!record.viewUrl) view(record)
     return
   }
-  builtins.value.get('flint:' + kind)?.run(rowActionTrigger(event.currentTarget as HTMLElement))
+  builtins.value.get('builtin:' + kind)?.run(rowActionTrigger(event.currentTarget as HTMLElement))
 }
 </script>
 
@@ -57,11 +57,11 @@ function activate(kind: RowAction, event: MouseEvent) {
         v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id }
           : kind === 'view' && row.viewUrl ? { href: row.viewUrl + formSuffix }
           : { type: 'button', disabled: kind !== 'view' && blocked }"
-        :aria-label="builtins.get('flint:' + kind)?.label" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : builtins.get('flint:' + kind)?.label"
+        :aria-label="builtins.get('builtin:' + kind)?.label" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : builtins.get('builtin:' + kind)?.label"
         :data-flint-tooltip="resource.presentation?.rowActionTooltips?.[kind] ? t(resource.presentation.rowActionTooltips[kind]!) : undefined"
         @click="activate(kind, $event)">
         <Icon :name="rowActionIcons[kind]" />
-        <template v-if="group.overflow">{{ builtins.get('flint:' + kind)?.label }}</template>
+        <template v-if="group.overflow">{{ builtins.get('builtin:' + kind)?.label }}</template>
       </component>
     </component>
     <a v-if="row.duplicateUrl" class="flint-list-action" :href="row.duplicateUrl"

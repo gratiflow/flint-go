@@ -145,7 +145,7 @@ with cards unmounts the active editor without triggering a navigation guard.
 
 Use `rowActions(row)`, `bulkActions` or `collectionActions` for custom buttons.
 Named actions keep their Go key. Built-ins use a separate prefix, for example
-`flint:view`, `flint:edit`, `flint:batchEdit` and `flint:update:approve` for the
+`builtin:view`, `builtin:edit`, `builtin:batchEdit` and `builtin:update:approve` for the
 bulk update named `approve`. Find a command by `key`, show its translated
 `label`, respect `disabled`
 and `reason`, and call `run()` from the button. A navigation command can

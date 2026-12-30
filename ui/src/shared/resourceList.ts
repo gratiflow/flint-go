@@ -99,7 +99,7 @@ type ListRouter = Pick<Router, 'on' | 'get' | 'reload' | 'visit'>
 // change when a policy removes a preceding action from the response.
 export function updateCommandKey(action: BulkUpdateAction) {
   const match = /\/bulk-update\/([a-z][a-z0-9-]*)$/.exec(action.url)
-  return 'flint:update:' + (match?.[1] ?? action.url)
+  return 'builtin:update:' + (match?.[1] ?? action.url)
 }
 
 // One store per mounted resource and workspace. Blocks observe the same
@@ -109,6 +109,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
   let language = locale
   const actions = createListActions(router, {
     currentPage: () => props,
+    selection: () => ids,
     canConfirm: (): boolean => active && !current.blocked && !editingCells && !current.exportState.ids && !current.collectionState.draft,
   })
   const grid = createGridViews(props, url => router.get(url))
@@ -271,14 +272,14 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       const commands = recordActionControls(catalog, row, language).map(actionCommand)
       const kinds = rowActionGroups(resource, row, canOpenDetail).flatMap(group => group.actions)
       for (const kind of kinds) {
-        if (kind === 'view') commands.push(command('flint:' + kind, t('View'), () => row.viewUrl ? router.get(row.viewUrl + suffix) : view(row),
+        if (kind === 'view') commands.push(command('builtin:' + kind, t('View'), () => row.viewUrl ? router.get(row.viewUrl + suffix) : view(row),
           undefined, row.viewUrl && row.viewUrl + suffix))
-        if (kind === 'edit' && row.editUrl) commands.push(command('flint:' + kind, t('Edit'), () => router.get(row.editUrl! + suffix), undefined, row.editUrl + suffix))
-        if (kind === 'restore') commands.push(command('flint:' + kind, t('Restore'), () => actions.restore(page, row)))
-        if (kind === 'forceDelete') commands.push(command('flint:' + kind, t('Delete permanently'), trigger => actions.confirmForceDelete(page, row, trigger)))
-        if (kind === 'delete') commands.push(command('flint:' + kind, t(resource.softDelete ? 'Move to trash' : 'Delete'), trigger => actions.confirmRemove(page, row, trigger)))
+        if (kind === 'edit' && row.editUrl) commands.push(command('builtin:' + kind, t('Edit'), () => router.get(row.editUrl! + suffix), undefined, row.editUrl + suffix))
+        if (kind === 'restore') commands.push(command('builtin:' + kind, t('Restore'), () => actions.restore(page, row)))
+        if (kind === 'forceDelete') commands.push(command('builtin:' + kind, t('Delete permanently'), trigger => actions.confirmForceDelete(page, row, trigger)))
+        if (kind === 'delete') commands.push(command('builtin:' + kind, t(resource.softDelete ? 'Move to trash' : 'Delete'), trigger => actions.confirmRemove(page, row, trigger)))
       }
-      if (row.duplicateUrl) commands.push(command('flint:duplicate', t('Create from record'), () => router.get(row.duplicateUrl!), undefined, row.duplicateUrl))
+      if (row.duplicateUrl) commands.push(command('builtin:duplicate', t('Create from record'), () => router.get(row.duplicateUrl!), undefined, row.duplicateUrl))
       row.rowActions?.forEach(item => commands.push(command(updateCommandKey(item), localized(language, item.label, item.labels),
         () => actions.runAction(page, row, item))))
       return commands
@@ -289,12 +290,12 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
     const selectedForUpdate = selected.filter(row => row.editUrl && row.revision)
     const bulkActions = selected.length ? recordActionControls(catalog, selected, language).map(actionCommand) : []
-    if (page.bulkTrashUrl && selectedForTrash.length) bulkActions.push(command('flint:trash', t('Move selected to trash ({count})', selectedForTrash.length),
+    if (page.bulkTrashUrl && selectedForTrash.length) bulkActions.push(command('builtin:trash', t('Move selected to trash ({count})', selectedForTrash.length),
       trigger => actions.confirmTrashSelected(page, selected, trigger)))
-    if (page.bulkRestoreUrl && selectedForRestore.length) bulkActions.push(command('flint:restore', t('Restore selected ({count})', selectedForRestore.length),
+    if (page.bulkRestoreUrl && selectedForRestore.length) bulkActions.push(command('builtin:restore', t('Restore selected ({count})', selectedForRestore.length),
       trigger => confirmBatch(trigger ?? null, t('Restore'), selectedForRestore.length, selected.length,
         () => { if (canRun()) void actions.restoreSelected(page, selectedForRestore) })))
-    if (page.bulkForceDeleteUrl && selectedForForceDelete.length) bulkActions.push(command('flint:forceDelete', t('Delete selected permanently ({count})', selectedForForceDelete.length),
+    if (page.bulkForceDeleteUrl && selectedForForceDelete.length) bulkActions.push(command('builtin:forceDelete', t('Delete selected permanently ({count})', selectedForForceDelete.length),
       trigger => actions.confirmForceDeleteSelected(page, selected, trigger)))
     if (selectedForUpdate.length) page.bulkUpdates?.forEach(item => {
       const label = localized(language, item.label, item.labels)
@@ -302,7 +303,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
         trigger => confirmBatch(trigger ?? null, label, selectedForUpdate.length, selected.length,
           () => { if (canRun()) void actions.updateSelected(page, item, selectedForUpdate) })))
     })
-    if (page.batchEdit && selected.length) bulkActions.push(command('flint:batchEdit', t('Batch edit') + ' (' + selected.length + ')',
+    if (page.batchEdit && selected.length) bulkActions.push(command('builtin:batchEdit', t('Batch edit') + ' (' + selected.length + ')',
       () => setBatchSelection(selected.map(row => row.id))))
 
     const list: ResourceListController = {
@@ -348,7 +349,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
         if (!ready()) return
         const phase = collection.getState().phase
         if (phase === 'refreshFailed') await collection.refresh(collectionProps())
-        else if (!phase) await actions.refresh(props, !batchSelection)
+        else if (!current.list.busy) await actions.refresh(props, !batchSelection)
       },
       open(row) {
         const target = current.record(row)

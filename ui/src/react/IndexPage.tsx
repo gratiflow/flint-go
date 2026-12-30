@@ -444,13 +444,13 @@ export function ListBulkActions() {
   if (batchSelection || exportState.ids || !selected.length) return null
   const controls = recordActionControls(catalog, selected, language)
   const commands = list.bulkActions.slice(controls.length)
-  const batch = commands.find(item => item.key === 'flint:batchEdit')
+  const batch = commands.find(item => item.key === 'builtin:batchEdit')
   return <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
     <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
     <div className="flint-bulk-actions">
       {commands.filter(item => item !== batch).map(item => {
         const tip = props.bulkUpdates?.find(update => updateCommandKey(update) === item.key)?.tooltip
-        return <button key={item.key} className={'flint-button ' + (item.key === 'flint:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary')}
+        return <button key={item.key} className={'flint-button ' + (item.key === 'builtin:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary')}
           type="button" disabled={item.disabled} title={item.reason} data-flint-tooltip={tip ? t(tip) : undefined}
           onClick={event => item.run(event.currentTarget)}>{item.label}</button>
       })}
@@ -499,7 +499,7 @@ export function ListRowActions({ row: input }: { row: ResourceListRow }) {
     {rowActionGroups(resource, row, canOpenDetail,
       recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
       const buttons = kinds.map(kind => {
-        const command = builtins.get('flint:' + kind)!
+        const command = builtins.get('builtin:' + kind)!
         const label = command.label
         const help = resource.presentation?.rowActionTooltips?.[kind]
         const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>

@@ -13,7 +13,7 @@ const { props, snapshot, list } = useListContext()
 const selected = computed(() => snapshot.value.selected)
 const controls = computed(() => recordActionControls(snapshot.value.catalog, selected.value, locale.value.language))
 const builtins = computed(() => list.bulkActions.slice(controls.value.length))
-const batch = computed(() => builtins.value.find(item => item.key === 'flint:batchEdit'))
+const batch = computed(() => builtins.value.find(item => item.key === 'builtin:batchEdit'))
 const commands = computed(() => builtins.value.filter(command => command !== batch.value).map(command => {
   return { command, tooltip: props.bulkUpdates?.find(update => updateCommandKey(update) === command.key)?.tooltip }
 }))
@@ -28,7 +28,7 @@ function startAction(control: ActionControl, trigger: HTMLElement) {
     <strong aria-live="polite">{{ t('Selected: {count}', { count: selected.length }) }}</strong>
     <div class="flint-bulk-actions">
       <button v-for="{ command, tooltip } in commands" :key="command.key" class="flint-button"
-        :class="command.key === 'flint:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary'"
+        :class="command.key === 'builtin:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary'"
         type="button" :disabled="command.disabled" :title="command.reason" :data-flint-tooltip="tooltip && t(tooltip)"
         @click="command.run($event.currentTarget as HTMLElement)">{{ command.label }}</button>
       <ActionButtons :controls="controls" :blocked="snapshot.locked" @start="startAction" />

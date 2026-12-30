@@ -510,6 +510,7 @@ function reviewListAction(draft: ActionDraft, page?: ListProps) {
 
 export interface ListActionsOptions {
   currentPage?: () => ListProps
+  selection?: () => ReadonlySet<string>
   canConfirm?: () => boolean
   onDeleted?: (location: string) => void
 }
@@ -547,7 +548,8 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   // even when a refresh or a Load More visit keeps the same document URL.
   function confirmationScope(props: ListProps) {
     const source = window.location.href
-    return () => listeners.size > 0 && window.location.href === source &&
+    const selected = options?.selection?.()
+    return () => listeners.size > 0 && window.location.href === source && selected === options?.selection?.() &&
       (!options?.currentPage || options.currentPage() === props) && (options?.canConfirm?.() ?? true)
   }
 
