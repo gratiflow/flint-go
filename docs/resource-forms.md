@@ -408,6 +408,11 @@ keeps editing. Leaving without saving issues no write. After a successful
 save Flint continues the original navigation once. If that navigation fails,
 retry the visit. Do not submit the form again.
 
+![A new post with options to stay, leave without saving, or save and leave](starter-save-on-exit-light.png)
+
+The dialog focuses **Stay**. Press Tab twice and Enter to save, or Escape
+to return to the control that opened it. See the [dark theme](starter-save-on-exit-dark.png).
+
 A 422 keeps field errors in the form. Resolve a 409 against the current
 version before saving. Finish pending uploads first. If the result is
 unknown, check the server before another write. A revoked permission can

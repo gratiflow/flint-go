@@ -364,21 +364,22 @@ func (h *handler) handleSaveError(r *web.Request, actor panel.Principal, targetI
 	var conflict *resource.ConflictError
 	if errors.Is(err, ErrVersionConflict) || errors.As(err, &conflict) {
 		notice := panelweb.Notice(r, "warning", "This staff profile changed since you opened it.")
-		var current *Record
-		if fresh, loadErr := h.loadAuthorized(r, actor, targetID); loadErr == nil {
-			current = &fresh.Record
+		body := map[string]any{
+			"code":         "record_changed",
+			"message":      notice.Message,
+			"notification": notice,
 		}
-		return web.JSON(struct {
-			Code         string                 `json:"code"`
-			Message      string                 `json:"message"`
-			Current      *Record                `json:"current,omitempty"`
-			Notification *panelweb.Notification `json:"notification,omitempty"`
-		}{
-			Code:         "record_changed",
-			Message:      notice.Message,
-			Current:      current,
-			Notification: notice,
-		}).WithStatus(http.StatusConflict)
+		if fresh, loadErr := h.loadAuthorized(r, actor, targetID); loadErr == nil {
+			body["current"] = fresh.Record
+			body["readable"] = fresh.Readable
+			body["editable"] = fresh.Editable
+			if fresh.SaveURL != "" {
+				body["saveUrl"] = fresh.SaveURL
+			}
+		} else if errors.Is(loadErr, resource.ErrForbidden) || errors.Is(loadErr, resource.ErrNotFound) {
+			return h.handleError(r, loadErr)
+		}
+		return web.JSON(body).WithStatus(http.StatusConflict)
 	}
 	return h.handleError(r, err)
 }

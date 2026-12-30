@@ -18,6 +18,15 @@ export interface TypedSettings {
 
 type Reply = WritePayload & Pick<TypedSettings, 'revision' | 'values' | 'hasSavedValues'>
 
+function sameTarget(a: TypedSettings, b: TypedSettings) {
+  return a.id === b.id && a.url === b.url && a.saveUrl === b.saveUrl &&
+    a.fields.length === b.fields.length && a.fields.every(field => {
+      const next = b.fields.find(item => item.key === field.key)
+      return next && field.kind === next.kind && field.read === next.read &&
+        field.create === next.create && field.update === next.update
+    })
+}
+
 export function createTypedSettingsEditor(settings: TypedSettings) {
   const write = createWriteState()
   let { revision, values, hasSavedValues: savedSecrets = {} } = settings
@@ -34,6 +43,18 @@ export function createTypedSettingsEditor(settings: TypedSettings) {
   function publish() {
     snapshot = read()
     for (const listener of listeners) listener()
+  }
+
+  function sync(next: TypedSettings) {
+    if (next === settings) return
+    const keep = (snapshot.dirty || snapshot.busy) && sameTarget(settings, next)
+    settings = next
+    // A background reload must not rebase pending edits onto an unseen revision.
+    if (keep) return
+    revision = next.revision
+    values = next.values
+    savedSecrets = next.hasSavedValues ?? {}
+    write.reset()
   }
 
   function change(key: string, value: EditorValue) {
@@ -65,7 +86,7 @@ export function createTypedSettingsEditor(settings: TypedSettings) {
   }
 
   return {
-    change, save,
+    change, save, sync,
     getState: () => snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener)

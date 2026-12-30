@@ -232,7 +232,7 @@ Both personal `profile.Editor` (under host login or `IndependentAuth`) and deleg
    - `List` and `Load` filter returned maps strictly to declared, authorized field keys.
 3. **Per-Request Re-Authorization & CAS**:
    - `PATCH <path>/{id}` re-runs `Authorize(ctx, actor, targetID)` on every save. If the employee moved to another department, the actor lost permission, or `targetID` was swapped to another employee with the same version, the write is rejected (`403`/`404`) and nothing changes.
-   - `Save` enforces optimistic compare-and-swap against `ExpectedVersion` (`profile.ErrStaffVersionConflict` → `409 Conflict` with fresh authorized values).
+   - `Save` checks `ExpectedVersion`. On a version conflict Flint reloads the authorized profile and returns the latest values and field permissions with `409 Conflict`. If a fresh profile is temporarily unavailable, the editor asks the operator to reload it. Applying a draft keeps only permitted local changes. It never submits another PATCH automatically. A 403 or 404 clears the drawer.
    - `RolePreview` forces all fields read-only and blocks `PATCH` with `403`.
 4. **PII-Free Auditing & Events**:
    - When `Config.Journal` is configured, successful updates append a `staff_profile.updated` entry containing **only** `Actor`, `RecordID` (`TargetID`), `Revision`, and `Metadata["changed_keys"]` — `Before` and `After` snapshots are never populated.

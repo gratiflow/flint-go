@@ -55,6 +55,18 @@ export interface StaffLoadedProfile {
   saveUrl?: string
 }
 
+// Inertia recreates these descriptors even when a reload only changes row data.
+export function staffEditorIdentity({ listUrl, fields, sections, writable }: Pick<StaffProfilesPageProps, 'listUrl' | 'fields' | 'sections' | 'writable'>) {
+  return JSON.stringify([listUrl, fields, sections, writable])
+}
+
+export function syncStaffAccess(editor: StaffProfileEditor, previous: StaffListPage, next: StaffListPage) {
+  const { targetId } = editor.getState()
+  if (!targetId) return
+  const current = next.items.find(item => item.id === targetId)
+  if (!current || current.editable !== previous.items.find(item => item.id === targetId)?.editable) editor.close()
+}
+
 export interface StaffRequestFn {
   <T = unknown>(url: string, options?: PanelRequestOptions): Promise<{
     response: { status: number; headers?: Headers; ok: boolean }
@@ -150,6 +162,7 @@ export function createStaffProfileEditor(
   let editable: string[] = []
   let saveUrl = ''
   let draft: ProfileValues = {}
+  let pendingChanges: ProfileValues = {}
   let loadController: AbortController | undefined
 
   const listeners = new Set<() => void>()
@@ -173,7 +186,7 @@ export function createStaffProfileEditor(
 
   function buildSnapshot(): StaffProfileEditorState {
     const write = engine.getState()
-    const hasChanges = Object.keys(changedValues()).length > 0
+    const hasChanges = Object.keys(record ? changedValues() : pendingChanges).length > 0
     return {
       open,
       loading,
@@ -200,32 +213,41 @@ export function createStaffProfileEditor(
     emit()
   })
 
-  function applyLoaded(payload: StaffLoadedProfile) {
+  function applyLoaded(payload: StaffLoadedProfile, changes: ProfileValues = {}) {
     readable = [...(payload.readable ?? [])]
     record = { ...payload.record, values: Object.fromEntries(readable.map(key => [key, payload.record.values[key]])) }
     saveUrl = payload.editable?.length && typeof payload.saveUrl === 'string' ? payload.saveUrl.trim() : ''
     editable = saveUrl ? [...(payload.editable ?? [])] : []
     const nextDraft: ProfileValues = {}
     for (const key of editable) {
-      nextDraft[key] = normalizeProfileDraftValue(fieldFor(key), payload.record.values[key])
+      const value = Object.hasOwn(changes, key) ? changes[key] : payload.record.values[key]
+      nextDraft[key] = normalizeProfileDraftValue(fieldFor(key), value)
     }
     draft = nextDraft
+    pendingChanges = {}
   }
 
-  async function openProfile(id: string): Promise<boolean> {
-    loadController?.abort()
-    const controller = new AbortController()
-    loadController = controller
-    engine.reset()
-    open = true
-    loading = true
-    loadError = ''
-    targetId = id
+  function clearRecord() {
     record = null
     readable = []
     editable = []
     saveUrl = ''
     draft = {}
+    pendingChanges = {}
+  }
+
+  async function loadProfile(id: string, keepConflict?: boolean): Promise<boolean> {
+    loadController?.abort()
+    const controller = new AbortController()
+    loadController = controller
+    if (keepConflict === undefined) {
+      clearRecord()
+      engine.reset()
+    }
+    open = true
+    loading = true
+    loadError = ''
+    targetId = id
     emit()
 
     try {
@@ -234,6 +256,12 @@ export function createStaffProfileEditor(
         signal: controller.signal,
       })
       if (controller.signal.aborted) return false
+      if (keepConflict !== undefined && ([401, 403, 404, 419].includes(res.response.status) ||
+          res.response.ok && res.data && completeProfile(res.data, id) && !res.data.readable?.length)) {
+        close()
+        options.onAccessChanged?.()
+        return false
+      }
       if (!res.response.ok || !res.data || !completeProfile(res.data, id) || !res.data.readable?.length) {
         loading = false
         loadError = res.response.status === 403 || res.response.status === 404
@@ -246,8 +274,9 @@ export function createStaffProfileEditor(
         return false
       }
       loading = false
-      applyLoaded(res.data)
-      emit()
+      applyLoaded(res.data, keepConflict ? pendingChanges : {})
+      if (keepConflict !== undefined) engine.resolveConflict(Object.keys(changedValues()).length > 0)
+      else emit()
       return true
     } catch {
       if (controller.signal.aborted) return false
@@ -261,17 +290,12 @@ export function createStaffProfileEditor(
   function close() {
     loadController?.abort()
     loadController = undefined
-    engine.reset()
     open = false
     loading = false
     loadError = ''
     targetId = ''
-    record = null
-    readable = []
-    editable = []
-    saveUrl = ''
-    draft = {}
-    emit()
+    clearRecord()
+    engine.reset()
   }
 
   function setField(key: string, value: ProfileValue) {
@@ -313,7 +337,28 @@ export function createStaffProfileEditor(
         verify: data => typeof data.changed === 'boolean' &&
           (Object.hasOwn(data, 'record') ? completeProfile(data, currentTarget)
             : !('readable' in data || 'editable' in data || 'saveUrl' in data)),
-        extractConflict: data => data.current,
+        extractConflict: data => {
+          const fresh = { ...data, record: data.current }
+          if (completeProfile(fresh, currentTarget)) {
+            applyLoaded(fresh, values)
+            return record ?? undefined
+          }
+          // Legacy responses have no grants. Keep only the sparse patch privately
+          // until a GET confirms current access. Never replay the PATCH.
+          clearRecord()
+          const current = data.current?.id === currentTarget ? data.current.values : undefined
+          pendingChanges = Object.fromEntries(Object.entries(values).filter(([key]) =>
+            (!current || Object.hasOwn(current, key)) &&
+            (data.editable === undefined || Array.isArray(data.editable) && data.editable.includes(key)) &&
+            (data.readable === undefined || Array.isArray(data.readable) && data.readable.includes(key))))
+          return undefined
+        },
+        onConflict: fresh => {
+          if (fresh && !readable.length) {
+            close()
+            options.onAccessChanged?.()
+          }
+        },
         onSuccess: data => {
           if (!data.record || !data.readable?.length) {
             // A minimal acknowledgement means the record left our scope.
@@ -334,27 +379,20 @@ export function createStaffProfileEditor(
     return outcome?.kind === 'ok' && open && targetId === currentTarget && !snapshot.hasChanges
   }
 
-  function resolveConflict(keepDraft: boolean) {
-    const fresh = engine.getState().conflict
-    if (!fresh) return
-    engine.resolveConflict(keepDraft, () => {
-      const preserved = { ...draft }
-      record = fresh
-      if (!keepDraft) {
-        const next: ProfileValues = {}
-        for (const key of editable) next[key] = normalizeProfileDraftValue(fieldFor(key), fresh.values[key])
-        draft = next
-      } else {
-        draft = preserved
-      }
-    })
-    emit()
+  async function resolveConflict(keepDraft: boolean) {
+    if (loading || engine.getState().phase !== 'conflict') return
+    if (!record) {
+      await loadProfile(targetId, keepDraft)
+      return
+    }
+    if (!keepDraft) applyLoaded({ record, readable, editable, saveUrl })
+    engine.resolveConflict(Object.keys(changedValues()).length > 0)
   }
 
   async function reloadAfterUnknown() {
     const id = targetId
     engine.acknowledge()
-    if (id) await openProfile(id)
+    if (id) await loadProfile(id)
   }
 
   function dispose() {
@@ -370,7 +408,7 @@ export function createStaffProfileEditor(
       listeners.add(fn)
       return () => { listeners.delete(fn) }
     },
-    openProfile,
+    openProfile: id => loadProfile(id),
     close,
     setField,
     save: () => save(),

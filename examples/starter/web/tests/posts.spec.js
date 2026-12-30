@@ -42,7 +42,7 @@ async function capture(page, info, name) {
       path: `${dir}/${info.project.name}-${name}${suffix}.png`, animations: 'disabled', caret: 'hide',
     });
     await snapshot('');
-    if (name === 'validation' || name === 'list') {
+    if (name === 'validation' || name === 'list' || name === 'save-on-exit') {
       const root = page.locator('html');
       const light = await root.evaluate(el => getComputedStyle(el).backgroundColor);
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -78,7 +78,14 @@ test('personal posts use native Laravel requests and the shared shell without re
   await title.fill(headline);
   const invalid = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).pathname === list);
   await link(nav, 'Home').click();
-  await button(page, 'Save and leave').click();
+  const prompt = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await expect(button(prompt, 'Stay')).toBeFocused();
+  await capture(page, info, 'save-on-exit');
+  await page.keyboard.press('Tab');
+  await expect(button(prompt, 'Leave without saving')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(button(prompt, 'Save and leave')).toBeFocused();
+  await page.keyboard.press('Enter');
   const validation = await invalid;
   expect(validation.status()).toBe(422);
   expect(validation.request().postDataJSON()).toEqual(drafts.invalid);
@@ -92,6 +99,7 @@ test('personal posts use native Laravel requests and the shared shell without re
   await link(nav, 'My posts').click();
   await expect(button(page, 'Leave without saving')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(link(nav, 'My posts')).toBeFocused();
   await expect(title).toHaveValue(headline);
   await body.fill(text);
   const summary = page.getByPlaceholder('Write a short introduction');

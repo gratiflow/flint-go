@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { EditorValue, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
@@ -17,7 +17,8 @@ export function TypedSettingsPage(props: TypedSettingsProps) {
   const { settings } = props
   const { language, t } = useLocale()
   const title = localized(language, settings.title, settings.titles)
-  const editor = useMemo(() => createTypedSettingsEditor(settings), [settings])
+  const [editor] = useState(() => createTypedSettingsEditor(settings))
+  useLayoutEffect(() => editor.sync(settings), [editor, settings])
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const { values, savedSecrets, errors, message, disabled, validation } = state
   const form = useRef<HTMLFormElement>(null)

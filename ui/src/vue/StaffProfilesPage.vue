@@ -5,7 +5,7 @@ import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { localized } from '../shared/locale.ts'
 import { formatProfileValue } from '../shared/profileForm.ts'
-import { createStaffProfileEditor, requestStaffClose, type StaffProfilesPageProps } from '../shared/staffProfiles.ts'
+import { createStaffProfileEditor, requestStaffClose, staffEditorIdentity, syncStaffAccess, type StaffProfilesPageProps } from '../shared/staffProfiles.ts'
 import '../shared/staffProfiles.css'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import Alert from './Alert.vue'
@@ -41,11 +41,12 @@ const guard = useDraftGuard(() => state.value.open && (state.value.hasChanges ||
 const close = () => { void requestStaffClose(editor, guard.requestLeave, () => router.reload({ only: ['staff'] })) }
 let unsub = editor.subscribe(() => { state.value = editor.getState() })
 
-watch([() => props.listUrl, () => props.fields], ([nextUrl, nextFields]) => {
+watch(() => props.staff, (next, previous) => syncStaffAccess(editor, previous, next))
+watch(() => staffEditorIdentity(props), () => {
   unsub()
   editor.dispose()
-  editor = createStaffProfileEditor(nextUrl, {
-    fields: nextFields,
+  editor = createStaffProfileEditor(props.listUrl, {
+    fields: props.fields,
     onSaved: () => router.reload({ only: ['staff'] }),
     onAccessChanged: () => router.reload({ only: ['staff'] }),
   })
@@ -178,7 +179,7 @@ function goToPage(page: number) {
         <Alert v-if="state.write.phase === 'error' && state.write.message" tone="error">
           {{ t(state.write.message) }}
         </Alert>
-        <Alert v-if="state.write.conflict" tone="warning" :title="t('This staff profile changed since you opened it.')">
+        <Alert v-if="state.write.phase === 'conflict' && !state.loading" tone="warning" :title="t('This staff profile changed since you opened it.')">
           <p>{{ t('Review the latest values before saving again.') }}</p>
           <template #actions>
             <Button variant="primary" data-staff-conflict-keep="" @click="editor.resolveConflict(true)">

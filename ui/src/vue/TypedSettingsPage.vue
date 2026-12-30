@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { EditorValue, Field, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
@@ -17,13 +17,10 @@ const props = defineProps<ShellProps & {
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.settings.title, props.settings.titles))
 const form = ref<HTMLFormElement>()
-let editor = createTypedSettingsEditor(props.settings)
+const editor = createTypedSettingsEditor(props.settings)
 const state = shallowRef(editor.getState())
-watch(() => props.settings, (settings, previous, cleanup) => {
-  if (previous !== undefined) editor = createTypedSettingsEditor(settings)
-  state.value = editor.getState()
-  cleanup(editor.subscribe(() => { state.value = editor.getState() }))
-}, { immediate: true, flush: 'sync' })
+onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+watch(() => props.settings, editor.sync, { flush: 'sync' })
 useDraftGuard(() => state.value.dirty || state.value.busy, {
   get save() { return editor.getState().disabled ? undefined : () => !!form.value?.reportValidity() && editor.save() },
   revision: () => editor.getState(),

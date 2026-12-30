@@ -36,11 +36,12 @@ type employeeRecord struct {
 }
 
 type hrDirectory struct {
-	mu           sync.Mutex
-	employees    map[string]*employeeRecord
-	managerDept  string
-	revoked      bool
-	editableOnly []string
+	mu               sync.Mutex
+	employees        map[string]*employeeRecord
+	managerDept      string
+	revoked          bool
+	revokeOnConflict bool
+	editableOnly     []string
 }
 
 func newHRDirectory() *hrDirectory {
@@ -166,6 +167,9 @@ func (d *hrDirectory) save(
 		return profile.StaffSaveResult{}, resource.ErrNotFound
 	}
 	if strconv.Itoa(emp.Version) != in.ExpectedVersion {
+		if d.revokeOnConflict {
+			d.revoked = true
+		}
 		return profile.StaffSaveResult{}, profile.ErrStaffVersionConflict
 	}
 	changed := false
@@ -376,20 +380,37 @@ func TestStaffProfilesSecurityInvariantsAndPIIFreeAudit(t *testing.T) {
 	}
 
 	// Stale version -> 409 Conflict with fresh authorized values.
+	dir.mu.Lock()
+	dir.editableOnly = []string{"job_title"}
+	dir.mu.Unlock()
 	conflictResp := app.PatchJSON("/office/staff/emp-a", map[string]any{
 		"expectedVersion": "1",
 		"values":          map[string]string{"job_title": "Stale Edit"},
 	}).AssertStatus(http.StatusConflict)
 	var conflictBody struct {
-		Code    string              `json:"code"`
-		Current profile.StaffRecord `json:"current"`
+		Code     string              `json:"code"`
+		Current  profile.StaffRecord `json:"current"`
+		Readable []string            `json:"readable"`
+		Editable []string            `json:"editable"`
+		SaveURL  string              `json:"saveUrl"`
 	}
 	if err := json.Unmarshal([]byte(conflictResp.Body), &conflictBody); err != nil {
 		t.Fatalf("decode conflict: %v", err)
 	}
-	if conflictBody.Code != "record_changed" || conflictBody.Current.Version != "2" {
+	if conflictBody.Code != "record_changed" || conflictBody.Current.Version != "2" ||
+		!slices.Equal(conflictBody.Readable, []string{"job_title", "extension"}) ||
+		!slices.Equal(conflictBody.Editable, []string{"job_title"}) ||
+		conflictBody.SaveURL != "/office/staff/emp-a" {
 		t.Fatalf("unexpected conflict response: %+v", conflictBody)
 	}
+
+	dir.mu.Lock()
+	dir.revokeOnConflict = true
+	dir.mu.Unlock()
+	app.PatchJSON("/office/staff/emp-a", map[string]any{
+		"expectedVersion": "1",
+		"values":          map[string]string{"job_title": "Stale edit after revocation"},
+	}).AssertStatus(http.StatusForbidden)
 }
 
 func TestStaffProfilesStartupRejectsReservedCredentialFields(t *testing.T) {
