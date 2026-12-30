@@ -526,7 +526,7 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L36)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L37)
 
 ### PendingUpload
 

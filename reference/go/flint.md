@@ -773,7 +773,7 @@ WithSQLInspector enables the built-in SQL Inspector with flint.inspector.view an
 
 ### WithSiteSession
 
-`func WithSiteSession() FetchRouteOption` · [Source](../../panel_fetch.go#L23)
+`func WithSiteSession() FetchRouteOption` · [Source](../../panel_fetch.go#L24)
 
 WithSiteSession allows the browser to use the site's session on this route even when Flint has an independent login. The site may have a different user.
 
@@ -1291,7 +1291,7 @@ FeatureScope resolves the active scope for non-global go.laravel.com/feature fla
 
 ### FetchRouteOption
 
-`type FetchRouteOption struct` · [Source](../../panel_fetch.go#L19)
+`type FetchRouteOption struct` · [Source](../../panel_fetch.go#L20)
 
 FetchRouteOption configures access from panelFetch to an application route.
 
@@ -1799,7 +1799,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Appearance`](../../operations.go#L167) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
 | [`Auth`](../../independent_auth.go#L223) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
-| [`FetchRoutes`](../../panel_fetch.go#L28) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
+| [`FetchRoutes`](../../panel_fetch.go#L29) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
