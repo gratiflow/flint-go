@@ -152,7 +152,8 @@ and `reason`, and call `run()` from the button. A navigation command can
 provide an `href`. Read commands again after a selection or page change.
 For a custom edit button, use `command.run(event.currentTarget)` to respect
 the resource's page, modal or drawer setting. Give the button a stable HTML
-`id` based on the row ID to restore focus when the list returns.
+`id` based on the row ID. When a modal or drawer closes, Flint restores
+focus to that button if it is still visible and enabled in the list.
 Flint handles confirmation, plans, revision conflicts and refresh. If a
 confirmed write cannot refresh the page, retry the read only.
 
