@@ -21,14 +21,14 @@ API, протокол TUS или SDK сторонних сервисов. Все
 ## Установка согласованных версий
 
 Устанавливайте ядро, ассеты и только нужные адаптеры из одного канала релизов
-(предрелизный кандидат `v1.0.0-rc.3` для `flint-go` и `flint-go-assets`,
-`v0.1.0-rc.3` для всех адаптеров). В примере подключены OIDC и Locks.
+(предрелизный кандидат `v1.0.0-rc.4` для `flint-go` и `flint-go-assets`,
+`v0.1.0-rc.4` для всех адаптеров). В примере подключены OIDC и Locks.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.3
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.3
-go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.3
+go get github.com/gratiflow/flint-go@v1.0.0-rc.4
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.4
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.4
+go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.4
 ```
 
 Добавьте импорты нужных пакетов в приложение и только потом выполните

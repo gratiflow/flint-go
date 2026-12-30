@@ -1,6 +1,6 @@
 # Установка и быстрый старт
 
-Установите Flint `v1.0.0-rc.3` с Laravel Go `v0.7.0`. Для существующего приложения
+Установите Flint `v1.0.0-rc.4` с Laravel Go `v0.7.0`. Для существующего приложения
 используйте [руководство по обновлению](upgrading.md).
 
 | Компонент | Проверенная версия |
@@ -32,7 +32,7 @@ make deps ui-build
 make minimal-vue
 ```
 
-Для проверки опубликованного тега можно передать `--branch v1.0.0-rc.3` в
+Для проверки опубликованного тега можно передать `--branch v1.0.0-rc.4` в
 `git clone`. Для React выполните `make minimal-react`. В консоли появятся
 локальный адрес и
 временный пароль. Полный демо-проект с ролями, каталогом, очередями и загрузками
@@ -93,14 +93,14 @@ go run . key:generate
 Установите Flint и готовые клиенты React и Vue одной версии.
 
 ```sh
-go get github.com/gratiflow/flint-go@v1.0.0-rc.3
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
+go get github.com/gratiflow/flint-go@v1.0.0-rc.4
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.4
 go list -m github.com/gratiflow/flint-go go.laravel.com
 ```
 
-Команда `go list` должна показать `github.com/gratiflow/flint-go v1.0.0-rc.3`
+Команда `go list` должна показать `github.com/gratiflow/flint-go v1.0.0-rc.4`
 и `go.laravel.com v0.7.0`. Установите только нужные [адаптеры](integrations.md)
-версии `v0.1.0-rc.3`.
+версии `v0.1.0-rc.4`.
 
 ### Регистрация панели с независимым входом
 
@@ -207,7 +207,7 @@ npm run dev
 
 Для Vue передайте `--client=vue` (после подключения Flint та же команда доступна
 через `go run . flint:install --client=vue --ui`). Проверьте версию SDK
-в `package.json` — `@gratiflow/flint-react@1.0.0-rc.3` или `@gratiflow/flint-vue@1.0.0-rc.3`.
+в `package.json` — `@gratiflow/flint-react@1.0.0-rc.4` или `@gratiflow/flint-vue@1.0.0-rc.4`.
 
 В режиме `APP_ENV=local` укажите в `flint.Config` поле
 `Vite: vite.New("flint-ui/react")` для React или `Vite: vite.New("flint-ui/vue")`

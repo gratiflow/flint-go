@@ -1,7 +1,7 @@
 # Обновление Flint
 
 Инструкция описывает обновление приложения до предрелизного кандидата Flint
-`v1.0.0-rc.3` и Laravel Go `v0.7.0`. Перед обновлением сделайте резервную копию
+`v1.0.0-rc.4` и Laravel Go `v0.7.0`. Перед обновлением сделайте резервную копию
 базы данных и зафиксируйте текущие версии зависимостей.
 
 > **Согласованность версий**
@@ -18,13 +18,32 @@
 | Канал | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
 | RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
-| Предыдущий RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
-| Текущий RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+| RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
+| Предыдущий RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+| Текущий RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
+
+## Переход с RC.3
+
+Действия с `Run` продолжают работать без изменений. Новых миграций базы
+данных нет. Для [выбора записей и расчёта последствий](actions-and-data.md#выбор-записей-и-расчёт-последствий)
+установите готовые клиенты RC.4 или пересоберите свой клиент с SDK
+`1.0.0-rc.4` и поддержкой `collectionActionPlans`.
+
+Для `Selection` укажите `SelectionSource`, если вы заменили обработчик списка
+или используете `ListScope` вместе с `AllAccessibleRows`. Выбирайте
+`flint.ResourceSelection()`, только если подходят стандартные правила ресурса.
+В режиме `AllAccessibleRows` стандартная выборка игнорирует `DefaultFilters`
+и `ListScope`. Обязательные ограничения задавайте через `Scope` и политики
+доступа.
+
+Если используете `Plan`, проверяйте `PlanVersion` в `Apply` в той же транзакции,
+в которой записываете изменения. Включайте `Idempotent`, только если приложение
+предотвращает повторное выполнение по идентификатору запроса.
 
 ## Переход с RC.2
 
 Версия Laravel Go остаётся `v0.7.0`. Прежде чем [менять маршруты CRUD](routing.md),
-обновите готовые клиенты или пересоберите свой клиент с SDK `1.0.0-rc.3`.
+обновите готовые клиенты или пересоберите свой клиент с SDK `1.0.0-rc.4`.
 Если вы не переопределяете маршруты и права на действия, они останутся прежними.
 
 [Встроенные воркеры](background-operations.md) теперь запускают восстановление
@@ -110,12 +129,12 @@ go run . flint:upgrade --json
 
 ```sh
 go get go.laravel.com@v0.7.0
-go get github.com/gratiflow/flint-go@v1.0.0-rc.3
-go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.3
+go get github.com/gratiflow/flint-go@v1.0.0-rc.4
+go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.4
 ```
 
 Обновите [подключённые адаптеры](integrations.md#установка-согласованных-версий)
-до `v0.1.0-rc.3`.
+до `v0.1.0-rc.4`.
 Затем проверьте зависимости и убедитесь, что в `go.mod` нет локальных замен
 `replace` для Flint.
 
@@ -227,12 +246,12 @@ import { createWriteState, type WriteEngine } from '@gratiflow/flint-react/contr
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.3
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.4
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.3`.
+Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.4`.
 Если вы напрямую используете пакет
 компонентов, зафиксируйте ту же версию для него.
 
@@ -255,6 +274,13 @@ make test-upgrade-matrix
 с `v1.0.0-rc.3`. Исходный коммит должен быть предком следующего кандидата той
 же серии или стабильного `v1.0.0`. Эта проверка не расширяет гарантии
 `upgradeFrom` и не проверяет публикацию пакетов.
+
+Чтобы проверить переход с RC.3 на RC.4, получите оба тега в репозитории Flint и выполните команду из его корня.
+
+```sh
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.4 \
+  FLINT_CANDIDATE_RC=4 FLINT_SDK_VERSION=1.0.0-rc.4 make test-upgrade-matrix
+```
 
 ## 5. Примените миграции и проверьте деплой
 
