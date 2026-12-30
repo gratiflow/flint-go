@@ -14,7 +14,7 @@ const cards = ref(false)
   <aside><ListFilters /></aside>
   <section aria-label="Order desk">
     <ListViews /><ListTools /><ListBulkActions />
-    <button type="button" @click="cards = !cards">{{ cards ? 'Show table' : 'Show cards' }}</button>
+    <button type="button" :disabled="list.editingCell" @click="cards = !cards">{{ cards ? 'Show table' : 'Show cards' }}</button>
     <button v-if="cards && list.rows.some(list.selection.canSelect)" type="button"
       @click="list.selection.selectLoaded()">Select loaded orders</button>
     <output aria-label="Selected orders">{{ list.selection.count }}</output>

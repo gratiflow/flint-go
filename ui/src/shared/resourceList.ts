@@ -2,7 +2,7 @@ import type { Router } from '@inertiajs/core'
 import { nextSort, type GridColumn, type GridSort } from '../datagrid/contract.ts'
 import { visibleGridColumns } from '../datagrid/layout.ts'
 import { collectionDialog, createCollectionActionButton, type CollectionActionButtonProps } from './collectionActionButton.ts'
-import type { Field, ListProps, ListRecord } from './contracts.ts'
+import type { BulkUpdateAction, Field, ListProps, ListRecord } from './contracts.ts'
 import { columnMinimum, confirmBatch } from './gridControls.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager, type GridViewsState } from './gridViews.ts'
 import {
@@ -79,6 +79,7 @@ export interface ResourceListController {
   readonly views: ResourceListViews
   readonly selection: ResourceListSelection
   readonly busy: boolean
+  readonly editingCell: boolean
   readonly needsRefresh: boolean
   readonly error?: string
   search(value: string): void
@@ -94,12 +95,22 @@ export interface ResourceListController {
 
 type ListRouter = Pick<Router, 'on' | 'get' | 'reload' | 'visit'>
 
+// Legacy updates carry their identifier in the server endpoint. Positions
+// change when a policy removes a preceding action from the response.
+export function updateCommandKey(action: BulkUpdateAction) {
+  const match = /\/bulk-update\/([a-z][a-z0-9-]*)$/.exec(action.url)
+  return 'flint:update:' + (match?.[1] ?? action.url)
+}
+
 // One store per mounted resource and workspace. Blocks observe the same
 // snapshot and never register their own Inertia listeners.
 export function createResourceList(initial: ListProps, router: ListRouter, locale: Language, view: (row: ListRecord) => void) {
   let props = initial
   let language = locale
-  const actions = createListActions(router)
+  const actions = createListActions(router, {
+    currentPage: () => props,
+    canConfirm: (): boolean => active && !current.blocked && !editingCells && !current.exportState.ids && !current.collectionState.draft,
+  })
   const grid = createGridViews(props, url => router.get(url))
   const collection = createCollectionActionButton()
   let collectionKey: string | undefined
@@ -191,7 +202,8 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     const collectionState = collection.getState()
     const collectionInput = collectionProps()
     const pending = state.busy || navigating
-    const busy = pending || layoutState.busy || exportState.busy
+    const busy = pending || layoutState.busy || exportState.busy ||
+      collectionState.phase === 'applying' || collectionState.phase === 'calculating' || collectionState.phase === 'refreshing'
     const blocked = busy || state.needsRefresh || !!batchSelection || !!collectionState.phase
     const exportBusy = busy || !!batchSelection || !!editingCells || !!collectionState.phase
     const result = listResult(page, language, pending, state.error, gridQueryHint(layoutState))
@@ -219,18 +231,19 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       url => router.get(url + suffix))
     const pager = resourceListPager(page, layoutState)
     const transition = (url?: string) => url ? () => { if (page === props) navigate(url) } : undefined
-    const canCustomize = () => ready() && !editingCells && !batchSelection && !exporter.getState().ids && !exporter.getState().busy
+    const canCustomize = (): boolean => active && page === props && !current.exportBusy && !current.exportState.ids
     const personal = () => canCustomize() && grid.getSnapshot().canSave
     const t = (message: string, count?: number) => translate(language, message, { count: count ?? 0 })
     const picked = ids
-    const locked = blocked || !!editingCells || !!exportState.ids
-    const canRun = (): boolean => active && page === props && picked === ids && !current.blocked &&
-      !editingCells && !exporter.getState().ids && !actions.getState().actionForm && !collection.getState().draft
+    const locked = blocked || !!editingCells || !!exportState.ids || !!state.actionForm || !!collectionState.draft
+    const canRun = (): boolean => active && page === props && picked === ids && !current.locked
     function command(key: string, label: string, execute: (trigger?: HTMLElement) => unknown,
       reason?: string, href?: string, resume = false): ListCommand {
       const disabled = !!reason || (resume ? !!collectionInput.disabled : locked)
+      const pendingReason = state.needsRefresh ? 'Refresh the list before continuing.'
+        : busy ? 'Loading…' : 'Finish the current operation first.'
       return {
-        key, label, disabled, reason: reason || (disabled ? t(state.needsRefresh ? 'Refresh the list before continuing.' : 'The operation could not be completed.') : undefined),
+        key, label, disabled, reason: reason || (disabled ? t(pendingReason) : undefined),
         href: disabled ? undefined : href,
         run(trigger) {
           if (disabled || !(resume ? active && page === props && !collectionProps().disabled && collectionKey === key : canRun())) return
@@ -258,15 +271,15 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       const commands = recordActionControls(catalog, row, language).map(actionCommand)
       const kinds = rowActionGroups(resource, row, canOpenDetail).flatMap(group => group.actions)
       for (const kind of kinds) {
-        if (kind === 'view') commands.push(command(kind, t('View'), () => row.viewUrl ? router.get(row.viewUrl + suffix) : view(row),
+        if (kind === 'view') commands.push(command('flint:' + kind, t('View'), () => row.viewUrl ? router.get(row.viewUrl + suffix) : view(row),
           undefined, row.viewUrl && row.viewUrl + suffix))
-        if (kind === 'edit' && row.editUrl) commands.push(command(kind, t('Edit'), () => router.get(row.editUrl! + suffix), undefined, row.editUrl + suffix))
-        if (kind === 'restore') commands.push(command(kind, t('Restore'), () => actions.restore(page, row)))
-        if (kind === 'forceDelete') commands.push(command(kind, t('Delete permanently'), trigger => actions.confirmForceDelete(page, row, trigger)))
-        if (kind === 'delete') commands.push(command(kind, t(resource.softDelete ? 'Move to trash' : 'Delete'), trigger => actions.confirmRemove(page, row, trigger)))
+        if (kind === 'edit' && row.editUrl) commands.push(command('flint:' + kind, t('Edit'), () => router.get(row.editUrl! + suffix), undefined, row.editUrl + suffix))
+        if (kind === 'restore') commands.push(command('flint:' + kind, t('Restore'), () => actions.restore(page, row)))
+        if (kind === 'forceDelete') commands.push(command('flint:' + kind, t('Delete permanently'), trigger => actions.confirmForceDelete(page, row, trigger)))
+        if (kind === 'delete') commands.push(command('flint:' + kind, t(resource.softDelete ? 'Move to trash' : 'Delete'), trigger => actions.confirmRemove(page, row, trigger)))
       }
-      if (row.duplicateUrl) commands.push(command('duplicate', t('Create from record'), () => router.get(row.duplicateUrl!), undefined, row.duplicateUrl))
-      row.rowActions?.forEach((item, index) => commands.push(command('update:' + index, localized(language, item.label, item.labels),
+      if (row.duplicateUrl) commands.push(command('flint:duplicate', t('Create from record'), () => router.get(row.duplicateUrl!), undefined, row.duplicateUrl))
+      row.rowActions?.forEach(item => commands.push(command(updateCommandKey(item), localized(language, item.label, item.labels),
         () => actions.runAction(page, row, item))))
       return commands
     }
@@ -276,24 +289,24 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
     const selectedForUpdate = selected.filter(row => row.editUrl && row.revision)
     const bulkActions = selected.length ? recordActionControls(catalog, selected, language).map(actionCommand) : []
-    if (page.bulkTrashUrl && selectedForTrash.length) bulkActions.push(command('trash', t('Move selected to trash ({count})', selectedForTrash.length),
+    if (page.bulkTrashUrl && selectedForTrash.length) bulkActions.push(command('flint:trash', t('Move selected to trash ({count})', selectedForTrash.length),
       trigger => actions.confirmTrashSelected(page, selected, trigger)))
-    if (page.bulkRestoreUrl && selectedForRestore.length) bulkActions.push(command('restore', t('Restore selected ({count})', selectedForRestore.length),
+    if (page.bulkRestoreUrl && selectedForRestore.length) bulkActions.push(command('flint:restore', t('Restore selected ({count})', selectedForRestore.length),
       trigger => confirmBatch(trigger ?? null, t('Restore'), selectedForRestore.length, selected.length,
         () => { if (canRun()) void actions.restoreSelected(page, selectedForRestore) })))
-    if (page.bulkForceDeleteUrl && selectedForForceDelete.length) bulkActions.push(command('forceDelete', t('Delete selected permanently ({count})', selectedForForceDelete.length),
+    if (page.bulkForceDeleteUrl && selectedForForceDelete.length) bulkActions.push(command('flint:forceDelete', t('Delete selected permanently ({count})', selectedForForceDelete.length),
       trigger => actions.confirmForceDeleteSelected(page, selected, trigger)))
-    if (selectedForUpdate.length) page.bulkUpdates?.forEach((item, index) => {
+    if (selectedForUpdate.length) page.bulkUpdates?.forEach(item => {
       const label = localized(language, item.label, item.labels)
-      bulkActions.push(command('update:' + index, label + ' (' + selectedForUpdate.length + ')',
+      bulkActions.push(command(updateCommandKey(item), label + ' (' + selectedForUpdate.length + ')',
         trigger => confirmBatch(trigger ?? null, label, selectedForUpdate.length, selected.length,
           () => { if (canRun()) void actions.updateSelected(page, item, selectedForUpdate) })))
     })
-    if (page.batchEdit && selected.length) bulkActions.push(command('batchEdit', t('Batch edit') + ' (' + selected.length + ')',
+    if (page.batchEdit && selected.length) bulkActions.push(command('flint:batchEdit', t('Batch edit') + ' (' + selected.length + ')',
       () => setBatchSelection(selected.map(row => row.id))))
 
     const list: ResourceListController = {
-      rows, visibleFields, busy, needsRefresh: state.needsRefresh,
+      rows, visibleFields, busy, editingCell: !!editingCells, needsRefresh: state.needsRefresh,
       error: state.error ? t(state.message) : undefined,
       query: { search: searchValue, filters: { ...page.filters }, sort: page.sort, pageSize },
       pager: {
@@ -331,12 +344,20 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       },
       applyFilters: filter, clearFilters: () => reset(),
       sortBy(key) { sort(nextSort(key, props.sort)) },
-      async refresh() { if (ready()) await actions.refresh(props, !batchSelection) },
+      async refresh() {
+        if (!ready()) return
+        const phase = collection.getState().phase
+        if (phase === 'refreshFailed') await collection.refresh(collectionProps())
+        else if (!phase) await actions.refresh(props, !batchSelection)
+      },
       open(row) {
         const target = current.record(row)
         if (!target || !ready()) return
         if (current.handleRowClick) current.handleRowClick(target)
-        else current.list.rowActions(target).find(item => item.key === 'view')?.run()
+        else if (rowActionGroups(props.resource, target, current.canOpenDetail).some(group => group.actions.includes('view'))) {
+          if (target.viewUrl) router.get(target.viewUrl + formQuerySuffix(props))
+          else view(target)
+        }
       },
       rowActions, bulkActions, collectionActions: collectionControls.map(item => item.command),
     }
@@ -344,7 +365,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       list, result, state, layoutState, pager, columns, gridColumns, catalog, selected, checks, blocked,
       navigating, editingCells, batchSelection, importTrigger, exporter, exportState, exportBusy, exportKey,
       canOpenDetail, handleRowClick, collectionState, collectionKey, collectionControls,
-      collectionDialog: collectionDialog(collectionState, collectionInput, language),
+      locked, actionCommand, collectionDialog: collectionDialog(collectionState, collectionInput, language),
       selectedForTrash, selectedForRestore, selectedForForceDelete, selectedForUpdate, cell, record,
     }
   }
@@ -420,6 +441,5 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       }
     },
     submitCollection: () => collection.submit(collectionProps()),
-    retryCollection: () => collection.refresh(collectionProps()),
   }
 }

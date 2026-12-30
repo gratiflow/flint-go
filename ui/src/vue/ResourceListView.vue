@@ -149,7 +149,7 @@ watch(() => detailSource.value?.id, (id, _, cleanup) => {
 })
 
 function startAction(control: ActionControl, trigger: HTMLElement) {
-  void actions.beginAction(props, control, trigger)
+  snapshot.value.actionCommand(control).run(trigger)
 }
 function view(row: ListRecord) {
   void rememberRecord(props, props.resource.key, row.id)
@@ -246,7 +246,7 @@ const rowClickMode = computed(() => props.resource.presentation?.rowClick)
       </section>
       <ShellSlots v-if="viewed" :entries="props.slots?.['resource.detail']" :props="{ ...props, resource, record: viewed }" />
       <footer v-if="viewed && (viewed.editUrl || viewed.recordActions?.length)" class="flint-detail-actions">
-        <ActionButtons :controls="recordActionControls(snapshot.catalog, viewed, locale.language)" :blocked="snapshot.blocked" @start="startAction" />
+        <ActionButtons :controls="recordActionControls(snapshot.catalog, viewed, locale.language)" :blocked="snapshot.locked" @start="startAction" />
         <a v-if="viewed.editUrl" class="flint-button" :href="viewed.editUrl + formSuffix"
            @click="openResourceForm($event, router, props, locale.language, viewed)">
           <Icon name="pencil" />{{ t('Edit') }}

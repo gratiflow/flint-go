@@ -32,8 +32,10 @@ func (DeskGrant) TableName() string { return "desk_grants" }
 
 func orders(key, station string, scroll bool) flint.Registration {
 	style := datagrid.PreviousNext
+	batch := []string{"name"}
 	if scroll {
 		style = datagrid.LoadMore
+		batch = nil
 	}
 	return flint.Model(flint.Resource[DeskOrder]{
 		Key: key, Title: "Desk orders",
@@ -87,5 +89,6 @@ func orders(key, station string, scroll bool) flint.Registration {
 			return invalid, nil
 		},
 		BulkUpdates: []flint.BulkUpdate{{Key: "mark", Label: "Mark orders", Values: map[string]any{"name": "Marked"}}},
+		BatchEdit: batch,
 	})
 }

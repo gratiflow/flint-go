@@ -9,7 +9,7 @@ const { props, snapshot, store, moreTools, list } = useListContext()
 </script>
 
 <template>
-  <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="snapshot.state.busy"
+  <button class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="list.busy"
           :aria-label="t('Refresh')" :title="t('Refresh')" @click="list.refresh()">
     <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
   </button>

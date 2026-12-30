@@ -79,6 +79,41 @@ export async function checkOrders(page, panel, station, menu, button) {
   await button('Close', dialog).click()
   await expect(dialog).toHaveCount(0)
   if (panel) {
+    // Both east orders are editable. Select the second so a fallback to the
+    // first available row cannot pass by matching the count alone.
+    const chosen = initial[2]
+    await card(chosen).getByRole('checkbox').check()
+    await expect(selected).toHaveText('1')
+    await button('Batch edit (1)', desk).click()
+    const batch = desk.getByRole('region', { name: 'Batch edit', exact: true })
+    const cells = batch.locator('tbody').getByRole('textbox')
+    async function checkBatchFill(value) {
+      await expect(desk.getByRole('article')).toHaveCount(0)
+      await expect(cells).toHaveCount(2)
+      await expect(cells.first()).toHaveValue(first.name)
+      await expect(cells.last()).toHaveValue(chosen.name)
+      await expect(batch.getByRole('row').filter({ hasText: locked.name })).toContainText('Read-only')
+      await batch.getByRole('textbox', { name: 'Value', exact: true }).fill(value)
+      await button('Apply to selected (1)', batch).click()
+      await expect(cells.last()).toHaveValue(value)
+      await expect(cells.first()).toHaveValue(first.name)
+      await expect(batch.getByText('Edited rows: 1', { exact: true })).toBeVisible()
+    }
+    await checkBatchFill('Before refresh')
+    await cells.last().press('Escape')
+    await expect(cells.last()).toHaveValue(chosen.name)
+    const refreshed = page.waitForResponse(r => r.url() === origin + path && r.request().method() === 'GET')
+    await button('Refresh', desk).click()
+    expect((await refreshed).status()).toBe(200)
+    await expect(button('Refresh', desk)).toBeEnabled()
+    await checkBatchFill('After refresh')
+    await button('Close batch edit', batch).click()
+    await button('Discard changes', dialog).click()
+    await expect(batch).toHaveCount(0)
+    await expect(card(chosen)).toContainText(chosen.name)
+    expect(writes).toEqual([])
+    expect(records()).toEqual(initial)
+
     await button('Select loaded orders', desk).click()
     await expect(selected).toHaveText('2')
     await expect(card(locked).getByRole('checkbox')).toHaveCount(0)
@@ -91,6 +126,7 @@ export async function checkOrders(page, panel, station, menu, button) {
     await expect(dialog).toContainText('Records affected: 1')
     await button('Cancel', dialog).click()
   } else {
+    await expect(button('Batch edit', desk)).toHaveCount(0)
     await button('Load more', desk).click()
     await expect(desk.getByRole('article')).toHaveCount(6)
     await expect(card(first)).toBeVisible()
@@ -181,22 +217,33 @@ export async function checkOrders(page, panel, station, menu, button) {
     await checkLayout(id === full)
   }
 
+  // The editable name disappears from the table row's text while the input is open.
+  for (const [scope, next] of [[card(first), 'Show table'], [desk.locator('tbody tr').first(), 'Show cards']]) {
+    const toggle = button(next, desk)
+    const draft = scope.getByRole('textbox', { name: 'Name', exact: true })
+    await expect(trigger(scope)).toHaveText(first.name)
+    await trigger(scope).click()
+    await expect(toggle).toBeDisabled()
+    await draft.fill('Draft')
+    await expect(views).toBeDisabled()
+    await expect(button('Customize view', desk)).toBeDisabled()
+    await toggle.evaluate(control => control.click())
+    await expect(draft).toHaveValue('Draft')
+    await menu.getByRole('link', { name: 'Assignments', exact: true }).click()
+    await button('Stay', dialog).click()
+    await expect(draft).toHaveValue('Draft')
+    await button('Cancel', scope).click()
+    await expect(trigger(scope)).toBeFocused()
+    await expect(views).toBeEnabled()
+    await expect(toggle).toBeEnabled()
+    await toggle.click()
+    expect(writes).toEqual([])
+  }
+  expect(records()).toEqual(initial)
+
   const editable = card(first)
   const input = editable.getByRole('textbox', { name: 'Name', exact: true })
   const save = button('Save', editable)
-  await trigger(editable).click()
-  await input.fill('Draft')
-  await expect(views).toBeDisabled()
-  await expect(button('Customize view', desk)).toBeDisabled()
-  await menu.getByRole('link', { name: 'Assignments', exact: true }).click()
-  await button('Stay', dialog).click()
-  await expect(input).toHaveValue('Draft')
-  await button('Cancel', editable).click()
-  await expect(trigger(editable)).toBeFocused()
-  await expect(views).toBeEnabled()
-  expect(writes).toEqual([])
-  expect(records()).toEqual(initial)
-
   const savePath = id => panel + '/desk-orders/' + id + '/save'
   const target = origin + savePath(first.id)
   async function submit(name, status) {

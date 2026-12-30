@@ -440,11 +440,11 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### ListBulkActions
 
-`ListBulkActions()` · [value source](../../ui/src/react/IndexPage.tsx#L445)
+`ListBulkActions()` · [value source](../../ui/src/react/IndexPage.tsx#L441)
 
 ### ListCell
 
-`ListCell({ row: input, field: key, readOnly }: { row: ResourceListRow, field: string, readOnly?: boolean })` · [value source](../../ui/src/react/IndexPage.tsx#L472)
+`ListCell({ row: input, field: key, readOnly }: { row: ResourceListRow, field: string, readOnly?: boolean })` · [value source](../../ui/src/react/IndexPage.tsx#L468)
 
 ### ListCommand
 
@@ -460,19 +460,19 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### ListPagination
 
-`ListPagination()` · [value source](../../ui/src/react/IndexPage.tsx#L596)
+`ListPagination()` · [value source](../../ui/src/react/IndexPage.tsx#L592)
 
 ### ListResults
 
-`ListResults({ children }: { children?: ReactNode })` · [value source](../../ui/src/react/IndexPage.tsx#L572)
+`ListResults({ children }: { children?: ReactNode })` · [value source](../../ui/src/react/IndexPage.tsx#L568)
 
 ### ListRowActions
 
-`ListRowActions({ row: input }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L492)
+`ListRowActions({ row: input }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L488)
 
 ### ListRowSelect
 
-`ListRowSelect({ row }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L483)
+`ListRowSelect({ row }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L479)
 
 ### ListSearch
 
@@ -480,7 +480,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### ListTable
 
-`ListTable()` · [value source](../../ui/src/react/IndexPage.tsx#L537)
+`ListTable()` · [value source](../../ui/src/react/IndexPage.tsx#L533)
 
 ### ListTools
 
@@ -674,7 +674,7 @@ Only the row's readable values reach a host detail component.
 
 ### ResourceListController
 
-`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
+`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly editingCell: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
 
 ### ResourceListFilters
 

@@ -13,7 +13,7 @@ const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.
 import { ExportControls } from './ExportControls.tsx'
 const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
 import { createFormURL, display, formQuerySuffix, recordChanges, rowActionGroups, rowActionTrigger } from '../shared/list.ts'
-import { createResourceList, type ListCommand, type ResourceListController, type ResourceListRow } from '../shared/resourceList.ts'
+import { createResourceList, updateCommandKey, type ListCommand, type ResourceListController, type ResourceListRow } from '../shared/resourceList.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { ListFilters as FilterForm, ListFiltersButton } from './ListFilters.tsx'
@@ -347,11 +347,11 @@ export function ListViews() {
 
 export function ListTools() {
   const { props, store: { setBatchSelection, setImportTrigger }, snapshot, moreTools, setMoreTools } = useListContext()
-  const { state: { busy }, list, blocked, navigating, editingCells, batchSelection, selected, gridColumns, layoutState,
+  const { list, blocked, navigating, editingCells, batchSelection, selected, gridColumns, layoutState,
     exportState, exportKey, exporter, exportBusy } = snapshot
   const { t } = useLocale()
   return <>
-    <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
+    <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={list.busy}
             aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void list.refresh()}>
       <Icon name="refresh" /><span>{t('Refresh')}</span>
     </button>
@@ -381,13 +381,13 @@ export function ListTools() {
 }
 
 function ListFeedback() {
-  const { props, store, snapshot: { state: { message, error, conflict }, collectionState } } = useListContext()
+  const { props, snapshot: { state: { message, error, conflict }, collectionState, list } } = useListContext()
   const { language, t } = useLocale()
   const changes = recordChanges(props.resource, conflict)
   return <>
     {collectionState.phase === 'refreshFailed' && <span className="flint-action-retry">
       <span role="alert">{t('Action completed. Could not refresh the list.')}</span>
-      <button type="button" className="flint-button flint-button-secondary" onClick={() => void store.retryCollection()}>{t('Refresh list')}</button>
+      <button type="button" className="flint-button flint-button-secondary" onClick={() => void list.refresh()}>{t('Refresh list')}</button>
     </span>}
     {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
     {conflict && changes.length > 0 && (
@@ -421,21 +421,17 @@ function ListFeedback() {
 function ActionButtons({ controls, commands, menu = false }: {
   controls: ActionControl[], commands?: readonly ListCommand[], menu?: boolean
 }) {
-  const { props, store: { actions }, snapshot: { blocked, editingCells } } = useListContext()
+  const { snapshot } = useListContext()
   const { t } = useLocale()
   return controls.map(control => {
-    const command = commands?.find(item => item.key === control.action.key)
+    const command = commands ? commands.find(item => item.key === control.action.key) : snapshot.actionCommand(control)
     const style = menu ? 'flint-list-action' + (control.action.danger ? ' flint-list-action-danger' : '')
       : 'flint-button ' + (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')
     return <button key={control.action.key} type="button" className={'flint-record-action ' + style}
-      disabled={blocked || !!editingCells || !!control.disabled || command?.disabled} title={control.disabled} aria-label={control.label}
+      disabled={!command || command.disabled} title={control.disabled} aria-label={control.label}
       data-flint-tooltip={!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined}
       aria-description={control.disabled} aria-haspopup={control.confirm || control.action.form ? 'dialog' : undefined}
-      onClick={event => {
-        const trigger = rowActionTrigger(event.currentTarget)
-        if (commands) command?.run(trigger)
-        else void actions.beginAction(props, control, trigger)
-      }}>
+      onClick={event => command?.run(rowActionTrigger(event.currentTarget))}>
       {control.icon && <Icon name={control.icon} />}
       <span>{control.label}{control.disabled && <small>{control.disabled}</small>}</span>
     </button>
@@ -448,13 +444,13 @@ export function ListBulkActions() {
   if (batchSelection || exportState.ids || !selected.length) return null
   const controls = recordActionControls(catalog, selected, language)
   const commands = list.bulkActions.slice(controls.length)
-  const batch = commands.find(item => item.key === 'batchEdit')
+  const batch = commands.find(item => item.key === 'flint:batchEdit')
   return <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
     <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
     <div className="flint-bulk-actions">
       {commands.filter(item => item !== batch).map(item => {
-        const tip = item.key.startsWith('update:') && props.bulkUpdates?.[Number(item.key.slice(7))]?.tooltip
-        return <button key={item.key} className={'flint-button ' + (item.key === 'forceDelete' ? 'flint-button-danger' : 'flint-button-secondary')}
+        const tip = props.bulkUpdates?.find(update => updateCommandKey(update) === item.key)?.tooltip
+        return <button key={item.key} className={'flint-button ' + (item.key === 'flint:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary')}
           type="button" disabled={item.disabled} title={item.reason} data-flint-tooltip={tip ? t(tip) : undefined}
           onClick={event => item.run(event.currentTarget)}>{item.label}</button>
       })}
@@ -503,7 +499,7 @@ export function ListRowActions({ row: input }: { row: ResourceListRow }) {
     {rowActionGroups(resource, row, canOpenDetail,
       recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
       const buttons = kinds.map(kind => {
-        const command = builtins.get(kind)!
+        const command = builtins.get('flint:' + kind)!
         const label = command.label
         const help = resource.presentation?.rowActionTooltips?.[kind]
         const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
@@ -521,8 +517,8 @@ export function ListRowActions({ row: input }: { row: ResourceListRow }) {
       })
       return overflow ? <RowActions key="overflow" label={t('Row actions')}>
         <ActionButtons controls={commands} commands={commandsForRow} menu />
-        {row.rowActions?.map((action, index) => <button key={action.url} type="button" className="flint-list-action" data-flint-tooltip={action.tooltip && t(action.tooltip)}
-          disabled={builtins.get('update:' + index)?.disabled} onClick={event => builtins.get('update:' + index)?.run(event.currentTarget)}>
+        {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action" data-flint-tooltip={action.tooltip && t(action.tooltip)}
+          disabled={builtins.get(updateCommandKey(action))?.disabled} onClick={event => builtins.get(updateCommandKey(action))?.run(event.currentTarget)}>
           {localized(language, action.label, action.labels)}
         </button>)}
         {buttons}

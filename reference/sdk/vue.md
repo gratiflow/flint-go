@@ -668,7 +668,7 @@ Only the row's readable values reach a host detail component.
 
 ### ResourceListController
 
-`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
+`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly editingCell: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
 
 ### ResourceListFilters
 

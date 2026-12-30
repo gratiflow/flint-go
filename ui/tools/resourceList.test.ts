@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
+import { recordActionControls } from '../src/shared/recordActions.ts'
 import { createResourceList } from '../src/shared/resourceList.ts'
 
 const field = { key: 'name', label: 'Name', kind: 'text', read: true, create: false, update: false,
@@ -46,7 +47,7 @@ test('loaded checks intersect current grants and never reappear after removal or
   sync(feed([makeRow('1')]))
   list().selection.selectLoaded()
   list().selection.selectLoaded()
-  const old = list().rowActions(list().rows[0]).find(command => command.key === 'edit')!
+  const old = list().rowActions(list().rows[0]).find(command => command.key === 'flint:edit')!
   sync(feed(base.rows!))
   assert.equal(list().selection.count, 1)
   assert.equal(list().selection.isSelected(list().rows[0]), true)
@@ -85,7 +86,7 @@ test('ordinary row replacement resets selection, rendering and a frozen batch do
   store.setBatchSelection()
   list().selection.toggle(row)
   assert.equal(list().selection.count, 0)
-  const command = list().rowActions(list().rows[1]).find(item => item.key === 'edit')!
+  const command = list().rowActions(list().rows[1]).find(item => item.key === 'flint:edit')!
   assert.equal(command.href, '/orders/3')
   stop()
   command.run()
@@ -133,5 +134,99 @@ test('public criteria keep explicit false, exact empty, ranges and arrays withou
   store.setLoadMore(undefined, true)
   assert.equal(list().pager.loadMore, undefined)
   assert.deepEqual(visits.slice(4), ['more'])
+  stop()
+})
+
+test('opening a row never runs an application command named view, even when viewing is unavailable', () => {
+  const grant = { key: 'view', url: '/orders/1/confirm' }
+  const row = { ...makeRow('1'), recordActions: [grant] }
+  const page = { ...base, recordActions: [{ key: 'view', label: 'Confirm', danger: true }], rows: [row] }
+  const { store, list, sync, visits, stop } = setup(page)
+  list().open(row)
+  assert.deepEqual(visits, ['detail:1'])
+  assert.deepEqual(list().rowActions(row).map(item => item.key), ['view', 'flint:view', 'flint:edit'])
+  const hidden = { ...row, viewMode: 'unavailable' as const }
+  sync({ ...page, rows: [hidden] })
+  list().open(hidden)
+  assert.deepEqual(visits, ['detail:1'])
+  assert.equal(store.actions.getState().actionForm, undefined)
+  list().rowActions(hidden).find(item => item.key === 'view')!.run()
+  assert.equal(store.actions.getState().actionForm?.control.url, grant.url)
+  stop()
+})
+
+test('row and bulk dialogs cannot submit revoked grants, changed revisions or replaced endpoints', async t => {
+  const row = { ...makeRow('1'), recordActions: [{ key: 'ship', url: '/orders/1/ship' }] }
+  const page = { ...base, recordActions: [{ key: 'ship', label: 'Ship', danger: true, bulkUrl: '/orders/ship' }], rows: [row] }
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({}, { status: 403 }))
+  for (const bulk of [false, true]) {
+    for (const change of [
+      { rows: [makeRow('1')] }, { rows: [{ ...row, revision: '2' }] }, { recordActions: [] },
+      { rows: [{ ...row, recordActions: [{ ...row.recordActions[0], disabled: 'On hold' }] }] },
+      bulk ? { recordActions: [{ ...page.recordActions[0], bulkUrl: '/other' }] }
+        : { rows: [{ ...row, recordActions: [{ key: 'ship', url: '/other' }] }] },
+    ]) {
+      const { store, list, sync, stop } = setup(page)
+      if (bulk) list().selection.selectLoaded()
+      const commands = bulk ? list().bulkActions : list().rowActions(row)
+      commands.find(item => item.key === 'ship')!.run()
+      const dialog = store.actions.getState().actionForm
+      assert.equal(dialog?.control.action.key, 'ship')
+      sync({ ...page, rows: [{ ...row }] })
+      assert.equal(store.actions.getState().actionForm, dialog)
+      const next = { ...page, ...change }
+      sync(next)
+      assert.equal(store.actions.getState().actionForm, undefined)
+      await store.actions.submitAction(next)
+      stop()
+    }
+  }
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('filtering updates by permission never retargets a row or bulk command key', () => {
+  const approve = { url: '/orders/bulk-update/approve', label: 'Approve' }
+  const cancel = { url: '/orders/bulk-update/cancel', label: 'Cancel' }
+  const page = (updates: typeof approve[]): ListProps => ({
+    ...base, bulkUpdates: updates, rows: [{ ...makeRow('1'), rowActions: updates }],
+  })
+  const { list, sync, stop } = setup(page([approve, cancel]))
+  const keys = () => {
+    list().selection.selectLoaded()
+    return [list().bulkActions, list().rowActions(list().rows[0])].map(commands =>
+      commands.map(item => item.key).filter(key => key.startsWith('flint:update:')))
+  }
+  const before = ['flint:update:approve', 'flint:update:cancel']
+  assert.deepEqual(keys(), [before, before])
+  sync(page([cancel]))
+  assert.deepEqual(keys(), [['flint:update:cancel'], ['flint:update:cancel']])
+  stop()
+})
+
+test('detail actions honor inline editing and export locks including a directly opened record', () => {
+  const row = { ...makeRow('4'), recordActions: [{ key: 'ship', url: '/orders/4/ship' }] }
+  const page = { ...base, openRecord: row, recordActions: [{ key: 'ship', label: 'Ship', danger: true }] }
+  const { store, list, stop } = setup(page)
+  const detail = () => {
+    const snapshot = store.getSnapshot()
+    const control = recordActionControls(snapshot.catalog, row, 'en')[0]
+    return snapshot.actionCommand(control)
+  }
+  const saved = detail()
+  const finish = store.trackEditor()
+  assert.equal(list().editingCell, true)
+  assert.equal(detail().disabled, true)
+  saved.run()
+  assert.equal(store.actions.getState().actionForm, undefined)
+  finish()
+  assert.equal(list().editingCell, false)
+  const exporter = store.getSnapshot().exporter
+  exporter.start()
+  assert.equal(detail().disabled, true)
+  saved.run()
+  assert.equal(store.actions.getState().actionForm, undefined)
+  exporter.exit()
+  detail().run()
+  assert.equal(store.actions.getState().actionForm?.control.row, row)
   stop()
 })

@@ -1,14 +1,14 @@
 import type { Router } from '@inertiajs/core'
 import type { GridSort } from '../datagrid/contract.ts'
 
-import { createActionFormState } from './actionFormState.ts'
+import { actionIdentity, createActionFormState } from './actionFormState.ts'
 import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, FailureDetails, FieldChoice, FieldValue, Filter, ListProps, ListRecord, RecordData, Resource, ResourcePresentation, RowAction } from './contracts.ts'
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
 import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
 import {
-  actionCatalog, actionError, actionFormBlocked, actionPayload, applyActionEffect, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
+  actionCatalog, actionError, actionFormBlocked, actionPayload, applyActionEffect, collectionActionControl, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { batchCounts } from './gridControls.ts'
@@ -493,6 +493,10 @@ export function recordChanges(resource: Resource, conflict: ListState['conflict'
 function currentListAction(draft: ActionDraft, page?: ListProps) {
   if (!page) return
   const { action, row, records } = draft.control
+  if (draft.control.collection) {
+    const item = page.collectionActions?.find(item => item.key === action.key && !item.plan && !item.selection)
+    return item && collectionActionControl(item, currentLocale.getState().language)
+  }
   const catalog = actionCatalog(page).filter(entry => entry.key === action.key)
   const target = row ? viewedRecord(page, row.id) : records.map(({ id }) =>
     viewedRecord(page, id) ?? { id, values: {} })
@@ -505,6 +509,8 @@ function reviewListAction(draft: ActionDraft, page?: ListProps) {
 }
 
 export interface ListActionsOptions {
+  currentPage?: () => ListProps
+  canConfirm?: () => boolean
   onDeleted?: (location: string) => void
 }
 
@@ -530,7 +536,19 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   )
 
   function syncAction(props: ListProps) {
-    if (!state.busy && state.actionForm?.resolution) formState.sync(currentListAction(state.actionForm, props))
+    const draft = state.actionForm
+    if (state.busy || !draft) return
+    const control = currentListAction(draft, props)
+    if (draft.resolution) formState.sync(control)
+    else if (!control || control.disabled || actionIdentity(control) !== actionIdentity(draft.control)) formState.open()
+  }
+
+  // A host confirmation may outlive the page that supplied its permissions,
+  // even when a refresh or a Load More visit keeps the same document URL.
+  function confirmationScope(props: ListProps) {
+    const source = window.location.href
+    return () => listeners.size > 0 && window.location.href === source &&
+      (!options?.currentPage || options.currentPage() === props) && (options?.canConfirm?.() ?? true)
   }
 
   async function refresh(props: ListProps, explicit = true) {
@@ -571,9 +589,9 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   async function confirmRemove(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
     if (confirming || !row.deleteUrl || state.busy || state.needsRefresh) return
     confirming = true
-    const source = window.location.href
+    const current = confirmationScope(props)
     try {
-      if (await confirmRecordRemoval(props.resource, row, trigger) && window.location.href === source && listeners.size > 0) {
+      if (await confirmRecordRemoval(props.resource, row, trigger) && current()) {
         await remove(props, row)
       }
     } finally {
@@ -603,7 +621,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   async function confirmForceDelete(props: ListProps, row: ListRecord, trigger?: HTMLElement) {
     if (confirming || !row.forceDeleteUrl || state.busy || state.needsRefresh) return
     confirming = true
-    const source = window.location.href
+    const current = confirmationScope(props)
     const { language } = currentLocale.getState()
     try {
       const confirmed = await confirmAction({
@@ -614,7 +632,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         danger: true,
         trigger,
       })
-      if (confirmed && window.location.href === source && listeners.size > 0) {
+      if (confirmed && current()) {
         await mutate(props, row.forceDeleteUrl, { delete: 'DELETE' }, trashPayload(row),
           'Record permanently deleted. Could not refresh the list.', row)
       }
@@ -627,7 +645,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     const records = batchTrashRecords(props, rows, row => row.forceDeleteUrl)
     if (!records.length || !props.bulkForceDeleteUrl || confirming || state.busy || state.needsRefresh) return
     confirming = true
-    const source = window.location.href
+    const current = confirmationScope(props)
     const { language } = currentLocale.getState()
     try {
       const confirmed = await confirmAction({
@@ -638,7 +656,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         danger: true,
         trigger,
       })
-      if (confirmed && window.location.href === source && listeners.size > 0) {
+      if (confirmed && current()) {
         await mutate(props, props.bulkForceDeleteUrl, 'POST', { records },
           'Selected records permanently deleted. Could not refresh the list.')
       }
@@ -660,11 +678,11 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       formState.open(newActionDraft(control, trigger))
       return
     }
-    const source = window.location.href
+    const current = confirmationScope(props)
     confirming = true
     try {
       if (approval && !await approval) return
-      if (listeners.size && window.location.href === source) await executeAction(props, control)
+      if (current()) await executeAction(props, control)
     } finally {
       confirming = false
     }
@@ -681,7 +699,9 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   }
 
   function submitAction(props: ListProps) {
-    syncAction(props)
+    if (!listeners.size || options?.canConfirm?.() === false) return
+    if (options?.currentPage) syncAction(options.currentPage())
+    else if (state.actionForm?.resolution) syncAction(props)
     const draft = state.actionForm
     if ((draft?.control.records.length || draft?.control.collection) && !draft.control.disabled && !actionFormBlocked(draft)) {
       return executeAction(props, draft.control, draft)
@@ -697,7 +717,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     const records = batchTrashRecords(props, rows, row => row.deleteUrl)
     if (!records.length || !props.bulkTrashUrl || confirming || state.busy || state.needsRefresh) return
     confirming = true
-    const source = window.location.href
+    const current = confirmationScope(props)
     const { language } = currentLocale.getState()
     try {
       const confirmed = await confirmAction({
@@ -708,7 +728,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         danger: true,
         trigger,
       })
-      if (confirmed && window.location.href === source && listeners.size > 0) {
+      if (confirmed && current()) {
         await mutate(props, props.bulkTrashUrl, 'POST', { records }, 'Selected records moved to trash. Could not refresh the list.')
       }
     } finally {

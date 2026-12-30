@@ -8,7 +8,7 @@ import { useLocale } from './locale.ts'
 import { useListContext } from './resourceList.ts'
 
 const { locale, t } = useLocale()
-const { props, store, snapshot } = useListContext()
+const { props, list, snapshot } = useListContext()
 const state = computed(() => snapshot.value.state)
 const changes = computed(() => recordChanges(props.resource, state.value.conflict))
 </script>
@@ -16,7 +16,7 @@ const changes = computed(() => recordChanges(props.resource, state.value.conflic
 <template>
   <span v-if="snapshot.collectionState.phase === 'refreshFailed'" class="flint-action-retry">
     <span role="alert">{{ t('Action completed. Could not refresh the list.') }}</span>
-    <button type="button" class="flint-button flint-button-secondary" @click="store.retryCollection()">{{ t('Refresh list') }}</button>
+    <button type="button" class="flint-button flint-button-secondary" @click="list.refresh()">{{ t('Refresh list') }}</button>
   </span>
   <p v-if="state.message" class="flint-list-message" :data-error="state.error || undefined">{{ t(state.message) }}</p>
   <section v-if="state.conflict && changes.length" class="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">

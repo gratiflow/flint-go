@@ -7,7 +7,7 @@ import { rowActionIcons } from '../shared/icons.ts'
 import { formQuerySuffix, rowActionGroups, rowActionTrigger } from '../shared/list.ts'
 import { openResourceForm } from '../shared/presentation.ts'
 import { recordActionControls, type ActionControl } from '../shared/recordActions.ts'
-import type { ResourceListRow } from '../shared/resourceList.ts'
+import { updateCommandKey, type ResourceListRow } from '../shared/resourceList.ts'
 import ActionButtons from './ActionButtons.vue'
 import Icon from './Icon.vue'
 import RowActions from './RowActions.vue'
@@ -22,7 +22,7 @@ const resource = computed(() => props.resource)
 const formSuffix = computed(() => formQuerySuffix(props))
 const commands = computed(() => list.rowActions(input.row))
 const builtins = computed(() => new Map(commands.value.map(command => [command.key, command])))
-const blocked = computed(() => snapshot.value.blocked || snapshot.value.editingCells > 0 || !!snapshot.value.exportState.ids)
+const blocked = computed(() => snapshot.value.locked)
 
 function startAction(control: ActionControl, trigger: HTMLElement) {
   commands.value.find(command => command.key === control.action.key)?.run(trigger)
@@ -36,7 +36,7 @@ function activate(kind: RowAction, event: MouseEvent) {
     if (!record.viewUrl) view(record)
     return
   }
-  builtins.value.get(kind)?.run(rowActionTrigger(event.currentTarget as HTMLElement))
+  builtins.value.get('flint:' + kind)?.run(rowActionTrigger(event.currentTarget as HTMLElement))
 }
 </script>
 
@@ -47,9 +47,9 @@ function activate(kind: RowAction, event: MouseEvent) {
       :is="group.overflow ? RowActions : 'span'" v-bind="group.overflow ? { label: t('Row actions') } : { class: 'flint-inline-actions' }">
       <ActionButtons :menu="group.overflow" :controls="group.commands" :blocked="blocked" @start="startAction" />
       <template v-if="group.overflow">
-        <button v-for="(action, index) in row.rowActions" :key="action.url" :data-flint-tooltip="action.tooltip && t(action.tooltip)" type="button" class="flint-list-action"
-          :disabled="blocked" @click="builtins.get('update:' + index)?.run($event.currentTarget as HTMLElement)">
-          {{ builtins.get('update:' + index)?.label }}
+        <button v-for="action in row.rowActions" :key="action.url" :data-flint-tooltip="action.tooltip && t(action.tooltip)" type="button" class="flint-list-action"
+          :disabled="blocked" @click="builtins.get(updateCommandKey(action))?.run($event.currentTarget as HTMLElement)">
+          {{ builtins.get(updateCommandKey(action))?.label }}
         </button>
       </template>
       <component v-for="kind in group.actions" :key="kind" :is="kind === 'edit' ? 'a' : kind === 'view' && row.viewUrl ? Link : 'button'"
@@ -57,11 +57,11 @@ function activate(kind: RowAction, event: MouseEvent) {
         v-bind="kind === 'edit' && row.editUrl ? { href: row.editUrl + formSuffix, 'data-flint-form-trigger': row.id }
           : kind === 'view' && row.viewUrl ? { href: row.viewUrl + formSuffix }
           : { type: 'button', disabled: kind !== 'view' && blocked }"
-        :aria-label="builtins.get(kind)?.label" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : builtins.get(kind)?.label"
+        :aria-label="builtins.get('flint:' + kind)?.label" :title="resource.presentation?.rowActionTooltips?.[kind] ? undefined : builtins.get('flint:' + kind)?.label"
         :data-flint-tooltip="resource.presentation?.rowActionTooltips?.[kind] ? t(resource.presentation.rowActionTooltips[kind]!) : undefined"
         @click="activate(kind, $event)">
         <Icon :name="rowActionIcons[kind]" />
-        <template v-if="group.overflow">{{ builtins.get(kind)?.label }}</template>
+        <template v-if="group.overflow">{{ builtins.get('flint:' + kind)?.label }}</template>
       </component>
     </component>
     <a v-if="row.duplicateUrl" class="flint-list-action" :href="row.duplicateUrl"

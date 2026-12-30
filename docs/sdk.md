@@ -140,8 +140,14 @@ conditions by public key. Use a string array for multiple choices and
 `{ from: 0, to: 100 }` for a range. Omit a key to remove it. Explicit `false`
 and an exact empty string on a filterable text field are real conditions.
 
+Disable local layout switches while `editingCell` is true. Replacing a table
+with cards unmounts the active editor without triggering a navigation guard.
+
 Use `rowActions(row)`, `bulkActions` or `collectionActions` for custom buttons.
-Find a named action by `key`. Show its translated `label`, respect `disabled`
+Named actions keep their Go key. Built-ins use a separate prefix, for example
+`flint:view`, `flint:edit`, `flint:batchEdit` and `flint:update:approve` for the
+bulk update named `approve`. Find a command by `key`, show its translated
+`label`, respect `disabled`
 and `reason`, and call `run()` from the button. A navigation command can
 provide an `href`. Read commands again after a selection or page change.
 Flint handles confirmation, plans, revision conflicts and refresh. If a
