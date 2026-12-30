@@ -2,6 +2,21 @@
 
 All notable changes to Flint are documented in this file.
 
+## [v1.0.0-rc.4]
+
+Flint RC.4 adds [record selection and confirmation plans](docs/actions-and-data.md#select-records-and-calculate-the-effect-of-a-command) to `CollectionAction`. It keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`.
+
+### Highlights
+
+- Choose checked records, all pages matching the current filters or all accessible records. `AllAccessibleRows` removes search and default filters while keeping mandatory scope, access checks and trash mode. Handlers receive one selection and can read it in batches.
+- Use `Plan` to calculate the effect of a command before confirmation, with or without a selection. Flint rechecks the request and record revisions before `Apply`. The application checks `PlanVersion` atomically with the write.
+- Use `DescribeCollectionAction` and `CollectionActionButton` on custom React and Vue pages. Custom list handlers declare their selection rules through `SelectionSource` or opt into `ResourceSelection()`.
+- After a lost response, operators can retry only commands marked `Idempotent`. Applications deduplicate the original request ID and can return a saved result with `LookupResult`.
+
+### Upgrading from RC.3
+
+Existing `Run` actions keep their behavior. To enable the new actions, install matching prebuilt assets or rebuild custom clients with SDK `1.0.0-rc.4` and the `collectionActionPlans` capability. Selections stay in memory unless you configure `MemoryThenTempFile` on the panel. This update adds no database migrations.
+
 ## [v1.0.0-rc.3]
 
 Flint RC.3 builds on `v1.0.0-rc.2` with Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`. Use matching prebuilt assets or rebuild custom clients with SDK `1.0.0-rc.3` to use the new panel behavior.
