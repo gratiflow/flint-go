@@ -94,6 +94,11 @@ func TestActionFormDraft(t *testing.T) {
 	if v, ok := seen.Values["quantity"]; !ok || v != nil || len(seen.Values) != 1 || seen.Input.Quantity != nil {
 		t.Fatalf("lost null: %+v", seen)
 	}
+	state.Values = map[string]any{"recipients": []string{"one", "two"}}
+	open, err := a.resolve(t.Context(), specRecord{}, ActionFormRequest{})
+	if err != nil || !reflect.DeepEqual(open.Values["recipients"], []string{"one"}) {
+		t.Fatalf("unexpected defaults for hidden choices: %+v, %v", open, err)
+	}
 	req.Changed = "details"
 	if _, err := a.resolve(t.Context(), specRecord{}, req); !errors.Is(err, resource.ErrInvalidQuery) {
 		t.Fatal(err)
@@ -198,5 +203,40 @@ func TestActionFormMultiSelectBounds(t *testing.T) {
 		if req.hasValue("recipients") {
 			t.Errorf("treated empty list %q as selected", raw)
 		}
+	}
+}
+
+func TestActionFormPartialSelection(t *testing.T) {
+	t.Parallel()
+	choices := []resource.Choice{{Value: "one", Label: "One"}, {Value: "two", Label: "Two"}, {Value: "three", Label: "Three"}}
+	control := fields.MultiSelect("recipients", "Recipients", choices, fields.MinItems(2), fields.MaxItems(2))
+	selected := []string{"one"}
+	spec := resolvedTestAction().Fields(control).ResolveForm(ActionFormResolver[specRecord, cancelInput]{
+		Dependencies: []string{"recipients"},
+		Resolve: func(context.Context, ActionFormInput[specRecord, cancelInput]) (ActionFormState, error) {
+			return ActionFormState{Values: map[string]any{"recipients": selected}}, nil
+		},
+	})
+	a, err := spec.bindAction(actionSpecStore(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.resolve(t.Context(), specRecord{}, ActionFormRequest{}); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	req := ActionFormRequest{Changed: "recipients", Values: map[string]json.RawMessage{"recipients": json.RawMessage(`["one"]`)}}
+	if _, err := a.resolve(t.Context(), specRecord{}, req); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := a.prepare(nil, req.Values); err == nil {
+		t.Fatal("accepted incomplete submission")
+	}
+	selected = []string{"one", "two", "three"}
+	if _, err := a.resolve(t.Context(), specRecord{}, ActionFormRequest{}); err == nil {
+		t.Fatal("accepted excessive defaults")
+	}
+	req.Values["recipients"] = json.RawMessage(`["one","two","three"]`)
+	if _, err := a.resolve(t.Context(), specRecord{}, req); err == nil {
+		t.Fatal("accepted excessive draft")
 	}
 }

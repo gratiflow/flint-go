@@ -121,6 +121,19 @@ func (r *ActionFormResolver[T, I]) configure(a *boundAction[T], fields map[strin
 	return nil
 }
 
+// Initial values and edits may be incomplete. Never relax upper bounds
+// or modify the compiled fields shared with the final command.
+func (b binding) actionDraftBinding() binding {
+	b.field.Required = false
+	b.field.MinItems = 0
+	if b.field.JSONRepeater != nil {
+		cfg := *b.field.JSONRepeater
+		cfg.MinItems = 0
+		b.field.JSONRepeater = &cfg
+	}
+	return b
+}
+
 // A draft is incomplete by design. Require a declared key and a compatible
 // value, but leave required-field and cross-field validation to submission.
 func (f *actionInputForm) draft(form *resource.ActionForm, req ActionFormRequest, dst reflect.Value) (map[string]any, error) {
@@ -143,11 +156,7 @@ func (f *actionInputForm) draft(form *resource.ActionForm, req ActionFormRequest
 			values[key] = nil
 			continue
 		}
-		b.field.Required = false
-		// Incomplete multiselects can drive the next step before reaching their minimum.
-		if b.field.Kind == resource.MultiSelect {
-			b.field.MinItems = 0
-		}
+		b = b.actionDraftBinding()
 		var problem fieldProblem
 		if present {
 			val, problem = b.decode(raw, true, resource.Create)
@@ -197,8 +206,7 @@ func (s *ActionFormState) check(
 		if err != nil {
 			return err
 		}
-		b.field.Required = false
-		decoded, problem := b.decode(raw, true, resource.Create)
+		decoded, problem := b.actionDraftBinding().decode(raw, true, resource.Create)
 		if problem.code != "" {
 			return fmt.Errorf("invalid form value for %q: %s", key, problem.message)
 		}
@@ -231,6 +239,7 @@ func (s *ActionFormState) checkChoices(
 		// Draft validity changes with local visibility and editability rules.
 		// Reserve draft Errors for explicit decisions by the application.
 		if !submitting {
+			s.filterChoiceDefaults(key, allowed)
 			continue
 		}
 		switch selected := values[key].(type) {
@@ -248,6 +257,20 @@ func (s *ActionFormState) checkChoices(
 		}
 	}
 	return nil
+}
+
+// Only disclose defaults for options that the application made visible.
+// A disabled option is still visible and keeps its label and reason.
+func (s *ActionFormState) filterChoiceDefaults(key string, options map[string]bool) {
+	hidden := func(id string) bool { _, visible := options[id]; return !visible }
+	switch v := s.Values[key].(type) {
+	case string:
+		if hidden(v) {
+			delete(s.Values, key)
+		}
+	case []string:
+		s.Values[key] = slices.DeleteFunc(slices.Clone(v), hidden)
+	}
 }
 
 func (req ActionFormRequest) hasValue(key string) bool {
