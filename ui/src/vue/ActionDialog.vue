@@ -5,7 +5,7 @@ import type { CollectionDialog } from '../shared/collectionActionButton.ts'
 import type { CollectionSelectionMode, EditorValue } from '../shared/contracts.ts'
 import { focusInvalidEditorField } from '../shared/editor.ts'
 import { openActionDialog } from '../shared/presentation.ts'
-import { actionFields, actionSummary, type ActionDraft } from '../shared/recordActions.ts'
+import { actionError, actionFields, actionFormBlocked, actionSummary, type ActionDraft } from '../shared/recordActions.ts'
 import EditorField from './EditorField.vue'
 import { useLocale } from './locale.ts'
 
@@ -16,6 +16,7 @@ const dialog = ref<HTMLDialogElement>()
 const form = ref<HTMLFormElement>()
 const id = useId()
 const summary = computed(() => actionSummary(props.draft))
+const formError = computed(() => props.draft.resolution && actionError(props.draft.resolution, locale.value.language, props.draft))
 let dispose: (() => void) | undefined
 onMounted(() => { dispose = openActionDialog(dialog.value!, () => emit('cancel'), props.draft.trigger, props.focusFallback) })
 onScopeDispose(() => dispose?.())
@@ -66,6 +67,12 @@ watch(() => props.collection?.summary, summary => {
         </label>
         <strong v-if="collection?.choices.length === 1">{{ collection.choices[0].label }}</strong>
         <p v-if="collection?.issue" role="status">{{ t(collection.issue) }}</p>
+        <p v-if="draft.resolution?.pending" role="status">{{ t('Loading…') }}</p>
+        <div v-if="draft.resolution?.retry" role="alert">
+          <p class="flint-field-error">{{ t('Could not load the form.') }}</p>
+          <button type="button" class="flint-button flint-button-secondary" @click="draft.resolution.retry">{{ t('Retry') }}</button>
+        </div>
+        <p v-if="formError" role="alert" class="flint-field-error">{{ t(formError) }}</p>
         <p v-if="draft.message" role="alert" data-validation-summary tabindex="-1" class="flint-field-error">{{ t(draft.message) }}</p>
         <EditorField v-for="{ field, value, error, choices, searchUrl } in actionFields(draft, locale.language)" :key="field.key"
           :prefix="id + '-'" :field="field" :choices="choices" :search-url="searchUrl" allow-empty-selection :model-value="value" :error="error"
@@ -76,7 +83,7 @@ watch(() => props.collection?.summary, summary => {
           <button class="flint-button flint-button-secondary" type="button" :disabled="!collection && busy" @click="emit('cancel')">{{ t('Close') }}</button>
           <button v-if="!collection || collection.submitLabel" class="flint-button" :class="{ 'flint-confirm-danger': draft.control.action.danger }" type="submit"
                   @click="collection && $event.detail > 1 && $event.preventDefault()"
-                  :disabled="collection ? collection.disabled : busy || !!draft.control.disabled">
+                  :disabled="collection ? collection.disabled : busy || !!draft.control.disabled || actionFormBlocked(draft)">
             {{ collection?.submitLabel ? t(collection.submitLabel) : draft.control.label }}
           </button>
         </footer>

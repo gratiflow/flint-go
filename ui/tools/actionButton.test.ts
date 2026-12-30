@@ -5,7 +5,7 @@ import test, { type TestContext } from 'node:test'
 import {
   actionButtonView, createActionButton, type ActionDescriptor, type RecordActionButtonProps,
 } from '../src/shared/actionButton.ts'
-import { actionFields, actionPayload, actionSummary, changeActionValue, newActionDraft, reviewActionDraft } from '../src/shared/recordActions.ts'
+import { actionFields, actionFormBlocked, actionPayload, actionSummary, changeActionValue, newActionDraft, reviewActionDraft } from '../src/shared/recordActions.ts'
 
 const collectionUrl = '/admin/tickets'
 const bulkUrl = collectionUrl + '/bulk-actions/move'
@@ -27,7 +27,7 @@ const selectedIds = ['3', '2', '1', '4', '5']
 const action = { action: descriptor, selectedIds }
 const trigger = {} as HTMLElement
 
-function setup(t: TestContext, ...responses: (Response | Error)[]) {
+function setup(t: TestContext, ...responses: (Response | Promise<Response> | Error)[]) {
   const location = { href: 'https://app.test/admin/desk?page=2' }
   const globals = { document: { querySelector: () => null }, window: { location } }
   for (const [name, value] of Object.entries(globals)) {
@@ -39,7 +39,9 @@ function setup(t: TestContext, ...responses: (Response | Error)[]) {
     })
   }
   const requests: { url: string, body: unknown }[] = []
+  const signals: (AbortSignal | null | undefined)[] = []
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    signals.push(init.signal)
     requests.push({ url, body: JSON.parse(String(init.body)) })
     const result = responses.shift()
     if (result instanceof Error) throw result
@@ -48,7 +50,7 @@ function setup(t: TestContext, ...responses: (Response | Error)[]) {
   const button = createActionButton()
   const unsubscribe = button.subscribe(() => {})
   t.after(unsubscribe)
-  return { button, unsubscribe, requests, location }
+  return { button, unsubscribe, requests, location, signals }
 }
 
 await ensureLocale('ru')
@@ -309,4 +311,288 @@ test('password input is fresh on open and after a changed selection', () => {
   assert.deepEqual(actionPayload(control, changed).values, { secret: 'fresh' })
   const review = reviewActionDraft(changed, { ...control, records: control.records.slice(1) })
   assert.deepEqual(review?.values, {})
+})
+
+const resolveUrl = collectionUrl + '/action-forms/move'
+const queue = descriptor.action.form!.fields[0]
+const dynamic: ActionDescriptor = {
+  collectionUrl, rows: [grant('1'), grant('2')],
+  action: { key: 'move', label: 'Move', form: {
+    resolveUrl, dependencies: ['department', 'count', 'flag', 'hidden', 'password', 'file', 'tags'], choiceFields: ['queue', 'tags'],
+    fields: [queue, ...Object.entries({
+      department: 'text', count: 'integer', flag: 'boolean', hidden: 'text', note: 'text',
+      password: 'password', file: 'action_file', tags: 'multiselect',
+    }).map(([key, kind]) => ({ ...queue, key, kind, required: false }))],
+    initialValues: { department: '', count: 0, hidden: 'excluded', file: { name: 'file.txt' } },
+    rules: { hidden: { visibleWhen: { field: 'flag', equals: 'true' } } },
+  } },
+}
+const target = { action: dynamic, recordId: '1', onRefresh: async () => dynamic }
+const choices = { queue: [{ value: 'private', label: 'Previously visible' }], tags: [{ value: 'a', label: 'A' }] }
+const opening = { choices, values: { queue: 'private', note: 'Default', tags: ['a'] } }
+const initial = { flag: false, department: '', count: 0 }
+const settled = () => new Promise(resolve => setImmediate(resolve))
+
+test('resolver reads a narrow projection, protects newer edits and never submits while reading', async t => {
+  const request = Promise.withResolvers<Response>()
+  const changed = Promise.withResolvers<Response>()
+  const { button, requests, signals } = setup(t, request.promise, changed.promise,
+    Response.json({ choices, clear: ['tags', 'queue'], values: { note: 'Late default' } }),
+    Response.json({ choices }), Response.json({ location: collectionUrl }))
+  await button.begin(target, trigger)
+  button.change('note', 'Operator')
+  button.change('password', 'keep out of reads')
+  await button.submit(target)
+  assert.deepEqual(requests, [{ url: 'https://app.test' + resolveUrl, body: { id: '1', revision: '1', values: initial } }])
+  request.resolve(Response.json(opening))
+  await settled()
+  const draft = () => button.getState().draft!
+  assert.equal(actionFormBlocked(draft()), false)
+  assert.equal(draft().values.note, 'Operator')
+  assert.equal(draft().values.queue, 'private')
+  button.change('department', 'one')
+  button.change('department', 'two')
+  await settled()
+  assert.equal(signals[1]?.aborted, true)
+  assert.deepEqual(requests[2].body, { id: '1', revision: '1', changed: 'department',
+    values: { ...initial, department: 'two', queue: 'private', tags: ['a'] } })
+  changed.resolve(Response.json({ ...opening, errors: { queue: 'Outdated' } }))
+  await settled()
+  assert.equal(actionFormBlocked(draft()), false)
+  assert.equal(draft().values.note, 'Operator')
+  assert.equal(Object.hasOwn(draft().values, 'queue'), false)
+  assert.deepEqual(draft().values.tags, [])
+  button.change('tags', [])
+  await settled()
+  assert.deepEqual(requests[3].body, { id: '1', revision: '1', changed: 'tags',
+    values: { ...initial, department: 'two', queue: null, tags: [] } })
+  button.change('queue', 'private')
+  await settled()
+  assert.equal(requests.length, 4)
+  await button.submit(target)
+  assert.deepEqual(requests[4], { url: 'https://app.test' + grant('1').url, body: { revision: '1',
+    values: { ...initial, department: 'two', note: 'Operator', queue: 'private', password: 'keep out of reads',
+      file: { name: 'file.txt' }, tags: [] } } })
+})
+
+test('resolver clear reports null on the next read but omits non-nullable scalars on submit', async t => {
+  const form = dynamic.action.form!
+  const action = { ...dynamic, action: { ...dynamic.action, form: {
+    ...form, dependencies: ['count', 'flag', 'department', 'note'],
+    fields: form.fields.map(field => field.key === 'note' ? { ...field, nullable: true } : field),
+    initialValues: { department: 'original', flag: true, note: 'Default', tags: ['a'], queue: 'private' },
+  } } }
+  const props = { ...target, action }
+  const { button, requests } = setup(t, Response.json({ choices, clear: ['department', 'flag', 'note', 'tags'] }),
+    Response.json({ choices }), Response.json({ location: collectionUrl }))
+  await button.begin(props, trigger)
+  await settled()
+  button.change('count', 1)
+  await settled()
+  assert.deepEqual(requests[1].body, { id: '1', revision: '1', changed: 'count',
+    values: { department: null, flag: null, note: null, tags: [], count: 1, queue: 'private' } })
+  await button.submit(props)
+  assert.deepEqual(requests[2].body, { revision: '1', values: { note: null, tags: [], count: 1, queue: 'private' } })
+})
+
+test('incomplete options fail closed, retry preserves edits, stale choices lose their old labels', async t => {
+  const restricted = { ...choices, queue: [{ value: 'closed', label: 'Archive', disabled: true, reason: 'Read only' }] }
+  const { button, requests } = setup(t, new Error('offline'), Response.json({ choices: { queue: [] } }),
+    Response.json(opening), Response.json({ choices: restricted }), Response.json({ choices, errors: { queue: 'Check queue.' } }),
+    Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  const draft = () => button.getState().draft!
+  const retry = draft().resolution!.retry!
+  button.change('note', 'Edited')
+  await button.submit(target)
+  assert.equal(requests.length, 1)
+  retry()
+  await settled()
+  assert.equal(actionFormBlocked(draft()), true)
+  draft().resolution!.retry!()
+  await settled()
+  retry()
+  assert.equal(requests.length, 3)
+  assert.equal(draft().values.note, 'Edited')
+  button.change('department', 'other')
+  await settled()
+  const field = actionFields(draft(), 'en')[0]
+  assert.equal(field.value, 'private')
+  assert.deepEqual(field.choices, [...restricted.queue, { value: 'private', label: 'Unavailable', disabled: true }])
+  assert.equal(field.error, 'Select an available option.')
+  await button.submit(target)
+  assert.equal(requests.length, 4)
+  button.change('queue', 'closed')
+  assert.equal(actionFormBlocked(draft()), true)
+  button.change('department', 'original')
+  await settled()
+  assert.equal(actionFields(draft(), 'en')[0].error, 'Check queue.')
+  await button.submit(target)
+  assert.equal(requests.length, 5)
+  button.change('queue', 'private')
+  assert.equal(actionFormBlocked(draft()), false)
+  assert.equal(requests.length, 5)
+})
+
+test('closing or changing grant, revision or resolver cancels reads, even if the transport finishes late', async t => {
+  const delayed = Promise.withResolvers<Response>()
+  const { button, signals, unsubscribe } = setup(t, ...Array(5).fill(delayed.promise))
+  for (const change of [
+    () => button.cancel(),
+    () => button.sync({ ...target, recordId: '2' }),
+    () => button.sync({ ...target, action: { ...dynamic, rows: [grant('1', '2')] } }),
+    () => button.sync({ ...target, action: { ...dynamic, action: { ...dynamic.action,
+      form: { ...dynamic.action.form!, resolveUrl: resolveUrl + '-new' } } } }),
+  ]) {
+    await button.begin(target, trigger)
+    assert.equal(button.getState().draft?.resolution?.pending, true)
+    change()
+    assert.equal(button.getState().draft, undefined)
+  }
+  await button.begin(target, trigger)
+  unsubscribe()
+  delayed.resolve(Response.json(opening))
+  await settled()
+  assert.deepEqual(signals.map(signal => signal?.aborted), [true, true, true, true, true])
+  assert.equal(button.getState().draft?.values.note, undefined)
+})
+
+test('a write conflict rechecks the new revision without applying opening defaults or resubmitting', async t => {
+  const { button, requests } = setup(t, Response.json(opening), Response.json({}, { status: 409 }), Response.json(opening))
+  const fresh = { ...dynamic, rows: [grant('1', '2')] }
+  await button.begin(target, trigger)
+  await settled()
+  button.change('note', 'Keep this')
+  await button.submit({ ...target, onRefresh: async () => fresh })
+  await settled()
+  assert.equal(requests.length, 3)
+  assert.deepEqual(requests[2].body, { id: '1', revision: '2', values: { ...initial, queue: 'private', tags: ['a'] } })
+  assert.equal(button.getState().draft?.values.note, 'Keep this')
+  assert.equal(button.getState().draft?.previousCount, 1)
+})
+
+for (const status of [403, 404, 409, 419]) test('form resolver ' + status + ' requires fresh grants without issuing a write', async t => {
+  const { button, requests } = setup(t, Response.json(opening, { status }))
+  await button.begin(target, trigger)
+  await settled()
+  assert.equal(button.getState().draft, undefined)
+  assert.equal(button.getState().retry?.reason, status === 409 ? 'conflict' : 'denied')
+  await button.submit(target)
+  assert.equal(requests.length, 1)
+})
+
+test('late clears and validation cannot override fields edited during a dependency request', async t => {
+  const request = Promise.withResolvers<Response>()
+  const { button, requests } = setup(t, Response.json(opening), request.promise, Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  button.change('department', 'changed')
+  button.change('note', 'Newer')
+  button.change('queue', null)
+  request.resolve(Response.json({ choices, clear: ['note'], errors: { queue: 'No longer current' } }))
+  await settled()
+  const draft = button.getState().draft!
+  assert.equal(draft.values.note, 'Newer')
+  assert.equal(actionFormBlocked(draft), false)
+  assert.equal(requests.length, 2)
+  button.change('department', 'again')
+  await settled()
+  assert.deepEqual(requests[2].body, { id: '1', revision: '1', changed: 'department',
+    values: { ...initial, department: 'again', queue: null, tags: ['a'] } })
+})
+
+test('422 displays field errors without applying partial values and recovers when the dependency is corrected', async t => {
+  const { button, requests } = setup(t, Response.json({ ...opening, errors: { department: 'Invalid.' } }, { status: 422 }),
+    Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  const draft = button.getState().draft!
+  assert.equal(actionFields(draft, 'en').find(item => item.field.key === 'department')?.error, 'Invalid.')
+  assert.equal(draft.values.queue, undefined)
+  await button.submit(target)
+  assert.equal(requests.length, 1)
+  button.change('department', 'valid')
+  await settled()
+  assert.equal(actionFormBlocked(button.getState().draft!), false)
+  assert.equal(requests.length, 2)
+})
+
+for (const operation of ['change', 'retry', 'edit']) test('navigation retires a resolver before ' + operation, async t => {
+  const first = operation === 'retry' ? new Error('offline') : Response.json(opening)
+  const { button, requests, location } = setup(t, first, Response.json(opening))
+  await button.begin(target, trigger)
+  await settled()
+  location.href = 'https://app.test/admin/other'
+  if (operation === 'retry') button.getState().draft!.resolution!.retry!()
+  else button.change(operation === 'change' ? 'department' : 'note', 'New page')
+  await settled()
+  assert.equal(requests.length, 1)
+  assert.equal(button.getState().draft, undefined)
+})
+
+test('a late 422 reports errors only for inputs unchanged since the read started', async t => {
+  const delayed = Promise.withResolvers<Response>()
+  const { button, requests } = setup(t, Response.json(opening), delayed.promise, Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  button.change('department', 'new')
+  button.change('queue', null)
+  delayed.resolve(Response.json({ errors: { queue: 'Stale selection.', department: 'Check department.' } }, { status: 422 }))
+  await settled()
+  const draft = button.getState().draft!
+  const fields = actionFields(draft, 'en')
+  assert.equal(fields.find(item => item.field.key === 'queue')?.error, undefined)
+  assert.equal(fields.find(item => item.field.key === 'department')?.error, 'Check department.')
+  assert.equal(actionFormBlocked(draft), true)
+  draft.resolution!.retry!()
+  await settled()
+  assert.deepEqual(requests[2].body, { id: '1', revision: '1', changed: 'department',
+    values: { ...initial, department: 'new', queue: null, tags: ['a'] } })
+  assert.equal(actionFormBlocked(button.getState().draft!), false)
+})
+
+function conditionalTarget(rule: 'visibleWhen' | 'editableWhen') {
+  const form = dynamic.action.form!
+  const action = { ...dynamic, action: { ...dynamic.action, form: {
+    ...form, dependencies: ['department'], initialValues: { flag: true },
+    rules: { queue: { [rule]: { field: 'flag', equals: 'true' } } },
+  } } }
+  return { ...target, action }
+}
+
+for (const rule of ['visibleWhen', 'editableWhen'] as const) test('local choice validation follows ' + rule, async t => {
+  const props = conditionalTarget(rule)
+  const { button, requests } = setup(t,
+    Response.json({ choices, values: { queue: 'private' } }),
+    Response.json({ choices: { ...choices, queue: [] } }),
+    Response.json({ location: collectionUrl }))
+  await button.begin(props, trigger)
+  await settled()
+  const draft = () => button.getState().draft!
+  assert.equal(actionFormBlocked(draft()), false)
+  button.change('department', 'new')
+  await settled()
+  assert.equal(actionFormBlocked(draft()), true)
+  button.change('flag', false)
+  assert.equal(actionFormBlocked(draft()), false)
+  assert.equal(actionFields(draft(), 'en').find(item => item.field.key === 'queue')?.error, undefined)
+  button.change('flag', true)
+  assert.equal(actionFormBlocked(draft()), true)
+  assert.equal(actionFields(draft(), 'en')[0].error, 'Select an available option.')
+  button.change('flag', false)
+  await button.submit(props)
+  assert.equal(requests.length, 3)
+  assert.deepEqual(requests[2].body, { revision: '1', values: { flag: false, department: 'new' } })
+})
+
+test('a visibility toggle cannot discard an explicit resolver refusal', async t => {
+  const props = conditionalTarget('visibleWhen')
+  const { button, requests } = setup(t, Response.json({ choices, errors: { queue: 'Read only.' } }))
+  await button.begin(props, trigger)
+  await settled()
+  button.change('flag', false)
+  assert.equal(actionFormBlocked(button.getState().draft!), true)
+  await button.submit(props)
+  assert.equal(requests.length, 1)
 })

@@ -46,6 +46,74 @@ try {
     await title.fill(text)
   }
 
+  async function checkAssignments() {
+    const list = panel + '/assignments'
+    const row = page.getByRole('row').filter({ hasText: /alex|bea/ })
+    const department = dialog.getByRole('combobox', { name: /Department/ })
+    const employee = dialog.getByRole('combobox', { name: /Employee/ })
+    const submitted = []
+    const track = request => {
+      const path = new URL(request.url()).pathname
+      if (request.method() === 'POST' && path.startsWith(list + '/')) submitted.push(path)
+    }
+    page.on('request', track)
+    async function perform(path, interact) {
+      const response = page.waitForResponse(r => r.url() === origin + path && r.request().method() === 'POST')
+      await interact()
+      const done = await response
+      expect(done.status(), path).toBe(200)
+      return done.request()
+    }
+    const assign = list + '/action-forms/assign'
+    const notify = list + '/action-forms/notify'
+    await menu.getByRole('link', { name: 'Assignments', exact: true }).click()
+    await expect(page).toHaveURL(origin + list)
+    await expect(row).toContainText('alex')
+    await expect(row.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0)
+    await button('Row actions', row).click()
+    await expect(button('Notify billing', row)).toHaveCount(0)
+    const opened = await perform(assign, () => button('Assign employee', row).click())
+    const { id, revision } = opened.postDataJSON()
+    expect(String(revision)).toBe('1')
+    await expect(department).toHaveValue('support')
+    await expect(employee).toHaveValue('alex')
+    // Same request and principal, different action policy. Check the positive
+    // control too so a CSRF failure cannot pass the authorization assertion.
+    const request = { headers: opened.headers(), data: opened.postData() }
+    expect((await page.request.post(assign, request)).status()).toBe(200)
+    expect((await page.request.post(notify, request)).status()).toBe(403)
+
+    const changed = await perform(assign, () => department.selectOption('billing'))
+    expect(changed.postDataJSON()).toMatchObject({ changed: 'department', values: { department: 'billing' } })
+    await expect(employee).toHaveValue('')
+    await expect(employee.getByRole('option', { name: 'Alex' })).toHaveCount(0)
+    await employee.selectOption({ label: 'Bea' })
+    const save = list + '/' + id + '/actions/assign'
+    await perform(save, () => button('Assign employee', dialog).click())
+    await expect(dialog).toHaveCount(0)
+    await expect(row).toContainText('bea')
+    await page.reload()
+    await expect(row).toContainText('Billing')
+    await button('Row actions', row).click()
+    const reopened = await perform(assign, () => button('Assign employee', row).click())
+    expect(reopened.postDataJSON()).toMatchObject({ id, revision: '2' })
+    await expect(department).toHaveValue('billing')
+    await expect(employee).toHaveValue('bea')
+    await button('Close', dialog).click()
+    await expect(dialog).toHaveCount(0)
+
+    await button('Row actions', row).click()
+    await perform(notify, () => button('Notify billing', row).click())
+    await expect(department).toHaveValue('billing')
+    await expect(employee).toHaveValue('bea')
+    const effect = list + '/' + id + '/actions/notify'
+    await perform(effect, () => button('Notify billing', dialog).click())
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText('Notified billing employee bea', { exact: true })).toBeVisible()
+    page.off('request', track)
+    expect(submitted).toEqual([assign, assign, save, assign, notify, effect])
+  }
+
   async function checkSite(signedOut = false) {
     await button('Check site').click()
     await expect(result).toHaveText(/^\[.*\]$/)
@@ -182,6 +250,7 @@ try {
   const cookies = await page.context().cookies()
   expect(cookies.filter(cookie => cookie.name === 'flint_admin_session').map(cookie => cookie.path))
     .toEqual(independent ? [base] : [])
+  await checkAssignments()
   expect(errors).toEqual([])
   console.log(`Desk passed ${mode} ${digest}`)
 } finally {

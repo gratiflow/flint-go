@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
 import { actionButtonView, createActionButton, type RecordActionButtonProps } from '../shared/actionButton.ts'
 import { ActionDialog } from './ActionDialog.tsx'
@@ -9,6 +9,7 @@ export function RecordActionButton(props: RecordActionButtonProps) {
   const { language, t } = useLocale()
   const [actions] = useState(createActionButton)
   const state = useSyncExternalStore(actions.subscribe, actions.getState)
+  useLayoutEffect(() => actions.sync(props), [actions, props, state.pending])
   const view = actionButtonView(props, language, state.pending)
   const control = view?.control
   return <>

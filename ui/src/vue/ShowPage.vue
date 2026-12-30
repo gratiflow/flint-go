@@ -66,6 +66,7 @@ const actions = createListActions(router, {
   onDeleted: location => router.visit(props.backUrl || location),
 })
 const state = shallowRef(actions.getState())
+watch(listCtx, next => actions.syncAction(next))
 onScopeDispose(actions.subscribe(() => { state.value = actions.getState() }))
 const blocked = computed(() => state.value.busy || state.value.needsRefresh)
 const catalog = computed(() => actionCatalog(listCtx.value))

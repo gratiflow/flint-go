@@ -12,6 +12,15 @@ import (
 )
 
 type (
+	// ActionFormResolver computes a single-record dialog on open, change and submit.
+	ActionFormResolver[T, I any] = laravelmodel.ActionFormResolver[T, I]
+	// ActionFormInput holds the authorized row and the declared subset of the draft.
+	ActionFormInput[T, I any] = laravelmodel.ActionFormInput[T, I]
+	// ActionFormState is the partial update returned to the built-in dialog.
+	ActionFormState = laravelmodel.ActionFormState
+	// ActionFormChoice is an authorized option, optionally disabled with a reason.
+	ActionFormChoice = laravelmodel.ActionFormChoice
+
 	// ActionEffect describes a non-mutating effect returned by an Effect action
 	// (toast notice, local redirect, file download, or background operation ID).
 	ActionEffect = resource.ActionEffect
@@ -31,6 +40,11 @@ type (
 	// FormEffectActionSpec configures a side-effect action with a typed input form.
 	FormEffectActionSpec[T, Input any] = laravelmodel.FormEffectActionSpec[T, Input]
 )
+
+// ActionFormInputFrom reads the typed input supplied to a native form resolver.
+func ActionFormInputFrom[T, I any](r *web.Request) (ActionFormInput[T, I], bool) {
+	return laravelmodel.ActionFormInputFrom[T, I](r)
+}
 
 // ActionLocale reports the presentation language for action validation
 // messages. Direct callers without a panel locale get "en".
@@ -98,6 +112,7 @@ func (s RecordService) RunBulkAction(
 func (p *Panel) executeAction(
 	ctx context.Context, key string, request laravelmodel.ActionRequest,
 ) (resource.ActionOutcome, error) {
+	request.Request = panelweb.RequestFrom(ctx)
 	ctx, model, err := p.resourceOperation(ctx, key, p.operationContext)
 	if err != nil {
 		return resource.ActionOutcome{}, err

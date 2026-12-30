@@ -388,6 +388,8 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
           onChange={onPivotChange}
         />
       )}
+      {choices?.map(choice => choice.disabled && choice.reason &&
+        <p key={choice.value} className="flint-field-hint">{choice.label} · {choice.reason}</p>)}
       {error && <p id={errorID} className="flint-field-error">{error}</p>}
     </div>
   )

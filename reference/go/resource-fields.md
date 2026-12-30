@@ -237,6 +237,12 @@ Filterable adds an exact filter for this field, including a mapped related value
 
 Float declares an opt-in floating-point field backed by float64 or &#42;float64. NaN and Inf values are rejected during writes and filters.
 
+### ForAction
+
+`func ForAction(source resource.Field, options ...Option) resource.Field` · [Source](../../resource/fields/action.go#L14)
+
+ForAction copies a resource field's input settings into a form action. Options apply to the copy only. Model columns, initial values, live validation rules and CRUD permissions stay with the resource. The action must supply its own dynamic choices and authorize its own writes.
+
 ### Gallery
 
 `func Gallery(key string, label string, cfg resource.GalleryUpload, options ...Option) resource.Field` · [Source](../../resource/fields/gallery.go#L7)

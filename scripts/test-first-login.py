@@ -592,9 +592,18 @@ def test(work, docs):
         if not local:
             return
 
-        # Only the current archives implement the new panel transport and draft guard.
+        # Only the current archives implement the panel transport, draft guard and action forms.
         shutil.copyfile(fixtures / 'sdk/check.mjs', runner / 'check-sdk.mjs')
         shutil.copyfile(fixtures / 'sdk/desk.go', app / 'desk.go')
+        shutil.copyfile(fixtures / 'sdk/assignments.go', app / 'assignments.go')
+        # Parallel browser sessions share the database but each server owns one assignment.
+        query('''CREATE TABLE desk_assignments (
+                     id bigserial PRIMARY KEY, station text UNIQUE NOT NULL, department text NOT NULL,
+                     employee text NOT NULL, revision bigint NOT NULL);
+                 INSERT INTO desk_assignments (station, department, employee, revision)
+                 SELECT client || ':' || station, 'support', 'alex', 1
+                 FROM (VALUES ('react'), ('vue')) AS clients(client)
+                 CROSS JOIN (VALUES ('/office:host'), ('/office:independent'), ('/:independent')) AS modes(station);''')
         entry.write_text(entry.read_text().replace('panel := flint.New(cfg, modules...)',
                                                    'var editor desk\n\tpanel := editor.panel(cfg, modules)')
                          .replace('routes.Web(router, cfg)', 'editor.routes(router, panel)\n\t\t'
@@ -609,6 +618,10 @@ def test(work, docs):
         expected += [('sdk-independent', '/', client) for client in ('react', 'vue')]
         if sorted(cases) != sorted(expected):
             raise SystemExit('Incomplete SDK browser checks')
+        if query("""SELECT count(*), count(*) FILTER (
+                        WHERE department = 'billing' AND employee = 'bea' AND revision = 2)
+                    FROM desk_assignments""") != f'{len(expected)}|{len(expected)}':
+            raise SystemExit('Expected exactly one saved assignment per SDK browser')
 
 
 if __name__ == '__main__':

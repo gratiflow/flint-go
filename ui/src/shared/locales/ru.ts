@@ -969,6 +969,7 @@ export const russianMessages: Record<string, string> = {
   'Attachments': 'Вложения',
   'Loading attachments…': 'Загружаем вложения…',
   'Could not load the record.': 'Не удалось загрузить запись.',
+  'Could not load the form.': 'Не удалось загрузить форму.',
   'Could not load attachments.': 'Не удалось загрузить вложения.',
   'No media attachments.': 'Нет изображений или видео.',
   'Image preview': 'Просмотр изображения',

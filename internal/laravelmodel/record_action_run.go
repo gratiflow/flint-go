@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"go.laravel.com/db"
+	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/internal/featuregate"
@@ -17,6 +18,7 @@ import (
 // ActionRequest keeps HTTP input distinct from values already decoded by Go.
 // Bulk is explicit even for a selection of one.
 type ActionRequest struct {
+	Request *web.Request
 	// APIFields activates REST output checks for declared action writers.
 	APIFields       []string
 	Key             string
@@ -126,6 +128,9 @@ func (s *store[T]) executeEffectAction(
 	hasEffect := false
 	records := make([]resource.RevisionedID, 0, len(targets))
 	for i, row := range rows {
+		if err := a.validateSubmittedState(ctx, row, request); err != nil {
+			return empty, err
+		}
 		eff, err := handle(ctx, row)
 		if err != nil {
 			return empty, err
@@ -307,6 +312,9 @@ func (s *store[T]) applyAction(
 	validate := func(row T) (map[string]any, error) {
 		if a.available != nil && a.available(ctx, row) != "" {
 			return nil, resource.ErrActionUnavailable
+		}
+		if err := a.validateSubmittedState(ctx, row, request); err != nil {
+			return nil, err
 		}
 		patch, err := handle(ctx, row)
 		if err != nil {

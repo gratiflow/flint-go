@@ -48,6 +48,8 @@ type ResourceHandlers[T any] struct {
 // PanelOperations binds callbacks to the compiled resource without changing
 // REST, actions, imports or direct Records callers.
 type PanelOperations struct {
+	FormKeys                             []string
+	ResolveActionForm                    func(context.Context, string, ActionFormRequest) (ActionFormState, error)
 	BulkKeys, CollectionKeys, UpdateKeys []string
 	List                                 func(context.Context, resource.Query) (resource.Page, error)
 	Show                                 func(context.Context, string) (resource.Record, error)
@@ -61,6 +63,10 @@ func (s *store[T]) PanelOperations() PanelOperations {
 	h := s.options.Handlers
 	ops := PanelOperations{CreateForm: h.CreateForm, EditForm: h.EditForm}
 	for _, a := range s.recordActions {
+		if a.resolve != nil {
+			ops.FormKeys = append(ops.FormKeys, a.info.Key)
+			ops.ResolveActionForm = s.resolveActionForm
+		}
 		if a.info.Bulk {
 			ops.BulkKeys = append(ops.BulkKeys, a.info.Key)
 		}

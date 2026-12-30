@@ -4,7 +4,7 @@ import type { CollectionDialog } from '../shared/collectionActionButton.ts'
 import type { CollectionSelectionMode, EditorValue } from '../shared/contracts.ts'
 import { focusInvalidEditorField } from '../shared/editor.ts'
 import { openActionDialog } from '../shared/presentation.ts'
-import { actionFields, actionSummary, type ActionDraft } from '../shared/recordActions.ts'
+import { actionError, actionFields, actionFormBlocked, actionSummary, type ActionDraft } from '../shared/recordActions.ts'
 import { EditorField } from './EditorField.tsx'
 import { useLocale } from './locale.ts'
 
@@ -21,7 +21,8 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
   const { language, t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  const { control } = draft
+  const { control, resolution } = draft
+  const formError = resolution && actionError(resolution, language, draft)
   const summary = actionSummary(draft)
   const id = useId()
   useLayoutEffect(() => openActionDialog(dialog.current!, cancel, draft.trigger, focusFallback), [])
@@ -69,6 +70,12 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
         </label>}
         {collection?.choices.length === 1 && <strong>{collection.choices[0].label}</strong>}
         {collection?.issue && <p role="status">{t(collection.issue)}</p>}
+        {resolution?.pending && <p role="status">{t('Loading…')}</p>}
+        {resolution?.retry && <div role="alert">
+          <p className="flint-field-error">{t('Could not load the form.')}</p>
+          <button type="button" className="flint-button flint-button-secondary" onClick={resolution.retry}>{t('Retry')}</button>
+        </div>}
+        {formError && <p role="alert" className="flint-field-error">{t(formError)}</p>}
         {draft.message && <p role="alert" data-validation-summary="" tabIndex={-1} className="flint-field-error">{t(draft.message)}</p>}
         {actionFields(draft, language).map(({ field, value, error, choices, searchUrl }) =>
           <EditorField key={field.key} prefix={id + '-'} field={field} choices={choices} searchUrl={searchUrl} allowEmptySelection value={value}
@@ -80,7 +87,7 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
         <footer className="flint-actions flint-editor-actions">
           <button className="flint-button flint-button-secondary" type="button" disabled={!collection && busy} onClick={cancel}>{t('Close')}</button>
           {(!collection || collection.submitLabel) && <button className={'flint-button' + (control.action.danger ? ' flint-confirm-danger' : '')}
-            type="submit" disabled={collection ? collection.disabled : busy || !!control.disabled}
+            type="submit" disabled={collection ? collection.disabled : busy || !!control.disabled || actionFormBlocked(draft)}
             onClick={event => { if (collection && event.detail > 1) event.preventDefault() }}>
             {collection?.submitLabel ? t(collection.submitLabel) : control.label}
           </button>}

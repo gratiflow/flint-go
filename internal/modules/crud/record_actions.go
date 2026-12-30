@@ -48,11 +48,16 @@ func DescribeAction(
 }
 
 func (h resourceHandler) attachActionChoicesURL(r *web.Request, info *resource.RecordActionInfo) {
-	if info.Form == nil || len(info.Form.ChoiceSearch) == 0 {
+	if info.Form == nil || !info.Form.HasResolver && len(info.Form.ChoiceSearch) == 0 {
 		return
 	}
 	form := *info.Form
-	form.ChoicesURL = h.collectionURL(r) + "/actions/" + info.Key + "/choices"
+	if len(form.ChoiceSearch) > 0 {
+		form.ChoicesURL = h.collectionURL(r) + "/actions/" + info.Key + "/choices"
+	}
+	if form.HasResolver {
+		form.ResolveURL = panelweb.MutationURL(r.Context(), h.collectionURL(r)+"/action-forms/"+info.Key)
+	}
 	info.Form = &form
 }
 
@@ -218,6 +223,20 @@ func collectionEffectResponse(r *web.Request, effect resource.ActionEffect, loca
 	return web.JSON(out)
 }
 
+func (h resourceHandler) resolveActionForm(r *web.Request) *web.Response {
+	input, invalid := panelweb.ReadJSON[laravelmodel.ActionFormRequest](r)
+	if invalid != nil {
+		return invalid
+	}
+	input.Request = r
+	ctx := panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
+	state, err := h.operations.ResolveActionForm(ctx, r.PathValue("action"), input)
+	if err != nil {
+		return h.resourceError(r, err)
+	}
+	return web.JSON(state)
+}
+
 func (h resourceHandler) runRecordAction(r *web.Request) *web.Response {
 	command, invalid := panelweb.ReadJSON[struct {
 		Revision  string                     `json:"revision"`
@@ -261,6 +280,7 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 	}
 	// JSON mutations skip the Inertia page that normally binds the locale.
 	ctx := panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
+	input.Request = r
 	outcome, err := actions.ExecuteAction(ctx, input)
 	if err != nil {
 		if errors.Is(err, rbac.ErrUnavailable) {

@@ -12,7 +12,7 @@ Use a type-only import for entries marked as types.
 
 ### ActionDescriptor
 
-`interface ActionDescriptor { action: Omit<RecordAction, 'bulkUrl'>; collectionUrl: string; bulkUrl?: string; rows: { id: string; revision: string; url?: string; disabled?: string; disabledLabels?: Localized; stale?: boolean; }[]; }` · [type source](../../ui/src/shared/actionButton.ts#L15)
+`interface ActionDescriptor { action: Omit<RecordAction, 'bulkUrl'>; collectionUrl: string; bulkUrl?: string; rows: { id: string; revision: string; url?: string; disabled?: string; disabledLabels?: Localized; stale?: boolean; }[]; }` · [type source](../../ui/src/shared/actionButton.ts#L16)
 
 The server supplies both the action and the grants for this page of records.
 
@@ -26,7 +26,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### ActionRefreshReason
 
-`type ActionRefreshReason = 'success' | 'conflict' | 'denied' | 'unknown' | 'stale';` · [type source](../../ui/src/shared/actionButton.ts#L29)
+`type ActionRefreshReason = 'success' | 'conflict' | 'denied' | 'unknown' | 'stale';` · [type source](../../ui/src/shared/actionButton.ts#L30)
 
 ### Alert
 
@@ -54,31 +54,31 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditApplyResult
 
-`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L522)
+`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L525)
 
 ### BatchEditChange
 
-`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L499)
+`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L502)
 
 ### BatchEditColumn
 
-`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L475)
+`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L478)
 
 ### BatchEditConflict
 
-`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L516)
+`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L519)
 
 ### BatchEditDescriptor
 
-`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L492)
+`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L495)
 
 ### BatchEditPreview
 
-`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L510)
+`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L513)
 
 ### BatchEditPreviewRow
 
-`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L504)
+`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L507)
 
 ### BatchEditRecordInput
 
@@ -90,7 +90,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditRow
 
-`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L486)
+`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L489)
 
 ### BatchEditRowMeta
 
@@ -182,7 +182,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### CollectionAction
 
-`interface CollectionAction { selection?: CollectionSelectionMode[]; context?: string; attemptScope?: string; plan?: boolean; idempotent?: boolean; key: string; label: string; labels?: Localized; title?: string; titles?: Localized; icon?: string; tooltip?: string; danger?: boolean; confirm?: boolean; url: string; form?: RecordAction['form']; }` · [type source](../../ui/src/shared/contracts.ts#L530)
+`interface CollectionAction { selection?: CollectionSelectionMode[]; context?: string; attemptScope?: string; plan?: boolean; idempotent?: boolean; key: string; label: string; labels?: Localized; title?: string; titles?: Localized; icon?: string; tooltip?: string; danger?: boolean; confirm?: boolean; url: string; form?: RecordAction['form']; }` · [type source](../../ui/src/shared/contracts.ts#L533)
 
 ### CollectionActionButton
 
@@ -194,7 +194,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### CollectionSelectionMode
 
-`type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible';` · [type source](../../ui/src/shared/contracts.ts#L528)
+`type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible';` · [type source](../../ui/src/shared/contracts.ts#L531)
 
 ### ColorField
 
@@ -302,7 +302,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldChoice
 
-`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L586)
+`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; reason?: string; }` · [type source](../../ui/src/shared/contracts.ts#L589)
 
 ### FieldDisplayProps
 
@@ -378,15 +378,15 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryItem
 
-`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L728)
+`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L732)
 
 ### GalleryState
 
-`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L747)
+`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L751)
 
 ### GalleryUploadConfig
 
-`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L740)
+`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L744)
 
 ### GridPreferences
 
@@ -530,7 +530,7 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### PendingUpload
 
-`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L600)
+`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L604)
 
 ### Popover
 
@@ -602,7 +602,7 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### RecordActionButtonProps
 
-`interface RecordActionButtonProps { action: ActionDescriptor | null; recordId?: string; selectedIds?: readonly string[]; onRefresh: (reason: ActionRefreshReason) => Promise<ActionDescriptor | null>; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/actionButton.ts#L31)
+`interface RecordActionButtonProps { action: ActionDescriptor | null; recordId?: string; selectedIds?: readonly string[]; onRefresh: (reason: ActionRefreshReason) => Promise<ActionDescriptor | null>; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/actionButton.ts#L32)
 
 ### RecordDetailProps
 
@@ -628,11 +628,11 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextImageOption
 
-`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L619)
+`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L623)
 
 ### RichTextUpload
 
-`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L630)
+`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L634)
 
 ### RowActions
 
@@ -648,7 +648,7 @@ Only the row's readable values reach a host detail component.
 
 ### SectionDescriptor
 
-`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L686)
+`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L690)
 
 ### SectionEditor
 
@@ -666,7 +666,7 @@ An explicit field list keeps the original, host-defined input controls.
 
 ### SectionForm
 
-`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L700)
+`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L704)
 
 An independent section returned by flint.EditSections, ready for SectionEditor.
 
@@ -680,11 +680,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionResult
 
-`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L717)
+`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L721)
 
 ### SectionState
 
-`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L710)
+`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L714)
 
 ### Select
 
@@ -732,7 +732,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StagedGalleryUpload
 
-`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L763)
+`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L767)
 
 ### StandaloneSectionOptions
 
@@ -804,7 +804,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### VueFieldProps
 
-`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L836)
+`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L840)
 
 ### VueTusUploadResult
 
@@ -1427,6 +1427,7 @@ Render only the control. The form keeps the label, descriptions and errors.
 ## Capabilities
 
 - `actionEffects`
+- `actionFormState`
 - `collectionActionPlans`
 - `collectionActions`
 - `dashboardTables`

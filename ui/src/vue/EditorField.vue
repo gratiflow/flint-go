@@ -397,6 +397,9 @@ function update(event: Event) {
       :disabled="disabled"
       @change="(itemId, pivotKey, val) => emit('pivot-change', itemId, pivotKey, val)"
     />
+    <template v-for="choice in choices" :key="choice.value">
+      <p v-if="choice.disabled && choice.reason" class="flint-field-hint">{{ choice.label }} · {{ choice.reason }}</p>
+    </template>
     <p v-if="error" :id="errorID" class="flint-field-error">{{ error }}</p>
   </div>
 </template>

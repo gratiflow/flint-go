@@ -152,6 +152,12 @@ func TestRC2AdditiveCapabilities(t *testing.T) {
 			grant: func(b *clientbundle.Bundle) { b.CollectionActionPlans = true },
 		},
 		{
+			name:  "ActionFormState",
+			def:   resource.Descriptor{Key: "orders", HasActionFormState: true},
+			want:  "actionFormState",
+			grant: func(b *clientbundle.Bundle) { b.ActionFormState = true },
+		},
+		{
 			name:  "CollectionActions",
 			def:   resource.Descriptor{Key: "orders", HasCollectionActions: true},
 			want:  "collectionActions",
@@ -241,6 +247,18 @@ func TestSlugEditorInIndependentSection(t *testing.T) {
 	}
 	b.SlugEditor = true
 	if err := b.CheckComponents(modelResource.Definition()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActionComponentRequiresRegistration(t *testing.T) {
+	def := resource.Descriptor{Key: "tasks", ActionComponents: []string{"CustomInput"}}
+	var b clientbundle.Bundle
+	if err := b.CheckComponents(def); err == nil || !strings.Contains(err.Error(), "CustomInput") {
+		t.Fatalf("missing action component: %v", err)
+	}
+	b.Components = []string{"CustomInput"}
+	if err := b.CheckComponents(def); err != nil {
 		t.Fatal(err)
 	}
 }

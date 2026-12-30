@@ -162,6 +162,73 @@ directly. A handler can return a `*resource.ValidationError` keyed by input
 or `_form`. Use `flint.ActionLocale(ctx)` in the handler to localize domain
 errors. A validation failure keeps the dialog and entered values open.
 
+### Prefill a record action and update dependent choices
+
+Declare an action-specific input with a control such as `fields.Text`.
+To reuse a readable field from the same resource, pass it to `fields.ForAction`.
+In this [assignment example](../testdata/first-login/sdk/assignments.go),
+`department` is the resource's select. Only the copy becomes required.
+The application supplies the policy, choice calculation and save handler.
+
+```go
+assign := flint.FormAction[Assignment, AssignmentInput]("assign", "Assign employee").
+    Authorize(canAssign).
+    Fields(
+        fields.ForAction(department, fields.Required()),
+        fields.DynamicSelect("employee", "Employee", fields.Required()),
+    ).
+    ResolveForm(flint.ActionFormResolver[Assignment, AssignmentInput]{
+        Dependencies: []string{"department"}, ChoiceFields: []string{"employee"},
+        Resolve: func(_ context.Context, in flint.ActionFormInput[Assignment, AssignmentInput]) (flint.ActionFormState, error) {
+            return assignmentState(in), nil
+        },
+    }).
+    Writes("department", "employee").Handle(saveAssignment)
+```
+
+`ForAction` copies supported input settings. Model bindings, defaults, CRUD
+rules and permissions stay with the resource. If the operator cannot read the
+source field on the row, Flint denies the action. Declare separate inputs for
+relations, uploads, passwords and specialized resource editors. Both
+`ForAction` and `ResolveForm` work independently on single-record `FormAction`
+and `FormEffectAction` dialogs. Neither supports `AllowBulk`.
+
+Choose one read-only callback. Use `Resolve` for typed logic, including calls
+outside HTTP. For a Laravel Go `web.Handler`, replace `Resolve` with
+`Handler: assignmentForm`. This requires a web request even on submission.
+Read the typed input from the request context. Flint removes the body.
+
+```go
+func assignmentForm(r *web.Request) *web.Response {
+    in, ok := flint.ActionFormInputFrom[Assignment, AssignmentInput](r)
+    if !ok {
+        return web.Abort(http.StatusBadRequest)
+    }
+    return web.JSON(assignmentState(in))
+}
+```
+
+- On open, use `in.Record` to seed untouched fields via `ActionFormState.Values`.
+  The draft in `in.Input` contains only dependencies and choice fields.
+  `in.Values` distinguishes omitted, null and zero values. Passwords and files
+  cannot participate. Return only data the operator may see.
+- Changing a field listed in `Dependencies` triggers another calculation.
+  For `in.Changed == "department"`, return `Clear: []string{"employee"}`
+  to reset the old choice. Use `Errors` for messages keyed by field or
+  `_form`. The client ignores new defaults on changes.
+- On **every call**, including submission, return the complete authorized
+  `Choices` for each `ChoiceFields` key, up to 250 distinct options per field.
+  Return an empty slice for no options. A disabled option can include a
+  `Reason`. For partial search results, use `ChoiceLoader` on a separate field.
+- Before `Handle` or `Effect`, Flint rechecks access, revision and availability,
+  then calls the resolver with `Submitting: true`. Errors and unavailable
+  selections block execution. Keep writes and side effects in the final handler.
+
+The built-in React and Vue dialogs use this flow. Enabling `ResolveForm`
+requires a client manifest with `actionFormState`. Rebuild older custom clients
+with the matching SDK or startup will fail. Existing forms without a resolver
+do not require this capability.
+
 ### Side-effect actions (`.Effect`)
 
 When an action sends email, generates a PDF download, redirects to another

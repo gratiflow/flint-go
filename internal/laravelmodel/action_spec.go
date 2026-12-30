@@ -20,6 +20,8 @@ type RecordAction[T any] interface {
 }
 
 type boundAction[T any] struct {
+	sources        []resource.Field
+	resolve        func(context.Context, T, ActionFormRequest) (ActionFormState, error)
 	info           resource.RecordActionInfo
 	permission     string
 	feature        string
@@ -43,6 +45,7 @@ type (
 // ActionBuilder shares configuration between commands with and without input.
 // H is the exact public callback type selected by the constructor.
 type ActionBuilder[T, I, H any] struct {
+	resolver       *ActionFormResolver[T, I]
 	info           resource.RecordActionInfo
 	permission     string
 	permissionSet  bool
@@ -331,7 +334,11 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 			return bound, err
 		}
 	}
-	input, dynamicKeys, err := compileActionInput(reflect.TypeFor[I](), a.withForm, a.fields, a.rules, a.choiceLoaders)
+	choices, err := a.resolvedChoices()
+	if err != nil {
+		return bound, err
+	}
+	input, dynamicKeys, err := compileActionInput(reflect.TypeFor[I](), a.withForm, a.fields, a.rules, a.choiceLoaders, choices...)
 	if err != nil {
 		return bound, err
 	}
@@ -350,7 +357,10 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 	}
 	if a.withForm {
 		bound.info.Form = input.actionForm(a.choiceLabels, dynamicKeys)
-		bound.info.Form.AuthorizeTargets = a.independent && len(dynamicKeys) > 0
+		if err := bindActionForm(&bound, s, input, a.resolver); err != nil {
+			return bound, fmt.Errorf("action %q: %w", a.info.Key, err)
+		}
+		bound.info.Form.AuthorizeTargets = bound.requiresTargets() && len(dynamicKeys) > 0
 	}
 	return bound, nil
 }

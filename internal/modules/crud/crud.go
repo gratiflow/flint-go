@@ -376,6 +376,9 @@ func (h resourceHandler) installListActions(module *panelweb.Module, definition 
 			Method: http.MethodPost, Path: path + "/bulk-restore", Handler: h.restoreMany,
 		})
 	}
+	if len(h.operations.FormKeys) > 0 {
+		h.installCommandRoute(module, "/action-forms/", h.operations.FormKeys, h.resolveActionForm)
+	}
 	if actions, ok := h.actions(); ok {
 		if len(actions.BulkUpdates()) != 0 {
 			h.installCommandRoute(module, "/bulk-update/", h.operations.UpdateKeys, h.updateMany)

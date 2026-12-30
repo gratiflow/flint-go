@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import slots from 'virtual:flint-slots'
 import { Link, router } from '@inertiajs/react'
 
@@ -62,6 +62,7 @@ export function ShowPage(props: ShowPageProps) {
     onDeleted: location => router.visit(backUrlRef.current || location),
   }))
   const { busy, error, message, needsRefresh, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
+  useLayoutEffect(() => actions.syncAction(listCtx), [actions, listCtx])
   const blocked = busy || needsRefresh
   const catalog = useMemo(() => actionCatalog(listCtx), [props.recordActions, record])
 

@@ -73,6 +73,7 @@ func (s *store[T]) bindRecordActions() error {
 			}
 			primary = action.info.Key
 		}
+		s.registerActionForm(&action)
 		keys[action.info.Key] = true
 		if s.pagination.Style == datagrid.LoadMore {
 			action.info.Bulk = false
@@ -80,6 +81,19 @@ func (s *store[T]) bindRecordActions() error {
 		s.recordActions = append(s.recordActions, action)
 	}
 	return nil
+}
+
+func (s *store[T]) registerActionForm(action *boundAction[T]) {
+	if form := action.info.Form; form != nil {
+		for _, field := range form.Fields {
+			if field.Component != "" && !slices.Contains(s.descriptor.ActionComponents, field.Component) {
+				s.descriptor.ActionComponents = append(s.descriptor.ActionComponents, field.Component)
+			}
+		}
+	}
+	if action.resolve != nil {
+		s.descriptor.HasActionFormState = true
+	}
 }
 
 func (s *store[T]) recordAction(key string) *boundAction[T] {
@@ -154,7 +168,7 @@ func (s *store[T]) targetChoices(ctx context.Context, actionKey, fieldKey, term 
 }
 
 func (s *store[T]) authorizeChoiceTargets(ctx context.Context, a *boundAction[T], ids []string) error {
-	if !a.independent {
+	if !a.requiresTargets() {
 		return s.actionGrant(ctx, a, nil)
 	}
 	if len(ids) == 0 || len(ids) > 1 && !a.info.Bulk {
@@ -243,6 +257,17 @@ func (s *store[T]) actionPolicy(ctx context.Context, a *boundAction[T], row *T) 
 	if a.independent {
 		if err := s.authorizeIndependentAction(ctx, a, row); err != nil {
 			return err
+		}
+	}
+	if len(a.sources) > 0 {
+		fp, err := s.effectiveFieldPolicy(ctx, row)
+		if err != nil {
+			return err
+		}
+		for _, source := range a.sources {
+			if !fp.canRead(source) {
+				return resource.ErrForbidden
+			}
 		}
 	}
 	if err := s.actionGrant(ctx, a, row); err != nil {
