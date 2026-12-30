@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/assurrussa/gossoclient v0.7.0
-	github.com/gratiflow/flint-go v1.0.0-rc.1.0.20261227143728-1966a06c0123
+	github.com/gratiflow/flint-go v1.0.0-rc.4
 	go.laravel.com v0.7.0
 )
 
