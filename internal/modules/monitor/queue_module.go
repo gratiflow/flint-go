@@ -96,11 +96,10 @@ func QueueModule(options QueueMonitorOptions, translate Translate) panelweb.Modu
 				ID: queueMonitorID + ".jobs", Title: queuedTasksTitle, Parent: queueMonitorID, Hidden: true,
 				Titles: map[string]string{"ru": "Задачи очереди"},
 			}),
-			panelweb.Route{
+			panelweb.WithContextPolicy(panelweb.Route{
 				Method: http.MethodPost, Path: queueJobsPath + "/{id}/remove", Permission: QueuesView,
-				Authorize: func(r *web.Request) error { return accesscheck.IndependentOwner(r.Context()) },
-				Handler:   func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
-			},
+				Handler: func(r *web.Request) *web.Response { return removeQueueJob(r, targets) },
+			}, accesscheck.IndependentOwner),
 		)
 		hasQueueJobsPage = true
 	}

@@ -4,13 +4,14 @@ import { createReactiveForm, moveErrors, type Draft, type FormChanges, type RowA
 import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { fieldEntry, writableValues } from './formRules.ts'
 import { slugDefaults } from './slug.ts'
-import { confirmDiscard, guardEditor } from './editorGuard.ts'
+import { guardEditor, type DraftGuardRegistration } from './editorGuard.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 import { panelRequest } from './panelRequest.ts'
 import { visitStarted } from './visit.ts'
+import { renderedPageHref } from './renderedPage.ts'
 import {
   completeSections, reconcileSections, resolveSectionConflict, sectionChanges, sectionDraft,
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
@@ -46,6 +47,7 @@ export interface EditorState {
   errorCodes: Record<string, string>
   errorParams: Record<string, Parameters>
   busy: boolean
+  committed?: boolean
   conflict?: Conflict
   validation: number
   validationSection?: string
@@ -183,6 +185,7 @@ function ssoRejected(status: number, reason?: string | null) {
 type FormFlash = Result & { formId?: string, success?: boolean }
 const inertiaMethod = { POST: 'post', PATCH: 'patch', PUT: 'put', DELETE: 'delete' } as const
 type FormRequest = {
+  guard?: DraftGuardRegistration
   url: string
   method: keyof typeof inertiaMethod
   values: Values
@@ -232,7 +235,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
       else if (form.code === 'check_fields') reply = { status: 422, data }
       else if (form.code === 'record_changed' && form.record) reply = { status: 409, data }
     }
-    const started = visitStarted(onStart => router.visit(form.url, {
+    const dispatch = () => visitStarted(onStart => router.visit(form.url, {
       onStart,
       method: inertiaMethod[form.method],
       data: formPayload(form.values, form.revision, form.files, form.uploads, form.processFiles, form.draft, form.pivotValues),
@@ -271,6 +274,7 @@ function visitFormOnce(router: FormRouter, form: FormRequest, formId: string, he
       onNetworkError: () => false,
       onFinish: () => resolve({ reply, exception }),
     }))
+    const started = form.guard ? form.guard.startForm(formId, dispatch) : dispatch()
     if (!started) resolve({ reply: { status: 0, data: {}, vetoed: true } })
   })
 }
@@ -293,7 +297,8 @@ function clonePivotMap(source?: PivotMap): PivotMap {
   return out
 }
 
-export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>, nested?: NestedEditor) {
+export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>,
+  nested?: NestedEditor, validate: () => boolean = () => true) {
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   let baseRevision = props.record?.revision
   let baseSnapshot = props.record?.snapshot
@@ -354,7 +359,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
   let confirming = false
   let committed = false
-  let releaseGuard: (() => void) | undefined
+  let releaseGuard: DraftGuardRegistration | undefined
+  let editRevision = 0
+  let leaveBlocked = false
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
@@ -363,14 +370,46 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   function shouldGuardExit() {
     // Empty create forms may be submitted, but have no draft to discard.
     if (committed) return false
-    if (editorHasChanges('edit', state)) return true
-    // A hidden section field retains its draft even when excluded from the save payload.
-    return !!state.section && !!(state.section.pending || state.section.conflicts.size || Object.keys(changedValues(initial, edited)).length)
+    if (state.busy || editorHasChanges('edit', state)) return true
+    // Hidden and inactive fields retain their drafts outside the writable patch.
+    return !!(state.section?.pending || state.section?.conflicts.size || Object.keys(changedValues(initial, edited)).length)
+  }
+
+  function leaveSave() {
+    if (committed || leaveBlocked || wizard || !props.submitUrl || wholeFormBlocked(state) || state.conflict ||
+        !editorUploadsReady(state) || !editorHasChanges(props.mode, state)) return
+    // Saving only the visible subset would silently discard inactive controls.
+    const keys = Object.keys(changedValues(initial, edited))
+    if (keys.some(key => !Object.hasOwn(state.changed, key))) return
+    const layout = props.resource.presentation
+    const groups = (layout?.editLayout?.tabs ?? layout?.tabs)?.flatMap(tab => tab.sections ?? [])
+    if (state.section && groups?.length && groups.every(group => group.inline)) {
+      // Inline-only forms expose individual saves, never a sequence of writes.
+      const owner = keys.length && fieldSection(keys[0])
+      if (!owner || !keys.every(key => Object.hasOwn(owner.values, key)) || state.draft?.dirty ||
+          Object.keys(state.changedPivot).length || Object.keys(state.files).length || Object.keys(state.tus).length) return
+      return async () => {
+        const revision = editRevision
+        await saveSection(owner.key)
+        return revision === editRevision && !shouldGuardExit() && !wholeFormBlocked(state)
+      }
+    }
+    return async () => {
+      if (!validate()) return false
+      await submit('save', false, false, true)
+      return committed
+    }
   }
 
   function syncGuard() {
-    if (router?.on && subscribers.size && shouldGuardExit()) {
-      releaseGuard ??= guardEditor(router)
+    if (router?.on && subscribers.size) {
+      releaseGuard ??= guardEditor(router, {
+        active: shouldGuardExit,
+        revision: () => editRevision,
+        onFormBlocked: () => show({ message: 'Save or discard changes in other editors before submitting this form.' }),
+        get save() { return leaveSave() },
+      })
+      releaseGuard.sync()
     } else {
       releaseGuard?.()
       releaseGuard = undefined
@@ -467,6 +506,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function set(key: string, value: EditorValue) {
     if (state.wizard && (state.busy || state.wizard.pending === 'load' || state.wizard.pending === 'check')) return
+    editRevision++
     if (state.wizard?.notice) show({ wizard: { ...state.wizard, notice: undefined } })
     cancelValidation(key)
     const owner = fieldSection(key)
@@ -547,6 +587,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function setPivot(fieldKey: string, itemId: string, pivotKey: string, value: FieldValue) {
     if (state.busy) return
+    editRevision++
     const nextField = { ...(editedPivot[fieldKey] ?? {}) }
     nextField[itemId] = { ...(nextField[itemId] ?? {}), [pivotKey]: value }
     editedPivot = { ...editedPivot, [fieldKey]: nextField }
@@ -557,6 +598,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   function changeRows(group: Repeater, index: number, action: RowAction, targetIndex?: number) {
     const before = state.draft?.rows[group.key]
     if (!form || !before || state.busy) return
+    editRevision++
     form.changeRows(group, index, action, targetIndex)
     clearError(group.key)
     const after = form.getState().rows[group.key]
@@ -571,6 +613,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!form || state.busy) return
     const index = form.getState().rows[group.key].findIndex(row => row.uid === uid)
     if (index < 0) return
+    editRevision++
     clearError(group.key + '.' + index + '.' + key)
     form.set(group, uid, key, value)
   }
@@ -588,6 +631,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function setFile(key: string, value?: File, processing = false) {
+    editRevision++
     const field = fields.find(field => field.key === key)?.upload
     if (field?.mode === 'tus') {
       uploads.get(key)?.controller.abort()
@@ -676,6 +720,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function adoptPendingUpload(key: string) {
     if (state.busy) return
+    editRevision++
     const pending = pendingUpload(key)
     if (!pending) {
       show({}) // The expiry may have passed since the form was opened.
@@ -702,11 +747,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     // A completed write keeps Save latched, but must still allow leaving.
     if (confirming || state.section?.pending || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
     if (!nested) return visitDestination(destination)
-    if (!editorHasChanges('edit', state)) return nested.dismiss()
+    if (!shouldGuardExit()) return nested.dismiss()
+    if (!releaseGuard) return
     confirming = true
-    void confirmDiscard().then(discard => {
+    void releaseGuard.requestLeave().then(allowed => {
       confirming = false
-      if (discard && subscribers.size) nested.dismiss()
+      if (!allowed || !subscribers.size) return
+      if (committed) nested.saved()
+      else nested.dismiss()
     })
   }
 
@@ -828,7 +876,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     show({ section: { ...latest, stopped } })
   }
 
-  async function submit(operation: Mutation, compare = false, continueEditing = false) {
+  async function submit(operation: Mutation, compare = false, continueEditing = false, forLeave = false) {
     if (wholeFormBlocked(state) || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
     if (compare && state.conflict?.reopen) return
@@ -847,14 +895,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const method = deleting ? props.deleteMethod ?? 'DELETE' : submitMethod()
     const values = wizard ? wizardValues(props, state.values)
       : props.mode === 'create' ? writableValues(props, state.values, state.values) : state.changed
-    const source = typeof window === 'undefined' ? undefined : window.location.href
-    const ownsPage = () => source === undefined || (source === window.location.href && subscribers.size > 0)
+    const source = typeof window === 'undefined' ? undefined : renderedPageHref()
+    const submittedRevision = editRevision
+    const ownsPage = () => source === undefined || (source === renderedPageHref() && subscribers.size > 0)
     cancelValidation()
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })
 
     let resultKnown = false
     try {
-      const native = !wizard && !nested && !continueEditing && props.nativeForms && router
+      // Inertia's form endpoint redirects as part of the write. Only the
+      // ordinary Save button owns that redirect. A guard resumes its own visit.
+      const native = !forLeave && !wizard && !nested && !continueEditing && props.nativeForms && router
       const submitted = deleting ? {} : values
       const submittedPivot = deleting ? undefined : (props.mode === 'create' ? state.pivotValues : state.changedPivot)
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
@@ -867,7 +918,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       )
       let acceptedVisit = false
       const outcome: FormReply | undefined = await (native
-        ? visitForm(native, { url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
+        ? visitForm(native, { guard: releaseGuard, url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
         : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
           .then(({ response, data }) => ({ status: response.status, data,
@@ -880,10 +931,15 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const active = ownsPage() || (acceptedVisit && subscribers.size > 0)
       const details = { diagnostic: active ? data.diagnostic : undefined, requestId: data.requestId }
       const ok = status >= 200 && status < 300
-      if (ok && (nested ? data.saved : native || data.location)) {
+      if (ok && (nested ? data.saved === true : native || typeof data.location === 'string' && data.location.trim())) {
+        if (forLeave && (!active || submittedRevision !== editRevision)) {
+          show({ message: 'Reopen the record to edit the latest version.', code: 'unconfirmed_mutation' })
+          return
+        }
         committed = true
-        syncGuard()
+        show({ committed: true })
         notifyServer(data.notification)
+        if (forLeave) return
         if (native && outcome?.page) correctEmptyPage(outcome.page)
         if (nested && active) nested.saved()
         else if (!native && data.location && ownsPage()) visitDestination(data.location)
@@ -912,6 +968,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
       resultKnown = true
+      if ([401, 403, 404, 419].includes(status) || (status === 409 && !data.record)) leaveBlocked = true
       if (state.wizard && (status === 409 || status === 403)) {
         show({ message: data.message ?? 'Access denied.', wizard: { ...state.wizard, stopped: true, notice: undefined } })
         return
@@ -966,6 +1023,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     leave,
     dismiss,
     shouldGuardExit,
+    leaveSave,
     correctEmptyPage,
     getState: () => state,
     subscribe(subscriber: () => void) {

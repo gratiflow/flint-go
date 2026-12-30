@@ -34,8 +34,11 @@ let editor = createStaffProfileEditor(props.listUrl, {
   onAccessChanged: () => router.reload({ only: ['staff'] }),
 })
 const state = shallowRef(editor.getState())
-useDraftGuard(() => state.value.open && (state.value.hasChanges || state.value.write.busy))
-const close = () => { void requestStaffClose(editor) }
+const guard = useDraftGuard(() => state.value.open && (state.value.hasChanges || state.value.write.busy), {
+  get save() { return editor.getState().canSave ? editor.saveForLeave : undefined },
+  revision: () => editor.getState(),
+})
+const close = () => { void requestStaffClose(editor, guard.requestLeave, () => router.reload({ only: ['staff'] })) }
 let unsub = editor.subscribe(() => { state.value = editor.getState() })
 
 watch([() => props.listUrl, () => props.fields], ([nextUrl, nextFields]) => {
@@ -211,7 +214,7 @@ function goToPage(page: number) {
         <Button
           variant="primary"
           :loading="state.write.phase === 'saving'"
-          :disabled="!state.hasChanges || state.write.busy || state.write.phase === 'unknown' || !!state.write.conflict"
+          :disabled="!state.canSave"
           data-staff-save=""
           @click="editor.save()"
         >

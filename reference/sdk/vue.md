@@ -166,15 +166,15 @@ The server supplies both the action and the grants for this page of records.
 
 ### ChoicePickerProps
 
-`interface ChoicePickerProps { id: string; placeholder?: string; listOnly?: boolean; tagCreate?: TagCreation; label?: string; choices?: FieldChoice[]; source?: ChoiceSource; resolve?: (ids: string[], signal: AbortSignal) => Promise<FieldChoice[]>; multiple?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; searchDisabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/choiceSearch.ts#L16)
+`interface ChoicePickerProps { id: string; placeholder?: string; listOnly?: boolean; tagCreate?: TagCreation; label?: string; choices?: FieldChoice[]; source?: ChoiceSource; resolve?: (ids: string[], signal: AbortSignal) => Promise<FieldChoice[]>; multiple?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; searchDisabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/choiceSearch.ts#L17)
 
 ### ChoiceSource
 
-`type ChoiceSource = string | ((term: string, signal: AbortSignal) => Promise<FieldChoice[]>);` · [type source](../../ui/src/shared/choiceSearch.ts#L14)
+`type ChoiceSource = string | ((term: string, signal: AbortSignal) => Promise<FieldChoice[]>);` · [type source](../../ui/src/shared/choiceSearch.ts#L15)
 
 ### ChoiceValue
 
-`type ChoiceValue = string | string[] | null;` · [type source](../../ui/src/shared/choiceSearch.ts#L13)
+`type ChoiceValue = string | string[] | null;` · [type source](../../ui/src/shared/choiceSearch.ts#L14)
 
 ### CodeEditor
 
@@ -252,6 +252,18 @@ The server supplies both the action and the grants for this page of records.
 
 `interface DialogSurfaceProps { open: boolean; title: string; size?: 'sm' | 'md' | 'lg' | 'xl' | 'full'; closeLabel?: string; focusFallback?: FocusTarget; }` · [type source](../../ui/src/vue/uiProps.ts#L27)
 
+### DraftGuard
+
+`interface DraftGuard { requestLeave(): Promise<boolean>; }` · [type source](../../ui/src/shared/editorGuard.ts#L31)
+
+### DraftGuardOptions
+
+`interface DraftGuardOptions { save?: () => Decision; saveAll?: () => Decision; beforeLeave?: (context: DraftLeaveContext) => Decision; keep?: (url: URL, method: string) => boolean; revision?: () => unknown; title?: string; message?: string; }` · [type source](../../ui/src/shared/editorGuard.ts#L16)
+
+### DraftLeaveContext
+
+`interface DraftLeaveContext { kind: 'visit' | 'history' | 'exit' | 'local'; url?: URL; method?: string; }` · [type source](../../ui/src/shared/editorGuard.ts#L10)
+
 ### Drawer
 
 `Drawer · defineProps<{ open: boolean title: string size?: 'sm' | 'md' | 'lg' | 'xl' | 'full' closeLabel?: string focusFallback?: FocusTarget }>() · defineEmits<{ close: [] }>()` · [value source](../../ui/src/vue/Drawer.vue#L1)
@@ -314,7 +326,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L112)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L114)
 
 ### FileUpload
 
@@ -450,7 +462,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### MediaProcessingStatus
 
-`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L9)
+`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L10)
 
 ### MetricCard
 
@@ -498,6 +510,12 @@ Inertia props of an application screen registered with flint.Page.
 
 `Panel · defineProps<{ title?: string padded?: boolean }>()` · [value source](../../ui/src/vue/Panel.vue#L1)
 
+### PanelFetchOptions
+
+`interface PanelFetchOptions extends Pick<RequestInit, 'method' | 'body' | 'headers' | 'signal' | 'cache'> { retryOnCsrf?: boolean; }` · [type source](../../ui/src/shared/panelFetch.ts#L5)
+
+Standard Fetch body and response. The mount owns credentials, redirects and CSRF.
+
 ### PanelProps
 
 `interface PanelProps { title?: string; padded?: boolean; }` · [type source](../../ui/src/vue/uiProps.ts#L43)
@@ -508,7 +526,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L51)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L36)
 
 ### PendingUpload
 
@@ -588,7 +606,7 @@ Inertia props of an application screen registered with flint.Page.
 
 ### RecordDetailProps
 
-`interface RecordDetailProps { id: string; values: Readonly<Record<string, FieldValue>>; }` · [type source](../../ui/src/shared/recordDetail.ts#L49)
+`interface RecordDetailProps { id: string; values: Readonly<Record<string, FieldValue>>; }` · [type source](../../ui/src/shared/recordDetail.ts#L50)
 
 Only the row's readable values reach a host detail component.
 
@@ -746,11 +764,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### TreeNode
 
-`interface TreeNode { id: string; parentId?: string | null; label: string; hasChildren: boolean; selectable: boolean; disabledReason?: string; path?: string[]; }` · [type source](../../ui/src/shared/treePicker.ts#L4)
+`interface TreeNode { id: string; parentId?: string | null; label: string; hasChildren: boolean; selectable: boolean; disabledReason?: string; path?: string[]; }` · [type source](../../ui/src/shared/treePicker.ts#L5)
 
 ### TreePage
 
-`interface TreePage { nodes: TreeNode[]; truncated?: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L14)
+`interface TreePage { nodes: TreeNode[]; truncated?: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L15)
 
 ### TreePicker
 
@@ -758,11 +776,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### TreePickerProps
 
-`interface TreePickerProps { id: string; label: string; source?: TreeSource; choices?: FieldChoice[]; value?: ChoiceValue; multiple?: boolean; leafOnly?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/treePicker.ts#L23)
+`interface TreePickerProps { id: string; label: string; source?: TreeSource; choices?: FieldChoice[]; value?: ChoiceValue; multiple?: boolean; leafOnly?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/treePicker.ts#L24)
 
 ### TreeSource
 
-`type TreeSource = string | ((query: { parent?: string; q?: string; }, signal: AbortSignal) => Promise<TreePage>);` · [type source](../../ui/src/shared/treePicker.ts#L19)
+`type TreeSource = string | ((query: { parent?: string; q?: string; }, signal: AbortSignal) => Promise<TreePage>);` · [type source](../../ui/src/shared/treePicker.ts#L20)
 
 ### TusUploadController
 
@@ -774,7 +792,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### UploadStatus
 
-`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L10)
+`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L11)
 
 ### UseTusUploadOptions
 
@@ -802,31 +820,31 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### WritePayload
 
-`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L78)
+`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L79)
 
 ### WritePhase
 
-`type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown';` · [type source](../../ui/src/shared/writeState.ts#L6)
+`type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown';` · [type source](../../ui/src/shared/writeState.ts#L7)
 
 ### WriteReply
 
-`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L88)
+`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L89)
 
 ### WriteRunOptions
 
-`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L143)
+`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L144)
 
 ### WriteState
 
-`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L118)
+`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L119)
 
 ### WriteStateOptions
 
-`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L137)
+`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L138)
 
 ### beginProgress
 
-`beginProgress(): () => void` · [value source](../../ui/src/shared/feedback.ts#L91)
+`beginProgress(): () => void` · [value source](../../ui/src/shared/feedback.ts#L97)
 
 ### confirmAction
 
@@ -850,11 +868,17 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### notify
 
-`notify(notification: Notification): void` · [value source](../../ui/src/shared/feedback.ts#L83)
+`notify(notification: Notification): void` · [value source](../../ui/src/shared/feedback.ts#L89)
+
+### panelFetch
+
+`panelFetch(input: string | URL, options: PanelFetchOptions = {}): Promise<Response>` · [value source](../../ui/src/shared/panelFetch.ts#L99)
+
+Fetch an authorized panel or explicitly connected application URL without consuming the response.
 
 ### panelRequest
 
-`panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {})` · [value source](../../ui/src/shared/panelRequest.ts#L28)
+`panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {})` · [value source](../../ui/src/shared/panelRequest.ts#L13)
 
 Send a JSON request to a server-provided panel URL. Check response.ok before using data.
 
@@ -902,11 +926,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L70)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L77)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>)` · [value source](../../ui/src/vue/composables.ts#L64)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L70)
 
 ### useLocale
 
@@ -1064,7 +1088,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.ClassifiedWriteOutcome
 
-`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L94)
+`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L95)
 
 ### controllers.CommandApplyRequest
 
@@ -1088,7 +1112,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.FocusTarget
 
-`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L50)
+`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L51)
 
 ### controllers.GalleryDraftItem
 
@@ -1096,7 +1120,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L467)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L504)
 
 ### controllers.GalleryEditorOptions
 
@@ -1108,7 +1132,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.PendingWrite
 
-`interface PendingWrite { href: string; collectionUrl: string; ids: Set<string>; }` · [type source](../../ui/src/shared/writeState.ts#L8)
+`interface PendingWrite { href: string; collectionUrl: string; ids: Set<string>; }` · [type source](../../ui/src/shared/writeState.ts#L9)
 
 ### controllers.ProfileFormController
 
@@ -1144,11 +1168,11 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.TreeNode
 
-`interface TreeNode { id: string; parentId?: string | null; label: string; hasChildren: boolean; selectable: boolean; disabledReason?: string; path?: string[]; }` · [type source](../../ui/src/shared/treePicker.ts#L4)
+`interface TreeNode { id: string; parentId?: string | null; label: string; hasChildren: boolean; selectable: boolean; disabledReason?: string; path?: string[]; }` · [type source](../../ui/src/shared/treePicker.ts#L5)
 
 ### controllers.TreePage
 
-`interface TreePage { nodes: TreeNode[]; truncated?: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L14)
+`interface TreePage { nodes: TreeNode[]; truncated?: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L15)
 
 ### controllers.TreePickerController
 
@@ -1156,43 +1180,43 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.TreePickerState
 
-`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; rootTruncated?: boolean; searchTruncated?: boolean; truncatedParents?: Record<string, boolean>; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L48)
+`interface TreePickerState { open: boolean; term: string; loadingRoots: boolean; searching: boolean; loadingParents: Record<string, boolean>; error?: string; truncated: boolean; rootTruncated?: boolean; searchTruncated?: boolean; truncatedParents?: Record<string, boolean>; roots: TreeNode[]; childrenByParent: Record<string, TreeNode[]>; searchResults: TreeNode[]; expanded: Record<string, boolean>; activeId?: string; labels: Record<string, string>; }` · [type source](../../ui/src/shared/treePicker.ts#L49)
 
 ### controllers.TreeSource
 
-`type TreeSource = string | ((query: { parent?: string; q?: string; }, signal: AbortSignal) => Promise<TreePage>);` · [type source](../../ui/src/shared/treePicker.ts#L19)
+`type TreeSource = string | ((query: { parent?: string; q?: string; }, signal: AbortSignal) => Promise<TreePage>);` · [type source](../../ui/src/shared/treePicker.ts#L20)
 
 ### controllers.VisibleTreeRow
 
-`interface VisibleTreeRow { node: TreeNode; level: number; expanded: boolean; loading: boolean; selected: boolean; indeterminate: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L39)
+`interface VisibleTreeRow { node: TreeNode; level: number; expanded: boolean; loading: boolean; selected: boolean; indeterminate: boolean; }` · [type source](../../ui/src/shared/treePicker.ts#L40)
 
 ### controllers.WriteEngine
 
-`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L158)
+`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L159)
 
 ### controllers.WritePayload
 
-`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L78)
+`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L79)
 
 ### controllers.WritePhase
 
-`type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown';` · [type source](../../ui/src/shared/writeState.ts#L6)
+`type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown';` · [type source](../../ui/src/shared/writeState.ts#L7)
 
 ### controllers.WriteReply
 
-`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L88)
+`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L89)
 
 ### controllers.WriteRunOptions
 
-`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L143)
+`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L144)
 
 ### controllers.WriteState
 
-`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L118)
+`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L119)
 
 ### controllers.WriteStateOptions
 
-`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L137)
+`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L138)
 
 ### controllers.batchEditRowLabel
 
@@ -1204,11 +1228,11 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.claimPendingWrite
 
-`claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void` · [value source](../../ui/src/shared/writeState.ts#L38)
+`claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void` · [value source](../../ui/src/shared/writeState.ts#L39)
 
 ### controllers.classifyWriteReply
 
-`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L102)
+`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L103)
 
 ### controllers.createBatchEditor
 
@@ -1220,7 +1244,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.createGalleryEditor
 
-`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L164)
+`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L157)
 
 ### controllers.createProfileForm
 
@@ -1236,7 +1260,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.createWriteState
 
-`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L180)
+`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L181)
 
 ### controllers.diffProfileValues
 
@@ -1246,7 +1270,7 @@ Computes a sparse typed PATCH map from baseline -&#62; draft for editableKeys: -
 
 ### controllers.focusFirstInvalid
 
-`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L66)
+`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L67)
 
 Focus the first invalid control inside container, or fallback to a summary/status target.
 
@@ -1264,15 +1288,15 @@ Focus the first invalid control inside container, or fallback to a summary/statu
 
 ### controllers.hasOverlappingWrite
 
-`hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>, writes = pending): boolean` · [value source](../../ui/src/shared/writeState.ts#L31)
+`hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>, writes = pending): boolean` · [value source](../../ui/src/shared/writeState.ts#L32)
 
 ### controllers.pendingWritesSnapshot
 
-`pendingWritesSnapshot(): PendingWrite[]` · [value source](../../ui/src/shared/writeState.ts#L22)
+`pendingWritesSnapshot(): PendingWrite[]` · [value source](../../ui/src/shared/writeState.ts#L23)
 
 ### controllers.restoreFocus
 
-`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L58)
+`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L59)
 
 Restore focus to primary if still connected and enabled, otherwise fallback.
 
@@ -1282,7 +1306,7 @@ Restore focus to primary if still connected and enabled, otherwise fallback.
 
 ### controllers.subscribePendingWrites
 
-`subscribePendingWrites(fn: () => void): () => void` · [value source](../../ui/src/shared/writeState.ts#L26)
+`subscribePendingWrites(fn: () => void): () => void` · [value source](../../ui/src/shared/writeState.ts#L27)
 
 ## @gratiflow/flint-vue/form
 

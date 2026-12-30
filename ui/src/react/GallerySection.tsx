@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { gallerySection } from '../shared/gallerySections.ts'
-import { useSectionEditor, useDraftGuard } from './hooks.ts'
+import { useSectionDraftEditor, useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Button } from './primitives.tsx'
 
 export function GallerySection({ name, label, initial }: { name: string; label: string; initial: string }) {
   const { t } = useLocale()
   const [demo] = useState(() => gallerySection(name, initial, t('This field is required.')))
-  const { state, setValue, save, load, resolveConflict } = useSectionEditor(demo.initial, demo.options)
+  const { state, setValue, save, saveForLeave, load, resolveConflict } = useSectionDraftEditor(demo.initial, demo.options)
   const input = useRef<HTMLInputElement>(null)
-  useDraftGuard(state.dirty || state.saving)
+  useDraftGuard(state.dirty || state.saving, {
+    get save() { return state.canSave ? saveForLeave : undefined },
+    revision: () => state,
+  })
   useEffect(() => {
     if (state.conflict || state.errors.value) input.current?.focus()
   }, [state.conflict, state.errors.value])

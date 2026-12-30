@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import type { GalleryState } from '../shared/contracts.ts'
-import { createGalleryEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
+import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import '../shared/galleryEditor.css'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
+import { useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -19,10 +20,11 @@ const props = defineProps<{
 const emit = defineEmits<{ saved: [gallery: GalleryState] }>()
 const { t } = useLocale()
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const validationRef = ref<HTMLSpanElement | null>(null)
 const dragIndex = ref<number | null>(null)
 const dropActive = ref(false)
 
-const controller = createGalleryEditor(props.gallery, {
+const controller = createGalleryDraftEditor(props.gallery, {
   ...props.options,
   onSaved: next => {
     props.options?.onSaved?.(next)
@@ -30,9 +32,14 @@ const controller = createGalleryEditor(props.gallery, {
   },
 })
 const state = ref(controller.getState())
+useDraftGuard(() => state.value.dirty || state.value.write.busy, {
+  get save() { return controller.saveForLeave },
+  revision: controller.getState,
+})
 const stopSub = controller.subscribe(() => {
   state.value = controller.getState()
 })
+watch(() => state.value.write.validation, () => validationRef.value?.focus(), { flush: 'post' })
 
 watch(() => props.gallery, next => {
   controller.syncProp(next)
@@ -44,7 +51,6 @@ onBeforeUnmount(() => {
 })
 
 const activeCount = computed(() => state.value.items.filter(item => !item.removed).length)
-const hasFailed = computed(() => state.value.items.some(item => !item.removed && item.status === 'failed'))
 const acceptAttr = computed(() => state.value.upload?.mediaTypes?.join(','))
 
 function onDropFiles(event: DragEvent) {
@@ -84,7 +90,7 @@ function onDropCard(index: number, event: DragEvent) {
           {{ t('Discard changes') }}
         </Button>
         <Button
-          :disabled="!state.dirty || state.busyUploading || hasFailed || state.write.busy"
+          :disabled="!canSaveGallery(state)"
           :data-gallery-save="state.field"
           @click="controller.save()"
         >
@@ -93,13 +99,13 @@ function onDropCard(index: number, event: DragEvent) {
       </div>
     </div>
 
-    <Alert v-if="state.write.phase === 'conflict'" tone="warning" :title="t('This gallery changed since you opened it.')">
+    <Alert v-if="state.write.phase === 'conflict' || state.conflictCurrent" tone="warning" :title="t('This gallery changed since you opened it.')">
       <p>{{ t('Reload the latest gallery before saving again.') }}</p>
       <Button variant="secondary" @click="controller.reload()">{{ t('Reload gallery') }}</Button>
     </Alert>
 
     <Alert v-if="state.write.message && state.write.phase !== 'conflict'" tone="danger">
-      {{ t(state.write.message) }}
+      <span ref="validationRef" tabindex="-1">{{ t(state.write.message) }}</span>
     </Alert>
 
     <div

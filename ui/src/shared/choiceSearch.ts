@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import type { EditorValue, FieldChoice } from './contracts.ts'
 import { localized, translate, type Language } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
@@ -105,8 +106,8 @@ export function scheduleChoiceSearch(url: ChoiceSource, term: string, receive: (
       const target = new URL(url, location.href)
       if (target.origin !== location.origin) throw new Error('Invalid choice search URL')
       target.searchParams.set('q', term)
-      const response = await fetch(target, {
-        headers: { Accept: 'application/json' }, signal: controller.signal, redirect: 'error',
+      const response = await fetchResource(target, {
+        headers: { Accept: 'application/json' }, signal: controller.signal,
       })
       if (!response.ok) throw new Error('Choice search failed')
       const body = await response.json() as { choices?: FieldChoice[] }

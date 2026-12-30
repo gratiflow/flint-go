@@ -1,5 +1,5 @@
 import type { TusLive } from './contracts.ts'
-import type { csrfOperation } from './csrf.ts'
+import { fetchCommand } from './panelFetch.ts'
 
 export type UploadUpdates = 'connecting' | 'websocket' | 'http'
 
@@ -28,7 +28,7 @@ export function uploadHintURLs(base: URL, live: TusLive, authPath: string) {
 }
 
 export function watchUploadHints(
-  base: URL, live: TusLive, authPath: string, signal: AbortSignal, notify: () => void, authorize: typeof csrfOperation,
+  base: URL, live: TusLive, authPath: string, signal: AbortSignal, notify: () => void,
   onUpdates?: (updates: UploadUpdates) => void,
 ) {
   if (signal.aborted) return () => {}
@@ -55,16 +55,12 @@ export function watchUploadHints(
 
   async function authorizeChannel(socketId: string, channelName: string) {
     if (active.aborted || channelName !== 'private-' + live.channel) throw new Error('Invalid upload subscription.')
-    const csrf = authorize(auth.href)
     const request = AbortSignal.any([active, AbortSignal.timeout(8_000)])
-    const send = (headers: Record<string, string>) => fetch(auth, {
-      method: 'POST', credentials: 'same-origin', redirect: 'error', signal: request,
-      headers: { ...headers, Accept: 'application/json' },
+    const response = await fetchCommand(auth, {
+      method: 'POST', retryOnCsrf: true, signal: request,
+      headers: { Accept: 'application/json' },
       body: new URLSearchParams({ socket_id: socketId, channel_name: channelName }),
     })
-    let response = await send(csrf.headers)
-    const recovery = csrf.recover(response.status, name => response.headers.get(name), () => !request.aborted)
-    if (recovery) response = await send(recovery)
     if (!response.ok) throw new Error('Upload subscription unavailable.')
     const token = await response.json() as { auth?: string }
     if (request.aborted || typeof token.auth !== 'string') throw new Error('Upload subscription expired.')

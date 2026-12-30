@@ -37,7 +37,7 @@ import '../shared/presentation.css'
 const props = defineProps<FormProps & { nested?: NestedEditor }>()
 const prefix = props.nested ? 'related-' : ''
 const { manages, refresh } = useRelations(props.nested ? undefined : props.relationsUrl)
-const editor = createEditor(props, location => router.visit(location), router, props.nested)
+const editor = createEditor(props, location => router.visit(location), router, props.nested, () => !!form.value?.reportValidity())
 const extraChoices = shallowRef<Record<string, FieldChoice[]>>({})
 const state = shallowRef(editor.getState())
 
@@ -162,7 +162,7 @@ function apply(event: MouseEvent) {
                   class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
                   @click="expanded = !expanded"><Icon :name="expanded ? 'collapse' : 'expand'" /></button>
           <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
-            :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
+            :disabled="!!state.section?.pending || state.busy && !state.committed && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
         <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
         <div :class="hasAside ? 'flint-form-shell' : 'flint-form-content'">

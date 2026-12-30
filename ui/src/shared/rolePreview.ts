@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import './rolePreview.css'
 import { translate, type Language } from './locale.ts'
 
@@ -85,7 +86,7 @@ export function installRolePreview(container: HTMLElement, endpoint: string, tra
     message.textContent = t('Loading…')
     picker.showModal()
     try {
-      const response = await fetch(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal })
+      const response = await fetchResource(endpoint, { headers: { Accept: 'application/json' }, cache: 'no-store', signal: controller.signal })
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('preview unavailable')
       const catalog = await response.json() as { roles: Choice[] }
       if (work !== controller || !picker.open) return

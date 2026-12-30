@@ -89,7 +89,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   const { nested } = props
   const prefix = nested ? 'related-' : ''
   const manages = useRelations(nested ? undefined : props.relationsUrl)
-  const [editor] = useState(() => createEditor(props, location => router.visit(location), router, nested))
+  const [editor] = useState(() => createEditor(props, location => router.visit(location), router, nested, () => !!form.current?.reportValidity()))
   const [extraChoices, setExtraChoices] = useState<Record<string, FieldChoice[]>>({})
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const { resource, mode } = props
@@ -314,7 +314,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
         {background?.surface === 'drawer' && layout?.size !== 'full' &&
           <button type="button" className="flint-icon-button flint-editor-expand" aria-label={expandLabel} title={expandLabel}
             onClick={() => setExpanded(value => !value)}><Icon name={expanded ? 'collapse' : 'expand'} /></button>}
-        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'}
+        {(nested || background) && <button type="button" className="flint-icon-button" aria-label={t('Close')} disabled={!!state.section?.pending || state.busy && !state.committed && state.code !== 'unconfirmed_mutation'}
           onClick={() => editor.dismiss()}><Icon name="close" /></button>}
       </header>
       <SlotOutlet entries={formBeforeSlots} props={formSlotProps} />

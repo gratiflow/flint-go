@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="csrf-token" content="{{if .Data.documentData}}{{.Data.documentCSRF}}{{else}}{{csrfToken}}{{end}}">
   <meta name="flint-base-path" content="{{shared "flintBasePath"}}">
+  {{if not .Data.documentData}}{{with .Data.flintFetch}}<meta name="flint-fetch" content="{{call .}}">{{end}}{{end}}
   {{if .Data.documentData}}
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="{{.Data.documentReferrer}}">

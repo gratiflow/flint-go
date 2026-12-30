@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { field, signInDirectory } from './support.js';
 
 // Minimal valid 1x1 PNG buffer.
 const TINY_PNG = Buffer.from(
@@ -31,11 +31,59 @@ test.describe('P3.2 Ordered Media Gallery', () => {
     await expect(cards.nth(2)).toContainText('detail.png');
     await expect(cards.nth(2)).toContainText('Uploaded, unsaved');
 
+    const home = page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true });
+    const prompt = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+    await home.click();
+    await prompt.getByRole('button', { name: 'Stay', exact: true }).click();
+    await expect(cards.nth(2)).toHaveAttribute('data-status', 'staged');
+
+    // The form and its gallery cannot be saved as one transaction.
+    const name = field(page, 'Name');
+    const original = await name.inputValue();
+    await name.fill('Another draft');
+    await home.click();
+    const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+    await expect(discard).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await expect(discard.getByRole('button', { name: 'Save and leave' })).toHaveCount(0);
+    await discard.getByRole('button', { name: 'Cancel' }).click();
+    await expect(name).toHaveValue('Another draft');
+    await name.fill(original);
+
+    // A rejected gallery write keeps the staged receipt and focuses the problem.
+    await page.route('**/panel/gallery-products/1/gallery/gallery', route => route.fulfill({
+      status: 422, json: { message: 'Choose a different cover.' },
+    }), { times: 1 });
+    await home.click();
+    await prompt.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(editor.getByText('Choose a different cover.')).toBeFocused();
+    await expect(cards.nth(2)).toHaveAttribute('data-status', 'staged');
+
     // Move side.png (id=2) earlier, and promote side.png to cover.
     await editor.locator('[data-gallery-earlier="2"]').click();
     await expect(cards.nth(0)).toContainText('side.png');
     await editor.locator('[data-gallery-cover="2"]').click();
     await expect(cards.nth(0)).toHaveAttribute('data-cover', 'true');
+
+    // A confirmed exit saves all three changes and resumes only the original link.
+    const writes = [];
+    const visits = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === 'PATCH') writes.push(path);
+      if (request.method() === 'GET' && request.headers()['x-inertia']) visits.push(path);
+    });
+    await home.click();
+    await prompt.getByRole('button', { name: 'Save and leave' }).click();
+    await expect(page).toHaveURL(/\/panel$/);
+    expect(writes).toEqual(['/panel/gallery-products/1/gallery/gallery']);
+    expect(visits).toEqual(['/panel']);
+    await page.goto('/panel/gallery-products/1/edit');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toContainText('side.png');
+    await expect(cards.nth(0)).toHaveAttribute('data-cover', 'true');
+    await expect(cards.nth(2)).toContainText('detail.png');
+    await expect(cards.nth(2)).toHaveAttribute('data-status', 'saved');
 
     // Mark hero.png (id=1) for removal and save the gallery.
     await editor.locator('[data-gallery-remove="1"]').click();
@@ -71,5 +119,6 @@ test.describe('P3.2 Ordered Media Gallery', () => {
     await expect(articleEditor.locator('.flint-gallery-dropzone')).toHaveCount(0);
     await articleEditor.locator('[data-gallery-save="assets"]').click();
     await expect(articleEditor.locator('.flint-gallery-card')).toHaveCount(2);
+    await expect(articleEditor.locator('[data-status="saved"]')).toHaveCount(2);
   });
 });

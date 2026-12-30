@@ -386,7 +386,9 @@ test('gallery protects sibling drafts on Inertia visits, conflict and Back until
   await expect(contact.getByRole('status')).toContainText('Dispatch');
   await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
   await page.evaluate(() => history.back());
-  await discard.getByRole('button', { name: 'Cancel' }).click();
+  const single = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await expect(single.getByRole('button', { name: 'Save and leave' })).toBeVisible();
+  await single.getByRole('button', { name: 'Stay' }).click();
   await expect(delivery.getByLabel('Draft')).toHaveValue('Rear door');
   await submit(delivery, 'Save');
   await expect(delivery.getByRole('status')).toContainText('Rear door');

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 from runpy import run_path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -191,6 +192,9 @@ class ReleaseTest(unittest.TestCase):
             result = {'count': 1}
             if row['name'] == 'check-all':
                 result = self.full
+            if row['name'] == 'test-first-login':
+                log, _ = self.first_login_fixture()
+                result = validate('test-first-login', log + 'v1.0.0-rc.4', self.directory, self.report)
             if row['name'] == 'test-upgrade-matrix':
                 result = dict(paths=[self.upgrade_proof(sha) for sha in dict.fromkeys((BASELINE, CHECKPOINT))])
             if row['name'] in ('check-api', 'test-api-consumers'):
@@ -592,11 +596,14 @@ class ReleaseTest(unittest.TestCase):
             self.assertRaises(Invalid, gate.verify_rc, candidate)
 
     @staticmethod
-    def first_login_fixture():
+    def first_login_fixture(sdk=True):
         cases = ['two interactive account creations', 'four ineligible targets rejected',
                  'generated resource denies unassigned staff']
         host = ['TestStaffPolicy', 'TestSiteReset', 'TestSiteVerification', 'TestSiteSocialPolicy']
         for client in ('react', 'vue'):
+            if sdk:
+                for case in ('documented SDK build', 'sdk-host /office', 'sdk-independent /office', 'sdk-independent /'):
+                    cases.append(f'{case} {client}')
             for mode in ('site', 'independent'):
                 for base in ('admin', 'office'):
                     host.append(f'TestSiteSocialBrowser/{mode}/{client}/{base}')
@@ -611,6 +618,76 @@ class ReleaseTest(unittest.TestCase):
                + ''.join(f'    --- PASS: {test} (0.01s)\n' for test in host)
                + ''.join(f'PASS {name}\n' for name in cases) + MODULE + ' ')
         return log, host
+
+    def test_first_login_requires_each_sdk_client_and_sign_in_only_for_current_archives(self):
+        version = 'v1.0.0-rc.4'
+        old, _ = self.first_login_fixture(sdk=False)
+        published = dict(self.report, mode='published', tag=version)
+        self.assertNotIn('sdkConsumer', validate('test-first-login', old + version, self.directory, published))
+        self.assertRaisesRegex(Invalid, 'SDK consumer', validate, 'test-first-login', old + version, self.directory, self.report)
+        log, _ = self.first_login_fixture()
+        evidence = validate('test-first-login', log + version, self.directory, self.report)
+        clients = ('react', 'vue')
+        self.assertEqual(evidence['sdkConsumer'], dict(host=clients, independent=clients, root=clients))
+        for client in ('react', 'vue'):
+            for case in ('documented SDK build', 'sdk-host /office', 'sdk-independent /office', 'sdk-independent /'):
+                proof = f'PASS {case} {client}'
+                for replacement in ('SKIP ' + proof, proof + '\n' + proof):
+                    with self.subTest(proof=proof, replacement=replacement):
+                        self.assertRaisesRegex(Invalid, 'SDK consumer', validate, 'test-first-login',
+                                               log.replace(proof, replacement) + version, self.directory, self.report)
+
+    def test_saved_first_login_requires_every_sdk_browser_case(self):
+        row = next(item for item in self.rows if item['name'] == 'test-first-login')
+        path = self.directory / row['evidence'][0]
+        original = json.loads(path.read_text())
+        matrix = original['result']['sdkConsumer']
+        invalid = [{'count': 1}, dict(original['result'], sdkConsumer=None)]
+        for mode in ('host', 'independent', 'root'):
+            for clients in (['react'], ['vue'], ['react', 'react'], ['vue', 'vue'], ['react', 'vue', 'vue']):
+                invalid.append(dict(original['result'], sdkConsumer={**matrix, mode: clients}))
+        with patch('release_evidence.subprocess.check_output', side_effect=self.archive_at_revision):
+            gate.verify_files(self.report, self.directory)
+            for result in invalid:
+                gate.write(path, dict(original, result=result))
+                row['sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
+                with self.subTest(matrix=result.get('sdkConsumer')), self.assertRaisesRegex(Invalid, 'SDK consumer'):
+                    gate.verify_files(self.report, self.directory)
+
+    def test_first_login_rejects_stale_sdk_with_matching_manifest_and_api(self):
+        login = run_path(str(Path(__file__).with_name('test-first-login.py')))
+        checkout = self.directory / 'checkout'
+        committed = self.directory / 'committed'
+        for name in ('package.json', 'tools/sdk.mjs', 'tools/build.mjs', 'tools/build.d.mts',
+                     'tools/typecheck.mjs', 'src/native/session-history.js'):
+            dest = checkout / 'ui' / name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path('ui') / name, dest)
+        for folder in ('react', 'vue', 'datagrid', 'form', 'shared'):
+            (checkout / 'ui/src' / folder).mkdir()
+        source = checkout / 'ui/src/shared/feature.ts'
+        source.write_text('export const answer = () => 1\n')
+        shutil.copytree(checkout, committed)
+        packages = login['expected_sdk_packages']
+        verify = login['verify_sdk_manifest']
+        old = packages(checkout, committed, os.environ)
+        source.write_text('export const answer = () => 2\n')
+        with self.assertRaisesRegex(SystemExit, 'SDK sources differ'):
+            packages(checkout, committed, os.environ)
+        shutil.copyfile(source, committed / source.relative_to(checkout))
+        current = packages(checkout, committed, os.environ)
+        for client in ('react', 'vue'):
+            with self.subTest(client=client):
+                before, after = old[client], current[client]
+                self.assertEqual(before['version'], after['version'])
+                self.assertEqual(before['exports'], after['exports'])
+                manifest = dict(client=client, pages=['Desk', 'Analytics'], **after['flint'])
+                stale = dict(manifest, **before['flint'])
+                verify(client, after, after, manifest)
+                self.assertRaisesRegex(SystemExit, 'Installed SDK differs', verify, client, after, before, stale)
+                self.assertRaisesRegex(SystemExit, 'Unexpected SDK', verify, client, after, after, stale)
+                self.assertRaisesRegex(SystemExit, 'Installed SDK differs', verify, client, after,
+                                       dict(after, name='unrelated'), manifest)
 
     def test_first_login_requires_host_policy_and_every_social_browser_case(self):
         log, host = self.first_login_fixture()

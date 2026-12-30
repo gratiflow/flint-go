@@ -145,7 +145,7 @@ test('formats, saves and reopens a message, with private images and only a text 
   await expect(message.locator('img')).toHaveCount(0);
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('dialog', { name: 'Navigation' }).getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog', { name: 'Save changes before leaving?' }).getByRole('button', { name: 'Stay' }).click();
   await expect(message).toContainText('safe text');
   await save.click();
   await expect(row).toContainText('Hello world safe text');
@@ -338,12 +338,12 @@ test('formats, saves and reopens a message, with private images and only a text 
     await expect(openAttachments).toHaveAttribute('href', /\/demo-message-attachments\?filter.post-id=\d+$/);
     const attachmentsURL = await openAttachments.getAttribute('href');
     await subject.fill('Unsaved post title');
-    const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+    const discard = page.getByRole('dialog', { name: 'Save changes before leaving?' });
     await openAttachments.click();
-    await discard.getByRole('button', { name: 'Cancel' }).click();
+    await discard.getByRole('button', { name: 'Stay' }).click();
     await expect(subject).toHaveValue('Unsaved post title');
     await openAttachments.click();
-    await discard.getByRole('button', { name: 'Discard changes' }).click();
+    await discard.getByRole('button', { name: 'Leave without saving' }).click();
     await expect(page.getByRole('heading', { name: 'Files', exact: true })).toBeVisible();
     // The preceding save may show a toast above this action on a narrow screen.
     const closeSuccess = page.locator('.flint-notification[data-type="success"]')

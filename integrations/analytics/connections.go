@@ -41,9 +41,10 @@ type connectionScreen struct {
 }
 
 func (s *service) connectionRoutes() []flint.Route {
-	return []flint.Route{
+	const destination = moduleID + ".connections"
+	routes := []flint.Route{
 		flint.Get(connectionsPath, s.connections).Renders(page).Policy(s.canManage).WithNavigation(flint.Navigation{
-			ID: moduleID + ".connections", Title: "Analytics connections",
+			ID: destination, Title: "Analytics connections",
 			Titles: map[string]string{"ru": "Подключения аналитики"}, Icon: "settings",
 		}),
 		flint.Post(startPath, s.start).Policy(s.canManage),
@@ -53,6 +54,10 @@ func (s *service) connectionRoutes() []flint.Route {
 		flint.Post(disconnectPath, s.disconnect(false)).Policy(s.canManage),
 		flint.Post(revokePath, s.disconnect(true)).Policy(s.canManage),
 	}
+	for i := 1; i < len(routes); i++ {
+		routes[i].Destination = destination
+	}
+	return routes
 }
 
 func (s *service) canManage(r *web.Request) error {

@@ -1,6 +1,5 @@
 import { laravelCSRFRejected } from './csrf.ts'
 import type { AccessTab } from './accessTabs.ts'
-import { confirmDiscard } from './editorGuard.ts'
 import { panelURL } from './panelPath.ts'
 import { confirmAction, type ConfirmationRequest } from './feedback.ts'
 import { requestJSON } from './request.ts'
@@ -172,7 +171,7 @@ function writeMessage(status: number, code?: string, hostCSRFRejected?: boolean)
   }
 }
 
-export function createAccessEditor(initial: AccessData) {
+export function createAccessEditor(initial: AccessData, requestLeave: () => Promise<boolean> = async () => false) {
   const url = initial.url || accessURL
   let state: AccessState = { data: initial, drafts: [], busy: false, stale: false, version: 0 }
   const listeners = new Set<() => void>()
@@ -183,12 +182,16 @@ export function createAccessEditor(initial: AccessData) {
   }
 
   function markDraft(tab: AccessTab, edited = true) {
-    if (state.drafts.includes(tab) === edited) return
+    if (state.drafts.includes(tab) === edited) {
+      // A repeated edit on the same tab still invalidates an open prompt.
+      if (edited) set({})
+      return
+    }
     set({ drafts: edited ? [...state.drafts, tab] : state.drafts.filter(id => id !== tab) })
   }
 
-  async function startRole(trigger: HTMLElement) {
-    if (state.drafts.includes('roles') && !await confirmDiscard(trigger)) return false
+  async function startRole() {
+    if (state.drafts.includes('roles') && !await requestLeave()) return false
     markDraft('roles', false)
     return true
   }
@@ -212,9 +215,9 @@ export function createAccessEditor(initial: AccessData) {
     return true
   }
 
-  async function refresh(trigger?: HTMLElement) {
+  async function refresh() {
     if (state.busy) return
-    if (state.drafts.length && !await confirmDiscard(trigger)) return
+    if (state.drafts.length && !await requestLeave()) return
     set({ busy: true, message: undefined })
     try {
       if (!await load()) set({ message: { kind: 'error', text: refreshMessage } })
@@ -230,7 +233,7 @@ export function createAccessEditor(initial: AccessData) {
     // Saving reloads the entire catalogue, including forms on the other tabs.
     const source = change.operation === 'create_role' || change.operation === 'put_role' ? 'roles'
       : change.operation === 'add_member' ? 'members' : change.operation === 'assign_role' ? 'assignments' : undefined
-    if (state.drafts.some(tab => tab !== source) && !await confirmDiscard()) return
+    if (state.drafts.some(tab => tab !== source) && !await requestLeave()) return
     set({ busy: true, message: undefined })
     let committed = false
     try {

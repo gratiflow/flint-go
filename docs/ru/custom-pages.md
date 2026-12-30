@@ -135,6 +135,64 @@ defineProps<PageProps<Counts>>()
 `flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.) используйте
 `flint.ShareSlot` в поле `Module.Share`.
 
+## Защита редактора через useDraftGuard
+
+Для обычного предупреждения о потере правок достаточно `useDraftGuard(active)`.
+Чтобы предложить «Сохранить и выйти», передайте функцию, которая один раз
+сохранит изменения, покажет ошибки в форме и вернёт `true` только после
+подтверждения всей записи сервером. Отметьте сохранённую редакцию чистой,
+даже если следующая страница не загрузится. Исходный переход продолжит
+Flint. При каждой правке и смене записи увеличивайте номер редакции.
+
+React
+
+```ts
+import { useDraftGuard } from '@gratiflow/flint-react'
+
+export function useTitleDraft(dirty: boolean, version: number, save: () => Promise<boolean>) {
+  return useDraftGuard(dirty, { revision: () => version, save })
+}
+```
+
+Vue
+
+```ts
+import type { Ref } from 'vue'
+import { useDraftGuard } from '@gratiflow/flint-vue'
+
+export function useTitleDraft(dirty: Ref<boolean>, version: Ref<number>, save: () => Promise<boolean>) {
+  return useDraftGuard(dirty, { revision: () => version.value, save })
+}
+```
+
+Сохраните результат в `guard`. Перед закрытием боковой формы вызовите
+`if (await guard.requestLeave()) closeDrawer()`. Проверка касается только
+этой формы. Родительский черновик остаётся под защитой. Для своего диалога
+передайте `beforeLeave: context => decide(context)`. Функция принимает всё
+решение для редактора, включая сохранение. В контексте есть `kind`
+(`visit`, `history`, `exit` или `local`), а при наличии цели также `url`
+и `method`. Верните логическое значение или промис. Только `true` разрешает
+выход. Исключение оставляет редактор открытым.
+
+Разрешайте переход через `keep(url, method)`, только когда редактор и его
+данные сохранятся на странице. Пока оператор принимает решение, Flint
+помнит первую цель. Второй клик или «Назад» не ставит в очередь новую
+запись. Смена редакции отменяет устаревшее согласие. При перезагрузке или
+закрытии вкладки возможно только системное предупреждение браузера.
+Браузер может его скрыть. Асинхронное сохранение в этот момент недоступно.
+
+См. [формы с несколькими черновиками](resource-forms.md), готовые страницы
+для [React](../../testdata/first-login/sdk/Desk.tsx) и [Vue](../../testdata/first-login/sdk/Desk.vue).
+Обе передают в [panelFetch](sdk.md#panelfetch) адрес и метод от сервера.
+При замене маршрута CRUD компонент менять не требуется.
+
+Для проверки выполните `make ui-build` и `make test-first-login` на
+зафиксированной в Git версии Flint с Docker и Chromium. Проверка устанавливает
+архивы обоих SDK в чистое приложение Laravel Go, помещает компоненты в
+`pages/`, а общий `desk.ts` рядом с этим каталогом. При копировании подставляется
+импорт SDK для нужного клиента. Сервер возвращает метод и адрес действия
+в каждом ответе.
+
 ## 5. Проверка перед продакшеном
 
 ```sh

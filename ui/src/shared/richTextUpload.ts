@@ -1,7 +1,7 @@
+import { fetchResource } from './panelFetch.ts'
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
 import type { UploadStatus } from './tusUpload.ts'
 import { uploadUpdatesLabel, watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
-import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { requestJSON } from './request.ts'
 
@@ -24,8 +24,8 @@ export async function uploadRichTextMedia(config: RichTextUpload, file: File) {
   try {
     const lookup = new URL(sameOrigin(config.choicesUrl))
     lookup.searchParams.set('id', config.idPrefix + data.recordId)
-    const options = await fetch(lookup, {
-      headers: { Accept: 'application/json' }, redirect: 'error', cache: 'no-store',
+    const options = await fetchResource(lookup, {
+      headers: { Accept: 'application/json' }, cache: 'no-store',
     })
     if (options.ok) {
       const { items } = await options.json() as { items: RichTextImageOption[] }
@@ -51,9 +51,9 @@ export const richTextVideoActions = {
   async choices(url: string, signal: AbortSignal): Promise<{
     items: RichTextImageOption[], pending?: Array<{receipt: string, name: string}>, unavailable?: string,
   }> {
-    const response = await fetch(sameOrigin(url), {
-      headers: { Accept: 'application/json' }, redirect: 'manual', cache: 'no-store', signal,
-    })
+    const response = await fetchResource(sameOrigin(url), {
+      headers: { Accept: 'application/json' }, cache: 'no-store', signal,
+    }, 'manual')
     if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 419)
       return { items: [], unavailable: 'Your session expired. Sign in again before retrying.' }
     if (response.status === 403) return { items: [], unavailable: 'Access denied.' }
@@ -71,6 +71,6 @@ export const richTextVideoActions = {
   },
   watch(config: RichTextUpload, signal: AbortSignal, refresh: () => void, onUpdates?: (updates: UploadUpdates) => void) {
     const live = config.video?.live
-    if (live) return watchUploadHints(new URL(window.location.href), live, panelURL('/broadcasting/auth'), signal, refresh, csrfOperation, onUpdates)
+    if (live) return watchUploadHints(new URL(window.location.href), live, panelURL('/broadcasting/auth'), signal, refresh, onUpdates)
   },
 }

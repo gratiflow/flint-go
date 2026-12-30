@@ -13,7 +13,6 @@ import {
   type BatchEditRowMeta,
 } from '../shared/batchEditor.ts'
 import '../shared/batchEditor.css'
-import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
@@ -76,7 +75,10 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     }
   }, [state.write.validation])
 
-  useDraftGuard(state.hasDraft || state.write.busy)
+  const guard = useDraftGuard(state.hasDraft || state.write.busy, {
+    revision: () => controller.getState(),
+    get message() { return t('Edited rows: {count}', { count: state.dirtyRowCount }) },
+  })
 
   const descriptor = state.descriptor
   const columns = descriptor?.columns ?? []
@@ -153,37 +155,14 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     }
   }
 
-  function handleDiscard() {
-    if (!state.hasDraft) return
-    void confirmAction({
-      title: t('Discard unsaved changes?'),
-      message: t('Edited rows: {count}', { count: state.dirtyRowCount }),
-      confirmLabel: t('Discard changes'),
-      cancelLabel: t('Cancel'),
-      danger: true,
-    }).then(confirmed => {
-      if (confirmed) controller.discardAll()
-    })
+  async function handleDiscard() {
+    if (state.hasDraft && !state.write.busy && await guard.requestLeave()) controller.discardAll()
   }
 
-  function handleClose() {
-    if (!onClose) return
-    if (!state.hasDraft) {
-      onClose()
-      return
-    }
-    void confirmAction({
-      title: t('Discard unsaved changes?'),
-      message: t('Edited rows: {count}', { count: state.dirtyRowCount }),
-      confirmLabel: t('Discard changes'),
-      cancelLabel: t('Cancel'),
-      danger: true,
-    }).then(confirmed => {
-      if (confirmed) {
-        controller.discardAll()
-        onClose()
-      }
-    })
+  async function handleClose() {
+    if (!onClose || state.write.busy || !await guard.requestLeave()) return
+    controller.discardAll()
+    onClose()
   }
 
   const previewRows = state.preview?.rows ?? []

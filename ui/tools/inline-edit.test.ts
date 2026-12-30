@@ -81,3 +81,20 @@ test('inline writes use the declared method and cannot move an open draft to ano
   assert.deepEqual(requests, ['PATCH', 'POST', 'PUT'].map(method =>
     ['/office/tasks/42/save', method, { revision: '4', values: { size: 'M' } }]))
 })
+
+test('inline save on leave confirms the write without refreshing and latches an ambiguous outcome', async t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: 'https://example.test/admin/products' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+  const props = product('S')
+  const draft = { ...inlineDraft(props), value: 'M' }
+  const responses = [Response.json({ location: props.row.inlineUrl }), Response.json({}), new Response(null, { status: 409 })]
+  const send = t.mock.method(globalThis, 'fetch', async () => responses.shift()!)
+  const confirmed = await saveInline(props, draft)
+  assert.equal(typeof confirmed !== 'string' && confirmed.saved, true)
+  for (const reason of ['unknown', 'conflict']) {
+    const rejected = await saveInline(props, draft)
+    assert.equal(typeof rejected === 'string' || rejected.saved, false, reason)
+    await saveInline(props, { ...draft, stopped: true })
+  }
+  assert.equal(send.mock.callCount(), 3)
+})

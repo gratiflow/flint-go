@@ -1,22 +1,20 @@
 import { panelURL } from './panelPath.ts'
 import type { router as inertiaRouter } from '@inertiajs/core'
 
-import { createProjectEditor, type ProjectAppearance } from './appearance.ts'
-import { confirmAction } from './feedback.ts'
-import { currentLocale, translate } from './locale.ts'
+import { createProjectEditor, currentAppearance, type ProjectAppearance } from './appearance.ts'
 import type { ShellProps } from './contracts.ts'
-import { confirmDiscard as confirmFormDiscard, guardEditor } from './editorGuard.ts'
+import { guardEditor, type DraftGuardRegistration } from './editorGuard.ts'
 
 let editor: ReturnType<typeof createProjectEditor> | undefined
 let unsubscribe: (() => void) | undefined
 
-let startGuard: (() => () => void) | undefined
-let releaseGuard: (() => void) | undefined
+let registration: DraftGuardRegistration | undefined
+let revision = 0
 const changedForms = new Set<HTMLFormElement>()
 
 function updateGuard() {
-  if (changedForms.size || editor?.getState().dirty) releaseGuard ??= startGuard?.()
-  else stopGuard()
+  revision++
+  registration?.sync()
 }
 
 // Only mount on native profile and branding forms. Credentials, CSRF fields
@@ -56,11 +54,6 @@ export function guardAccountForm(form: HTMLFormElement | null) {
   }
 }
 
-function stopGuard() {
-  releaseGuard?.()
-  releaseGuard = undefined
-}
-
 export function settingsDraft(project: ProjectAppearance) {
   if (!editor) {
     const draft = createProjectEditor(project)
@@ -78,36 +71,14 @@ function discardDraft() {
   updateGuard()
 }
 
-export async function reloadSettingsDraft() {
-  await confirmExit(() => window.location.reload(), 'Reload current settings')
+export function reloadSettingsDraft() {
+  return confirmExit(new URL(window.location.href), () => window.location.reload())
 }
 
-async function confirmDiscard(label: string) {
-  if (changedForms.size) return confirmFormDiscard()
-  const draft = editor
-  if (!draft?.getState().dirty) return true
-  const source = window.location.href
-  const language = currentLocale.getState().language
-  const confirmed = await confirmAction({
-    title: translate(language, 'Leave without applying appearance changes?'),
-    confirmLabel: translate(language, label),
-    danger: true,
-  })
-  // A host can still cancel the resumed visit or the request can fail.
-  // Keep the mounted editor and its guard until the page actually changes.
-  return confirmed && draft === editor && source === window.location.href
-}
-
-async function confirmExit(resume: () => void, label = 'Leave page') {
-  if (changedForms.size || editor?.getState().dirty) {
-    if (!await confirmDiscard(label)) return
-    // This path is specific to native document changes. Avoid a second
-    // beforeunload dialog without detaching the mounted editor.
-    changedForms.clear()
-    editor?.discard()
-    updateGuard()
-  }
-  resume()
+async function confirmExit(url: URL, resume: () => void) {
+  // Retain every draft until pagehide: the browser or host can still veto.
+  if (registration) await registration.requestUnload(url, resume)
+  else resume()
 }
 
 type PageProps = ShellProps & Record<string, unknown>
@@ -137,18 +108,26 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     }
   }
   receive(initial, window.location.pathname)
-  startGuard = () => {
-    // Standalone ProjectAppearance has no settings hub or settingsItems.
-    paths.add(window.location.pathname)
-    return guardEditor(router, {
-      keep: (url, method) => !changedForms.size && url.origin === window.location.origin &&
-        (paths.has(url.pathname) || (method === 'post' && formActions.has(url.pathname))),
-      confirm: () => confirmDiscard('Leave page'),
-    })
-  }
+  registration?.()
+  registration = guardEditor(router, {
+    active: () => {
+      // Standalone ProjectAppearance has no settings hub or settingsItems.
+      if (!paths.size && editor?.getState().dirty) paths.add(window.location.pathname)
+      return changedForms.size > 0 || !!editor?.getState().dirty
+    },
+    revision: () => revision,
+    keep: (url, method) => !changedForms.size && url.origin === window.location.origin &&
+      (paths.has(url.pathname) || (method === 'post' && formActions.has(url.pathname))),
+    // Native account/brand forms replace the document on POST. They cannot
+    // acknowledge a save and continue the original visit.
+    get save() {
+      if (changedForms.size || !editor || !currentAppearance.getState().canEditProject) return
+      return editor.canSaveForLeave() ? editor.submit : undefined
+    },
+  })
   let pendingSaveOnExit = false
   router.on('before', event => {
-    if (event.defaultPrevented || changedForms.size) return
+    if (event.defaultPrevented) return
     const visit = event.detail.visit
     const { url, method, prefetch, replace } = visit
     const sameOrigin = url.origin === window.location.origin
@@ -159,7 +138,7 @@ export function installSettingsNavigation(router: Pick<typeof inertiaRouter, 'on
     if (sameSettingsForm || destinationIsSettings === paths.has(window.location.pathname)) return
     if (prefetch) return false
     if (!panelDestination && method === 'get') {
-      void confirmExit(() => {
+      void confirmExit(url, () => {
         if (replace) window.location.replace(url.href)
         else window.location.assign(url.href)
       })

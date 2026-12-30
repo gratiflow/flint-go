@@ -77,7 +77,8 @@ test('personal posts use native Laravel requests and the shared shell without re
   const text = 'The first boats return at sunrise. By noon, the harbour is full of people.';
   await title.fill(headline);
   const invalid = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).pathname === list);
-  await create.click();
+  await link(nav, 'Home').click();
+  await button(page, 'Save and leave').click();
   const validation = await invalid;
   expect(validation.status()).toBe(422);
   expect(validation.request().postDataJSON()).toEqual(drafts.invalid);
@@ -89,7 +90,7 @@ test('personal posts use native Laravel requests and the shared shell without re
   await expect(title).toHaveValue(headline);
   await capture(page, info, 'validation');
   await link(nav, 'My posts').click();
-  await expect(button(page, 'Discard changes')).toBeVisible();
+  await expect(button(page, 'Leave without saving')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(title).toHaveValue(headline);
   await body.fill(text);
@@ -99,6 +100,10 @@ test('personal posts use native Laravel requests and the shared shell without re
   await expect(page.getByText('Shorten by 1 · Limit 300')).toBeVisible();
   await create.click();
   await expect(summary).toBeEditable();
+  await link(nav, 'Home').click();
+  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await expect(button(discard, 'Save and leave')).toHaveCount(0);
+  await button(discard, 'Cancel').click();
   expect(writes).toHaveLength(1);
   await summary.fill(drafts.saved.summary);
   await create.click();
@@ -228,7 +233,7 @@ test('personal post tags are created at the selected time, isolated until saved 
   const discarded = page.waitForResponse(res => res.url().endsWith(list + '/tags') &&
     res.request().method() === 'POST' && res.request().postDataJSON().discard);
   await link(page.getByRole('navigation', { name: 'Administration' }), 'My posts').click();
-  await button(page, 'Discard changes').click();
+  await button(page, 'Leave without saving').click();
   expect((await discarded).ok()).toBeTruthy();
   expect(await inCatalog(onSave)).toBe(0);
   expect(await inCatalog(immediate)).toBe(1);

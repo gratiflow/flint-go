@@ -838,8 +838,15 @@ def validate(name, log, work, report):
         for proof in ('PASS two interactive account creations', 'PASS four ineligible targets rejected',
                       'PASS generated resource denies unassigned staff', '--- PASS: TestPublishPost ('):
             require(proof in log, 'Missing installation evidence ' + proof)
-        return dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True,
-                    hostPosts=True, removal=True, generatedPolicy=True, analytics=True, hostSignIn=host_sign_in(log))
+        result = dict(version=version[1], emptyCache=True, clients=CLIENTS, posts=True,
+                      hostPosts=True, removal=True, generatedPolicy=True, analytics=True, hostSignIn=host_sign_in(log))
+        if report['mode'] == 'local':
+            lines = log.splitlines()
+            for client in CLIENTS:
+                for case in ('documented SDK build', 'sdk-host /office', 'sdk-independent /office', 'sdk-independent /'):
+                    require(lines.count(f'PASS {case} {client}') == 1, 'Missing or duplicate SDK consumer case')
+            result['sdkConsumer'] = dict(host=CLIENTS, independent=CLIENTS, root=CLIENTS)
+        return result
     if name == 'test-sso':
         require(log.count('--- PASS: TestAuthHubBrowser (') == 2 and all(
             len(re.findall(r'✓\s+\d+ \[' + client + r'\] › sso\.spec\.js:', log)) >= 3 for client in CLIENTS),

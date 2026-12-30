@@ -7,7 +7,7 @@ import { createListActions } from '../src/shared/list.ts'
 import { createOperations, queueCommand } from '../src/shared/operations.ts'
 import { recordActionControls } from '../src/shared/recordActions.ts'
 import { rate } from '../src/shared/rating.ts'
-import { beginProgress, confirmAction, dismissOperationNotice, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
+import { beginProgress, confirmAction, confirmDraftAction, dismissOperationNotice, installFeedback, notify, type Notification } from '../src/shared/feedback.ts'
 
 const request = { title: 'Delete the record?', confirmLabel: 'Delete', danger: true }
 const notice: Notification = { type: 'success', message: 'Record deleted.' }
@@ -205,6 +205,31 @@ test('a pending confirmation rejects reentry, navigation, and a disconnected tri
   answer(true)
   assert.equal(await stale, false)
   dispose()
+})
+
+test('draft dialogs retain binary provider semantics and release the provider on unmount', async t => {
+  const { router } = browser(t)
+  let signal: AbortSignal | undefined
+  const owner = new AbortController()
+  const dispose = installFeedback(router, text => text, {
+    confirm: (_, cancellation) => {
+      signal = cancellation
+      return new Promise<boolean>(() => {})
+    },
+  })
+  const pending = confirmDraftAction(request, 'Save and leave', owner.signal)
+  await Promise.resolve()
+  owner.abort()
+  assert.equal(signal?.aborted, true)
+  assert.equal(await pending, false)
+  dispose()
+  const invalid = installFeedback(router, text => text, { confirm: () => 'save' as unknown as true })
+  assert.equal(await confirmDraftAction(request, 'Save and leave'), false)
+  assert.equal(await confirmAction(request), false)
+  invalid()
+  const disabled = installFeedback(router, text => text, { confirm: false })
+  assert.equal(await confirmDraftAction(request, 'Save and leave'), false)
+  disabled()
 })
 
 test('one delayed progress bar tracks overlapping Inertia and JSON requests', t => {

@@ -35,7 +35,7 @@ test('the narrow settings menu resolves the same current link as the sidebar', (
   assert.equal(links.find(link => activeSetting(link, undefined, undefined, '/ops/review'))?.id, 'link:review')
 })
 
-test('standalone appearance and links to CRUD both guard the draft on exit', t => {
+test('standalone appearance and links to CRUD both guard the draft on exit', async t => {
   const location = new URL('https://example.test/office/appearance')
   const tab = Object.assign(new EventTarget(), { location })
   const doc = Object.assign(new EventTarget(), { querySelector: () => ({ content: '/office' }) })
@@ -58,13 +58,17 @@ test('standalone appearance and links to CRUD both guard the draft on exit', t =
     },
   } as unknown as Parameters<typeof installSettingsNavigation>[0]
   installSettingsNavigation(router, {})
-  function blocked(path: string, method = 'get') {
+  async function blocked(path: string, method = 'get') {
     const visit = { url: new URL(path, location), method, headers: {}, only: [] }
-    return [...before].some(handler => handler({ detail: { visit } }) === false)
+    const result = [...before].some(handler => handler({ detail: { visit } }) === false)
+    // Let the unavailable confirmation provider decline this attempt before
+    // trying a different destination.
+    await new Promise(resolve => setImmediate(resolve))
+    return result
   }
   const draft = settingsDraft({ palette: 'ocean', fill: 'palette', start: '', end: '', revision: '1' })
   draft.set({ palette: 'violet' })
-  assert.equal(blocked('/office'), true)
+  assert.equal(await blocked('/office'), true)
   navigate!({ detail: { page: { url: location.href, props: {
     profile: { accountUrl: '/office/auth/account?section=account', securityUrl: '/office/auth/account?section=security' },
     settingsItems: [
@@ -73,14 +77,14 @@ test('standalone appearance and links to CRUD both guard the draft on exit', t =
     ],
     settingsFormActions: ['/office/notifications/test?kind=email'],
   } } } })
-  assert.equal(blocked('/office/auth/account?section=account'), false)
-  assert.equal(blocked('/office/auth/account?section=security'), false)
-  assert.equal(blocked('https://other.test/office/auth/account?section=security'), true)
-  assert.equal(blocked('/office/notifications/test?kind=email', 'post'), false)
-  assert.equal(blocked('/office/notifications/test?kind=email'), true)
-  assert.equal(blocked('/office/alerts'), false)
-  assert.equal(blocked('/office/reviews/create'), true)
+  assert.equal(await blocked('/office/auth/account?section=account'), false)
+  assert.equal(await blocked('/office/auth/account?section=security'), false)
+  assert.equal(await blocked('https://other.test/office/auth/account?section=security'), true)
+  assert.equal(await blocked('/office/notifications/test?kind=email', 'post'), false)
+  assert.equal(await blocked('/office/notifications/test?kind=email'), true)
+  assert.equal(await blocked('/office/alerts'), false)
+  assert.equal(await blocked('/office/reviews/create'), true)
   draft.discard()
-  assert.equal(blocked('/office'), false)
+  assert.equal(await blocked('/office'), false)
   tab.dispatchEvent(new Event('pagehide'))
 })

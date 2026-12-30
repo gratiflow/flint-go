@@ -28,7 +28,7 @@ export function AccessPage(props: ShellProps & { accessData: AccessData }) {
 
 function AccessEditor({ initial }: { initial: AccessData }) {
   const { t } = useLocale()
-  const [editor] = useState(() => createAccessEditor(initial))
+  const [editor] = useState(() => createAccessEditor(initial, () => guard.requestLeave()))
   const [{ tab: active, role }, setSelection] = useState(() => accessSelection())
   const select = (tab: AccessTab) => setSelection(rememberAccessTab(tab))
   function follow(event: MouseEvent, id?: string) {
@@ -43,13 +43,13 @@ function AccessEditor({ initial }: { initial: AccessData }) {
     return () => window.removeEventListener('hashchange', sync)
   }, [])
   const { data, drafts, busy, stale, message, version } = useSyncExternalStore(editor.subscribe, editor.getState)
-  useDraftGuard(drafts.length > 0)
+  const guard = useDraftGuard(drafts.length > 0, { revision: editor.getState })
   return (
     <>
       <header className="flint-heading">
         <h1>{t('Access')}</h1>
         <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-          onClick={event => void editor.refresh(event.currentTarget)}><Icon name="refresh" />{t('Refresh')}</button>
+          onClick={() => void editor.refresh()}><Icon name="refresh" />{t('Refresh')}</button>
       </header>
       {message && <p className={message.kind === 'error' ? 'flint-alert' : undefined}
         role={message.kind === 'error' ? 'alert' : 'status'}>{t(message.text)}</p>}
@@ -230,7 +230,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
                 <button className="flint-button flint-button-secondary" type="button" disabled={disabled || editingRole?.id === role.id}
                   onClick={async event => {
                     const trigger = event.currentTarget
-                    if (await editor.startRole(trigger)) {
+                    if (await editor.startRole()) {
                       roleTrigger.current = trigger
                       setRoleForm(role)
                     }

@@ -649,9 +649,9 @@ test('uses the themed confirmation when leaving changed settings from navigation
   await openPanelPage(page, appearanceURL);
   await palette(page, 'Emerald').check();
   const categories = page.getByRole('link', { name: 'Categories', exact: true });
-  const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  const confirm = page.getByRole('dialog', { name: 'Save changes before leaving?' });
   await categories.click();
-  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await expect(confirm.getByRole('button', { name: 'Stay' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(confirm).not.toBeVisible();
   await expect(categories).toBeFocused();
@@ -665,12 +665,12 @@ test('uses the themed confirmation when leaving changed settings from navigation
     });
   });
   await categories.click();
-  await confirm.getByRole('button', { name: 'Leave page' }).click();
+  await confirm.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(confirm).toBeHidden();
   await expect(palette(page, 'Emerald')).toBeChecked();
   await palette(page, 'Violet').check();
   await categories.click();
-  await confirm.getByRole('button', { name: 'Leave page' }).click();
+  await confirm.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(page).toHaveURL(/\/admin\/categories$/);
   await openAppearance(page);
   await expect(palette(page, 'Flint')).toBeChecked();

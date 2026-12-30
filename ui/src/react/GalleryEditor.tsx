@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { GalleryState } from '../shared/contracts.ts'
-import { createGalleryEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
+import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import '../shared/galleryEditor.css'
+import { useDraftGuard } from './hooks.ts'
 import { Alert, Badge, Button } from './primitives.tsx'
 import { useLocale } from './locale.ts'
 
@@ -17,11 +18,12 @@ export interface GalleryEditorProps {
 export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryEditorProps) {
   const { t } = useLocale()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const validationRef = useRef<HTMLSpanElement>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropActive, setDropActive] = useState(false)
 
   const controller = useMemo(
-    () => createGalleryEditor(gallery, {
+    () => createGalleryDraftEditor(gallery, {
       ...options,
       onSaved: next => {
         options?.onSaved?.(next)
@@ -31,15 +33,21 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
     [gallery.field, gallery.saveUrl],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
+  useDraftGuard(state.dirty || state.write.busy, {
+    get save() { return controller.saveForLeave },
+    revision: controller.getState,
+  })
 
   useEffect(() => {
     controller.syncProp(gallery)
   }, [controller, gallery])
 
   useEffect(() => () => controller.dispose(), [controller])
+  useEffect(() => {
+    if (state.write.validation) validationRef.current?.focus()
+  }, [state.write.validation])
 
   const activeCount = state.items.filter(item => !item.removed).length
-  const hasFailed = state.items.some(item => !item.removed && item.status === 'failed')
   const acceptAttr = state.upload?.mediaTypes?.join(',')
 
   return (
@@ -57,7 +65,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
               </Button>
             )}
             <Button
-              disabled={!state.dirty || state.busyUploading || hasFailed || state.write.busy}
+              disabled={!canSaveGallery(state)}
               onClick={() => void controller.save()}
               data-gallery-save={state.field}
             >
@@ -67,7 +75,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
         )}
       </div>
 
-      {state.write.phase === 'conflict' && (
+      {(state.write.phase === 'conflict' || state.conflictCurrent) && (
         <Alert tone="warning" title={t('This gallery changed since you opened it.')}>
           <p>{t('Reload the latest gallery before saving again.')}</p>
           <Button variant="secondary" onClick={() => void controller.reload()}>{t('Reload gallery')}</Button>
@@ -75,7 +83,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
       )}
 
       {state.write.message && state.write.phase !== 'conflict' && (
-        <Alert tone="danger">{t(state.write.message)}</Alert>
+        <Alert tone="danger"><span ref={validationRef} tabIndex={-1}>{t(state.write.message)}</span></Alert>
       )}
 
       {state.canUpload && activeCount < state.maxItems && (

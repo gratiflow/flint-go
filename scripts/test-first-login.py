@@ -23,6 +23,7 @@ from build_flint_assets import build_assets_module
 from fixture_env import fixture_environment
 from release_candidate import documented_versions
 from release_policy import PINS, matches
+from upgrade_client import installed_package
 
 root = Path(__file__).resolve().parents[1]
 fixtures = root / 'testdata/first-login'
@@ -93,8 +94,74 @@ def stage_assets_repo(work, env, version):
     return repo
 
 
-def check_sdks(app, env, docs=False):
-    published = docs or os.environ.get('FLINT_RELEASE_MODE', 'local') == 'published'
+def sdk_packages(source, env):
+    script = """
+        import { sdkPackage } from './tools/sdk.mjs'
+        const packages = ['react', 'vue'].map(client => [client, sdkPackage(process.cwd(), client).packageJSON])
+        console.log(JSON.stringify(Object.fromEntries(packages)))
+    """
+    return json.loads(output('node', '--input-type=module', '--eval', script, cwd=source / 'ui', env=env))
+
+
+def expected_sdk_packages(checkout, directory, env):
+    # directory is the checksummed Go module from the selected Git commit.
+    # Derive the identity from its sources independently of the untracked SDK archives.
+    packages = sdk_packages(directory, env)
+    if sdk_packages(checkout, env) != packages:
+        raise SystemExit('SDK sources differ from the selected commit')
+    return packages
+
+
+def verify_sdk_manifest(client, expected, package, manifest):
+    if package != expected:
+        raise SystemExit('Installed SDK differs from the selected commit for ' + client)
+    if (manifest['client'] != client or not {'Desk', 'Analytics'} <= set(manifest['pages'])
+            or any(manifest.get(key) != value for key, value in expected['flint'].items())):
+        raise SystemExit('Unexpected SDK or missing pages in the custom client manifest for ' + client)
+
+
+def install_sdk_fixture(ui, client):
+    name = '@gratiflow/flint-' + client
+    pkg_file = ui / 'package.json'
+    pkg = json.loads(pkg_file.read_text())
+    ui_pkg = json.loads((root / 'ui/package.json').read_text())
+    exact = {**ui_pkg.get('dependencies', {}), **ui_pkg.get('devDependencies', {})}
+    for section in ('dependencies', 'devDependencies'):
+        for dep in list(pkg.get(section, {})):
+            if dep in exact:
+                pkg[section][dep] = exact[dep]
+    pkg.setdefault('dependencies', {})[name] = 'file:flint-sdk.tgz'
+    pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
+    shutil.copyfile(root / 'ui/sdk' / f'flint-{client}.tgz', ui / 'flint-sdk.tgz')
+    source = fixtures / 'sdk'
+    component = 'Desk.tsx' if client == 'react' else 'Desk.vue'
+    for file in (component, 'desk.ts'):
+        if (source / file).resolve() != source / file:
+            raise SystemExit('Expected standalone SDK example ' + file)
+    shutil.copyfile(source / component, ui / 'pages' / component)
+    transport = (source / 'desk.ts').read_text().replace('@gratiflow/flint-react', name)
+    (ui / 'desk.ts').write_text(transport)
+    shutil.copyfile(source / 'boundary.mjs', ui / 'boundary.mjs')
+
+
+def build_client_sdk(ui, client, env, expected):
+    subprocess.run([npm, 'install', '--no-audit', '--no-fund', '--prefer-offline'], cwd=ui, env=env, check=True)
+    if expected is not None:
+        name = '@gratiflow/flint-' + client
+        archive = (root / 'ui/sdk' / f'flint-{client}.tgz').read_bytes()
+        installed_package(ui, name, archive, 'first-login')
+        package = json.loads((ui / 'node_modules' / name / 'package.json').read_text())
+        subprocess.run(['node', 'boundary.mjs', client], cwd=ui, env=env, check=True)
+    for step in ('typecheck:extensions', 'build'):
+        subprocess.run([npm, 'run', step], cwd=ui, env=env, check=True)
+    manifest = json.loads((ui / 'dist/flint-manifest.json').read_text())
+    if expected is not None:
+        verify_sdk_manifest(client, expected, package, manifest)
+    with print_lock:
+        print('PASS documented SDK build', client, flush=True)
+
+
+def check_sdks(app, env, packages):
     guide = (root / 'docs/sdk.md').read_text()
     for client in ('react', 'vue'):
         ui_cmd = ['run', '.', 'flint:install', '--ui', '--force', '--client=' + client]
@@ -104,37 +171,21 @@ def check_sdks(app, env, docs=False):
             command = [module + '/cmd/flint-ui', '-client', client]
             subprocess.run([go, 'run', *command], cwd=app, env=env, check=True)
         ui = app / 'flint-ui' / client
-        if not published:
-            pkg_file = ui / 'package.json'
-            pkg = json.loads(pkg_file.read_text())
-            ui_pkg = json.loads((root / 'ui/package.json').read_text())
-            exact = {**ui_pkg.get('dependencies', {}), **ui_pkg.get('devDependencies', {})}
-            for section in ('dependencies', 'devDependencies'):
-                for dep in list(pkg.get(section, {})):
-                    if dep in exact:
-                        pkg[section][dep] = exact[dep]
-            pkg.setdefault('dependencies', {})['@gratiflow/flint-' + client] = 'file:' + str(root / 'ui/sdk' / f'flint-{client}.tgz')
-            pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
         component = 'Analytics.tsx' if client == 'react' else 'Analytics.vue'
         (ui / 'pages').mkdir(exist_ok=True)
         shutil.copyfile(fixtures / 'analytics' / component, ui / 'pages' / component)
+        if packages is not None:
+            install_sdk_fixture(ui, client)
 
-    def build_client_sdk(client):
-        ui = app / 'flint-ui' / client
-        steps = [['install', '--no-audit', '--no-fund', '--prefer-offline'], ['run', 'typecheck:extensions'], ['run', 'build']]
-        for args in steps:
-            subprocess.run([npm, *args], cwd=ui, env=env, check=True)
-        if not (ui / 'dist/flint-manifest.json').is_file():
-            raise SystemExit('Missing custom client manifest for ' + client)
-        with print_lock:
-            print('PASS documented SDK build', client, flush=True)
+    def build(client):
+        build_client_sdk(app / 'flint-ui' / client, client, env, packages[client] if packages is not None else None)
 
     if os.environ.get('FLINT_TEST_SERIAL') == '1':
         for client in ('react', 'vue'):
-            build_client_sdk(client)
+            build(client)
     else:
         with ThreadPoolExecutor(max_workers=2) as pool:
-            for fut in [pool.submit(build_client_sdk, client) for client in ('react', 'vue')]:
+            for fut in [pool.submit(build, client) for client in ('react', 'vue')]:
                 fut.result()
 
 
@@ -288,7 +339,8 @@ def check_browser_one(work, app, env, mode, base, client, password, primary=Fals
     url = 'http://127.0.0.1:' + port
     config = dict(env, APP_URL=url, SERVER_HOST='127.0.0.1', SERVER_PORT=port,
                   FLINT_CLIENT=client, FLINT_BASE_PATH=base)
-    dist = app / 'flint-ui' / client / 'dist' if mode == 'analytics' else root / 'ui/dist' / client
+    sdk = mode in ('sdk-host', 'sdk-independent')
+    dist = app / 'flint-ui' / client / 'dist' if sdk or mode == 'analytics' else root / 'ui/dist' / client
     manifest = (dist / 'flint-manifest.json').read_text()
     digest = json.loads(manifest)['assetHashes']['app.js']
     server = subprocess.Popen([work / 'site', 'serve'], cwd=app, env=config, stdout=subprocess.DEVNULL)
@@ -304,12 +356,17 @@ def check_browser_one(work, app, env, mode, base, client, password, primary=Fals
                 time.sleep(0.1)
         else:
             raise SystemExit('Panel startup timed out')
-        subprocess.run(['node', 'check.mjs', url, base, mode, digest, 'primary' if primary else 'menu'], cwd=work, check=True,
-                       env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', ''),
-                            'FLINT_TEST_LARAVEL_VERSION': PINS['laravel'].lstrip('v')},
-                       input=password, text=True, timeout=90)
+        runner = 'check-sdk.mjs' if sdk else 'check.mjs'
+        result = subprocess.run(['node', runner, url, base, mode, digest, 'primary' if primary else 'menu'],
+                                cwd=work / 'browser', check=True, stdout=subprocess.PIPE if sdk else None,
+                                env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', ''),
+                                     'FLINT_TEST_LARAVEL_VERSION': PINS['laravel'].lstrip('v')},
+                                input=password, text=True, timeout=90)
+        if sdk and result.stdout.strip() != f'Desk passed {mode} {digest}':
+            raise SystemExit('Missing browser confirmation for ' + client)
         with print_lock:
             print('PASS', mode, base, client, flush=True)
+        return mode, base, client
     finally:
         server.terminate()
         server.wait(timeout=20)
@@ -319,13 +376,10 @@ def check_browser(work, app, env, mode, base, directory, password, primary=False
     bases = (base,) if isinstance(base, str) else tuple(base)
     cases = [(b, c) for b in bases for c in ('react', 'vue')]
     if not parallel or os.environ.get('FLINT_TEST_SERIAL') == '1' or len(cases) == 1:
-        for b, client in cases:
-            check_browser_one(work, app, env, mode, b, client, password, primary=primary)
-        return
+        return [check_browser_one(work, app, env, mode, b, client, password, primary=primary) for b, client in cases]
     with ThreadPoolExecutor(max_workers=len(cases)) as pool:
         futs = [pool.submit(check_browser_one, work, app, env, mode, b, client, password, primary) for b, client in cases]
-        for fut in futs:
-            fut.result()
+        return [fut.result() for fut in futs]
 
 
 def create_admin(work, app, env, email, password):
@@ -360,9 +414,14 @@ def test(work, docs):
     app = work / 'app'
     env = fixture_environment()
     directory = install(work, app, env, docs)
-    shutil.copy(fixtures / 'check.mjs', work)
-    shutil.copy(fixtures / 'social.mjs', work)
-    (work / 'node_modules').symlink_to(root / 'examples/starter/web/node_modules')
+    local = not docs and os.environ.get('FLINT_RELEASE_MODE', 'local') != 'published'
+    packages = expected_sdk_packages(root, directory, env) if local else None
+    # Keep Playwright's dependencies out of the application's module search path.
+    runner = work / 'browser'
+    runner.mkdir()
+    shutil.copy(fixtures / 'check.mjs', runner)
+    shutil.copy(fixtures / 'social.mjs', runner)
+    (runner / 'node_modules').symlink_to(root / 'examples/starter/web/node_modules')
     password = secrets.token_hex(20)
     with postgres() as (url, psql):
         env.update(APP_ENV='local', APP_DEBUG='false', APP_URL='http://127.0.0.1:8000',
@@ -473,7 +532,7 @@ def test(work, docs):
             FROM (VALUES (1, 'manager'), (2, 'staff'), (3, 'reader')) AS accounts(n, label);''')
         migrate()
         subprocess.run([go, 'test', '-count=1', '-run', '^Test(StaffPolicy|Site.*)$', '-v', '.'], cwd=app,
-                       env=dict(env, FLINT_SOCIAL_TEST=str(work / 'social.mjs')), check=True)
+                       env=dict(env, FLINT_SOCIAL_TEST=str(runner / 'social.mjs')), check=True)
         env['FLINT_TEST_PSQL'] = json.dumps(psql + ['site'])
         check_browser(work, app, env, 'host', '/admin', directory, password)
 
@@ -523,13 +582,33 @@ def test(work, docs):
 
         # Custom clients are optional. Only build them after the embedded flows.
         del env['WITH_ACCESS']
-        check_sdks(app, env, docs=docs)
+        check_sdks(app, env, packages)
         shutil.copyfile(fixtures / 'analytics/analytics.go', app / 'analytics.go')
         entry.write_text(original.replace(anchor, anchor + '\n\tmodules = append(modules, analyticsPage(viewSales))'
                                           + '\n\tcfg.ClientFS = os.DirFS("flint-ui/" + string(cfg.Client) + "/dist")'))
         env['FLINT_CLIENT'] = 'react'
         migrate()
         check_browser(work, app, env, 'analytics', '/office', directory, password, parallel=True)
+        if not local:
+            return
+
+        # Only the current archives implement the new panel transport and draft guard.
+        shutil.copyfile(fixtures / 'sdk/check.mjs', runner / 'check-sdk.mjs')
+        shutil.copyfile(fixtures / 'sdk/desk.go', app / 'desk.go')
+        entry.write_text(entry.read_text().replace('panel := flint.New(cfg, modules...)',
+                                                   'var editor desk\n\tpanel := editor.panel(cfg, modules)')
+                         .replace('routes.Web(router, cfg)', 'editor.routes(router, panel)\n\t\t'
+                                  'if panel.URL("/") != "/" { routes.Web(router, cfg) }'))
+        migrate()
+        cases = check_browser(work, app, env, 'sdk-host', '/office', directory, password, parallel=True)
+        env['DESK_INDEPENDENT'] = '1'
+        command('migrate', check=True)
+        create_admin(work, app, env, 'owner@example.test', password)
+        cases += check_browser(work, app, env, 'sdk-independent', ('/office', '/'), directory, password, parallel=True)
+        expected = [(mode, '/office', client) for mode in ('sdk-host', 'sdk-independent') for client in ('react', 'vue')]
+        expected += [('sdk-independent', '/', client) for client in ('react', 'vue')]
+        if sorted(cases) != sorted(expected):
+            raise SystemExit('Incomplete SDK browser checks')
 
 
 if __name__ == '__main__':

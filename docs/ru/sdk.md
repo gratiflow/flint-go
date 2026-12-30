@@ -88,6 +88,46 @@ import { Form } from '@gratiflow/flint-vue-components/form'
 переопределяют стили Flint без `!important`. Достаточно импортировать
 `@import "tailwindcss";` вместе со стилями Flint.
 
+## panelFetch
+
+Импортируйте `panelFetch` из `@gratiflow/flint-react` или
+`@gratiflow/flint-vue`. Используйте URL от сервера вместе с префиксом
+панели и параметрами запроса. Для адресов приложения [подключите маршруты
+в Laravel Go](routing.md). Вызов доступен на странице панели.
+
+```ts
+async function download(url: string, signal: AbortSignal) {
+  const response = await panelFetch(url, { signal, cache: 'no-store' })
+  if (!response.ok) throw new Error(await response.text())
+  if (response.status === 204) return
+  const name = response.headers.get('Content-Disposition')
+  return { name, file: await response.blob() }
+}
+```
+
+В `PanelFetchOptions` доступны `method`, `headers`, `body`, `cache`, `signal`
+и `retryOnCsrf`. Передавайте Blob, FormData, URLSearchParams, массив байтов
+или поддерживаемый браузером поток. Для FormData браузер сам задаст границу
+частей. Для JSON сериализуйте данные и задайте тип содержимого. SDK управляет
+сессией и заголовками CSRF, переход по перенаправлению запрещён.
+
+При HTTP-ошибке доступен исходный `Response`. Проверьте статус и прочитайте
+тело один раз. Для потока используйте `response.body?.getReader()` и отмените
+чтение, когда результат больше не нужен. Недопустимый адрес, отмена и сбой
+сети приводят к исключению. При потере ответа результат записи неизвестен.
+
+По умолчанию запрос отправляется один раз. Если Flint подтвердил отказ
+419 до запуска обработчика в той же сессии, SDK обновит токен для следующего
+вызова. С `retryOnCsrf: true` возможен один повтор с воспроизводимым телом.
+Одноразовый поток, отмена, смена страницы или сессии, обычный 419 и ответ
+приложения исключают повтор. При подтверждённой смене независимой сессии
+Flint может открыть страницу входа.
+
+`panelRequest` и `usePanelRequest` сохраняют разбор JSON и прежний
+однократный повтор при подтверждённом отказе CSRF. Для команд коллекции
+действуют [правила явного повтора](actions-and-data.md). При обновлении с
+RC.4 для новых возможностей соберите согласованные версии сервера и клиента.
+
 ## Обновление SDK
 
 Для Flint `v1.0.0-rc.4` зафиксируйте версию npm-пакета `1.0.0-rc.4`.

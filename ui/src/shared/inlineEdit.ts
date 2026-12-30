@@ -5,6 +5,7 @@ import { notifyServer } from './feedback.ts'
 import { currentLocale, localized, localizedError, translate } from './locale.ts'
 import { rejectionNotice } from './request.ts'
 import { readAfterWrite } from './visit.ts'
+import { renderedPageHref } from './renderedPage.ts'
 
 export interface InlineProps {
   row: ListRecord
@@ -23,7 +24,7 @@ export function inlineDraft({ row, field }: InlineProps) {
   return { id: row.id, url: row.inlineUrl, method: row.inlineMethod ?? 'PATCH', revision: row.revision, key: field.key, value: String(row.inlineValues?.[field.key] ?? '') }
 }
 
-export type InlineDraft = ReturnType<typeof inlineDraft> & { saved?: boolean }
+export type InlineDraft = ReturnType<typeof inlineDraft> & { saved?: boolean, stopped?: boolean }
 
 export function sameInlineCell({ row, field }: InlineProps, draft: InlineDraft) {
   return row.id === draft.id && row.inlineUrl === draft.url && (row.inlineMethod ?? 'PATCH') === draft.method && field.key === draft.key
@@ -48,33 +49,43 @@ export function inlineValue(field: Field, value: string): FieldValue {
   return value
 }
 
-export async function saveInline(props: InlineProps, draft: InlineDraft, router: Pick<Router, 'reload'>) {
+export function canSaveInline(props: InlineProps, draft: InlineDraft | undefined) {
+  return !!draft && !draft.saved && !draft.stopped && !props.blocked && inlineEnabled(props) &&
+    sameInlineCell(props, draft) && props.row.revision === draft.revision
+}
+
+export async function saveInline(props: InlineProps, draft: InlineDraft, router?: Pick<Router, 'reload'>) {
   const { row, field } = props
   const { language } = currentLocale.getState()
   const failed = translate(language, 'The operation could not be completed.')
+  const stopped = (message: string) => ({ saved: false, message })
+  const unknown = stopped(translate(language, 'The result could not be confirmed. Check the record before retrying.'))
   async function refresh() {
-    const fresh = await readAfterWrite(options => router.reload(options))
+    // The guard owns the pending destination. Keep the cell read-only if
+    // the host vetoes that visit, with only a refresh left to retry.
+    const fresh = router && await readAfterWrite(options => router.reload(options))
     return fresh ? '' : { saved: true, message: translate(language, 'Saved. Reload the list to see the changes.') }
   }
-  if (!inlineEnabled(props) || props.blocked || !sameInlineCell(props, draft)) return failed
+  if (draft.stopped || !inlineEnabled(props) || props.blocked || !sameInlineCell(props, draft)) return failed
   if (draft.saved) return refresh()
   if (draft.revision !== row.revision) return translate(language, 'The record changed. Reload the list.')
   if (draft.value === inlineInput(props).value) return ''
-  const source = window.location.href
+  const source = renderedPageHref()
   try {
     const result = await mutate(row.inlineUrl!, draft.method, { [field.key]: inlineValue(field, draft.value) }, draft.revision)
     const { response, data } = result
-    if (response.status === 409) return translate(language, 'The record changed. Reload the list.')
+    if (response.status === 409) return stopped(translate(language, 'The record changed. Reload the list.'))
     if (response.status === 422) {
       const key = data.errors?.[field.key] ? field.key : Object.keys(data.errors ?? {})[0]
       return key ? localizedError(language, data.errors?.[key], data.errorCodes?.[key], data.errorParams?.[key]) : failed
     }
-    if (!response.ok) return rejectionNotice(response.status)?.message ?? failed
-    if (!data.location) return failed
+    if (response.status >= 500) return unknown
+    if (!response.ok) return stopped(rejectionNotice(response.status, response.headers)?.message ?? failed)
+    if (typeof data.location !== 'string' || !data.location.trim()) return unknown
     notifyServer(data.notification)
-    if (source !== window.location.href) return ''
+    if (source !== renderedPageHref()) return unknown
     return refresh()
   } catch {
-    return failed
+    return unknown
   }
 }

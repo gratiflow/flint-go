@@ -664,7 +664,7 @@ async function checkDraftHistory(page) {
   await interfaceLink.click();
   await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
   const interfaceURL = page.url();
-  const confirmation = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  const confirmation = page.getByRole('dialog', { name: 'Save changes before leaving?' });
 
   async function backWithRepeatedKeypress(sourceURL) {
     await page.evaluate(() => { history.back(); history.back(); });
@@ -678,7 +678,7 @@ async function checkDraftHistory(page) {
   }
 
   await backWithRepeatedKeypress(interfaceURL);
-  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await confirmation.getByRole('button', { name: 'Stay' }).click();
   await expect(page).toHaveURL(interfaceURL);
   await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');
 
@@ -689,7 +689,7 @@ async function checkDraftHistory(page) {
   await backWithRepeatedKeypress(appearance);
   const fresh = page.waitForResponse(response => response.url() === interfaceURL &&
     response.request().method() === 'GET' && response.request().isNavigationRequest());
-  await confirmation.getByRole('button', { name: 'Leave page' }).click();
+  await confirmation.getByRole('button', { name: 'Leave without saving' }).click();
   expect((await fresh).status()).toBe(200);
   await expect(page).toHaveURL(interfaceURL);
   await expect(settings.locator('a[aria-current=page]')).toHaveText('Interface');

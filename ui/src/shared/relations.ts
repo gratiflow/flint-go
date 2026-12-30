@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import type { GridSort } from '../datagrid/contract.ts'
 import type { Field, FieldChoice, FieldValue, FormProps, ListProps, ListRecord, Values } from './contracts.ts'
 import { confirmAction, notifyServer } from './feedback.ts'
@@ -31,7 +32,7 @@ export function relationLabel(tab: RelationTab) {
 }
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetchResource(url, {
     headers: { Accept: 'application/json', 'X-Flint-Locale': currentLocale.getState().language },
     cache: 'no-store', signal,
   })

@@ -27,6 +27,10 @@
 .flint-confirm-icon svg, .flint-notification-icon svg { inline-size: 1.2rem; block-size: 1.2rem; }
 .flint-confirm > .flint-feedback-close { position: absolute; inset-block-start: .45rem; inset-inline-end: .45rem; }
 .flint-confirm-controls { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: end; margin-block-start: 1.3rem; }
+.flint-confirm-draft { inline-size: min(41rem, calc(100% - 2rem)); }
+@media (max-width: 39rem) {
+  .flint-confirm-draft .flint-confirm-controls { flex-direction: column; }
+}
 .flint-confirm-danger { background: light-dark(#a52d3b, #f4979b); color: light-dark(#fff, #241318); }
 
 .flint-notifications {

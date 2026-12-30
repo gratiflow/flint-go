@@ -12,7 +12,7 @@ import { InlineSection } from './InlineSection.tsx'
 import { KeyValueField } from './KeyValueField.tsx'
 import { SectionConflict } from './SectionConflict.tsx'
 import { TagsField } from './TagsField.tsx'
-import { useDraftGuard, useSectionEditor } from './hooks.ts'
+import { useDraftGuard, useSectionDraftEditor } from './hooks.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Button, FormField } from './primitives.tsx'
 
@@ -44,7 +44,7 @@ export function SectionEditor({
   onRebased,
 }: SectionEditorProps) {
   const { language, t } = useLocale()
-  const { state, setValue, save, resolveConflict, sync } = useSectionEditor(section, {
+  const { state, setValue, save, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(section, {
     save: saveSection,
     stoppedMessage,
     onRebased,
@@ -53,7 +53,10 @@ export function SectionEditor({
       onSaved?.(latest, result)
     },
   })
-  useDraftGuard(state.dirty || state.saving)
+  useDraftGuard(state.dirty || state.saving, {
+    get save() { return state.canSave ? () => !!form.current?.reportValidity() && saveForLeave() : undefined },
+    revision: () => state,
+  })
   const baseId = useId()
   const form = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => {

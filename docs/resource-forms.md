@@ -393,6 +393,34 @@ Reopen the record or call `sync(freshDescriptor)` after checking the
 server state. This replaces the draft. Keep the page guard mounted for
 all unsaved sections, including hidden tabs.
 
+## Saving on exit
+
+Flint offers **Save and leave** when one confirmed write covers the entire
+draft. Examples include CRUD, a single independent section, an inline cell,
+a staff profile, a standalone form, typed settings, project appearance and
+a gallery with completed uploads. Removing a stored attachment requires an
+explicit gallery save.
+Switching between related appearance pages keeps the draft. Stay or Escape
+keeps editing. Leaving without saving issues no write. After a successful
+save Flint continues the original navigation once. If that navigation fails,
+retry the visit. Do not submit the form again.
+
+A 422 keeps field errors in the form. Resolve a 409 against the current
+version before saving. Finish pending uploads first. If the result is
+unknown, check the server before another write. A revoked permission can
+require clearing protected fields. Wizards, bulk changes, role assignments,
+commands requiring approval and account or brand forms that replace the
+document keep their explicit submit step. An existing two-button
+`feedback.confirm` extension stays binary.
+
+Keep every dirty editor registered, including hidden tabs. Several ordinary
+editors share one discard warning. To offer **Save all and leave**, pass the
+same `saveAll` function object to every affected guard. Flint calls it once
+for navigation. The application owns the transaction, ordering and version
+checks. Return `false` on partial success, mark only confirmed drafts clean
+and keep the rest. Flint never runs a sequence of individual saves.
+See [useDraftGuard](custom-pages.md#protect-an-editor-with-usedraftguard).
+
 ## Related records
 
 ### Full-page detail view (`flint.ModeFullPage`)

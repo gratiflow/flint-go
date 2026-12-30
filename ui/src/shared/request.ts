@@ -1,5 +1,6 @@
 import type { FailureDetails } from './contracts.ts'
-import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
+import { laravelCSRFRejected } from './csrf.ts'
+import { fetchCommand } from './panelFetch.ts'
 import { beginProgress } from './feedback.ts'
 import { currentLocale, feedbackMessage } from './locale.ts'
 
@@ -22,31 +23,17 @@ export async function sendJSON(url: string, method: string, body: unknown, heade
   background?: AbortSignal, panelOnly = false, replayAfterCSRF = true) {
   const finish = background ? undefined : beginProgress()
   try {
-    const csrf = csrfOperation(url, method)
     const form = body instanceof FormData || body instanceof URLSearchParams
-    const payload = form ? body : JSON.stringify(body)
-    const send = (credentials: typeof csrf.headers) => fetch(url, {
-      method,
-      ...(background && { signal: background }),
-      redirect: panelOnly || credentials['X-Flint-Session-Binding'] ? 'error' : undefined,
+    const response = await fetchCommand(url, {
+      method, signal: background, retryOnCsrf: replayAfterCSRF,
       headers: {
         Accept: 'application/json',
         ...(!form && { 'Content-Type': 'application/json' }),
         'X-Flint-Locale': currentLocale.getState().language,
         ...headers,
-        ...(panelOnly && method === 'GET' ? {} : credentials),
       },
-      body: payload,
+      body: form ? body : JSON.stringify(body),
     })
-    let response = await send(csrf.headers)
-    const recover = (response: Response) => !response.redirected && !background?.aborted
-      ? csrf.recover(response.status, name => response.headers.get(name))
-      : undefined
-    const refreshed = recover(response)
-    if (refreshed && replayAfterCSRF) {
-      response = await send(refreshed)
-      recover(response)
-    }
 
     const type = response.headers.get('content-type') ?? ''
     const json = type.includes('application/json') || (panelOnly && type.split(';')[0]?.endsWith('+json'))

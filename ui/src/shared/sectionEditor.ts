@@ -228,6 +228,11 @@ export function sectionIdentity({ key, saveUrl, targetKey }: SectionDescriptor) 
 }
 
 export function createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
+  const { saveForLeave: _save, ...editor } = createSectionDraftEditor(initial, options)
+  return editor
+}
+
+export function createSectionDraftEditor(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
   const engine = createWriteState<SectionDescriptor>({ notifyOnOutcome: false })
   const listeners = new Set<() => void>()
   let section = copySection(initial)
@@ -255,7 +260,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
       loading: write.phase === 'previewing',
       saving: write.phase === 'saving',
       stopped: isStopped,
-      canSave: !write.busy && !isStopped && !write.conflict && dirty,
+      canSave: !!(options.save || section.saveUrl) && !write.busy && !isStopped && !write.conflict && dirty,
       conflict: write.conflict,
       errors: write.errors,
       errorCodes: write.errorCodes,
@@ -291,14 +296,14 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
 
   async function request(loading: boolean) {
     const state = engine.getState()
-    if (stopped || state.busy || state.stopped || state.conflict) return
+    if (stopped || state.busy || state.stopped || state.conflict) return false
     const transport = loading ? options.load : options.save
-    if (loading && (!transport || isDirty())) return
+    if (loading ? (!transport || isDirty()) : (!transport && !section.saveUrl)) return false
     if (state.phase === 'unknown') engine.acknowledge()
     const changed = sectionChanges(section, Object.fromEntries(
       Object.entries(values).filter(([key, value]) => !sameDraftValue(section.values[key], value)),
     ))
-    if (!loading && !Object.keys(changed).length) return
+    if (!loading && !Object.keys(changed).length) return false
     const submitted = section
     const submittedValues = values
     function current(data: SectionResponse) {
@@ -379,6 +384,7 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
       stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
     }
     publish()
+    return outcome?.kind === 'ok' && !snapshot.dirty && !snapshot.stopped && !editedDuringRequest.size
   }
 
   function resolveConflict(keepDraft: boolean) {
@@ -414,8 +420,9 @@ export function createSectionEditorState(initial: SectionDescriptor, options: St
   return {
     getState: () => snapshot,
     setValue,
-    save: () => request(false),
-    load: () => request(true),
+    save: async () => { await request(false) },
+    saveForLeave: () => request(false),
+    load: async () => { await request(true) },
     resolveConflict,
     sync,
     subscribe(fn: () => void) {

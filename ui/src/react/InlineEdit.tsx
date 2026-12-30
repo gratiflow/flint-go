@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
+import { canSaveInline, inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
 import { Icon } from './Icon.tsx'
 import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
@@ -12,7 +12,11 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = !!draft && inlineEnabled(props) && sameInlineCell(props, draft)
-  useDraftGuard(active && !draft?.saved && (busy || draft?.value !== inlineInput(props).value))
+  const form = useRef<HTMLFormElement>(null)
+  useDraftGuard(active && !draft?.saved && (busy || draft?.value !== inlineInput(props).value), {
+    save: !busy && canSaveInline(props, draft) ? () => save(true) : undefined,
+    revision: () => draft,
+  })
   useLayoutEffect(() => active ? props.trackEditor() : undefined, [active, props.trackEditor])
   if (!inlineEnabled(props)) return <>{props.children}</>
   const { field, blocked } = props
@@ -28,28 +32,33 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
       {props.children}<Icon name="pencil" />
     </button>
   }
-  const input = { value: draft.value, autoFocus: true, disabled: busy || blocked || draft.saved, required: !!field.required,
+  const input = { value: draft.value, autoFocus: true, disabled: busy || blocked || draft.saved || draft.stopped, required: !!field.required,
     'aria-label': label, 'aria-invalid': !!error }
-  return <form className="flint-inline-editor" data-grid-editing="" onKeyDown={e => {
-    if (e.key === 'Escape' && !busy) { e.preventDefault(); close() }
-  }} onSubmit={async event => {
-    event.preventDefault()
-    if (busy || blocked) return
+  async function save(forLeave = false) {
+    if (busy || props.blocked || !draft || draft.stopped || !form.current?.reportValidity()) return false
     setBusy(true)
-    const result = await saveInline(props, draft, router)
+    const result = await saveInline(props, draft, forLeave ? undefined : router)
     setBusy(false)
     if (typeof result !== 'string') {
-      setDraft({ ...draft, saved: true })
+      setDraft(current => current === draft ? { ...draft, saved: result.saved, stopped: !result.saved } : current)
       setError(result.message)
-    } else if (result) setError(result)
-    else close()
-  }}>
+      return result.saved
+    }
+    if (result) {
+      setError(result)
+      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
+    } else close()
+    return false
+  }
+  return <form ref={form} className="flint-inline-editor" data-grid-editing="" onKeyDown={e => {
+    if (e.key === 'Escape' && !busy) { e.preventDefault(); close() }
+  }} onSubmit={event => { event.preventDefault(); void save() }}>
     {options ? <select {...input} onChange={e => setDraft({ ...draft, value: e.target.value })}>
       {canClear && <option value="">—</option>}
       {options.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
     </select> : <input {...input} inputMode={field.kind === 'integer' ? 'numeric' : undefined}
       onChange={e => setDraft({ ...draft, value: e.target.value })} />}
-    <button className="flint-list-action" type="submit" disabled={busy || blocked} aria-label={t(draft.saved ? 'Refresh list' : 'Save')}>
+    <button className="flint-list-action" type="submit" disabled={busy || blocked || draft.stopped} aria-label={t(draft.saved ? 'Refresh list' : 'Save')}>
       <Icon name={draft.saved ? 'refresh' : 'check'} />
     </button>
     <button className="flint-list-action" type="button" disabled={busy} aria-label={t('Cancel')} onClick={close}><Icon name="close" /></button>

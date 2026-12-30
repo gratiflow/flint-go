@@ -37,8 +37,11 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
     [props.listUrl, props.fields],
   )
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
-  useDraftGuard(state.open && (state.hasChanges || state.write.busy))
-  const close = () => { void requestStaffClose(editor) }
+  const guard = useDraftGuard(state.open && (state.hasChanges || state.write.busy), {
+    get save() { return editor.getState().canSave ? editor.saveForLeave : undefined },
+    revision: () => editor.getState(),
+  })
+  const close = () => { void requestStaffClose(editor, guard.requestLeave, () => router.reload({ only: ['staff'] })) }
   useEffect(() => () => editor.dispose(), [editor])
 
   useEffect(() => {
@@ -178,7 +181,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
             <Button
               variant="primary"
               loading={state.write.phase === 'saving'}
-              disabled={!state.hasChanges || state.write.busy || state.write.phase === 'unknown' || !!state.write.conflict}
+              disabled={!state.canSave}
               data-staff-save=""
               onClick={() => void editor.save()}
             >

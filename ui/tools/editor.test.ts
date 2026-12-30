@@ -12,7 +12,7 @@ const resource: FormProps['resource'] = {
 
 await ensureLocale('ru')
 
-test('only a mounted draft guards reload and Inertia navigation, including files and restored uploads', t => {
+function mockEditorTab(t: Parameters<Parameters<typeof test>[1]>[0]) {
   const tab = new EventTarget()
   for (const [name, value] of [['window', tab], ['document', new EventTarget()]] as const) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -22,6 +22,11 @@ test('only a mounted draft guards reload and Inertia navigation, including files
       else Reflect.deleteProperty(globalThis, name)
     })
   }
+  return tab
+}
+
+test('only a mounted draft guards reload and Inertia navigation, including files and restored uploads', t => {
+  const tab = mockEditorTab(t)
   let listeners = 0
   const router = {
     on(name: string) {
@@ -507,6 +512,33 @@ test('a hidden or inactive draft survives but is omitted from the update patch',
   }
 })
 
+test('a hidden draft alone still guards an ordinary form until all edits can be submitted or reverted', t => {
+  const tab = mockEditorTab(t)
+  const router = { visit() {}, on() { return () => {} } }
+  const field = { label: 'Title', read: true, create: true, update: true, nullable: false, required: false, filter: false }
+  for (const key of ['visibleWhen', 'editableWhen']) {
+    const editor = createEditor({
+      mode: 'edit', submitUrl: '/1', record: { id: '1', revision: '1', values: { active: false, title: 'Original' } },
+      resource: { ...resource, fields: [{ ...field, key: 'active', kind: 'boolean' }, { ...field, key: 'title', kind: 'text' }],
+        presentation: { rules: { title: { [key]: { field: 'active', equals: 'true' } } } } },
+    }, () => {}, router)
+    const release = editor.subscribe(() => {})
+    editor.set('active', true)
+    editor.set('title', 'Draft')
+    editor.set('active', false)
+    assert.deepEqual(editor.getState().changed, {})
+    assert.equal(editor.getState().values.title, 'Draft')
+    assert.equal(tab.dispatchEvent(new Event('beforeunload', { cancelable: true })), false)
+    assert.equal(editor.leaveSave(), undefined)
+    editor.set('active', true)
+    assert.ok(editor.leaveSave())
+    editor.set('title', 'Original')
+    editor.set('active', false)
+    assert.equal(tab.dispatchEvent(new Event('beforeunload', { cancelable: true })), true)
+    release()
+  }
+})
+
 test('a nested save stays on the parent page with its draft and file selection intact', async t => {
   const requests = mockRequest(t, [
     { status: 422, body: { errors: { name: 'Required' } } },
@@ -688,4 +720,41 @@ test('JSON and Inertia use the declared operation independently of the form mode
     assert.deepEqual(JSON.parse(JSON.stringify(native.shift())), [target, expected.toLowerCase(), body])
   }
   assert.equal(json.length + native.length, 0)
+})
+
+test('CRUD save on leave confirms JSON without following a native redirect and refuses stale or uncertain replies', async t => {
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'Required' } } },
+    { status: 200, body: { location: resource.url } },
+    { status: 200, body: { location: resource.url } },
+    { status: 200, body: {} },
+  ])
+  const setup = () => {
+    const editor = createEditor({ resource, mode: 'create', submitUrl: resource.url, nativeForms: true },
+      () => assert.fail('editor navigation'), { visit: () => assert.fail('native form redirect') } as never)
+    editor.set('name', 'Draft')
+    return editor
+  }
+  const editor = setup()
+  assert.equal(await editor.leaveSave()?.(), false)
+  assert.equal(editor.getState().errors.name, 'Required')
+  assert.equal(editor.shouldGuardExit(), true)
+  editor.set('name', 'Corrected')
+  assert.equal(await editor.leaveSave()?.(), true)
+  assert.equal(editor.shouldGuardExit(), false)
+  assert.equal(editor.leaveSave(), undefined)
+  await editor.submit('save')
+  assert.equal(requests.length, 2)
+  const newer = setup()
+  const pending = newer.leaveSave()?.()
+  newer.set('name', 'A later edit')
+  assert.equal(await pending, false)
+  assert.equal(newer.getState().values.name, 'A later edit')
+  assert.equal(newer.shouldGuardExit(), true)
+  assert.equal(newer.leaveSave(), undefined)
+  const unknown = setup()
+  assert.equal(await unknown.leaveSave()?.(), false)
+  assert.equal(unknown.getState().code, 'unconfirmed_mutation')
+  assert.equal(unknown.leaveSave(), undefined)
+  assert.equal(requests.length, 4)
 })

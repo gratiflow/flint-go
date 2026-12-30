@@ -6,7 +6,6 @@ import type {
   ProfileValues,
   ShellProps,
 } from './contracts.ts'
-import { confirmDiscard } from './editorGuard.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
 import { diffProfileValues, normalizeProfileDraftValue } from './profileForm.ts'
 import { createWriteState, type WriteEngine, type WritePayload, type WriteReply, type WriteState } from './writeState.ts'
@@ -51,8 +50,8 @@ export interface StaffProfilesPageProps extends ShellProps {
 
 export interface StaffLoadedProfile {
   record: StaffRecord
-  readable: string[]
-  editable: string[]
+  readable: string[] | null
+  editable: string[] | null
   saveUrl?: string
 }
 
@@ -75,6 +74,7 @@ export interface StaffProfileEditorState {
   draft: ProfileValues
   write: WriteState<StaffRecord>
   hasChanges: boolean
+  canSave: boolean
 }
 
 export interface StaffProfileEditor {
@@ -84,26 +84,44 @@ export interface StaffProfileEditor {
   close: () => void
   setField: (key: string, value: ProfileValue) => void
   save: () => Promise<boolean>
+  saveForLeave: () => Promise<boolean>
   resolveConflict: (keepDraft: boolean) => void
   reloadAfterUnknown: () => Promise<void>
   dispose: () => void
 }
 
-interface StaffSaveReply extends WritePayload {
+interface StaffSaveReply extends WritePayload, Partial<StaffLoadedProfile> {
   changed?: boolean
-  record?: StaffRecord
-  readable?: string[]
-  editable?: string[]
-  saveUrl?: string
   current?: StaffRecord
 }
 
-export async function requestStaffClose(editor: StaffProfileEditor, confirm = confirmDiscard) {
+function completeProfile(data: Partial<StaffLoadedProfile>, target: string): data is StaffLoadedProfile {
+  const { record, readable, editable } = data
+  if (!record || record.id !== target || typeof record.version !== 'string' || !record.version.trim() ||
+      !record.values || typeof record.values !== 'object' || Array.isArray(record.values)) return false
+  // The staff endpoint projects every readable field, including null values.
+  // A null list is an explicit revocation, never a request to reuse old grants.
+  return (readable === null || Array.isArray(readable) && readable.every(key => {
+    if (typeof key !== 'string' || !Object.hasOwn(record.values, key)) return false
+    const value = record.values[key]
+    return value === null || typeof value === 'string' || typeof value === 'boolean'
+  })) &&
+    (editable === null || Array.isArray(editable) && editable.every(key => readable?.includes(key)))
+}
+
+export async function requestStaffClose(editor: StaffProfileEditor, requestLeave: () => Promise<boolean>, refresh?: () => void) {
   const draft = editor.getState()
   if (!draft.open || draft.write.busy) return
-  if (draft.hasChanges && !await confirm()) return
-  // A delayed answer must never dismiss a new record or a newer draft.
-  if (editor.getState() === draft) editor.close()
+  if (draft.hasChanges && !await requestLeave()) return
+  const current = editor.getState()
+  if (current === draft) editor.close()
+  else if (current.open && current.targetId === draft.targetId && current.record && !current.hasChanges &&
+      current.write.epoch === draft.write.epoch + 1 && current.write.editEpoch === draft.write.editEpoch && current.write.phase === 'idle') {
+    // A confirmed local save replaces the draft. Refresh only after closing,
+    // never when a different destination already owns the navigation.
+    editor.close()
+    refresh?.()
+  }
 }
 
 export function createStaffProfileEditor(
@@ -155,6 +173,7 @@ export function createStaffProfileEditor(
 
   function buildSnapshot(): StaffProfileEditorState {
     const write = engine.getState()
+    const hasChanges = Object.keys(changedValues()).length > 0
     return {
       open,
       loading,
@@ -166,7 +185,9 @@ export function createStaffProfileEditor(
       saveUrl,
       draft,
       write,
-      hasChanges: Object.keys(changedValues()).length > 0,
+      hasChanges,
+      canSave: !!saveUrl && hasChanges && !write.busy && !write.stopped &&
+        write.phase !== 'conflict' && write.phase !== 'unknown' && !write.denied,
     }
   }
 
@@ -180,10 +201,10 @@ export function createStaffProfileEditor(
   })
 
   function applyLoaded(payload: StaffLoadedProfile) {
-    record = payload.record
     readable = [...(payload.readable ?? [])]
-    editable = [...(payload.editable ?? [])]
-    saveUrl = payload.saveUrl ?? ''
+    record = { ...payload.record, values: Object.fromEntries(readable.map(key => [key, payload.record.values[key]])) }
+    saveUrl = payload.editable?.length && typeof payload.saveUrl === 'string' ? payload.saveUrl.trim() : ''
+    editable = saveUrl ? [...(payload.editable ?? [])] : []
     const nextDraft: ProfileValues = {}
     for (const key of editable) {
       nextDraft[key] = normalizeProfileDraftValue(fieldFor(key), payload.record.values[key])
@@ -213,7 +234,7 @@ export function createStaffProfileEditor(
         signal: controller.signal,
       })
       if (controller.signal.aborted) return false
-      if (!res.response.ok || !res.data?.record) {
+      if (!res.response.ok || !res.data || !completeProfile(res.data, id) || !res.data.readable?.length) {
         loading = false
         loadError = res.response.status === 403 || res.response.status === 404
           ? 'The employee profile is no longer accessible.'
@@ -267,8 +288,8 @@ export function createStaffProfileEditor(
     }
   }
 
-  async function save(): Promise<boolean> {
-    if (!record || !saveUrl) return false
+  async function save(leaving = false): Promise<boolean> {
+    if (!record || !snapshot.canSave) return false
     const values = changedValues()
     if (Object.keys(values).length === 0) return false
     const expectedVersion = record.version
@@ -289,30 +310,28 @@ export function createStaffProfileEditor(
       },
       {
         ids: [currentTarget],
-        verify: data => typeof data.changed === 'boolean',
+        verify: data => typeof data.changed === 'boolean' &&
+          (Object.hasOwn(data, 'record') ? completeProfile(data, currentTarget)
+            : !('readable' in data || 'editable' in data || 'saveUrl' in data)),
         extractConflict: data => data.current,
         onSuccess: data => {
-          if (data.record) {
-            applyLoaded({
-              record: data.record,
-              readable: data.readable ?? readable,
-              editable: data.editable ?? editable,
-              saveUrl: data.saveUrl ?? saveUrl,
-            })
+          if (!data.record || !data.readable?.length) {
+            // A minimal acknowledgement means the record left our scope.
+            close()
+            options.onAccessChanged?.()
+            return
           }
+          applyLoaded({ record: data.record, readable: data.readable, editable: data.editable ?? null, saveUrl: data.saveUrl })
           emit()
-          options.onSaved?.()
+          if (!leaving) options.onSaved?.()
         },
         onDenied: () => {
-          open = false
-          record = null
-          draft = {}
-          emit()
+          close()
           options.onAccessChanged?.()
         },
       },
     )
-    return outcome?.kind === 'ok'
+    return outcome?.kind === 'ok' && open && targetId === currentTarget && !snapshot.hasChanges
   }
 
   function resolveConflict(keepDraft: boolean) {
@@ -354,7 +373,8 @@ export function createStaffProfileEditor(
     openProfile,
     close,
     setField,
-    save,
+    save: () => save(),
+    saveForLeave: () => save(true),
     resolveConflict,
     reloadAfterUnknown,
     dispose,

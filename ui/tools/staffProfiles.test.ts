@@ -3,6 +3,66 @@ import test from 'node:test'
 
 import { createStaffProfileEditor, requestStaffClose, type StaffRequestFn } from '../src/shared/staffProfiles.ts'
 
+async function editedStaffProfile(reply: object) {
+  const editor = createStaffProfileEditor('/staff', {
+    notifyOnOutcome: false,
+    request: async <T>(_url: string, options?: { method?: string }) => ({
+      response: { status: 200, ok: true },
+      data: (options?.method === 'PATCH' ? reply : {
+        record: { id: '1', name: 'Employee', version: '1', values: { extension: '120' } },
+        readable: ['extension'], editable: ['extension'], saveUrl: '/staff/1',
+      }) as T,
+    }),
+  })
+  await editor.openProfile('1')
+  editor.setField('extension', '210')
+  return editor
+}
+
+test('a partial staff projection cannot confirm a write or replace the draft', async () => {
+  const editor = await editedStaffProfile({
+    changed: true, record: { id: '1', name: 'Employee', version: '2', values: {} },
+    readable: ['extension'], editable: ['extension'], saveUrl: '/staff/1',
+  })
+  assert.equal(await editor.saveForLeave(), false)
+  assert.equal(editor.getState().write.phase, 'unknown')
+  assert.equal(editor.getState().draft.extension, '210')
+  assert.equal(editor.getState().record?.version, '1')
+  assert.equal(editor.getState().canSave, false)
+  editor.dispose()
+})
+
+test('null staff grants revoke editing and reading without inheriting the previous permissions', async () => {
+  for (const readable of [['extension'], null]) {
+    const editor = await editedStaffProfile({
+      changed: true, record: { id: '1', name: 'Employee', version: '2', values: readable ? { extension: '210' } : {} },
+      readable, editable: null,
+    })
+    assert.equal(await editor.saveForLeave(), !!readable)
+    editor.setField('extension', '300')
+    assert.deepEqual(editor.getState().draft, {})
+    assert.deepEqual(editor.getState().editable, [])
+    assert.deepEqual(editor.getState().readable, readable ?? [])
+    assert.equal(editor.getState().record?.values.extension, readable ? '210' : undefined)
+    assert.equal(editor.getState().saveUrl, '')
+    assert.equal(editor.getState().canSave, false)
+    editor.dispose()
+  }
+})
+
+test('a narrower profile drops revoked values and accepts explicit nulls in the remaining projection', async () => {
+  const editor = await editedStaffProfile({
+    changed: true, record: { id: '1', name: 'Employee', version: '2', values: { notes: null, extension: '210' } },
+    readable: ['notes'], editable: ['notes'], saveUrl: '/staff/1',
+  })
+  assert.equal(await editor.saveForLeave(), true)
+  editor.setField('extension', '300')
+  assert.deepEqual(editor.getState().draft, { notes: '' })
+  assert.deepEqual(editor.getState().record?.values, { notes: null })
+  assert.equal(editor.getState().hasChanges, false)
+  editor.dispose()
+})
+
 test('closing a staff drawer guards unsaved edits and ignores outdated confirmations', async () => {
   const editor = createStaffProfileEditor('/staff', {
     request: async <T>() => ({
@@ -111,5 +171,40 @@ test('staff profile editor handles load, CAS save, 422 validation, 409 conflict,
   assert.equal(await editor.save(), false)
   assert.equal(editor.getState().open, false)
   assert.equal(accessChanged, 1)
+  editor.dispose()
+})
+
+test('a drawer save on leave refreshes only on local close and clears a profile that left scope', async () => {
+  let reloads = 0
+  let revoked = 0
+  const editor = createStaffProfileEditor('/staff', {
+    notifyOnOutcome: false,
+    onSaved: () => { reloads++ },
+    onAccessChanged: () => { revoked++ },
+    request: async <T>(url: string, options?: { method?: string }) => {
+      const saving = options?.method === 'PATCH'
+      return { response: { status: 200, ok: true }, data: (saving && url === '/staff/2' ? { changed: true } : {
+        record: { id: url.split('/').at(-1), name: 'Employee', version: saving ? '2' : '1', values: { extension: saving ? '210' : '120' } },
+        changed: true, readable: ['extension'], editable: ['extension'], saveUrl: url,
+      }) as T }
+    },
+  })
+  await editor.openProfile('1')
+  editor.setField('extension', '210')
+  await requestStaffClose(editor, editor.saveForLeave, () => { reloads++ })
+  assert.equal(editor.getState().open, false)
+  assert.equal(reloads, 1)
+  await editor.openProfile('1')
+  editor.setField('extension', '210')
+  assert.equal(await editor.saveForLeave(), true)
+  assert.equal(editor.getState().hasChanges, false)
+  assert.equal(reloads, 1)
+  await editor.openProfile('2')
+  editor.setField('extension', '210')
+  assert.equal(await editor.saveForLeave(), false)
+  assert.equal(revoked, 1)
+  assert.equal(editor.getState().record, null)
+  assert.equal(editor.getState().saveUrl, '')
+  assert.deepEqual(editor.getState().draft, {})
   editor.dispose()
 })
