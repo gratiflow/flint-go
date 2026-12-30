@@ -366,6 +366,7 @@ async function checkEmptyProducts(owner, reader) {
 
 test('collection dialog cancels and submits fresh inputs without a record selection', async ({ page }, info) => {
   await page.goto(orders);
+  await expect(page.locator('[data-collection-action="manifest"]')).toBeVisible();
   // Exercise the dialog on a registered POST. A URL invented in page props
   // cannot opt an endpoint into the panel's transport.
   const target = orders + '/collection-actions/manifest';
@@ -377,11 +378,17 @@ test('collection dialog cancels and submits fresh inputs without a record select
     writes.push(request.postDataJSON());
     await route.fulfill({ json: { ok: true } });
   });
+  // Only replace the full list, never a partial background reload. Keep the
+  // fixture active for the explicit refresh and the reload after the POST.
+  const isListReload = request => request.method() === 'GET' && new URL(request.url()).pathname === orders &&
+    request.headers()['x-inertia'] === 'true' && !request.headers()['x-inertia-partial-component'];
   await page.route(url => url.pathname === orders, async route => {
+    if (!isListReload(route.request())) return route.fallback();
+    const label = writes.length === 1 ? 'Sync orders again' : 'Sync orders';
     const response = await route.fetch();
     const json = await response.json();
     json.props.collectionActions = [{
-      key: 'sync', label: 'Sync orders', url: target, confirm: true,
+      key: 'sync', label, url: target, confirm: true,
       form: {
         fields: [
           { key: 'channel', label: 'Channel', kind: 'select', create: true, read: true, required: true },
@@ -395,9 +402,15 @@ test('collection dialog cancels and submits fresh inputs without a record select
       },
     }];
     await fulfillModified(route, response, { json });
-  }, { times: 2 });
+  });
+  const refreshed = page.waitForResponse(response => isListReload(response.request()) &&
+    response.request().headers()['x-flint-refresh'] === '1');
   await button(page, 'Refresh').click();
+  const list = await refreshed;
+  expect(list.status()).toBe(200);
+  expect((await list.json()).props.collectionActions).toMatchObject([{ key: 'sync', url: target }]);
   const open = button(page, 'Sync orders');
+  await expect(open).toBeVisible();
   await open.click();
   const dialog = page.locator('.flint-action-dialog:modal');
   await expect(dialog).toBeVisible();
@@ -423,11 +436,15 @@ test('collection dialog cancels and submits fresh inputs without a record select
     await dialog.screenshot({ path: info.outputPath('collection-action.png'), animations: 'disabled' });
   }
   await password.fill('fresh-input');
+  const reloaded = page.waitForRequest(request => writes.length === 1 && isListReload(request));
   await button(dialog, 'Sync orders').click();
+  const reload = await reloaded;
+  expect((await reload.response())?.status()).toBe(200);
   await expect(dialog).toHaveCount(0);
   expect(writes).toEqual([{ confirmed: true, values: { channel: 'web', teams: ['b'], secret: 'fresh-input' } }]);
-  await expect(open).toBeEnabled();
-  await open.click();
+  const reopen = button(page, 'Sync orders again');
+  await expect(reopen).toBeEnabled();
+  await reopen.click();
   await expect(password).toHaveValue('');
   await button(dialog, 'Close').click();
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('fresh-input');
