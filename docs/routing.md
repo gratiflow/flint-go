@@ -286,3 +286,54 @@ input parsing, data access checks, error mapping and the response expected
 by the client. Call `panel.Records().Update` to use the registered model's
 checks and writer. For a service call, enforce those rules at the service
 boundary.
+
+## Connect application routes to panelFetch
+
+Register application endpoints once in Laravel Go. Use the same `*flint.Panel`
+you mount, import `go.laravel.com/routing` and `go.laravel.com/web`, and
+pass your authorized handlers to this function from your Web routes.
+
+```go
+func connectReports(r *routing.Router, panel *flint.Panel, read, download web.Handler) {
+    r.Get("/reports/{id}", read).Where("id", routing.Number).
+        Middleware(panel.FetchRoutes())
+
+    site := panel.FetchRoutes(flint.WithSiteSession())
+    r.Prefix("/team").Middleware(site).Group(func(team *routing.Router) {
+        team.Get("/files/{id}", download)
+        team.Get("/private/{id}", read).Without(site)
+    })
+}
+```
+
+`GET /reports/7` also covers HEAD. A POST at that address needs its own
+registration. Laravel applies middleware to unnamed, nested and future routes
+in the group. Review a new command before adding it. Use `Without` to exclude
+a route. A path prefix or an authentication middleware alone grants nothing.
+Choose one session policy for each operation. Conflicting grants are rejected.
+Send the actual HTTP method. Laravel form overrides such as `_method` are
+incompatible with this check. Two panel operations sharing a URL can have
+different policies. Use `Route.Destination` to associate an operation with
+a static page if its address should disappear together with that page.
+The endpoint still needs its own policy.
+
+| Login to Flint | `FetchRoutes()` | `FetchRoutes(flint.WithSiteSession())` |
+| --- | --- | --- |
+| Shared | Site session | Site session |
+| Independent | Browser credentials omitted | Site session, possibly a different user |
+
+The application still authenticates the user and enforces its own policies.
+Flint leaves Laravel's `StatefulAPI` and cookie paths intact. With a site
+session, writes use Laravel's XSRF cookie when present. The SDK never copies
+the independent panel token or its session binding to the application. The
+browser sends all matching cookies when credentials are enabled, including
+overlapping cookies on a root mount. Use the site's guard to resolve the user.
+
+The SDK checks origin, method and registered patterns before sending.
+A root mount does not connect the whole site. If patterns disagree about
+the session, the SDK rejects the request. Laravel alone evaluates `Where`.
+A value outside the constraint can reach the server. On Web and API routes
+Flint checks the route Laravel selected before allowing the SDK call to
+continue, including a match on a fallback. Normal application requests
+keep their existing middleware. Refresh the document after changing routes
+or grants. See the [request example](sdk.md#panelfetch).

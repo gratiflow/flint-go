@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import type { Breadcrumb, Field, FieldValue, ListProps, ListRecord } from './contracts.ts'
 
 // Keep the open card in sync with refreshed values, revisions and available actions.
@@ -15,8 +16,8 @@ export async function loadDetail(source: ListRecord, signal: AbortSignal): Promi
   const url = sameOriginRecordURL(source.detailUrl)
   if (!url) return { source, refresh: true }
   try {
-    const response = await fetch(url, {
-      signal, headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error',
+    const response = await fetchResource(url, {
+      signal, headers: { Accept: 'application/json' }, cache: 'no-store',
     })
     if (!response.ok) return { source, refresh: [401, 403, 404, 409].includes(response.status) }
     const detail = await response.json() as ListRecord
@@ -137,7 +138,7 @@ export async function loadRecordFileSizes(row: ListRecord, signal: AbortSignal, 
     try {
       const url = new URL(source, window.location.href)
       url.searchParams.set('variant', 'metadata')
-      const response = await fetch(url, { signal, cache: 'no-store', redirect: 'error' })
+      const response = await fetchResource(url, { signal, cache: 'no-store' })
       if (!response.ok) return null
       const { size } = await response.json() as { size: number }
       return Number.isSafeInteger(size) && size >= 0 ? [key, size] as const : null
@@ -176,7 +177,7 @@ export function recordAttachmentsURL(collection: string, id: string): string {
 
 export async function loadRecordAttachments(link: string, signal: AbortSignal): Promise<RecordAttachments> {
   try {
-    const response = await fetch(link, { signal, headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error' })
+    const response = await fetchResource(link, { signal, headers: { Accept: 'application/json' }, cache: 'no-store' })
     if (!response.ok) return { link, items: [], failed: true }
     const data = await response.json() as { items?: RecordAttachment[] }
     if (!Array.isArray(data.items)) return { link, items: [], failed: true }

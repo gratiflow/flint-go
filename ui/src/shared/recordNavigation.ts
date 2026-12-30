@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { notify } from './feedback.ts'
 import { localized, translate, type Language, type Parameters } from './locale.ts'
@@ -95,7 +96,7 @@ export function recordResults(props: ShellProps, input: string, receive: (record
     try {
       const url = new URL(endpoint, window.location.href)
       if (term) url.searchParams.set('q', term)
-      const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal, credentials: 'same-origin' })
+      const response = await fetchResource(url, { headers: { Accept: 'application/json' }, signal: controller.signal })
       if (!response.ok || response.redirected) throw new Error()
       const result = await response.json() as { items: RecordResult[] }
       if (!controller.signal.aborted) receive(result.items)

@@ -1,11 +1,12 @@
 import { router } from '@inertiajs/react'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-import { guardEditor } from '../shared/editorGuard.ts'
+import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRegistration } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest, type PanelRequestState } from '../shared/panelRequest.ts'
-import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
+import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
@@ -51,8 +52,13 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
 }
 
 export function useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions) {
+  const { saveForLeave: _save, ...editor } = useSectionDraftEditor(initial, options)
+  return editor
+}
+
+export function useSectionDraftEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions) {
   const latestOptions = useRef(options)
-  const [editor] = useState(() => createSectionEditorState(initial, {
+  const [editor] = useState(() => createSectionDraftEditor(initial, {
     get load() { return latestOptions.current?.load },
     get save() { return latestOptions.current?.save },
     get stoppedMessage() { return latestOptions.current?.stoppedMessage },
@@ -75,13 +81,30 @@ export function useSectionEditor(initial: SectionDescriptor, options?: Standalon
     setValue: editor.setValue,
     load: editor.load,
     save: editor.save,
+    saveForLeave: editor.saveForLeave,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
   }
 }
 
-export function useDraftGuard(active: boolean) {
-  useLayoutEffect(() => active ? guardEditor(router) : undefined, [active])
+export const FormDraftGroup = createContext<GalleryDraftOwner | undefined>(undefined)
+
+export function useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard {
+  const registration = useRef<DraftGuardRegistration | undefined>(undefined)
+  const [guard] = useState<DraftGuard>(() => ({
+    requestLeave: () => registration.current?.requestLeave() ?? Promise.resolve(false),
+  }))
+  useLayoutEffect(() => {
+    const release = guardEditor(router, { active: () => false })
+    registration.current = release
+    return () => {
+      registration.current = undefined
+      release()
+    }
+  }, [])
+  // Only committed renders may replace the callbacks of a pending decision.
+  useLayoutEffect(() => { registration.current?.sync(active, options) })
+  return guard
 }
 
 export function useCommandEditor(initial: Values, options: CommandEditorOptions) {

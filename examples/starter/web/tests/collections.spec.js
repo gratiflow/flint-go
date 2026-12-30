@@ -40,9 +40,11 @@ test('saves a collection with its products and preserves links on cancel', async
   await edit.click();
   await expect(removeClip).toBeVisible();
   await removeMat.click();
+  // Wait for the dependent choices to finish recalculating before asking to save.
+  await expect(save).toBeEnabled();
   await page.getByRole('link', { name: 'Cancel', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Discard unsaved changes?' })
-    .getByRole('button', { name: 'Discard changes' }).click();
+  await page.getByRole('dialog', { name: 'Save changes before leaving?' })
+    .getByRole('button', { name: 'Leave without saving' }).click();
   await edit.click();
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(removeClip).toBeVisible();

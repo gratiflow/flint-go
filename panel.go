@@ -33,16 +33,18 @@ import (
 )
 
 type panelHandler struct {
-	admin      *modadminauth.Handler
-	panel      *Panel
-	config     panelConfig
-	version    string
-	registry   *registry
-	operations *panelOperations
-	invitation *invitationPanel
+	admin       *modadminauth.Handler
+	panel       *Panel
+	config      panelConfig
+	version     string
+	registry    *registry
+	operations  *panelOperations
+	invitation  *invitationPanel
+	fetchRoutes func() []fetchRoute
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
+	h.fetchRoutes = h.panel.projectFetchRoutes(router)
 	h.admin = h.adminHandler()
 	group := router.Prefix(h.config.BasePath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))
@@ -435,6 +437,9 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 		if err := h.shareModules(r, state); err != nil {
 			return nil, err
 		}
+	}
+	if authorized {
+		state.ViewData["flintFetch"] = func() string { return h.fetchManifest(r, runtime.Destinations) }
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision

@@ -10,7 +10,7 @@ export function GalleryCommand({ routes, quantity: current, apply }: { routes: G
   const quantity = Number(state.values.quantity)
   const input = useRef<HTMLInputElement>(null)
   const error = state.errors.quantity
-  useDraftGuard(state.dirty || state.busy)
+  useDraftGuard(state.dirty || state.busy, { revision: () => state })
   useEffect(() => { if (state.applied) apply(quantity) }, [state.applied, quantity, apply])
   useEffect(() => { if (error) input.current?.focus() }, [error])
   function cancel() {

@@ -463,9 +463,15 @@ export function createProjectEditor(initial: ProjectAppearance) {
     show({ draft, dirty, invalidColors: invalidProjectColors(draft), errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
   }
 
+  let blocked = false
+  function canSaveForLeave() {
+    return state.dirty && !state.busy && !state.unconfirmed && !state.conflict && !blocked &&
+      !Object.values(state.invalidColors).some(Boolean)
+  }
+
   async function submit(useFreshRevision = false) {
-    if (state.busy || state.unconfirmed || Object.values(state.invalidColors).some(Boolean)) return
-    if (state.conflict ? !useFreshRevision : !state.dirty) return
+    if (state.busy || state.unconfirmed || Object.values(state.invalidColors).some(Boolean)) return false
+    if (state.conflict ? !useFreshRevision : !state.dirty) return false
     const revision = useFreshRevision ? state.conflict?.revision : state.draft.revision
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, code: undefined, message: '', error: false })
     const unconfirmed = (details: FailureDetails = {}) => {
@@ -487,11 +493,14 @@ export function createProjectEditor(initial: ProjectAppearance) {
         // Omitted design means an older client. This editor always submits the complete draft.
         design: state.draft.design ?? {}, revision,
       })
-      if (response.ok && data.project) {
+      if (response.ok && data.project && /^\d+$/.test(data.project.revision) &&
+          Object.hasOwn(palettes, data.project.palette) && Object.hasOwn(fills, data.project.fill)) {
+        blocked = false
         currentAppearance.setProject(data.project)
         saved = data.project
         show({ draft: { ...saved }, dirty: false, invalidColors: {}, conflict: undefined, message: readNotification(data.notification)?.message ?? '' })
         notifyServer(data.notification)
+        return true
       } else if (response.ok || response.status >= 500) {
         unconfirmed({ requestId: data.requestId, diagnostic: data.diagnostic })
       } else if (response.status === 409 && data.project) {
@@ -499,6 +508,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
         show({ conflict: data.project, message: data.message ?? 'Project appearance changed.', code: data.code, error: true })
         notifyServer(data.notification)
       } else {
+        if ([401, 403, 404, 409, 419].includes(response.status)) blocked = true
         show({
           errors: data.errors ?? {},
           errorCodes: data.errorCodes ?? {},
@@ -514,6 +524,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
     } finally {
       show({ busy: false })
     }
+    return false
   }
 
   function discard() {
@@ -537,7 +548,7 @@ export function createProjectEditor(initial: ProjectAppearance) {
   }
 
   return {
-    set,
+    canSaveForLeave, set,
     setMode(mode: PreviewMode, patch: Partial<ModeAppearance>) {
       const previous = state.draft[mode]?.background
       if (patch.background && patch.background.fill !== 'palette' && patch.background.intensity === undefined && previous) {

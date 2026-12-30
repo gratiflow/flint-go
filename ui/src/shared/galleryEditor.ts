@@ -1,5 +1,5 @@
+import { fetchCommand, fetchResource } from './panelFetch.ts'
 import type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from './contracts.ts'
-import { csrfToken } from './request.ts'
 import { createWriteState, type WritePayload, type WriteReply, type WriteState } from './writeState.ts'
 
 export interface GallerySavePayload extends WritePayload {
@@ -71,15 +71,12 @@ async function defaultUploadFile(url: string, file: File, signal: AbortSignal, c
   }
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch(url, {
+  const response = await fetchCommand(url, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
-      'X-CSRF-Token': csrfToken(),
     },
     body: form,
-    credentials: 'same-origin',
-    redirect: 'error',
     signal,
   })
   let payload: unknown = {}
@@ -109,16 +106,13 @@ async function defaultSaveGallery(
   body: unknown,
   signal: AbortSignal,
 ): Promise<WriteReply<GallerySavePayload>> {
-  const response = await fetch(url, {
+  const response = await fetchCommand(url, {
     method: 'PATCH',
     headers: {
       Accept: 'application/json',
       'Content-Type': 'application/json',
-      'X-CSRF-Token': csrfToken(),
     },
     body: JSON.stringify(body),
-    credentials: 'same-origin',
-    redirect: 'error',
     signal,
   })
   let data: GallerySavePayload = {}
@@ -131,10 +125,9 @@ async function defaultSaveGallery(
 }
 
 async function defaultLoadGallery(url: string, signal: AbortSignal): Promise<GalleryState> {
-  const response = await fetch(url, {
+  const response = await fetchResource(url, {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
-    redirect: 'error',
     signal,
   })
   if (!response.ok) throw new Error('Could not reload gallery.')
@@ -162,6 +155,22 @@ function toSavedItems(items: GalleryItem[]): { list: GalleryDraftItem[], coverUi
 }
 
 export function createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {}) {
+  const { saveForLeave: _save, ...editor } = createGalleryDraftEditor(initial, options)
+  return editor
+}
+
+export function canSaveGallery(state: GalleryEditorState) {
+  const { write } = state
+  return state.canSave && state.dirty && !state.busyUploading && !state.conflictCurrent &&
+    !write.busy && !write.stopped && !write.denied && write.phase !== 'conflict' && write.phase !== 'unknown' &&
+    state.items.every(item => item.status === 'saved' || (item.status === 'staged' && !!item.uploadReceipt))
+}
+
+export interface GalleryDraftOwner {
+  gallerySaved(previous: GalleryState, saved: GalleryState): void
+}
+
+export function createGalleryDraftEditor(initial: GalleryState, options: GalleryEditorOptions = {}, owner?: GalleryDraftOwner) {
   const uploadFn = options.uploadFile ?? ((url: string, file: File, signal: AbortSignal) =>
     defaultUploadFile(url, file, signal, baseline.upload))
   const saveFn = options.saveGallery ?? defaultSaveGallery
@@ -169,6 +178,7 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
   const engine = createWriteState()
   const listeners = new Set<() => void>()
   const uploadAborts = new Map<string, AbortController>()
+  let reloadController: AbortController | undefined
 
   let baseline: GalleryState = initial
   const converted = toSavedItems(initial.items)
@@ -207,7 +217,7 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
       const a = active[i]
       const b = baseline.items[i]
       if (a.id !== b.id || a.revision !== b.revision) return true
-      const isCover = state.allowCover && coverUid === a.uid
+      const isCover = !!baseline.allowCover && coverUid === a.uid
       if (!!b.cover !== isCover) return true
     }
     return false
@@ -216,7 +226,7 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
   function emit(patch?: Partial<GalleryEditorState>) {
     const nextItems = patch?.items ?? state.items
     const nextCover = patch && 'coverUid' in patch ? patch.coverUid : state.coverUid
-    const dirty = computeDirty(nextItems, nextCover)
+    const dirty = !!patch?.conflictCurrent || computeDirty(nextItems, nextCover)
     const busyUploading = nextItems.some(item => item.status === 'uploading')
     state = {
       ...state,
@@ -227,7 +237,7 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
       busyUploading,
       write: engine.getState(),
     }
-    if (dirty && engine.getState().phase === 'idle') engine.markDirty()
+    if ((dirty && state.write.phase === 'idle') || state.write.busy) engine.markDirty()
     listeners.forEach(fn => fn())
   }
 
@@ -389,15 +399,18 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
   }
 
   function discard() {
+    if (state.write.busy) return
     applyAuthoritative(baseline, 'Discarded unsaved gallery changes.')
   }
 
-  async function save(): Promise<boolean> {
-    if (!state.canSave || !baseline.saveUrl) return false
-    if (state.busyUploading) return false
-    if (state.items.some(item => !item.removed && item.status === 'failed')) {
-      return false
-    }
+  function canSaveForLeave() {
+    // Removing a persisted file needs the explicit gallery action.
+    return canSaveGallery(state) && !state.items.some(item => item.removed)
+  }
+
+  async function save(leaving = false): Promise<boolean> {
+    if (!baseline.saveUrl || !(leaving ? canSaveForLeave() : canSaveGallery(state))) return false
+    const submitted = state
     const active = state.items.filter(item => !item.removed)
     const removed = state.items.filter(item => item.status === 'saved' && item.removed)
     const coverIndex = state.allowCover && state.coverUid
@@ -412,12 +425,38 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
       ...(coverIndex >= 0 ? { coverIndex } : {}),
     }
 
-    const result = await engine.runWrite(signal => saveFn(baseline.saveUrl!, body, signal))
+    const result = await engine.runWrite(signal => saveFn(baseline.saveUrl!, body, signal), {
+      verify: ({ gallery }) => {
+        if (!gallery || gallery.field !== submitted.field || typeof gallery.revision !== 'string' ||
+            !gallery.revision.trim() || !Array.isArray(gallery.items)) return false
+        const ids = new Set<string>()
+        for (const item of gallery.items) {
+          if (!item || typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id) ||
+              typeof item.revision !== 'string' || !item.revision.trim()) return false
+          ids.add(item.id)
+        }
+        // A custom transport may return a different projection after a manual
+        // save. Leaving requires confirmation of the entire submitted order.
+        return !leaving || (gallery.items.length === active.length && gallery.items.every((item, index) =>
+          (!active[index].id || item.id === active[index].id) && !!item.cover === (index === coverIndex)))
+      },
+    })
     if (result?.kind === 'ok' && result.data.gallery) {
       const saved = result.data.gallery
+      if (state.write.editEpoch !== submitted.write.editEpoch || state.items !== submitted.items || state.coverUid !== submitted.coverUid) {
+        // A staged receipt may already have been consumed. Keep newer edits
+        // and require an explicit reload instead of submitting it again.
+        baseline = saved
+        emit({ conflictCurrent: saved })
+        return false
+      }
+      // Only a confirmed write advances the owning form. A reload can
+      // include an unrelated edit that must still conflict with its draft.
+      const previous = baseline
       applyAuthoritative(saved, 'Gallery saved.')
-      options.onSaved?.(saved)
-      return true
+      owner?.gallerySaved(previous, saved)
+      if (!leaving) options.onSaved?.(saved)
+      return !state.dirty
     }
     if (result?.kind === 'conflict') {
       emit({ conflictCurrent: result.data.current })
@@ -426,18 +465,23 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
   }
 
   async function reload() {
-    if (!baseline.loadUrl) return
+    if (!baseline.loadUrl || state.write.busy) return
+    reloadController?.abort()
     const ctrl = new AbortController()
+    reloadController = ctrl
+    const requested = state
     try {
       const fresh = await loadFn(baseline.loadUrl, ctrl.signal)
+      if (ctrl.signal.aborted || state !== requested) return
       applyAuthoritative(fresh, 'Reloaded current gallery.')
       options.onSaved?.(fresh)
     } catch {
-      emit({ announcement: 'Could not reload gallery.' })
+      if (!ctrl.signal.aborted && state === requested) emit({ announcement: 'Could not reload gallery.' })
     }
   }
 
   function dispose() {
+    reloadController?.abort()
     stopEngine()
     engine.abort()
     uploadAborts.forEach(ctrl => ctrl.abort())
@@ -458,7 +502,8 @@ export function createGalleryEditor(initial: GalleryState, options: GalleryEdito
     setCover,
     toggleRemove,
     discard,
-    save,
+    save: () => save(),
+    get saveForLeave() { return canSaveForLeave() ? () => save(true) : undefined },
     reload,
     dispose,
   }

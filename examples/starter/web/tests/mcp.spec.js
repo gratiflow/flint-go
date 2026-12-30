@@ -161,7 +161,9 @@ test('leaving the key screen dismisses a late response', async ({ page }) => {
   await page.evaluate(path => {
     const fetch = window.fetch;
     window.fetch = (url, options) => {
-      if (options?.method !== 'POST' || url !== path) return fetch(url, options);
+      if (options?.method !== 'POST' || new URL(url, location.href).href !== new URL(path, location.href).href) {
+        return fetch(url, options);
+      }
       window.mcpSignal = options.signal;
       return new Promise(resolve => {
         window.finishIssue = () => resolve(Response.json({ token: 'late-test-result', key: {

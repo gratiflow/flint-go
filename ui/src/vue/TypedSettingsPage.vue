@@ -1,86 +1,41 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
-import type { EditorValue, Field, FieldChoice, Localized, ShellProps, Values } from '../shared/contracts.ts'
-import { notifyServer } from '../shared/feedback.ts'
+import type { EditorValue, Field, ShellProps } from '../shared/contracts.ts'
 import { localized } from '../shared/locale.ts'
-import { requestJSON } from '../shared/request.ts'
+import { createTypedSettingsEditor, type TypedSettings } from '../shared/typedSettings.ts'
+import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard } from './composables.ts'
 import FieldRenderer from './FieldRenderer.vue'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & {
-  settings: {
-    id: string
-    title: string
-    titles?: Localized
-    description?: string
-    url: string
-    saveUrl?: string
-    revision: string
-    fields: Field[]
-    values: Values
-    choices?: Record<string, FieldChoice[]>
-    hasSavedValues?: Record<string, boolean>
-  }
+  settings: TypedSettings
 }>()
 
 const { locale, t } = useLocale()
 const title = computed(() => localized(locale.value.language, props.settings.title, props.settings.titles))
-const values = ref<Values>({ ...props.settings.values })
-const revision = ref(props.settings.revision)
-const savedSecrets = ref<Record<string, boolean>>({ ...props.settings.hasSavedValues })
-const errors = ref<Record<string, string>>({})
-const dirty = ref(false)
-const busy = ref(false)
-const message = ref('')
-useDraftGuard(() => dirty.value)
+const form = ref<HTMLFormElement>()
+const editor = createTypedSettingsEditor(props.settings)
+const state = shallowRef(editor.getState())
+onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+watch(() => props.settings, editor.sync, { flush: 'sync' })
+useDraftGuard(() => state.value.dirty || state.value.busy, {
+  get save() { return editor.getState().disabled ? undefined : () => !!form.value?.reportValidity() && editor.save() },
+  revision: () => editor.getState(),
+})
+watch(() => state.value.validation, validation => {
+  if (validation) focusFirstInvalid(form.value)
+}, { flush: 'post' })
 
 function fieldWithPlaceholder(field: Field): Field {
-  if (field.kind === 'password' && savedSecrets.value[field.key] && !field.placeholder) {
+  if (field.kind === 'password' && state.value.savedSecrets[field.key] && !field.placeholder) {
     return { ...field, placeholder: '••••••••' }
   }
   return field
 }
 
-function updateValue(key: string, next: EditorValue) {
-  values.value = { ...values.value, [key]: next }
-  dirty.value = true
-  if (errors.value[key]) {
-    const copy = { ...errors.value }
-    delete copy[key]
-    errors.value = copy
-  }
-}
-
-async function save() {
-  if (!props.settings.saveUrl || busy.value) return
-  busy.value = true
-  errors.value = {}
-  message.value = ''
-  try {
-    const { response, data } = await requestJSON<{
-      revision?: string
-      values?: Values
-      hasSavedValues?: Record<string, boolean>
-      errors?: Record<string, string>
-      message?: string
-    }>(props.settings.saveUrl, 'POST', { revision: revision.value, values: values.value })
-    if (!response.ok) {
-      if (data.errors) errors.value = data.errors
-      message.value = data.message || t('Check the submitted fields.')
-      return
-    }
-    if (data.revision) revision.value = data.revision
-    if (data.values) values.value = data.values
-    if (data.hasSavedValues) savedSecrets.value = data.hasSavedValues
-    dirty.value = false
-    notifyServer(data.notification)
-  } finally {
-    busy.value = false
-  }
-}
 </script>
 
 <template>
@@ -89,21 +44,21 @@ async function save() {
       <h1>{{ title }}</h1>
     </header>
     <p v-if="settings.description" class="flint-muted">{{ settings.description }}</p>
-    <p v-if="message" class="flint-alert" role="alert">{{ message }}</p>
-    <form class="flint-panel flint-form" @submit.prevent="save">
+    <form ref="form" class="flint-panel flint-form" @submit.prevent="editor.save">
+      <p v-if="state.message" class="flint-alert" tabindex="-1" role="alert">{{ t(state.message) }}</p>
       <FieldRenderer
         v-for="field in settings.fields"
         :key="field.key"
         :field="fieldWithPlaceholder(field)"
-        :model-value="values[field.key] as EditorValue"
+        :model-value="state.values[field.key] as EditorValue"
         :choices="settings.choices?.[field.key]"
-        :record="values"
-        :error="errors[field.key]"
-        :disabled="busy || !settings.saveUrl"
-        @update:model-value="updateValue(field.key, $event)"
+        :record="state.values"
+        :error="state.errors[field.key]"
+        :disabled="state.disabled"
+        @update:model-value="editor.change(field.key, $event)"
       />
       <div v-if="settings.saveUrl" class="flint-actions">
-        <button class="flint-button" type="submit" :disabled="busy">{{ t('Save') }}</button>
+        <button class="flint-button" type="submit" :disabled="state.disabled">{{ t('Save') }}</button>
       </div>
     </form>
   </Shell>

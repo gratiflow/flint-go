@@ -77,7 +77,13 @@ export function hasConfirmationOverride() {
 }
 
 export function confirmAction(request: ConfirmationRequest): Promise<boolean> {
-  return (active ?? ensureStandaloneFeedback())?.confirm(request) ?? Promise.resolve(false)
+  return (active ?? ensureStandaloneFeedback())?.confirm(request).then(result => result === true) ?? Promise.resolve(false)
+}
+
+// Binary providers may approve the labelled discard action only. A draft
+// save is a separate, explicit choice in the built-in dialog.
+export function confirmDraftAction(request: ConfirmationRequest, saveLabel?: string, signal?: AbortSignal) {
+  return (active ?? ensureStandaloneFeedback())?.confirm(request, saveLabel, signal) ?? Promise.resolve(false)
 }
 
 export function notify(notification: Notification): void {
@@ -174,8 +180,8 @@ function install(router: FeedbackRouter, translate: (message: string) => string,
     within: view.within,
     dismissOperation,
     customConfirmation: options.confirm !== undefined,
-    confirm(request: ConfirmationRequest): Promise<boolean> {
-      if (!ask || pending) return Promise.resolve(false)
+    confirm(request: ConfirmationRequest, saveLabel?: string, owner?: AbortSignal): Promise<boolean | 'save'> {
+      if (!ask || pending || owner?.aborted) return Promise.resolve(false)
       const source = window.location.href
       const trigger = request.trigger ?? document.activeElement
       const controller = new AbortController()
@@ -183,15 +189,23 @@ function install(router: FeedbackRouter, translate: (message: string) => string,
       pending = controller
 
       return new Promise(resolve => {
-        function finish(confirmed: boolean) {
+        function finish(confirmed: boolean | 'save') {
+          owner?.removeEventListener('abort', abort)
           signal.removeEventListener('abort', cancel)
           if (pending === controller) pending = undefined
-          resolve(confirmed === true && !signal.aborted && source === window.location.href && !!trigger?.isConnected)
+          // A draft guard validates the source after a concurrent Back or
+          // Forward has restored the rendered entry.
+          if (signal.aborted || (!owner && source !== window.location.href) || !trigger?.isConnected) return resolve(false)
+          resolve(confirmed === 'save' && saveLabel && ask === view.confirm ? 'save' : confirmed === true)
         }
+        function abort() { controller.abort() }
         function cancel() { finish(false) }
+        owner?.addEventListener('abort', abort, { once: true })
         signal.addEventListener('abort', cancel, { once: true })
         // Defer the invocation so provider exceptions use the same fail-closed path.
-        Promise.resolve().then(() => !signal.aborted && ask(request, signal)).then(finish, cancel)
+        Promise.resolve().then(() => !signal.aborted && (ask === view.confirm
+          ? view.confirm(request, signal, saveLabel)
+          : ask(request, signal))).then(finish, cancel)
       })
     },
     notify(notification: Notification) {

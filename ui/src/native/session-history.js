@@ -36,6 +36,12 @@
   const history = window.history;
   const positionKey = 'flintHistoryPosition';
   let position = 0;
+  let address = window.location.href;
+  function addressChanged() {
+    if (pending) pending.changed = true;
+    // Inertia does not emit navigate when replacing a history entry.
+    window.dispatchEvent(new CustomEvent('flint:history-change'));
+  }
   if (!navigation && history && (!script || script.hasAttribute('data-flint-history-app'))) {
     // Compatibility for browsers without the Navigation API. Add a position
     // only to Inertia's state; host and non-Inertia state are left untouched.
@@ -44,7 +50,10 @@
       history[method] = (state, title, url) => {
         const next = position + step;
         const data = state && Object.hasOwn(state, 'page') ? { ...state, [positionKey]: next } : state;
+        const previous = window.location.href;
         write(data, title, url);
+        if (previous !== window.location.href) addressChanged();
+        address = window.location.href;
         position = next;
       };
     }
@@ -55,7 +64,12 @@
   navigation?.addEventListener('navigate', event => {
     if (event.navigationType === 'traverse' && event.destination.sameDocument) {
       from = navigation.currentEntry?.key;
+      address = navigation.currentEntry?.url ?? window.location.href;
     }
+  });
+  navigation?.addEventListener('currententrychange', event => {
+    if ((event.navigationType === 'push' || event.navigationType === 'replace') &&
+        event.from?.url !== window.location.href) addressChanged();
   });
 
   function currentEntry(event) {
@@ -76,10 +90,32 @@
     window.location.reload();
   }
 
+  function finish(attempt, accepted) {
+    pending = undefined;
+    attempt.restored?.();
+    for (const guard of attempt.guards) guard.finish?.(accepted);
+  }
+
+  function current(attempt, expected) {
+    try {
+      return !attempt.changed && (!expected || window.location.href === expected) &&
+        attempt.guards.every(guard => !guard.current || guard.current(expected));
+    } catch {
+      return false;
+    }
+  }
+
   function move(attempt, target) {
     if (navigation) {
       // An absolute key cannot overshoot if another traverse was queued.
-      void navigation.traverseTo(target).finished.catch(() => {});
+      void navigation.traverseTo(target).finished.catch(() => {
+        if (pending !== attempt || position === target) return;
+        if (attempt.retries++ < 2) handlePending(attempt, position);
+        else {
+          finish(attempt, false);
+          if (position !== attempt.source) revalidate();
+        }
+      });
       return;
     }
     if (attempt.correcting) return;
@@ -93,12 +129,13 @@
       attempt.correcting = undefined;
       if (attempt.retries++ < 2) handlePending(attempt, position);
       else {
-        pending = undefined;
-        if (attempt.proceed) {
+        const accepted = attempt.proceed && current(attempt);
+        finish(attempt, !!accepted);
+        if (accepted) {
           // Even a fragment-only target must reach the server.
           history.replaceState(history.state, '', attempt.url);
         }
-        revalidate();
+        if (accepted || position !== attempt.source) revalidate();
       }
     }, 150);
   }
@@ -108,31 +145,59 @@
       attempt.correcting = undefined;
     }
     if (attempt.proceed && entry === attempt.destination) {
-      pending = undefined;
-      revalidate();
-      return;
+      // Another edit or a programmatic navigation can happen after approval
+      // but before the browser actually performs the requested traversal.
+      if (current(attempt, attempt.url)) {
+        finish(attempt, true);
+        if (binding) revalidate();
+        return true;
+      }
+      attempt.proceed = false;
     }
     if (entry !== attempt.source) {
       // Restore the rendered page's address before showing (or keeping) its
       // warning. Repeated Back/Forward must not open a second dialog.
+      if (!attempt.restored) {
+        attempt.restoring = new Promise(resolve => { attempt.restored = resolve; });
+      }
+      for (const guard of attempt.guards) guard.restoring?.(attempt.restoring);
       move(attempt, attempt.source);
       return;
     }
+    attempt.restored?.();
+    attempt.restored = undefined;
+    attempt.restoring = undefined;
     if (attempt.proceed !== undefined) {
       if (attempt.proceed) move(attempt, attempt.destination);
-      else pending = undefined;
+      else finish(attempt, false);
       return;
     }
     if (attempt.prompted) return;
     attempt.prompted = true;
-    void attempt.confirm().then(accepted => {
+    void confirmTraversal(attempt).then(accepted => {
       if (pending !== attempt) return;
       attempt.proceed = accepted;
       if (position === attempt.source) handlePending(attempt, position);
     });
   }
 
+  async function confirmTraversal(attempt) {
+    try {
+      for (const guard of attempt.guards) {
+        if (pending !== attempt || await guard.confirm() !== true) return false;
+      }
+      // Another listener may have taken time to decide. Earlier approvals
+      // must still belong to the same mounted drafts.
+      if (attempt.restoring) await attempt.restoring;
+      return current(attempt);
+    } catch {
+      return false;
+    }
+  }
+
   window.addEventListener('popstate', event => {
+    const sourceURL = address;
+    address = window.location.href;
     const path = window.location.pathname;
     if (path !== scope.slice(0, -1) && !path.startsWith(scope)) return;
     if (binding) event.stopImmediatePropagation();
@@ -142,33 +207,29 @@
     if (destination !== undefined) {
       position = destination;
       if (pending) {
-        if (!binding) {
-          if (pending.proceed && destination === pending.destination) {
-            pending = undefined;
-            return; // Let Inertia handle the accepted host traversal.
-          }
-          event.stopImmediatePropagation();
-        }
-        handlePending(pending, destination);
+        const accepted = handlePending(pending, destination);
+        if (!binding && !accepted) event.stopImmediatePropagation();
         return;
       }
       if (source !== undefined && source !== destination) {
-        let confirm;
+        const guards = [];
         window.dispatchEvent(new CustomEvent('flint:history-revalidate', {
           detail: {
+            source: sourceURL,
             destination: binding ? undefined : window.location.href,
-            defer: callback => { confirm = callback; },
+            url: window.location.href,
+            defer: (confirm, finish, restoring, current) => guards.push({ confirm, finish, restoring, current }),
           },
         }));
-        if (confirm) {
+        if (guards.length) {
           if (!binding) event.stopImmediatePropagation();
-          pending = { source, destination, confirm, url: window.location.href, retries: 0 };
+          pending = { source, destination, guards, url: window.location.href, retries: 0 };
           handlePending(pending, destination);
           return;
         }
       }
     }
-    pending = undefined;
+    if (pending) finish(pending, false);
     if (binding) revalidate();
   }, true);
   if (!binding) return;

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, nextTick, onMounted, onScopeDispose, shallowRef, toRaw, watch } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, provide, shallowRef, toRaw, watch } from 'vue'
 
 import type { FieldChoice, FormProps } from '../shared/contracts.ts'
 import type { NestedEditor } from '../shared/editor.ts'
 import { useRelations } from './relations.ts'
+import { formDraftGroup } from './composables.ts'
 import { relationLabel } from '../shared/relations.ts'
 import RelationPanel from './RelationPanel.vue'
 import { createEditor, editorHasChanges, editorMessage, editorUploadsReady, focusInvalidEditorField, formBreadcrumbs } from '../shared/editor.ts'
@@ -37,7 +38,8 @@ import '../shared/presentation.css'
 const props = defineProps<FormProps & { nested?: NestedEditor }>()
 const prefix = props.nested ? 'related-' : ''
 const { manages, refresh } = useRelations(props.nested ? undefined : props.relationsUrl)
-const editor = createEditor(props, location => router.visit(location), router, props.nested)
+const editor = createEditor(props, location => router.visit(location), router, props.nested, () => !!form.value?.reportValidity())
+provide(formDraftGroup, editor.draftGroup)
 const extraChoices = shallowRef<Record<string, FieldChoice[]>>({})
 const state = shallowRef(editor.getState())
 
@@ -162,7 +164,7 @@ function apply(event: MouseEvent) {
                   class="flint-icon-button flint-editor-expand" :aria-label="expandLabel" :title="expandLabel"
                   @click="expanded = !expanded"><Icon :name="expanded ? 'collapse' : 'expand'" /></button>
           <button v-if="background || nested" type="button" class="flint-icon-button" :aria-label="t('Close')"
-            :disabled="!!state.section?.pending || state.busy && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
+            :disabled="!!state.section?.pending || state.busy && !state.committed && state.code !== 'unconfirmed_mutation'" @click="editor.dismiss()"><Icon name="close" /></button>
         </header>
         <ShellSlots v-if="!nested" :entries="props.slots?.['resource.form.before']" :props="{ ...props, resource, record, mode }" />
         <div :class="hasAside ? 'flint-form-shell' : 'flint-form-content'">
@@ -225,7 +227,7 @@ function apply(event: MouseEvent) {
                                @pivot-change="(itemId, pivotKey, val) => editor.setPivot(field.key, itemId, pivotKey, val)"
                                @quick-created="created => addQuickChoice(field.key, created)"
                                :gallery="galleries?.[field.key]"
-                               @gallery-saved="router.reload({ only: ['record', 'galleries'] })" :images="richTextImages?.[field.key]"
+                               @gallery-saved="!nested && router.reload({ only: ['record', 'galleries'] })" :images="richTextImages?.[field.key]"
                                :video-choices-url="richTextVideoChoices?.[field.key]" :media-upload="richTextUploads?.[field.key]"
                                :model-value="state.values[field.key]"
                                :read-only-file="mode === 'edit' && !field.update"

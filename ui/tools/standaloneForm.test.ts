@@ -292,3 +292,24 @@ test('field overrides require own keys and preserve locked controls and selectio
   context(2).change({ theme: 'dark' })
   assert.deepEqual(events, [['team', ['a']], ['settings', { theme: 'dark' }]])
 })
+
+test('save on leave checks text limits and never starts the automatic parent visit or replays the write', async () => {
+  let writes = 0
+  const editor = createStandaloneForm({
+    ...post, fields: [{ key: 'title', label: 'Title', kind: 'text', maxLength: 3 }],
+  }, async () => {
+    writes++
+    return { response: new Response(null, { status: 204 }) }
+  })
+  editor.change('title', '🌊🌊🌊🌊')
+  assert.equal(editor.getState().canSave, false)
+  assert.equal(await editor.saveForLeave(), false)
+  assert.equal(writes, 0)
+  editor.change('title', '🌊🌊🌊')
+  assert.equal(await editor.saveForLeave(), true)
+  assert.equal(editor.getState().returnAfterSave, false)
+  assert.equal(editor.getState().dirty, false)
+  assert.equal(editor.getState().saved, true)
+  await editor.submit()
+  assert.equal(writes, 1)
+})

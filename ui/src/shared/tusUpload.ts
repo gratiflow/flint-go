@@ -1,3 +1,4 @@
+import { fetchCommand } from './panelFetch.ts'
 import { defaultOptions, Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
@@ -71,18 +72,12 @@ export async function waitForTusReceipt(
 }
 
 async function post(url: string, signal: AbortSignal, body?: unknown, fingerprint?: string) {
-  const csrf = csrfOperation(url)
   const headers: Record<string, string> = { Accept: 'application/json', 'Tus-Resumable': '1.0.0' }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (fingerprint) headers['X-Flint-Upload-Fingerprint'] = fingerprint
-  const send = (credentials: Record<string, string>) => fetch(url, {
-    method: 'POST', headers: { ...headers, ...credentials }, body: body === undefined ? undefined : JSON.stringify(body),
-    signal, redirect: 'error', credentials: 'same-origin',
+  return fetchCommand(url, {
+    method: 'POST', retryOnCsrf: true, headers, body: body === undefined ? undefined : JSON.stringify(body), signal,
   })
-  let response = await send(csrf.headers)
-  const refreshed = csrf.recover(response.status, name => response.headers.get(name), () => !signal.aborted)
-  if (refreshed) response = await send(refreshed)
-  return response
 }
 
 function receiptID(value: unknown) {
@@ -237,7 +232,7 @@ export async function uploadTusWithStatus(
   const receipt = receiptID(data.file?.id)
   const wake = receiptWake(wait)
   const live = config.live
-  const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
+  const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify,
     updates => show({ name: file.name, step: 'finalizing', percent: 100, updates })) : undefined
   try {
     const status = await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
@@ -264,7 +259,7 @@ export async function watchMediaProcessing(
   const wake = receiptWake(wait)
   let updates: UploadUpdates | undefined
   let pending = false
-  const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify, csrfOperation,
+  const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify,
     state => {
       updates = state
       if (pending) show({ state: 'pending', updates })

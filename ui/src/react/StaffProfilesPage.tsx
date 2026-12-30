@@ -1,12 +1,14 @@
 import { router } from '@inertiajs/react'
 import { TableScroll } from './TableScroll.tsx'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 
 import { localized } from '../shared/locale.ts'
 import { formatProfileValue } from '../shared/profileForm.ts'
 import {
   createStaffProfileEditor,
   requestStaffClose,
+  staffEditorIdentity,
+  syncStaffAccess,
   type StaffProfilesPageProps,
 } from '../shared/staffProfiles.ts'
 import '../shared/staffProfiles.css'
@@ -28,18 +30,27 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
     setSearchInput(props.search ?? '')
   }, [props.search])
 
+  const identity = staffEditorIdentity(props)
   const editor = useMemo(
     () => createStaffProfileEditor(props.listUrl, {
       fields: props.fields,
       onSaved: () => router.reload({ only: ['staff'] }),
       onAccessChanged: () => router.reload({ only: ['staff'] }),
     }),
-    [props.listUrl, props.fields],
+    [identity],
   )
+  const previous = useRef(props.staff)
+  useLayoutEffect(() => {
+    syncStaffAccess(editor, previous.current, props.staff)
+    previous.current = props.staff
+  }, [editor, props.staff])
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
-  useDraftGuard(state.open && (state.hasChanges || state.write.busy))
-  const close = () => { void requestStaffClose(editor) }
-  useEffect(() => () => editor.dispose(), [editor])
+  const guard = useDraftGuard(state.open && (state.hasChanges || state.write.busy), {
+    get save() { return editor.getState().canSave ? editor.saveForLeave : undefined },
+    revision: () => editor.getState(),
+  })
+  const close = () => { void requestStaffClose(editor, guard.requestLeave, () => router.reload({ only: ['staff'] })) }
+  useLayoutEffect(() => () => editor.dispose(), [editor])
 
   useEffect(() => {
     if (state.write.validation > 0) {
@@ -178,7 +189,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
             <Button
               variant="primary"
               loading={state.write.phase === 'saving'}
-              disabled={!state.hasChanges || state.write.busy || state.write.phase === 'unknown' || !!state.write.conflict}
+              disabled={!state.canSave}
               data-staff-save=""
               onClick={() => void editor.save()}
             >
@@ -205,7 +216,7 @@ export function StaffProfilesPage(props: StaffProfilesPageProps) {
           {state.write.phase === 'error' && state.write.message && (
             <Alert tone="error">{t(state.write.message)}</Alert>
           )}
-          {state.write.conflict && (
+          {state.write.phase === 'conflict' && !state.loading && (
             <Alert
               tone="warning"
               title={t('This staff profile changed since you opened it.')}

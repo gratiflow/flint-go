@@ -2,9 +2,11 @@ package flint_test
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,8 +91,11 @@ func TestNamedPanelTargets(t *testing.T) {
 				AssertProp("form.url", p.URL("/notes/3")).AssertProp("form.method", "PATCH").
 				AssertProp("form.back.url", back).AssertProp("breadcrumbs.1.url", back).
 				AssertProp("navigation.1.url", p.URL("/notes")).AssertProp("activeUrl", p.URL("/notes"))
-			app.WithHeader("X-Child-Only", "1").Get(target).AssertOK().AssertInertia(flint.FormPage).
+			child := app.WithHeader("X-Child-Only", "1").Get(target).AssertOK().AssertInertia(flint.FormPage).
 				AssertProp("form.back.url", p.URL("/"))
+			if !strings.Contains(html.UnescapeString(child.Body), `["panel","PATCH","`+p.URL("/notes/{id}")+`"`) {
+				t.Fatal("the independently authorized editor cannot reach its save route")
+			}
 		})
 	}
 }

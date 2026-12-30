@@ -668,6 +668,7 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 		return nil
 	}
 	p.registerBrandRoutes(registrar, handler, prefix)
+	p.registerFetchBoundary(registrar)
 	p.mountPanelRoutes(registrar, handler)
 
 	return nil

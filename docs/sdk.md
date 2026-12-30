@@ -162,6 +162,52 @@ In React and Vue, custom `notify` providers can key queued notices by
 to remove the matching notice when a result arrives, My operations displays
 the job, or Flint clears notices. Ignore IDs that have already timed out.
 
+## panelFetch
+
+Import `panelFetch` from `@gratiflow/flint-react` or `@gratiflow/flint-vue`.
+Use a URL supplied by the server, including its mount and query string.
+The current panel document must enable the operation. [Connect application
+routes](routing.md#connect-application-routes-to-panelfetch) in Laravel Go.
+
+```ts
+async function download(url: string, signal: AbortSignal) {
+  const response = await panelFetch(url, { signal, cache: 'no-store' })
+  if (!response.ok) throw new Error(await response.text())
+  if (response.status === 204) return
+  const name = response.headers.get('Content-Disposition')
+  return { name, file: await response.blob() }
+}
+```
+
+`PanelFetchOptions` accepts `method`, `headers`, `body`, `cache`, `signal` and
+`retryOnCsrf`. Supply a Fetch body such as a Blob, FormData, URLSearchParams,
+byte array or a stream supported by the browser. Let the browser set the
+multipart boundary. For JSON, stringify the body and set its content type.
+The SDK sets credentials and CSRF headers and refuses redirects.
+
+HTTP errors return a readable `Response`. Check the status before consuming
+the body once. For incremental results, read `response.body?.getReader()`
+and cancel the reader when done. An invalid target, abort or network failure
+rejects the promise. A lost response leaves the write outcome unknown.
+
+The default sends once. A marked 419 confirming rejection before dispatch in
+the same panel session refreshes the token for the next call. Opt into
+`retryOnCsrf: true` to repeat once with a reusable body. A one-shot stream,
+an abort, a changed page or session, an ordinary 419 and an application
+response cannot trigger this retry. A confirmed change of the independent
+session can take the operator to sign-in. Never infer that a command can be
+repeated after losing its response.
+
+Existing `panelRequest` and `usePanelRequest` calls retain JSON parsing and
+their single confirmed CSRF retry. For compatibility, these helpers can
+still receive an HTTP response for an unlisted URL inside the panel mount.
+With independent login, unlisted URLs receive no cookies or panel tokens.
+Conflicting route rules still block the request. Use `panelFetch` for new
+application endpoints and [connect them explicitly](routing.md#connect-application-routes-to-panelfetch).
+Collection commands still require the
+[explicit retry rules](actions-and-data.md). Rebuild both server and custom
+client together when adopting these additions to RC.4.
+
 ## Check compatibility
 
 Run `go run . flint:doctor --json` in the host once it starts. Check the

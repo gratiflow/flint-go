@@ -771,6 +771,12 @@ WithQueueMonitor customizes monitor.Queues targets and external sources inside F
 
 WithSQLInspector enables the built-in SQL Inspector with flint.inspector.view and flint.inspector.debug permissions.
 
+### WithSiteSession
+
+`func WithSiteSession() FetchRouteOption` · [Source](../../panel_fetch.go#L24)
+
+WithSiteSession allows the browser to use the site's session on this route even when Flint has an independent login. The site may have a different user.
+
 ### WithTwoFactor
 
 `func WithTwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) PresetOption` · [Source](../../twofactor.go#L49)
@@ -1283,6 +1289,12 @@ Failure describes the server error offered to Config.DiagnoseError. Operation us
 
 FeatureScope resolves the active scope for non-global go.laravel.com/feature flags. Construct one with &#91;FeatureScopeFor&#93;. Global flags work automatically without configuring FeatureScope.
 
+### FetchRouteOption
+
+`type FetchRouteOption struct` · [Source](../../panel_fetch.go#L20)
+
+FetchRouteOption configures access from panelFetch to an application route.
+
 ### Field
 
 `type Field struct` · [Source](../../flint.go#L156)
@@ -1542,15 +1554,15 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L259) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L260) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L261) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L262) | `map[string]string` |
-| [`Icon`](../../internal/panelweb/module.go#L263) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L264) | `string` |
-| [`Link`](../../internal/panelweb/module.go#L265) | `ResourceListLink` |
-| [`Authorize`](../../internal/panelweb/module.go#L266) | `func(*web.Request) error` |
-| [`Count`](../../internal/panelweb/module.go#L267) | `func(*web.Request) (int, error)` |
+| [`Tooltip`](../../internal/panelweb/module.go#L260) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L261) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L262) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L263) | `map[string]string` |
+| [`Icon`](../../internal/panelweb/module.go#L264) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L265) | `string` |
+| [`Link`](../../internal/panelweb/module.go#L266) | `ResourceListLink` |
+| [`Authorize`](../../internal/panelweb/module.go#L267) | `func(*web.Request) error` |
+| [`Count`](../../internal/panelweb/module.go#L268) | `func(*web.Request) (int, error)` |
 
 ### IconSpec
 
@@ -1680,18 +1692,18 @@ Navigation declares an authorized destination or breadcrumb.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L225) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L226) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L227) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L228) | `map[string]string` |
-| [`Path`](../../internal/panelweb/module.go#L229) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L230) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L231) | `int` |
-| [`Hidden`](../../internal/panelweb/module.go#L232) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L234) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
-| [`Group`](../../internal/panelweb/module.go#L236) | `bool` Group makes this destination a non-link heading for its visible children. |
-| [`Feature`](../../internal/panelweb/module.go#L238) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
-| [`Authorize`](../../internal/panelweb/module.go#L239) | `func(*web.Request) error` |
+| [`Tooltip`](../../internal/panelweb/module.go#L226) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L227) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L228) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L229) | `map[string]string` |
+| [`Path`](../../internal/panelweb/module.go#L230) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L231) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L232) | `int` |
+| [`Hidden`](../../internal/panelweb/module.go#L233) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L235) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
+| [`Group`](../../internal/panelweb/module.go#L237) | `bool` Group makes this destination a non-link heading for its visible children. |
+| [`Feature`](../../internal/panelweb/module.go#L239) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
+| [`Authorize`](../../internal/panelweb/module.go#L240) | `func(*web.Request) error` |
 
 ### NavigationBadge
 
@@ -1701,12 +1713,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L506) | `string` |
-| [`Icon`](../../internal/panelweb/module.go#L507) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L508) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L509) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L510) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L511) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L508) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L509) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L510) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L511) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L512) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L513) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -1722,14 +1734,14 @@ NavigationItem is the public projection of an authorized destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L244) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L245) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L246) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L247) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L248) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L249) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L250) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L251) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L245) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L246) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L247) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L248) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L249) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L250) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L251) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L252) | `string` |
 
 ### NavigationPatch
 
@@ -1787,6 +1799,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Appearance`](../../operations.go#L167) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
 | [`Auth`](../../independent_auth.go#L223) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
+| [`FetchRoutes`](../../panel_fetch.go#L29) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
@@ -1830,19 +1843,19 @@ PanelState contains authorized request-local context and page properties.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Locale`](../../internal/panelweb/module.go#L287) | `string` |
-| [`LocaleRevision`](../../internal/panelweb/module.go#L288) | `string` |
-| [`Navigation`](../../internal/panelweb/module.go#L289) | `[]NavigationItem` |
-| [`Breadcrumbs`](../../internal/panelweb/module.go#L290) | `[]NavigationItem` |
-| [`Destination`](../../internal/panelweb/module.go#L291) | `string` |
-| [`ActiveURL`](../../internal/panelweb/module.go#L292) | `string` |
-| [`Props`](../../internal/panelweb/module.go#L293) | `inertia.Props` |
-| [`SlotProps`](../../internal/panelweb/module.go#L294) | `map[string]any` |
-| [`ViewData`](../../internal/panelweb/module.go#L295) | `map[string]any` |
+| [`Locale`](../../internal/panelweb/module.go#L288) | `string` |
+| [`LocaleRevision`](../../internal/panelweb/module.go#L289) | `string` |
+| [`Navigation`](../../internal/panelweb/module.go#L290) | `[]NavigationItem` |
+| [`Breadcrumbs`](../../internal/panelweb/module.go#L291) | `[]NavigationItem` |
+| [`Destination`](../../internal/panelweb/module.go#L292) | `string` |
+| [`ActiveURL`](../../internal/panelweb/module.go#L293) | `string` |
+| [`Props`](../../internal/panelweb/module.go#L294) | `inertia.Props` |
+| [`SlotProps`](../../internal/panelweb/module.go#L295) | `map[string]any` |
+| [`ViewData`](../../internal/panelweb/module.go#L296) | `map[string]any` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`HasModule`](../../internal/panelweb/module.go#L300) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
+| [`HasModule`](../../internal/panelweb/module.go#L301) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
 
 ### Presentation
 
@@ -2267,18 +2280,18 @@ Route declares a method and path relative to the panel.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`API`](../../internal/panelweb/route.go#L82) | `API() Route` API serves a handler response without assembling an Inertia document, navigation or shared props. Admission, authorization and CSRF still apply. |
-| [`Can`](../../internal/panelweb/route.go#L27) | `Can(permission string) Route` Can requires an Access permission on direct requests and in navigation. Multiple requirements are cumulative. |
-| [`Child`](../../internal/panelweb/route.go#L106) | `Child(parent string, id string, title string) Route` Child adds a hidden destination under parent with its own access policy. |
-| [`Icon`](../../internal/panelweb/route.go#L162) | `Icon(icon string) Route` Icon sets the sidebar icon for a visible menu entry. |
-| [`KeepQuery`](../../internal/panelweb/route.go#L113) | `KeepQuery(keys ...string) Route` KeepQuery carries the named list parameters to direct child links built with flint.To and back to this authorized destination. Use only public selection keys. The application still validates the incoming values. |
-| [`Menu`](../../internal/panelweb/route.go#L101) | `Menu(id string, title string) Route` Menu adds the GET route to the sidebar and breadcrumb hierarchy. |
-| [`Name`](../../internal/panelweb/route.go#L14) | `Name(name string) Route` Name registers the route with Laravel for urls.Route and web.RedirectRoute. Names are application-wide. Flint reserves the "flint." prefix. |
-| [`Policy`](../../internal/panelweb/route.go#L56) | `Policy(check func(*web.Request) error) Route` Policy requires a host check for the route and its navigation. Each check must allow the request. Return resource.ErrForbidden to deny access. |
-| [`Renders`](../../internal/panelweb/route.go#L85) | `Renders(component string) Route` Renders declares the Inertia component required by this handler. |
-| [`Under`](../../internal/panelweb/route.go#L151) | `Under(parent string) Route` Under places a menu entry under an existing group or destination. A parent controls placement only. |
-| [`WithMiddleware`](../../internal/panelweb/route.go#L75) | `WithMiddleware(guards ...web.Middleware) Route` WithMiddleware appends Laravel middleware after the module's middleware. |
-| [`WithNavigation`](../../internal/panelweb/route.go#L95) | `WithNavigation(item Navigation) Route` WithNavigation describes a GET page and its navigation in one declaration. The route supplies the path and access policy. Parent defaults to home. |
+| [`API`](../../internal/panelweb/route.go#L105) | `API() Route` API serves a handler response without assembling an Inertia document, navigation or shared props. Admission, authorization and CSRF still apply. |
+| [`Can`](../../internal/panelweb/route.go#L28) | `Can(permission string) Route` Can requires an Access permission on direct requests and in navigation. Multiple requirements are cumulative. |
+| [`Child`](../../internal/panelweb/route.go#L129) | `Child(parent string, id string, title string) Route` Child adds a hidden destination under parent with its own access policy. |
+| [`Icon`](../../internal/panelweb/route.go#L185) | `Icon(icon string) Route` Icon sets the sidebar icon for a visible menu entry. |
+| [`KeepQuery`](../../internal/panelweb/route.go#L136) | `KeepQuery(keys ...string) Route` KeepQuery carries the named list parameters to direct child links built with flint.To and back to this authorized destination. Use only public selection keys. The application still validates the incoming values. |
+| [`Menu`](../../internal/panelweb/route.go#L124) | `Menu(id string, title string) Route` Menu adds the GET route to the sidebar and breadcrumb hierarchy. |
+| [`Name`](../../internal/panelweb/route.go#L15) | `Name(name string) Route` Name registers the route with Laravel for urls.Route and web.RedirectRoute. Names are application-wide. Flint reserves the "flint." prefix. |
+| [`Policy`](../../internal/panelweb/route.go#L79) | `Policy(check func(*web.Request) error) Route` Policy requires a host check for the route and its navigation. Each check must allow the request. Return resource.ErrForbidden to deny access. |
+| [`Renders`](../../internal/panelweb/route.go#L108) | `Renders(component string) Route` Renders declares the Inertia component required by this handler. |
+| [`Under`](../../internal/panelweb/route.go#L174) | `Under(parent string) Route` Under places a menu entry under an existing group or destination. A parent controls placement only. |
+| [`WithMiddleware`](../../internal/panelweb/route.go#L98) | `WithMiddleware(guards ...web.Middleware) Route` WithMiddleware appends Laravel middleware after the module's middleware. |
+| [`WithNavigation`](../../internal/panelweb/route.go#L118) | `WithNavigation(item Navigation) Route` WithNavigation describes a GET page and its navigation in one declaration. The route supplies the path and access policy. Parent defaults to home. |
 
 ### RouteTarget
 
@@ -2318,12 +2331,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L519) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L520) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L521) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L522) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L523) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L524) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L521) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L522) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L523) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L524) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L525) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L526) | `map[string]string` |
 
 ### SearchProvider
 
@@ -2400,17 +2413,17 @@ Setting contributes a component or local host link to Settings.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L331) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L332) | `SettingGroup` |
-| [`Title`](../../internal/panelweb/module.go#L333) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L334) | `map[string]string` |
-| [`Order`](../../internal/panelweb/module.go#L335) | `int` |
-| [`Component`](../../internal/panelweb/module.go#L336) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L337) | `string` |
-| [`PanelPath`](../../internal/panelweb/module.go#L340) | `string` PanelPath links to a route relative to this panel's configured base. Use either PanelPath or URL. |
-| [`SettingsPage`](../../internal/panelweb/module.go#L343) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
-| [`Authorize`](../../internal/panelweb/module.go#L344) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L345) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L332) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L333) | `SettingGroup` |
+| [`Title`](../../internal/panelweb/module.go#L334) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L335) | `map[string]string` |
+| [`Order`](../../internal/panelweb/module.go#L336) | `int` |
+| [`Component`](../../internal/panelweb/module.go#L337) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L338) | `string` |
+| [`PanelPath`](../../internal/panelweb/module.go#L341) | `string` PanelPath links to a route relative to this panel's configured base. Use either PanelPath or URL. |
+| [`SettingsPage`](../../internal/panelweb/module.go#L344) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
+| [`Authorize`](../../internal/panelweb/module.go#L345) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L346) | `bool` |
 
 ### SettingGroup
 
@@ -2426,13 +2439,13 @@ Slot installs a client component in a panel position.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L274) | `string` |
-| [`Position`](../../internal/panelweb/module.go#L275) | `string` |
-| [`Target`](../../internal/panelweb/module.go#L276) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L277) | `int` |
-| [`Permission`](../../internal/panelweb/module.go#L278) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L279) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L280) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L275) | `string` |
+| [`Position`](../../internal/panelweb/module.go#L276) | `string` |
+| [`Target`](../../internal/panelweb/module.go#L277) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L278) | `int` |
+| [`Permission`](../../internal/panelweb/module.go#L279) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L280) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L281) | `bool` |
 
 ### TwoFactorChallengeHandlers
 

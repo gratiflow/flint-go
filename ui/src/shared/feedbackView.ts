@@ -43,7 +43,7 @@ function closeButton(label: string) {
 
 type Translate = (message: string) => string
 
-function confirmActionView(request: ConfirmationRequest, signal: AbortSignal, t: Translate): Promise<boolean> {
+function confirmActionView(request: ConfirmationRequest, signal: AbortSignal, t: Translate, saveLabel?: string): Promise<boolean | 'save'> {
   const initiator = request.trigger ?? document.activeElement
   const dialog = element('dialog', 'flint-confirm')
   const symbol = element('span', 'flint-confirm-icon')
@@ -68,11 +68,17 @@ function confirmActionView(request: ConfirmationRequest, signal: AbortSignal, t:
   cancel.type = proceed.type = 'button'
   cancel.autofocus = true
   controls.append(cancel, proceed)
+  const save = saveLabel && element('button', 'flint-button', saveLabel)
+  if (save) {
+    save.type = 'button'
+    controls.append(save)
+    dialog.classList.add('flint-confirm-draft')
+  }
   dialog.append(controls)
 
   return new Promise(resolve => {
     let settled = false
-    function finish(confirmed: boolean) {
+    function finish(confirmed: boolean | 'save') {
       if (settled) return
       settled = true
       signal.removeEventListener('abort', abort)
@@ -86,6 +92,7 @@ function confirmActionView(request: ConfirmationRequest, signal: AbortSignal, t:
     cancel.addEventListener('click', abort)
     close.addEventListener('click', abort)
     proceed.addEventListener('click', () => finish(true))
+    if (save) save.addEventListener('click', () => finish('save'))
     dialog.addEventListener('cancel', event => {
       event.preventDefault()
       abort()
@@ -245,7 +252,7 @@ export function mountFeedbackView(t: Translate, showCards: boolean) {
     },
     notify,
     dismissOperation,
-    confirm: (request: ConfirmationRequest, signal: AbortSignal) => confirmActionView(request, signal, t),
+    confirm: (request: ConfirmationRequest, signal: AbortSignal, saveLabel?: string) => confirmActionView(request, signal, t, saveLabel),
     clear() {
       for (const { remove } of notices.values()) remove()
     },

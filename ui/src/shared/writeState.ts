@@ -2,6 +2,7 @@ import type { FailureDetails, Localized } from './contracts.ts'
 import { notifyServer, readNotification, type Notification } from './feedback.ts'
 import { feedbackMessage, type Language, type Parameters } from './locale.ts'
 import { rejectionNotice } from './request.ts'
+import { renderedPageHref } from './renderedPage.ts'
 
 export type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown'
 
@@ -29,14 +30,14 @@ export function subscribePendingWrites(fn: () => void): () => void {
 }
 
 export function hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>, writes = pending): boolean {
-  const href = typeof window === 'undefined' ? '' : window.location.href
+  const href = renderedPageHref()
   const targets = ids instanceof Set ? ids : new Set(ids)
   return writes.some(write => write.collectionUrl === collectionUrl && write.href === href &&
     (targets.size === 0 || write.ids.size === 0 || [...targets].some(id => write.ids.has(id))))
 }
 
 export function claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void {
-  const href = typeof window === 'undefined' ? '' : window.location.href
+  const href = renderedPageHref()
   const entry: PendingWrite = { href, collectionUrl, ids: new Set(ids) }
   publishPending([...pending, entry])
   let released = false
@@ -298,7 +299,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     controller = currentController
     const runEpoch = state.epoch + 1
     const submittedEdit = state.editEpoch
-    const href = typeof window === 'undefined' ? '' : window.location.href
+    const href = renderedPageHref()
 
     if (mode === 'saving' && options.collectionUrl) {
       release()
@@ -328,7 +329,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
       return
     }
     if (controller === currentController) controller = undefined
-    if (typeof window !== 'undefined' && window.location.href !== href) {
+    if (renderedPageHref() !== href) {
       if (mode === 'saving') release()
       setState({ phase: state.dirty ? 'dirty' : 'idle' })
       return

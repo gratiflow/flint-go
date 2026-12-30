@@ -27,13 +27,14 @@ test('delegated staff profiles: sections, typed fields, validation, CAS edit, an
   const extInput = page.locator('#staff-field-extension');
   await extInput.fill('1234567890');
   await page.keyboard.press('Escape');
-  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
-  await discard.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const discard = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await discard.getByRole('button', { name: 'Stay', exact: true }).click();
   await expect(extInput).toHaveValue('1234567890');
 
   // 422 validation error focuses invalid field.
   const badResp = page.waitForResponse(r => r.url().endsWith('/staff/emp-1') && r.request().method() === 'PATCH');
-  await page.locator('[data-staff-save]').click();
+  await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Save and leave' }).click();
   expect((await badResp).status()).toBe(422);
   await expect(extInput).toBeFocused();
 
@@ -70,4 +71,36 @@ test('delegated staff profiles: sections, typed fields, validation, CAS edit, an
     data: { expectedVersion: '2', values: { email: 'evil@example.test' } },
   });
   expect(reservedField.status()).toBe(403);
+
+  // A concurrent edit can also narrow field access. Save and leave must
+  // stop, remove the revoked field and keep only the permitted local edits.
+  const patches = [];
+  await page.route('**/panel/staff/emp-1', async route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    patches.push(route.request().postDataJSON());
+    if (patches.length > 1) return route.fulfill({ status: 403, json: { message: 'Access denied.' } });
+    await route.fulfill({ status: 409, json: {
+      code: 'record_changed',
+      current: { id: 'emp-1', name: 'Alice Chen', version: '3', values: { job_title: 'Lead', notes: 'Team B' } },
+      readable: ['job_title', 'notes'], editable: ['job_title', 'notes'], saveUrl: '/panel/staff/emp-1',
+    } });
+  });
+  await extInput.fill('505');
+  await page.locator('#staff-field-job_title').fill('Principal');
+  await page.keyboard.press('Escape');
+  await discard.getByRole('button', { name: 'Save and leave' }).click();
+  const keep = page.locator('[data-staff-conflict-keep]');
+  await expect(keep).toBeVisible();
+  await expect(extInput).toHaveCount(0);
+  await expect(page.locator('#staff-field-notes')).toHaveValue('Team B');
+  await expect(page.locator('[data-staff-save]')).toBeDisabled();
+  await keep.click();
+  await expect(page.locator('#staff-field-job_title')).toHaveValue('Principal');
+  expect(patches).toHaveLength(1);
+  await page.locator('[data-staff-save]').click();
+  await expect(page.locator('[data-staff-form]')).toHaveCount(0);
+  expect(patches).toEqual([
+    { expectedVersion: '2', values: { extension: '505', job_title: 'Principal' } },
+    { expectedVersion: '3', values: { job_title: 'Principal' } },
+  ]);
 });

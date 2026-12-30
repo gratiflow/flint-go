@@ -6,7 +6,8 @@ import { queueCommand } from './operations.ts'
 import { beginProgress, notify, readNotification } from './feedback.ts'
 import { gridScope } from './gridViews.ts'
 import { currentLocale, translate } from './locale.ts'
-import { rejectionNotice, requestJSON } from './request.ts'
+import { rejectionNotice } from './request.ts'
+import { fetchCommand } from './panelFetch.ts'
 
 // Keep selection in this list. The server context binds the principal,
 // exact scope and applied filters. Page position, size and sorting may change.
@@ -155,12 +156,17 @@ export function createListExport() {
     const { language } = currentLocale.getState()
     update({ busy: true })
     try {
-      const { response, data } = await requestJSON(props.exportUrl, 'POST', body, undefined, signal)
+      const response = await fetchCommand(props.exportUrl, {
+        method: 'POST', body, signal, retryOnCsrf: true,
+        headers: { Accept: 'application/json', 'X-Flint-Locale': language },
+      })
       if (signal.aborted) return
       if (!response.ok) {
+        const data = await response.json().catch(() => undefined)
+        if (signal.aborted) return
         const fallback = response.status === 409 ? translate(language, 'No records are available. Refresh your selection.')
           : rejectionNotice(response.status, response.headers)?.message
-        update({ error: true, message: readNotification(data.notification)?.message ?? fallback ?? translate(language, 'Could not download the file.') })
+        update({ error: true, message: readNotification(data?.notification)?.message ?? fallback ?? translate(language, 'Could not download the file.') })
         return
       }
       const type = format === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'

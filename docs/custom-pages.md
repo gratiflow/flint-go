@@ -184,6 +184,60 @@ immediately and preserves the last response. A cancelled call resolves to
 Use `reset()` to clear them too. In Vue, read these refs with `.value` in
 script. Cancelling a request cannot undo a write already accepted by the server.
 
+## Protect an editor with useDraftGuard
+
+Call `useDraftGuard(active)` for the standard discard prompt. To offer **Save
+and leave**, provide a callback that writes once, reports errors in the editor
+and returns `true` only after the server confirms the whole change. Mark the
+confirmed revision clean even if the destination later fails. Let Flint resume
+the original visit. Increase the revision on edits and record switches.
+
+React
+
+```ts
+import { useDraftGuard } from '@gratiflow/flint-react'
+
+export function useTitleDraft(dirty: boolean, version: number, save: () => Promise<boolean>) {
+  return useDraftGuard(dirty, { revision: () => version, save })
+}
+```
+
+Vue
+
+```ts
+import type { Ref } from 'vue'
+import { useDraftGuard } from '@gratiflow/flint-vue'
+
+export function useTitleDraft(dirty: Ref<boolean>, version: Ref<number>, save: () => Promise<boolean>) {
+  return useDraftGuard(dirty, { revision: () => version.value, save })
+}
+```
+
+Store the result as `guard`. Before closing a drawer, use
+`if (await guard.requestLeave()) closeDrawer()`. This checks the drawer
+alone. A dirty parent stays protected. For an application dialog, pass
+`beforeLeave: context => decide(context)`. It owns the decision for that
+editor, including any save. It receives `kind` (`visit`, `history`, `exit` or
+`local`) and, when available, `url` and `method`. Return a boolean or a
+promise of one. Only `true` proceeds. An exception keeps the editor open.
+
+Use `keep(url, method)` only when the editor actually survives the visit.
+A pending decision reserves the first destination. A later click or Back
+cannot queue a second save. A changed revision invalidates old consent.
+Closing a tab or reloading can only trigger the browser's own warning.
+The browser may suppress it. No asynchronous save runs during unload.
+
+See [multiple forms](resource-forms.md#saving-on-exit) and the runnable
+[React](../testdata/first-login/sdk/Desk.tsx) and [Vue](../testdata/first-login/sdk/Desk.vue)
+pages. Both pass the server's URL and HTTP method to [panelFetch](sdk.md#panelfetch)
+and work with a replacement handler without hard-coded CRUD paths.
+
+Run `make ui-build` and `make test-first-login` in a committed Flint checkout
+with Docker and Chromium. The check installs both SDK archives in a clean
+Laravel Go project, puts each component in `pages/` and copies the shared
+`desk.ts` alongside that directory with the matching SDK import for Vue or
+React. The host supplies the action URL and method on each response.
+
 ## Connect actions to the shell
 
 `Permission` and `Authorize` protect the page, its menu entry and every

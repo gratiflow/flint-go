@@ -14,7 +14,7 @@ const { state, setValue, preview, confirm } = useCommandEditor({ quantity: 25 },
 const requested = computed(() => Number(state.value.values.quantity))
 const input = ref<HTMLInputElement>()
 const error = computed(() => state.value.errors.quantity)
-useDraftGuard(() => state.value.dirty || state.value.busy)
+useDraftGuard(() => state.value.dirty || state.value.busy, { revision: () => state.value })
 watch(() => state.value.applied, applied => { if (applied) emit('apply', requested.value) })
 watch(error, invalid => { if (invalid) input.value?.focus() }, { flush: 'post' })
 async function cancel() {

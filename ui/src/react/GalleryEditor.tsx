@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { GalleryState } from '../shared/contracts.ts'
-import { createGalleryEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
+import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import '../shared/galleryEditor.css'
+import type { DraftScope } from '../shared/editorGuard.ts'
+import { FormDraftGroup, useDraftGuard } from './hooks.ts'
 import { Alert, Badge, Button } from './primitives.tsx'
 import { useLocale } from './locale.ts'
 
@@ -10,40 +12,52 @@ export interface GalleryEditorProps {
   id: string
   label: string
   gallery: GalleryState
+  disabled?: boolean
   options?: GalleryEditorOptions
   onSaved?: (gallery: GalleryState) => void
 }
 
-export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryEditorProps) {
+export function GalleryEditor({ id, label, gallery, disabled, options, onSaved }: GalleryEditorProps) {
   const { t } = useLocale()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const validationRef = useRef<HTMLSpanElement>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropActive, setDropActive] = useState(false)
 
+  const draftGroup = useContext(FormDraftGroup)
   const controller = useMemo(
-    () => createGalleryEditor(gallery, {
+    () => createGalleryDraftEditor(gallery, {
       ...options,
       onSaved: next => {
         options?.onSaved?.(next)
         onSaved?.(next)
       },
-    }),
-    [gallery.field, gallery.saveUrl],
+    }, draftGroup),
+    [gallery.field, gallery.saveUrl, draftGroup],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
+  const locked = disabled || state.write.busy
+  const guard: DraftScope = {
+    draftGroup,
+    get save() { return disabled ? undefined : controller.saveForLeave },
+    revision: controller.getState,
+  }
+  useDraftGuard(state.dirty || state.write.busy, guard)
 
   useEffect(() => {
     controller.syncProp(gallery)
   }, [controller, gallery])
 
   useEffect(() => () => controller.dispose(), [controller])
+  useEffect(() => {
+    if (state.write.validation) validationRef.current?.focus()
+  }, [state.write.validation])
 
   const activeCount = state.items.filter(item => !item.removed).length
-  const hasFailed = state.items.some(item => !item.removed && item.status === 'failed')
   const acceptAttr = state.upload?.mediaTypes?.join(',')
 
   return (
-    <div className="flint-gallery-editor" data-gallery-editor={state.field} aria-label={label}>
+    <fieldset className="flint-gallery-editor" disabled={locked} data-gallery-editor={state.field} aria-label={label}>
       <div className="flint-gallery-toolbar">
         <div className="flint-gallery-actions">
           <Badge tone="neutral">{t('Items: {count}', { count: activeCount })}</Badge>
@@ -57,7 +71,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
               </Button>
             )}
             <Button
-              disabled={!state.dirty || state.busyUploading || hasFailed || state.write.busy}
+              disabled={!canSaveGallery(state)}
               onClick={() => void controller.save()}
               data-gallery-save={state.field}
             >
@@ -67,7 +81,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
         )}
       </div>
 
-      {state.write.phase === 'conflict' && (
+      {(state.write.phase === 'conflict' || state.conflictCurrent) && (
         <Alert tone="warning" title={t('This gallery changed since you opened it.')}>
           <p>{t('Reload the latest gallery before saving again.')}</p>
           <Button variant="secondary" onClick={() => void controller.reload()}>{t('Reload gallery')}</Button>
@@ -75,7 +89,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
       )}
 
       {state.write.message && state.write.phase !== 'conflict' && (
-        <Alert tone="danger">{t(state.write.message)}</Alert>
+        <Alert tone="danger"><span ref={validationRef} tabIndex={-1}>{t(state.write.message)}</span></Alert>
       )}
 
       {state.canUpload && activeCount < state.maxItems && (
@@ -84,13 +98,13 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
           data-drag-over={dropActive ? 'true' : undefined}
           onDragOver={event => {
             event.preventDefault()
-            setDropActive(true)
+            if (!locked) setDropActive(true)
           }}
           onDragLeave={() => setDropActive(false)}
           onDrop={event => {
             event.preventDefault()
             setDropActive(false)
-            if (event.dataTransfer?.files?.length) {
+            if (!locked && event.dataTransfer?.files?.length) {
               controller.addFiles(event.dataTransfer.files)
             }
           }}
@@ -104,7 +118,7 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
             accept={acceptAttr}
             hidden
             onChange={event => {
-              if (event.currentTarget.files?.length) {
+              if (!locked && event.currentTarget.files?.length) {
                 controller.addFiles(event.currentTarget.files)
                 event.currentTarget.value = ''
               }
@@ -130,14 +144,14 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
                 data-status={item.status}
                 data-cover={isCover ? 'true' : undefined}
                 data-removed={item.removed ? 'true' : undefined}
-                draggable={state.canSave && !item.removed}
-                onDragStart={() => setDragIndex(index)}
+                draggable={!locked && state.canSave && !item.removed}
+                onDragStart={() => setDragIndex(locked ? null : index)}
                 onDragOver={event => {
-                  if (dragIndex !== null && state.canSave) event.preventDefault()
+                  if (!locked && dragIndex !== null && state.canSave) event.preventDefault()
                 }}
                 onDrop={event => {
                   event.preventDefault()
-                  if (dragIndex !== null) {
+                  if (!locked && dragIndex !== null) {
                     controller.moveItem(dragIndex, index)
                     setDragIndex(null)
                   }
@@ -222,6 +236,6 @@ export function GalleryEditor({ id, label, gallery, options, onSaved }: GalleryE
       )}
 
       <p className="flint-sr-only" role="status" aria-live="polite">{state.announcement}</p>
-    </div>
+    </fieldset>
   )
 }

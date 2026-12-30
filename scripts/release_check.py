@@ -379,6 +379,10 @@ def verify_files(report, directory, historical=False):
             baseline_sdks = before
         if row['name'] == 'test-upgrade-matrix':
             verify_upgrade_paths(result, report)
+        if report['mode'] == 'local' and row['name'] == 'test-first-login':
+            expected = {mode: list(CLIENTS) for mode in ('host', 'independent', 'root')}
+            require(isinstance(result, dict) and result.get('sdkConsumer') == expected,
+                    'Incomplete SDK consumer matrix')
         if report['mode'] == 'published':
             if row['name'] == 'test-first-login':
                 require(result.get('version') == report['tag'], 'Missing external installation by tag')

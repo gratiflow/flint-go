@@ -206,7 +206,7 @@ export function createServiceKeys(screen: ServiceKeysScreen, router: Pick<Router
     const { signal } = pending
     update({ busy: true, error: '' })
     try {
-      const { response, payload } = await sendJSON(screen.url, 'POST', body, {}, signal, true)
+      const { response, payload } = await sendJSON(screen.url, 'POST', body, {}, signal, 'panel')
       if (signal.aborted) return
       if (!response.ok) return update({ error: rejection(response), refresh: response.status === 409 })
       if (response.status !== 200 || response.redirected || !payload || typeof payload !== 'object' || Array.isArray(payload)) {

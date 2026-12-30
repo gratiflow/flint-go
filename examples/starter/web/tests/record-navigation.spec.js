@@ -845,11 +845,11 @@ test('shortcuts and an external badge refresh leave the form draft intact', asyn
     button.dataset.clicked = 'true';
   }));
   await page.getByRole('link', { name: 'Back to application' }).click();
-  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  const discard = page.getByRole('dialog', { name: 'Save changes before leaving?' });
   await expect(discard).toBeVisible();
   await page.keyboard.press('Control+s');
   await expect(save).not.toHaveAttribute('data-clicked', 'true');
-  await discard.getByRole('button', { name: 'Cancel' }).click();
+  await discard.getByRole('button', { name: 'Stay' }).click();
   await name.press('Control+s');
   await expect(save).toHaveAttribute('data-clicked', 'true');
 });

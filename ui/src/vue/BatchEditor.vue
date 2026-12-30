@@ -14,7 +14,6 @@ import {
   type BatchEditRowMeta,
 } from '../shared/batchEditor.ts'
 import '../shared/batchEditor.css'
-import { confirmAction } from '../shared/feedback.ts'
 import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
@@ -78,7 +77,10 @@ watch(() => state.value.write.validation, count => {
   if (count > 0) void nextTick(() => focusFirstInvalid(container.value))
 })
 
-useDraftGuard(() => state.value.hasDraft || state.value.write.busy)
+const guard = useDraftGuard(() => state.value.hasDraft || state.value.write.busy, {
+  revision: () => controller.getState(),
+  get message() { return t('Edited rows: {count}', { count: state.value.dirtyRowCount }) },
+})
 
 onScopeDispose(() => {
   unsub()
@@ -140,37 +142,14 @@ function handleCellKeydown(event: KeyboardEvent, rowId: string, colKey: string) 
   }
 }
 
-function handleDiscard() {
-  if (!state.value.hasDraft) return
-  void confirmAction({
-    title: t('Discard unsaved changes?'),
-    message: t('Edited rows: {count}', { count: state.value.dirtyRowCount }),
-    confirmLabel: t('Discard changes'),
-    cancelLabel: t('Cancel'),
-    danger: true,
-  }).then(confirmed => {
-    if (confirmed) controller.discardAll()
-  })
+async function handleDiscard() {
+  if (state.value.hasDraft && !state.value.write.busy && await guard.requestLeave()) controller.discardAll()
 }
 
-function handleClose() {
-  if (!props.onClose) return
-  if (!state.value.hasDraft) {
-    props.onClose()
-    return
-  }
-  void confirmAction({
-    title: t('Discard unsaved changes?'),
-    message: t('Edited rows: {count}', { count: state.value.dirtyRowCount }),
-    confirmLabel: t('Discard changes'),
-    cancelLabel: t('Cancel'),
-    danger: true,
-  }).then(confirmed => {
-    if (confirmed) {
-      controller.discardAll()
-      props.onClose?.()
-    }
-  })
+async function handleClose() {
+  if (!props.onClose || state.value.write.busy || !await guard.requestLeave()) return
+  controller.discardAll()
+  props.onClose()
 }
 
 const previewEntries = computed(() => {

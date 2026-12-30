@@ -1,38 +1,51 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 
 import type { GalleryState } from '../shared/contracts.ts'
-import { createGalleryEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
+import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import '../shared/galleryEditor.css'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
+import type { DraftScope } from '../shared/editorGuard.ts'
+import { formDraftGroup, useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
   id: string
   label: string
   gallery: GalleryState
+  disabled?: boolean
   options?: GalleryEditorOptions
 }>()
 
 const emit = defineEmits<{ saved: [gallery: GalleryState] }>()
 const { t } = useLocale()
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const validationRef = ref<HTMLSpanElement | null>(null)
 const dragIndex = ref<number | null>(null)
 const dropActive = ref(false)
 
-const controller = createGalleryEditor(props.gallery, {
+const draftGroup = inject(formDraftGroup, undefined)
+const controller = createGalleryDraftEditor(props.gallery, {
   ...props.options,
   onSaved: next => {
     props.options?.onSaved?.(next)
     emit('saved', next)
   },
-})
+}, draftGroup)
 const state = ref(controller.getState())
+const locked = computed(() => props.disabled || state.value.write.busy)
+const guard: DraftScope = {
+  draftGroup,
+  get save() { return props.disabled ? undefined : controller.saveForLeave },
+  revision: controller.getState,
+}
+useDraftGuard(() => state.value.dirty || state.value.write.busy, guard)
 const stopSub = controller.subscribe(() => {
   state.value = controller.getState()
 })
+watch(() => state.value.write.validation, () => validationRef.value?.focus(), { flush: 'post' })
 
 watch(() => props.gallery, next => {
   controller.syncProp(next)
@@ -44,20 +57,19 @@ onBeforeUnmount(() => {
 })
 
 const activeCount = computed(() => state.value.items.filter(item => !item.removed).length)
-const hasFailed = computed(() => state.value.items.some(item => !item.removed && item.status === 'failed'))
 const acceptAttr = computed(() => state.value.upload?.mediaTypes?.join(','))
 
 function onDropFiles(event: DragEvent) {
   event.preventDefault()
   dropActive.value = false
-  if (event.dataTransfer?.files?.length) {
+  if (!locked.value && event.dataTransfer?.files?.length) {
     controller.addFiles(event.dataTransfer.files)
   }
 }
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement
-  if (input.files?.length) {
+  if (!locked.value && input.files?.length) {
     controller.addFiles(input.files)
     input.value = ''
   }
@@ -65,7 +77,7 @@ function onFileChange(event: Event) {
 
 function onDropCard(index: number, event: DragEvent) {
   event.preventDefault()
-  if (dragIndex.value !== null) {
+  if (!locked.value && dragIndex.value !== null) {
     controller.moveItem(dragIndex.value, index)
     dragIndex.value = null
   }
@@ -73,7 +85,7 @@ function onDropCard(index: number, event: DragEvent) {
 </script>
 
 <template>
-  <div class="flint-gallery-editor" :data-gallery-editor="state.field" :aria-label="label">
+  <fieldset class="flint-gallery-editor" :disabled="locked" :data-gallery-editor="state.field" :aria-label="label">
     <div class="flint-gallery-toolbar">
       <div class="flint-gallery-actions">
         <Badge tone="neutral">{{ t('Items: {count}', { count: activeCount }) }}</Badge>
@@ -84,7 +96,7 @@ function onDropCard(index: number, event: DragEvent) {
           {{ t('Discard changes') }}
         </Button>
         <Button
-          :disabled="!state.dirty || state.busyUploading || hasFailed || state.write.busy"
+          :disabled="!canSaveGallery(state)"
           :data-gallery-save="state.field"
           @click="controller.save()"
         >
@@ -93,20 +105,20 @@ function onDropCard(index: number, event: DragEvent) {
       </div>
     </div>
 
-    <Alert v-if="state.write.phase === 'conflict'" tone="warning" :title="t('This gallery changed since you opened it.')">
+    <Alert v-if="state.write.phase === 'conflict' || state.conflictCurrent" tone="warning" :title="t('This gallery changed since you opened it.')">
       <p>{{ t('Reload the latest gallery before saving again.') }}</p>
       <Button variant="secondary" @click="controller.reload()">{{ t('Reload gallery') }}</Button>
     </Alert>
 
     <Alert v-if="state.write.message && state.write.phase !== 'conflict'" tone="danger">
-      {{ t(state.write.message) }}
+      <span ref="validationRef" tabindex="-1">{{ t(state.write.message) }}</span>
     </Alert>
 
     <div
       v-if="state.canUpload && activeCount < state.maxItems"
       class="flint-gallery-dropzone"
       :data-drag-over="dropActive ? 'true' : undefined"
-      @dragover.prevent="dropActive = true"
+      @dragover.prevent="dropActive = !locked"
       @dragleave="dropActive = false"
       @drop="onDropFiles"
     >
@@ -136,9 +148,9 @@ function onDropCard(index: number, event: DragEvent) {
         :data-status="item.status"
         :data-cover="state.allowCover && !item.removed && state.coverUid === item.uid ? 'true' : undefined"
         :data-removed="item.removed ? 'true' : undefined"
-        :draggable="state.canSave && !item.removed"
-        @dragstart="dragIndex = index"
-        @dragover="dragIndex !== null && state.canSave && $event.preventDefault()"
+        :draggable="!locked && state.canSave && !item.removed"
+        @dragstart="dragIndex = locked ? null : index"
+        @dragover="!locked && dragIndex !== null && state.canSave && $event.preventDefault()"
         @drop="onDropCard(index, $event)"
         @dragend="dragIndex = null"
       >
@@ -205,5 +217,5 @@ function onDropCard(index: number, event: DragEvent) {
     </ol>
 
     <p class="flint-sr-only" role="status" aria-live="polite">{{ state.announcement }}</p>
-  </div>
+  </fieldset>
 </template>

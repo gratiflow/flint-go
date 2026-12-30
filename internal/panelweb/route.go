@@ -1,6 +1,7 @@
 package panelweb
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -40,15 +41,37 @@ func (r Route) Can(permission string) Route {
 // AdditionalPermissions returns any further keys to register with Access.
 func AdditionalPermissions(r Route) []string { return r.additional }
 
-// CheckRouteAccess applies the same permission set and policy to both a
-// direct request and the corresponding navigation entry.
-func CheckRouteAccess(req *web.Request, r Route) error {
+// WithContextPolicy declares a policy that also applies to the route
+// template, before any request parameters or record are available.
+func WithContextPolicy(r Route, check func(context.Context) error) Route {
+	r.contextPolicy = check
+	return r
+}
+
+// CheckRouteVisibility checks only request-independent grants. Do not invoke
+// an application handler's policy with another endpoint's request.
+func CheckRouteVisibility(req *web.Request, r Route) error {
 	for _, permission := range r.additional {
 		if err := CheckAccess(req, permission, nil); err != nil {
 			return err
 		}
 	}
-	return CheckAccess(req, r.Permission, r.Authorize)
+	if err := CheckAccess(req, r.Permission, nil); err != nil {
+		return err
+	}
+	if r.contextPolicy != nil {
+		return r.contextPolicy(req.Context())
+	}
+	return nil
+}
+
+// CheckRouteAccess applies the same permission set and policy to both a
+// direct request and the corresponding navigation entry.
+func CheckRouteAccess(req *web.Request, r Route) error {
+	if err := CheckRouteVisibility(req, r); err != nil {
+		return err
+	}
+	return CheckAccess(req, "", r.Authorize)
 }
 
 // Policy requires a host check for the route and its navigation. Each check

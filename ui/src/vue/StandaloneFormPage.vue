@@ -29,11 +29,14 @@ watch(() => props.form.url, (_, previous, cleanup) => {
   cleanup(editor.subscribe(() => { state.value = editor.getState() }))
 }, { immediate: true, flush: 'sync' })
 
-useDraftGuard(() => state.value.dirty || state.value.busy)
+useDraftGuard(() => state.value.dirty || state.value.busy, {
+  get save() { return editor.getState().canSave ? editor.saveForLeave : undefined },
+  revision: () => editor.getState(),
+})
 watch(() => state.value.validation, count => {
   if (count) focusFirstInvalid(container.value)
 }, { flush: 'post' })
-watch(() => state.value.saved, saved => {
+watch(() => state.value.returnAfterSave, saved => {
   if (saved) void editor.leave(router, locale.value.language)
 }, { flush: 'post' })
 </script>

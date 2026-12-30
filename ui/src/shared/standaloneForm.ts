@@ -2,6 +2,7 @@ import type { Router } from '@inertiajs/core'
 
 import type { SelectionField as FormField, SelectionFormProps as FormProps, FormValue, SelectionValues as FormValues } from '../form/contract.ts'
 import type { formControls } from '../form/contract.ts'
+import { textLimit } from '../form/length.ts'
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import type { Assistant, TranslationTarget } from './assistant.ts'
 import { pendingTag, pendingTagLabel } from './choiceSearch.ts'
@@ -9,6 +10,7 @@ import { notify } from './feedback.ts'
 import { hostReply } from './hostReply.ts'
 import { translate, type Language } from './locale.ts'
 import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
+import { pendingHistoryCorrection, renderedPageHref } from './renderedPage.ts'
 import { readAfterWrite } from './visit.ts'
 import { createWriteState } from './writeState.ts'
 
@@ -120,15 +122,17 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
   }
   let values = initial
   let saved = false
+  let returnAfterSave = false
   let leaving = false
   let retryReturn = false
   let snapshot = read()
 
   function read() {
-    const { busy, errors, message, phase, stopped, validation } = write.getState()
+    const { busy, errors, message, phase, stopped, validation, denied } = write.getState()
     const dirty = !saved && form.fields.some(({ key }) => initial[key] !== values[key])
-    const disabled = saved || busy || stopped || phase === 'conflict' || !form.url
-    return { values, errors, message, validation, busy, dirty, saved, disabled, retryReturn, leaving }
+    const disabled = saved || busy || stopped || !!denied || phase === 'conflict' || !form.url
+    const canSave = !disabled && !editable.some(field => textLimit(field, values[field.key])?.over)
+    return { values, errors, message, validation, busy, dirty, saved, disabled, canSave, retryReturn, leaving, returnAfterSave }
   }
 
   function publish() {
@@ -150,8 +154,8 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     publish()
   }
 
-  async function submit() {
-    if (snapshot.disabled) return
+  async function submit(forLeave: boolean) {
+    if (!snapshot.canSave) return false
     const pending = write.runWrite(async signal => {
       const body = { ...values }
       for (const field of form.fields) {
@@ -165,13 +169,25 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
     })
     publish()
     const outcome = await pending
-    if (outcome?.kind === 'ok') saved = true
+    if (outcome?.kind === 'ok') {
+      saved = true
+      returnAfterSave = !forLeave
+    }
     publish()
+    return saved
   }
 
   // Run once the dirty guard is gone. Only the authorized page hierarchy
   // supplies the destination, even if the result contains a redirect field.
   async function leave(router: Pick<Router, 'visit'>, language: Language) {
+    // An ordinary Save can finish while Back is temporarily displaying
+    // another entry. Wait for the rendered page before replacing its slot.
+    const correction = pendingHistoryCorrection()
+    if (correction) {
+      const source = renderedPageHref()
+      await correction
+      if (!listeners.size || source !== window.location.href) return
+    }
     if (!saved || leaving) return
     leaving = true
     publish()
@@ -186,7 +202,7 @@ export function createStandaloneForm(form: StandaloneForm, request: Submit = pan
 
   return {
     getState: () => snapshot,
-    change, submit, leave,
+    change, submit: () => submit(false), saveForLeave: () => submit(true), leave,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => {

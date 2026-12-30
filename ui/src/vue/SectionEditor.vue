@@ -16,7 +16,7 @@ import FormField from './FormField.vue'
 import KeyValueField from './KeyValueField.vue'
 import SectionConflict from './SectionConflict.vue'
 import TagsField from './TagsField.vue'
-import { useDraftGuard, useSectionEditor } from './composables.ts'
+import { useDraftGuard, useSectionDraftEditor } from './composables.ts'
 import { useLocale } from './locale.ts'
 
 const props = withDefaults(defineProps<{
@@ -41,7 +41,7 @@ const emit = defineEmits<{
 const { locale, t } = useLocale()
 const baseId = useId()
 
-const { state, setValue, save, resolveConflict, sync } = useSectionEditor(toRef(props, 'section'), {
+const { state, setValue, save, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(toRef(props, 'section'), {
   get save() { return props.save },
   stoppedMessage: props.stoppedMessage,
   onRebased: latest => emit('rebased', latest),
@@ -51,7 +51,10 @@ const { state, setValue, save, resolveConflict, sync } = useSectionEditor(toRef(
   },
 })
 
-useDraftGuard(() => state.value.dirty || state.value.saving)
+useDraftGuard(() => state.value.dirty || state.value.saving, {
+  get save() { return state.value.canSave ? () => !!form.value?.reportValidity() && saveForLeave() : undefined },
+  revision: () => state.value,
+})
 const form = ref<HTMLFormElement>()
 watch(() => state.value.validation, validation => {
   if (validation) focusFirstInvalid(form.value)

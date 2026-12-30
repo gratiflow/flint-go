@@ -6,7 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
 import { firstInvalidSection, formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
-import { sectionControls, wholeFormBlocked } from '../src/shared/sectionEditor.ts'
+import { createSectionDraftEditor, createSectionEditorState, sectionControls, wholeFormBlocked } from '../src/shared/sectionEditor.ts'
 
 const path = '/office/orders/42'
 const url = (key: string) => path + '/sections/' + key
@@ -548,4 +548,42 @@ test('field validation follows custom submission while a section keeps its own P
     ['POST', '/office/orders/42/save'], ['PATCH', '/office/orders/42/sections/shipping'],
   ])
   assert.deepEqual(requests[0].body, { value: 'Rome' })
+})
+
+test('save on leave of an inline-only resource can submit one section but never a sequence', async t => {
+  const props = form()
+  const layout = props.resource.presentation!.editLayout!.tabs![0]
+  layout.fields = []
+  props.resource.fields = props.resource.fields.filter(field => field.key !== 'notes')
+  for (const section of layout.sections!) section.inline = true
+  const { requests } = mock(t, saved('shipping', baseline('2', 'Rome')))
+  const editor = createEditor(props, () => assert.fail('editor redirect'))
+  const release = editor.subscribe(() => {})
+  t.after(release)
+  editor.set('city', 'Rome')
+  editor.set('account', 'Bob')
+  assert.equal(editor.leaveSave(), undefined)
+  editor.set('account', 'Alice')
+  assert.equal(await editor.leaveSave()?.(), true)
+  assert.equal(editor.shouldGuardExit(), false)
+  assert.deepEqual(requests.map(request => request.path), [url('shipping')])
+})
+
+test('a late section acknowledgement only approves leaving when no newer edit exists', async () => {
+  const section = baseline().sections.shipping
+  const options = { save: async () => ({ status: 200, data: { version: '2', values: { ...section.values, city: 'Rome' } } }) }
+  const editor = createSectionDraftEditor(section, options)
+  editor.setValue('city', 'Rome')
+  const saving = editor.saveForLeave()
+  editor.setValue('city', 'Berlin')
+  assert.equal(await saving, false)
+  assert.equal(editor.getState().values.city, 'Berlin')
+  assert.equal(editor.getState().section.values.city, 'Rome')
+  editor.setValue('city', 'Paris')
+  assert.equal(await editor.saveForLeave(), true)
+  assert.equal(editor.getState().dirty, false)
+  const publicEditor = createSectionEditorState(section, options)
+  publicEditor.setValue('city', 'Rome')
+  assert.equal(await publicEditor.save(), undefined)
+  assert.equal(publicEditor.getState().dirty, false)
 })

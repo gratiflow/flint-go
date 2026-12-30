@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { gallerySection } from '../shared/gallerySections.ts'
-import { useSectionEditor, useDraftGuard } from './composables.ts'
+import { useSectionDraftEditor, useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 import Button from './Button.vue'
 
 const props = defineProps<{ name: string; label: string; initial: string }>()
 const { t } = useLocale()
 const demo = gallerySection(props.name, props.initial, t('This field is required.'))
-const { state, setValue, save, load, resolveConflict } = useSectionEditor(demo.initial, demo.options)
+const { state, setValue, save, saveForLeave, load, resolveConflict } = useSectionDraftEditor(demo.initial, demo.options)
 const input = ref<HTMLInputElement>()
-useDraftGuard(() => state.value.dirty || state.value.saving)
+useDraftGuard(() => state.value.dirty || state.value.saving, {
+  get save() { return state.value.canSave ? saveForLeave : undefined },
+  revision: () => state.value,
+})
 watch(() => state.value.conflict || state.value.errors.value, problem => {
   if (problem) input.value?.focus()
 }, { flush: 'post' })

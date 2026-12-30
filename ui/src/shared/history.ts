@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import { currentLocale, recordCount, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
 import { requestJSON } from './request.ts'
@@ -125,9 +126,9 @@ export function eventTime(event: EventSummary, language: Language) {
 
 async function read<T>(url: string, params: Record<string, string>, signal: AbortSignal): Promise<T> {
   const query = new URLSearchParams(params).toString()
-  const response = await fetch(url + (query ? (url.includes('?') ? '&' : '?') + query : ''), {
+  const response = await fetchResource(url + (query ? (url.includes('?') ? '&' : '?') + query : ''), {
     headers: { Accept: 'application/json', 'X-Flint-Locale': currentLocale.getState().language },
-    cache: 'no-store', redirect: 'error', signal,
+    cache: 'no-store', signal,
   })
   if (!response.ok) throw new Error('History unavailable')
   return response.json()

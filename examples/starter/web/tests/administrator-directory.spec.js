@@ -68,12 +68,12 @@ test('settings and administrators share one document through sidebar clicks', as
   await sections.getByRole('link', { name: 'Project appearance', exact: true }).click();
   const emerald = page.getByRole('radio', { name: 'Emerald', exact: true });
   await emerald.check();
-  const confirm = page.getByRole('dialog', { name: 'Leave without applying appearance changes?' });
+  const confirm = page.getByRole('dialog', { name: 'Save changes before leaving?' });
   await administrators.click();
-  await confirm.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Stay', exact: true }).click();
   await expect(emerald).toBeChecked();
   await administrators.click();
-  await confirm.getByRole('button', { name: 'Leave page', exact: true }).click();
+  await confirm.getByRole('button', { name: 'Leave without saving', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Administrators', exact: true })).toBeVisible();
   await settings.click();
   await expect(page).toHaveURL(settingsURL);
@@ -374,12 +374,12 @@ test('resource dialogs retain the listing, guard changes and reveal errors acros
   await dialog.getByRole('tab', {name: 'Product', exact: true}).click();
   await expect(product).toHaveValue('Unsaved product');
   await page.keyboard.press('Escape');
-  const discard = page.getByRole('dialog', {name: 'Discard unsaved changes?'});
+  const discard = page.getByRole('dialog', {name: 'Save changes before leaving?'});
   await expect(discard).toBeVisible();
-  await discard.getByRole('button', {name: 'Cancel'}).click();
+  await discard.getByRole('button', {name: 'Stay'}).click();
   await expect(product).toHaveValue('Unsaved product');
   await dialog.getByRole('button', {name: 'Close', exact: true}).click();
-  await discard.getByRole('button', {name: 'Discard changes'}).click();
+  await discard.getByRole('button', {name: 'Leave without saving'}).click();
   await expect(page).toHaveURL(new RegExp(list.replace('?', '\\?') + '$'));
   await expect(create).toBeFocused();
 
@@ -425,8 +425,8 @@ async function checkInlineLayout(page, listing) {
   const customize = page.getByRole('button', {name: 'Customize view', exact: true});
   await expect(customize).toBeDisabled();
   await page.getByRole('navigation', {name: 'Breadcrumbs'}).getByRole('link', {name: 'Home', exact: true}).click();
-  const discard = page.getByRole('dialog', {name: 'Discard unsaved changes?'});
-  await discard.getByRole('button', {name: 'Cancel'}).click();
+  const discard = page.getByRole('dialog', {name: 'Save changes before leaving?'});
+  await discard.getByRole('button', {name: 'Stay'}).click();
   await expect(title).toHaveValue('Table draft');
   await expect(summary).toBeDisabled();
   await expect(mode.getByRole('status')).toContainText('Save or cancel cell edits');

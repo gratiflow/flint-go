@@ -44,9 +44,11 @@ function tabKey(tab: AccessTab, event: KeyboardEvent) {
   select(target)
   document.getElementById('access-tab-' + target)?.focus()
 }
-let editor = createAccessEditor(props.accessData)
+let editor = createAccessEditor(props.accessData, () => guard.requestLeave())
 const state = shallowRef(editor.getState())
-useDraftGuard(() => state.value.drafts.length > 0)
+const guard = useDraftGuard(() => state.value.drafts.length > 0, {
+  revision: () => editor.getState(),
+})
 let unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
 onScopeDispose(() => unsubscribe())
 const roleForm = shallowRef<AccessRole | 'new'>()
@@ -59,7 +61,7 @@ const scopeMode = shallowRef('')
 const scopeKind = shallowRef('')
 async function openRole(role: AccessRole | 'new', event: MouseEvent) {
   const trigger = event.currentTarget as HTMLElement
-  if (!await editor.startRole(trigger)) return
+  if (!await editor.startRole()) return
   roleTrigger.value = trigger
   draftID.value = role === 'new' ? '' : role.id
   draftName.value = role === 'new' ? '' : role.name
@@ -81,7 +83,7 @@ function resetForms() {
 }
 watch(() => props.accessData, initial => {
   unsubscribe()
-  editor = createAccessEditor(initial)
+  editor = createAccessEditor(initial, () => guard.requestLeave())
   state.value = editor.getState()
   unsubscribe = editor.subscribe(() => { state.value = editor.getState() })
   resetForms()
@@ -113,7 +115,7 @@ function quickAssign(roleId: string, event: Event) {
   form.set('scopeMode', 'panel')
   void editor.submit(assignmentChange(form, members.value))
 }
-const refresh = (event: MouseEvent) => void editor.refresh(event.currentTarget as HTMLElement)
+const refresh = () => void editor.refresh()
 
 function roleInput(event: Event) {
   if ((event.target as HTMLInputElement).type !== 'search') editor.markDraft('roles')

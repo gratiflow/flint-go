@@ -215,7 +215,7 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
           ? <RichTextField id={id} value={typeof value === 'string' ? value : null} disabled={disabled}
               required={field.required} errorId={errorID} images={images} videoChoicesUrl={videoChoicesUrl} mediaUpload={mediaUpload} preset={field.richTextPreset} change={onChange} />
         : field.gallery ? (gallery
-            ? <Suspense fallback={<Skeleton variant="rect" height="8rem" />}><GalleryEditor id={id} label={label} gallery={gallery} onSaved={onGallerySaved} /></Suspense>
+            ? <Suspense fallback={<Skeleton variant="rect" height="8rem" />}><GalleryEditor id={id} label={label} gallery={gallery} disabled={disabled} onSaved={onGallerySaved} /></Suspense>
             : <p className="flint-field-hint">{t('Save this record first to manage gallery items.')}</p>)
         : field.kind === 'morph_to'
           ? <div className="flint-morph-field">

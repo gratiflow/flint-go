@@ -1,3 +1,4 @@
+import { fetchResource } from './panelFetch.ts'
 import type { FieldChoice } from './contracts.ts'
 import type { ChoiceValue } from './choiceSearch.ts'
 
@@ -104,10 +105,9 @@ async function fetchTreeSource(
   }
   if (query.parent) url.searchParams.set('parent', query.parent)
   if (query.q) url.searchParams.set('q', query.q)
-  const response = await fetch(url.toString(), {
+  const response = await fetchResource(url.toString(), {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
-    redirect: 'error',
     signal,
   })
   if (!response.ok) throw new Error('Tree lookup failed')

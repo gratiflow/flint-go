@@ -266,7 +266,7 @@ function update(event: Event) {
                    :disabled="disabled" :required="field.required" :error-id="errorID" @change="emit('update:modelValue', $event)" />
     <template v-else-if="field.gallery">
       <GalleryEditor v-if="gallery" :id="id" :label="localized(locale.language, field.label, field.labels)"
-                     :gallery="gallery" @saved="emit('gallery-saved', $event)" />
+                     :gallery="gallery" :disabled="disabled" @saved="emit('gallery-saved', $event)" />
       <p v-else class="flint-field-hint">{{ t('Save this record first to manage gallery items.') }}</p>
     </template>
     <div v-else-if="field.kind === 'morph_to'" class="flint-morph-field">

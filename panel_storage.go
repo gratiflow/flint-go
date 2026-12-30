@@ -18,6 +18,10 @@ import (
 )
 
 func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Response {
+	// Independent panels mount on Laravel's bare router, outside Web and API.
+	if scope := r.Header.Get(fetchHeader); scope != "" && scope != panelFetchScope {
+		return web.Abort(http.StatusForbidden)
+	}
 	registered := h.registry.RoutesByName[r.Route().Name]
 	route := registered.Route
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)

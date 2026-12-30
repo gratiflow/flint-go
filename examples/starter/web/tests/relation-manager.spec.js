@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signInDirectory } from './support.js';
+import { fulfillModified, signInDirectory } from './support.js';
 
 const products = '/panel/demo-products';
 const sellers = '/panel/demo-sellers';
@@ -65,13 +65,15 @@ test('creates and edits a seller product without replacing the seller draft', as
   await expect(name).toHaveValue('Ceramic cup');
   await name.fill('Ceramic mug');
   await capture(page, info, 'nested-product');
-  await button(child, 'Save').click();
+  await page.keyboard.press('Escape');
+  const saveChild = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await button(saveChild, 'Save and leave').click();
   await expect(row(panel, 'Ceramic mug')).toBeVisible();
   await expect(page).toHaveURL(parentURL);
   await tab(page, 'General').click();
   await expect(seller).toHaveValue('Pending change');
   await page.getByRole('link', { name: 'Cancel', exact: true }).click();
-  await button(page.getByRole('dialog', { name: 'Discard unsaved changes?' }), 'Discard changes').click();
+  await button(page.getByRole('dialog', { name: 'Save changes before leaving?' }), 'Leave without saving').click();
   await expect(page).toHaveURL(new RegExp(sellers + '$'));
   const savedSeller = row(page.locator('main'), 'Studio North');
   await expect(savedSeller).toContainText('Ceramic mug');
@@ -90,14 +92,49 @@ test('creates and edits a seller product without replacing the seller draft', as
   await expect(name).toHaveValue('Ceramic mug');
   await name.fill('Child draft');
   await page.keyboard.press('Escape');
-  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
-  await button(discard, 'Cancel').click();
+  const discard = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await button(discard, 'Stay').click();
   await expect(name).toHaveValue('Child draft');
   await page.keyboard.press('Escape');
-  await button(discard, 'Discard changes').click();
+  await button(discard, 'Leave without saving').click();
   await expect(child).toHaveCount(0);
   await expect(row(drawer, 'Ceramic mug')).toBeVisible();
   await expect(drawer).toBeVisible();
+
+  // The local close owns this relation form and its gallery, not the seller.
+  await page.route(/\/records\/\d+\/edit(?:\?.*)?$/, async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.resource.fields.push({
+      key: 'photos', kind: 'gallery', label: 'Photos', update: true, read: true, gallery: {},
+    });
+    json.galleries = { photos: {
+      field: 'photos', revision: '1', canSave: true, saveUrl: json.submitUrl,
+      items: ['one', 'two'].map((id, i) => ({ id, label: id, kind: 'image', revision: '1', position: i + 1 })),
+    } };
+    await fulfillModified(route, response, { json });
+  }, { times: 1 });
+  const writes = [];
+  page.on('request', request => {
+    if (request.method() === 'PATCH') writes.push(request.url());
+  });
+  await button(row(drawer, 'Ceramic mug'), 'Edit').click();
+  await child.locator('[data-gallery-earlier="two"]').click();
+  await page.keyboard.press('Escape');
+  await expect(discard).toBeVisible();
+  await button(discard, 'Stay').click();
+  await expect(child.locator('[data-gallery-item]').first()).toHaveAttribute('data-gallery-item', 'two');
+  await tab(child, 'Product').click();
+  await expect(child.locator('[data-gallery-editor]')).toBeHidden();
+  await name.fill('Child and gallery');
+  await button(child, 'Save').click();
+  await expect(child.getByText('Save or discard changes in other editors before submitting this form.')).toBeVisible();
+  await button(child, 'Cancel').click();
+  const multiple = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await expect(button(multiple, 'Save and leave')).toHaveCount(0);
+  await button(multiple, 'Discard changes').click();
+  await expect(child).toHaveCount(0);
+  expect(writes).toEqual([]);
   await tab(drawer, 'General').click();
   await expect(drawer.getByLabel('Seller', { exact: true })).toHaveValue('Drawer draft');
 });

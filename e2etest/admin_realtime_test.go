@@ -2,6 +2,7 @@ package e2etest_test
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,7 +65,11 @@ func TestIndependentMFAControlsBroadcastAndDelivery(t *testing.T) {
 	channels := &routing.Channels{}
 	module.RegisterPrivate(channels, "chat.{id}")
 	options.Routes.Bare = func(router *routing.Router, _ *config.Config) {
-		router.Middleware(web.MiddlewareFunc(p.Auth().SessionMiddleware)).Post(realtimeAuthEndpoint, channels.Authorize)
+		group := router.Middleware(web.MiddlewareFunc(p.Auth().SessionMiddleware))
+		group.Post(realtimeAuthEndpoint, channels.Authorize)
+		group.Get(realtimeAuthEndpoint, channels.Authorize)
+		group.Post("/admin/other-channel", channels.Authorize)
+		router.Post("/broadcasting/auth", channels.Authorize)
 	}
 	setup := laraveltest.New(t, options, laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
@@ -184,6 +189,14 @@ func exerciseIndependentRealtime(t *testing.T, setup *laraveltest.Client, module
 
 	verified := completeIndependentRealtimeTOTP(t, client, pending, page.Request.Session().Token())
 	active := flintWireCookie(t, verified)
+	document := sendAdminCookieRequest(t, client, http.MethodGet, "/admin", nil, active).AssertOK()
+	body := html.UnescapeString(document.Body)
+	if !strings.Contains(body, `["panel","POST","/admin/broadcasting/auth"`) ||
+		strings.Contains(body, `["panel","GET HEAD","/admin/broadcasting/auth"`) ||
+		strings.Contains(body, `["panel","POST","/admin/other-channel"`) ||
+		strings.Contains(body, `["panel","POST","/broadcasting/auth"`) {
+		t.Fatal("only the configured independent channel authorization POST should be exposed")
+	}
 	form.Set("_token", verified.Request.Session().Token())
 	form.Set("channel_name", "private-chat.8")
 	sendAdminCookieRequest(t, client, http.MethodPost, realtimeAuthEndpoint, form, active).AssertForbidden()

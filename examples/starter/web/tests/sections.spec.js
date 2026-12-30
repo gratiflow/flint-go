@@ -232,7 +232,7 @@ test('editing while a section saves preserves the newer input and the navigation
   await expect(price).toHaveValue('167000');
   await expect(price).toBeFocused();
   await page.getByRole('link', { name: 'Cancel', exact: true }).click();
-  await button(page.getByRole('dialog', { name: 'Discard unsaved changes?' }), 'Discard changes').click();
+  await button(page.getByRole('dialog', { name: 'Save changes before leaving?' }), 'Leave without saving').click();
   await expect(page).toHaveURL(products);
   await page.goto(url);
   await expect(price).toHaveValue('164000');
@@ -619,9 +619,9 @@ test('independent section drawer switches between Close and Cancel without losin
   await expect(footerCancel).toBeVisible();
   await expect(footerClose).toHaveCount(0);
   await footerCancel.click();
-  const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  const discard = page.getByRole('dialog', { name: 'Save changes before leaving?' });
   await expect(discard).toBeVisible();
-  await button(discard, 'Discard changes').click();
+  await button(discard, 'Leave without saving').click();
   await expect(drawer).toHaveCount(0);
   await expect(page).toHaveURL(orders);
 
@@ -657,9 +657,9 @@ test('independent section drawer switches between Close and Cancel without losin
     await expect(ruCancel).toBeVisible();
     await expect(ruClose).toHaveCount(0);
     await ruCancel.click();
-    const ruDiscard = page.getByRole('dialog', { name: 'Отбросить несохранённые изменения?' });
+    const ruDiscard = page.getByRole('dialog', { name: 'Сохранить изменения перед выходом?' });
     await expect(ruDiscard).toBeVisible();
-    await button(ruDiscard, 'Отбросить изменения').click();
+    await button(ruDiscard, 'Выйти без сохранения').click();
     await expect(drawer).toHaveCount(0);
     await expect(page).toHaveURL(orders);
 

@@ -208,6 +208,7 @@ type Route struct {
 	name               string
 	problem            string
 	requiresPermission bool
+	contextPolicy      func(context.Context) error
 	additional         []string
 	api                bool
 	collectionCommand  bool
@@ -359,6 +360,7 @@ type SettingItem struct {
 
 // RuntimeState is the authorized data shared by the registry and built-in modules.
 type RuntimeState struct {
+	Destinations   map[string]NavigationItem
 	Modules        map[string]bool
 	Appearance     AppearanceView
 	Settings       []SettingItem

@@ -19,13 +19,16 @@ function Editor({ form, title, ...shell }: StandaloneFormProps & { title: string
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   const drafts = standaloneDrafts({ ...shell, form }, state, editor.change)
   const container = useRef<HTMLDivElement>(null)
-  useDraftGuard(state.dirty || state.busy)
+  useDraftGuard(state.dirty || state.busy, {
+    get save() { return editor.getState().canSave ? editor.saveForLeave : undefined },
+    revision: () => editor.getState(),
+  })
   useLayoutEffect(() => {
     if (state.validation) focusFirstInvalid(container.current)
   }, [state.validation])
   useEffect(() => {
-    if (state.saved) void editor.leave(router, language)
-  }, [state.saved])
+    if (state.returnAfterSave) void editor.leave(router, language)
+  }, [state.returnAfterSave])
 
   return (
     <div className="flint-edit" ref={container}>

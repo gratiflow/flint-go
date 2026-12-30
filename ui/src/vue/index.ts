@@ -87,6 +87,8 @@ export type {
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
+export { panelFetch, type PanelFetchOptions } from '../shared/panelFetch.ts'
+export type { DraftGuard, DraftGuardOptions, DraftLeaveContext } from '../shared/editorGuard.ts'
 export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
 export type { PageProps } from '../shared/page.ts'
 export type { CustomWidgetProps, Widget } from '../shared/dashboard.ts'

@@ -1,11 +1,12 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
+import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 
-import { guardEditor } from '../shared/editorGuard.ts'
+import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest } from '../shared/panelRequest.ts'
-import { createSectionEditorState, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
+import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
@@ -47,7 +48,12 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
 }
 
 export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
-  const editor = createSectionEditorState(unref(initial), options)
+  const { saveForLeave: _save, ...editor } = useSectionDraftEditor(initial, options)
+  return editor
+}
+
+export function useSectionDraftEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
+  const editor = createSectionDraftEditor(unref(initial), options)
   const state = shallowRef(editor.getState())
   onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
   watch(() => sectionIdentity(unref(initial)), () => editor.sync(unref(initial)), { flush: 'sync' })
@@ -56,15 +62,19 @@ export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescrip
     setValue: editor.setValue,
     load: editor.load,
     save: editor.save,
+    saveForLeave: editor.saveForLeave,
     resolveConflict: editor.resolveConflict,
     sync: editor.sync,
   }
 }
 
-export function useDraftGuard(active: MaybeRefOrGetter<boolean>) {
-  watch(() => toValue(active), (enabled, _, cleanup) => {
-    if (enabled) cleanup(guardEditor(router))
-  }, { immediate: true })
+export const formDraftGroup: InjectionKey<GalleryDraftOwner> = Symbol('formDraftGroup')
+
+export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard {
+  const release = guardEditor(router, { active: () => false })
+  onScopeDispose(release)
+  watch(() => toValue(active), enabled => release.sync(enabled, options), { immediate: true, flush: 'sync' })
+  return { requestLeave: release.requestLeave }
 }
 
 export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
