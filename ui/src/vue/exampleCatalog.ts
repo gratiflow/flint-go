@@ -4,3 +4,4 @@ export { sources } from '../shared/exampleSources.ts'
 export const previews = import.meta.glob<Component>(['../shared/examples/*.vue', '!../shared/examples/Button.vue'], {
   eager: true, import: 'default',
 })
+export { default as GalleryList } from './GalleryList.vue'

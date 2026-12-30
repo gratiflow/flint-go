@@ -25,16 +25,23 @@ const result = computed(() => snapshot.value.result)
   />
   <template v-else>
     <div v-if="result.empty.icon" class="flint-list-empty-icon"><Icon :name="result.empty.icon" /></div>
-    <component :is="props.gridScroll ? InfiniteScroll : 'div'"
-      v-bind="props.gridScroll ? { data: 'gridScroll', manual: !props.gridAutoLoad, onlyNext: true, preserveUrl: true } : {}">
-      <slot v-if="result.rows.length" />
-      <div v-else class="datagrid-scroll" :aria-busy="snapshot.state.busy || snapshot.navigating">
-        <p class="datagrid-empty" role="status">{{ result.empty.label }}</p>
+    <InfiniteScroll v-if="props.gridScroll" data="gridScroll" :manual="!props.gridAutoLoad" only-next preserve-url>
+      <!-- Inertia remembers direct child changes on a timer. Keep this child
+           mounted while the app switches layouts or appends a page. -->
+      <div>
+        <slot v-if="result.rows.length" />
+        <div v-else class="datagrid-scroll" :aria-busy="snapshot.state.busy || snapshot.navigating">
+          <p class="datagrid-empty" role="status">{{ result.empty.label }}</p>
+        </div>
       </div>
-      <template v-if="props.gridScroll" #next="{ fetch, hasMore, loading }">
+      <template #next="{ fetch, hasMore, loading }">
         <ListLoadMore :fetch="fetch" :has-more="hasMore" :loading="loading" />
       </template>
-    </component>
+    </InfiniteScroll>
+    <slot v-else-if="result.rows.length" />
+    <div v-else class="datagrid-scroll" :aria-busy="snapshot.state.busy || snapshot.navigating">
+      <p class="datagrid-empty" role="status">{{ result.empty.label }}</p>
+    </div>
     <p v-if="result.empty.hint" class="flint-list-empty-hint">{{ result.empty.hint }}</p>
   </template>
 </template>

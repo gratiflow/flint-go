@@ -135,6 +135,103 @@ defineProps<PageProps<Counts>>()
 `flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.) используйте
 `flint.ShareSlot` в поле `Module.Share`.
 
+## Свой список для одного ресурса
+
+Сохраните регистрацию ресурса на Go и имя страницы Inertia `Flint/Resources/Index`.
+В параметры `flintBuild('react', …)` добавьте
+`pages: { 'Flint/Resources/Index': './ResourceIndex.tsx' }`.
+Положите файл рядом с `vite.config.ts`, вне каталога автоматического поиска
+страниц. Выбирайте компоновку во время отрисовки. Для остальных ресурсов
+вызывайте импортированную страницу напрямую. Повторный поиск по тому же имени
+вызовет ваш компонент рекурсивно.
+
+```tsx
+import {
+  ResourceListPage, ListSearch, ListHeaderActions, ListFilters, ListViews,
+  ListTools, ListBulkActions, ListResults, ListTable, ListPagination,
+  ListCell, ListRowActions, ListRowSelect, useResourceList, type ResourceListProps,
+} from '@gratiflow/flint-react'
+
+export default function ResourceIndex(props: ResourceListProps) {
+  if (props.resource.key !== 'demo-orders') return <ResourceListPage {...props} />
+  return (
+    <ResourceListPage {...props}>
+      <header><ListSearch /><ListHeaderActions /></header>
+      <aside><ListFilters /></aside>
+      <ListViews /><ListTools /><ListBulkActions />
+      <ListResults><ListTable /></ListResults>
+      <ListPagination />
+    </ResourceListPage>
+  )
+}
+
+function OrderCards() {
+  const list = useResourceList()
+  return list.rows.map(row => (
+    <article key={row.id}>
+      <ListRowSelect row={row} />
+      <ListCell row={row} field="status" />
+      <ListCell row={row} field="total" readOnly />
+      <ListRowActions row={row} />
+    </article>
+  ))
+}
+```
+
+Чтобы перейти к карточкам, замените `<ListTable />` на `<OrderCards />`.
+Оставьте вокруг них `ListResults` для пустого списка, догрузки и пакетной
+правки. Страница один раз выводит оболочку, диалоги и слоты до и после
+списка. Разместите `ListHeaderActions` там, где нужны слот заголовка,
+ссылка создания и команды коллекции. Один вызов `ListFilters` выводит
+постоянно открытую форму.
+
+Для Vue укажите `pages: { 'Flint/Resources/Index': './ResourceIndex.vue' }`
+в `flintBuild('vue', …)`. Компонент карточек получает контроллер внутри страницы.
+
+```vue
+<script setup lang="ts">
+import {
+  ResourceListPage, ListSearch, ListHeaderActions, ListFilters, ListViews,
+  ListTools, ListBulkActions, ListResults, ListPagination, type ResourceListProps,
+} from '@gratiflow/flint-vue'
+import OrderCards from './OrderCards.vue'
+
+const props = defineProps<ResourceListProps>()
+</script>
+
+<template>
+  <ResourceListPage v-if="props.resource.key === 'demo-orders'" v-bind="props">
+    <header><ListSearch /><ListHeaderActions /></header>
+    <aside><ListFilters /></aside>
+    <ListViews /><ListTools /><ListBulkActions />
+    <ListResults><OrderCards /></ListResults>
+    <ListPagination />
+  </ResourceListPage>
+  <ResourceListPage v-else v-bind="props" />
+</template>
+```
+
+`OrderCards.vue`
+
+```vue
+<script setup lang="ts">
+import { ListCell, ListRowSelect, ListRowActions, useResourceList } from '@gratiflow/flint-vue'
+const list = useResourceList()
+</script>
+
+<template>
+  <article v-for="row in list.rows" :key="row.id">
+    <ListRowSelect :row="row" />
+    <ListCell :row="row" field="status" />
+    <ListCell :row="row" field="total" read-only />
+    <ListRowActions :row="row" />
+  </article>
+</template>
+```
+
+См. [команды контроллера](sdk.md#компоновка-списка-ресурсов) и
+[правила видимости полей](datagrid-advanced.md#карточки-и-доступ-к-полям).
+
 ## Защита редактора через useDraftGuard
 
 Для обычного предупреждения о потере правок достаточно `useDraftGuard(active)`.

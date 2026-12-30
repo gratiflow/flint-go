@@ -25,7 +25,7 @@ try {
   const redirects = []
   const reports = []
   const errors = []
-  page.on('pageerror', error => errors.push(error.message))
+  page.on('pageerror', error => errors.push(error.stack || error.message))
   page.on('request', request => {
     const url = new URL(request.url())
     if (['/site/forward', '/site/next'].includes(url.pathname)) redirects.push(url.pathname)

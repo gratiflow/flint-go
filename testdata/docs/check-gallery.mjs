@@ -90,6 +90,8 @@ try {
               }
             }
             await exercise(page, name)
+          } else if (name === 'ResourceListPage' || name.startsWith('List')) {
+            await exercise(page, name)
           } else if (portable) {
             if (name === 'Form') await demo.getByRole('textbox').fill('Retain my title')
             await packagePicker.focus()
@@ -280,6 +282,79 @@ async function exercise(page, name) {
   const button = label => demo.getByRole('button', { name: label, exact: true })
   const text = demo.getByRole('textbox')
   const output = demo.locator('output')
+  if (name === 'ResourceListPage' || name.startsWith('List')) {
+    const url = page.url()
+    await button('Preview full page').press('Enter')
+    const back = page.getByRole('button', { name: 'Back to gallery' })
+    await expect(back).toBeFocused()
+    await expect(page.getByRole('main')).toHaveCount(1)
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
+    const list = page.getByRole('region', { name: 'Products', exact: true })
+    await expect(list).toContainText('Desk lamp')
+    const first = list.getByRole('checkbox', { name: 'Select record 1', exact: true })
+    switch (name) {
+      case 'ListHeaderActions':
+        await expect(list.getByText('Preview only', { exact: true })).toBeVisible()
+        break
+      case 'ListSearch': {
+        const search = list.getByRole('searchbox')
+        await search.fill('chair')
+        await search.press('Enter')
+        await expect(list).not.toContainText('Desk lamp')
+        await expect(list).toContainText('Reading chair')
+        break
+      }
+      case 'ListFilters':
+        await list.getByRole('combobox', { name: 'Category', exact: true }).selectOption('Lighting')
+        await list.getByRole('button', { name: 'Apply filters' }).click()
+        await expect(list).toContainText('Floor lamp')
+        await expect(list).not.toContainText('Reading chair')
+        break
+      case 'ListViews':
+        await list.getByRole('button', { name: 'Customize view' }).click()
+        await page.getByRole('dialog').getByRole('checkbox', { name: 'Category' }).uncheck()
+        await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+        await expect(list).not.toContainText('Furniture')
+        break
+      case 'ListTools':
+        await list.getByRole('button', { name: 'Refresh', exact: true }).click()
+        await expect(list).toContainText('Could not refresh the list.')
+        break
+      case 'ListBulkActions':
+        await first.check()
+        await expect(list.getByRole('group', { name: 'Selected records' }).getByRole('button', { name: /Archive/ })).toBeDisabled()
+        await list.getByRole('button', { name: 'Clear selection' }).click()
+        await expect(first).not.toBeChecked()
+        break
+      case 'ListPagination':
+        await list.getByRole('link', { name: 'Next' }).click()
+        await expect(list).toContainText('Floor lamp')
+        await expect(list).not.toContainText('Desk lamp')
+        break
+      case 'ListRowSelect':
+      case 'ListResults':
+        await first.check()
+        await expect(first).toBeChecked()
+        break
+      case 'ListRowActions':
+        await list.getByRole('button', { name: 'View', exact: true }).first().click()
+        await expect(page.getByRole('dialog')).toContainText('Desk lamp')
+        await page.keyboard.press('Escape')
+        break
+      case 'ListCell':
+        await expect(list.getByRole('article')).toHaveText(['Desk lamp', 'Reading chair'])
+        break
+      case 'ListTable':
+      case 'ResourceListPage':
+        await expect(list.getByRole('table')).toHaveCount(1)
+        break
+      default:
+        throw new Error('Missing list exercise for ' + name)
+    }
+    await expect(page).toHaveURL(url)
+    await back.press('Enter')
+    return expect(page.getByLabel('Select a component')).toBeFocused()
+  }
   switch (name) {
     case 'Alert':
       await button('Mark as ready').click()

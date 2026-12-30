@@ -10,6 +10,103 @@ For standard lists and forms that require no frontend build, follow
 
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
+## Replace one resource list
+
+Keep the existing Go registration and the Inertia name `Flint/Resources/Index`.
+In the options of `flintBuild('react', …)`, add
+`pages: { 'Flint/Resources/Index': './ResourceIndex.tsx' }`. Place the file
+beside `vite.config.ts`, outside the discovered pages directory. Choose the
+layout at render time. For other resources return the imported page directly.
+Resolving the same name again would call your override recursively.
+
+```tsx
+import {
+  ResourceListPage, ListSearch, ListHeaderActions, ListFilters, ListViews,
+  ListTools, ListBulkActions, ListResults, ListTable, ListPagination,
+  ListCell, ListRowActions, ListRowSelect, useResourceList, type ResourceListProps,
+} from '@gratiflow/flint-react'
+
+export default function ResourceIndex(props: ResourceListProps) {
+  if (props.resource.key !== 'demo-orders') return <ResourceListPage {...props} />
+  return (
+    <ResourceListPage {...props}>
+      <header><ListSearch /><ListHeaderActions /></header>
+      <aside><ListFilters /></aside>
+      <ListViews /><ListTools /><ListBulkActions />
+      <ListResults><ListTable /></ListResults>
+      <ListPagination />
+    </ResourceListPage>
+  )
+}
+
+function OrderCards() {
+  const list = useResourceList()
+  return list.rows.map(row => (
+    <article key={row.id}>
+      <ListRowSelect row={row} />
+      <ListCell row={row} field="status" />
+      <ListCell row={row} field="total" readOnly />
+      <ListRowActions row={row} />
+    </article>
+  ))
+}
+```
+
+To switch to cards, replace `<ListTable />` with `<OrderCards />`. Keep
+`ListResults` around either layout for empty states, loading more records and
+batch editing. The page renders the shell, dialogs and the slots before and
+after the list once. Place `ListHeaderActions` wherever you want the header
+slot, creation link and collection commands. Place `ListFilters` once for a
+permanently visible form.
+
+For Vue, set `pages: { 'Flint/Resources/Index': './ResourceIndex.vue' }`
+in `flintBuild('vue', …)`. The card component reads the controller below
+the page provider.
+
+```vue
+<script setup lang="ts">
+import {
+  ResourceListPage, ListSearch, ListHeaderActions, ListFilters, ListViews,
+  ListTools, ListBulkActions, ListResults, ListPagination, type ResourceListProps,
+} from '@gratiflow/flint-vue'
+import OrderCards from './OrderCards.vue'
+
+const props = defineProps<ResourceListProps>()
+</script>
+
+<template>
+  <ResourceListPage v-if="props.resource.key === 'demo-orders'" v-bind="props">
+    <header><ListSearch /><ListHeaderActions /></header>
+    <aside><ListFilters /></aside>
+    <ListViews /><ListTools /><ListBulkActions />
+    <ListResults><OrderCards /></ListResults>
+    <ListPagination />
+  </ResourceListPage>
+  <ResourceListPage v-else v-bind="props" />
+</template>
+```
+
+`OrderCards.vue`
+
+```vue
+<script setup lang="ts">
+import { ListCell, ListRowSelect, ListRowActions, useResourceList } from '@gratiflow/flint-vue'
+const list = useResourceList()
+</script>
+
+<template>
+  <article v-for="row in list.rows" :key="row.id">
+    <ListRowSelect :row="row" />
+    <ListCell :row="row" field="status" />
+    <ListCell :row="row" field="total" read-only />
+    <ListRowActions :row="row" />
+  </article>
+</template>
+```
+
+See the [controller commands](sdk.md#compose-a-resource-list) and
+[field visibility rules](datagrid-advanced.md#resource-cards-and-field-access).
+
 ## Start with one page
 
 Use the [embedded report](first-panel.md#add-a-reports-page-with-the-embedded-inertia-client)

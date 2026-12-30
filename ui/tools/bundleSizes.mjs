@@ -38,7 +38,7 @@ export function checkBundleSizes(directory) {
     function visit(path) {
       if (seen.has(path)) return 0
       seen.add(path)
-      if (route === 'login') assert.doesNotMatch(basename(path), /^flint-core-/)
+      if (route === 'login') assert.doesNotMatch(basename(path), /^(flint-core|IndexPage|ResourceIndex)-/)
       const { size, imports } = dependencies(path)
       return imports.reduce((total, dependency) => total + visit(dependency), size)
     }

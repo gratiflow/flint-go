@@ -564,8 +564,8 @@ function LoadMore({ fetch, hasMore, loading }: { fetch: () => void, hasMore: boo
   useLayoutEffect(() => { store.setLoadMore(hasMore ? fetch : undefined, loading) }, [store, fetch, hasMore, loading])
   useLayoutEffect(() => () => store.setLoadMore(), [store])
   return hasMore && <div className="flint-pagination">
-    <button type="button" className="flint-button flint-button-secondary" disabled={snapshot.state.busy || loading}
-      onClick={() => fetch()}>{t('Load more')}</button>
+    <button type="button" className="flint-button flint-button-secondary" disabled={snapshot.list.busy || loading}
+      onClick={() => snapshot.list.pager.loadMore?.()}>{t('Load more')}</button>
   </div>
 }
 
@@ -587,7 +587,7 @@ export function ListResults({ children }: { children?: ReactNode }) {
     {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
     {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
       next={({ fetch, hasMore, loading }) => <LoadMore fetch={fetch} hasMore={hasMore} loading={loading} />}>
-      {results}
+      <div>{results}</div>
     </InfiniteScroll> : results}
     {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
   </>

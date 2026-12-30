@@ -31,11 +31,11 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const examples = galleryGuide(!!props.galleryCommand)
   const [showExamples, setShowExamples] = useState(false)
   const [selected, select] = useState('Button')
-  const [fullPage, setFullPage] = useState(false)
-  function previewPage(open: boolean) {
+  const [fullPage, setFullPage] = useState<typeof import('./exampleCatalog.ts')>()
+  function previewPage(open?: typeof import('./exampleCatalog.ts')) {
     setFullPage(open)
     requestAnimationFrame(() => document.querySelector<HTMLElement>(
-      open ? '.flint-heading button' : '.flint-examples select',
+      open ? '.flint-heading button, .flint-list > button' : '.flint-examples select',
     )?.focus())
   }
   const [rating, setRating] = useState('3')
@@ -101,7 +101,12 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
     setValidate(false)
     setDrawer(false)
   }
-  if (fullPage) return <ShellExample shell={props} onBack={() => previewPage(false)} />
+  if (fullPage) {
+    const back = () => previewPage()
+    if (selected === 'Shell') return <ShellExample shell={props} onBack={back} />
+    const Example = fullPage.previews['../shared/examples/' + selected + '.tsx']
+    return <fullPage.GalleryList name={selected} onBack={back}>{selected === 'ResourceListPage' ? undefined : <Example />}</fullPage.GalleryList>
+  }
   return <Shell {...props} title={t('Component gallery')}>
     <PageHeader title={t('Component gallery')} />
     <nav className="flint-example-nav" aria-label={t('Component examples')}
@@ -114,7 +119,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       {examples.map(item => <a key={item.target} href={'#' + item.target}>{t(item.title)}</a>)}
       <a href="#gallery-code">{t('Code examples')}</a>
     </nav>
-    <ComponentExamples name={selected} select={select} openShell={() => previewPage(true)} />
+    <ComponentExamples name={selected} select={select} openPage={previewPage} />
     {!props.examplesOnly && <div className="flint-gallery">
       <section className="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{t('Controls')}</h2>

@@ -36,11 +36,11 @@ const { t, locale } = useLocale()
 const slug = ref(props.gallerySlug?.choices.title ?? '')
 const showExamples = ref(false)
 const selected = ref('Button')
-const fullPage = ref(false)
-function previewPage(open: boolean) {
+const fullPage = shallowRef<typeof import('./exampleCatalog.ts')>()
+function previewPage(open?: typeof import('./exampleCatalog.ts')) {
   fullPage.value = open
   requestAnimationFrame(() => document.querySelector<HTMLElement>(
-    open ? '.flint-heading button' : '.flint-examples select',
+    open ? '.flint-heading button, .flint-list > button' : '.flint-examples select',
   )?.focus())
 }
 function followExample(event: MouseEvent) {
@@ -118,7 +118,12 @@ async function reset(event: MouseEvent) {
 </script>
 
 <template>
-  <ShellExample v-if="fullPage" :shell="props" :on-back="() => previewPage(false)" />
+  <ShellExample v-if="fullPage && selected === 'Shell'" :shell="props" :on-back="() => previewPage()" />
+  <component v-else-if="fullPage" :is="fullPage.GalleryList" :name="selected" :on-back="() => previewPage()">
+    <template v-if="selected !== 'ResourceListPage'" #default>
+      <component :is="fullPage.previews['../shared/examples/' + selected + '.vue']" />
+    </template>
+  </component>
   <Shell v-else v-bind="props" :title="t('Component gallery')">
     <PageHeader :title="t('Component gallery')" />
     <nav class="flint-example-nav" :aria-label="t('Component examples')" @click="followExample">
@@ -130,7 +135,7 @@ async function reset(event: MouseEvent) {
       <a v-for="item in examples" :key="item.target" :href="'#' + item.target">{{ t(item.title) }}</a>
       <a href="#gallery-code">{{ t('Code examples') }}</a>
     </nav>
-    <ComponentExamples v-model="selected" @open-shell="previewPage(true)" />
+    <ComponentExamples v-model="selected" @open-page="previewPage" />
     <div v-if="!examplesOnly" class="flint-gallery">
       <section class="flint-panel flint-section" aria-labelledby="gallery-controls">
         <h2 id="gallery-controls">{{ t('Controls') }}</h2>

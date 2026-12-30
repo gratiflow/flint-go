@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { clients, copyExample, examples, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
+import { clients, copyExample, examples, fullPageExample, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
 import ButtonExample from '../shared/examples/Button.tsx'
 import { Select } from './Controls.tsx'
 import { useLocale } from './locale.ts'
@@ -8,10 +8,10 @@ import { Button, Tabs } from './primitives.tsx'
 interface Props {
   name: string
   select: (name: string) => void
-  openShell: () => void
+  openPage: (catalog: typeof import('./exampleCatalog.ts')) => void
 }
 
-export function ComponentExamples({ name, select, openShell }: Props) {
+export function ComponentExamples({ name, select, openPage }: Props) {
   const { t } = useLocale()
   const [generation, reset] = useState(0)
   const [notice, setNotice] = useState('')
@@ -47,12 +47,12 @@ export function ComponentExamples({ name, select, openShell }: Props) {
       <section aria-labelledby="example-preview">
         <header>
           <h3 id="example-preview">{t('Live preview')}</h3>
-          {name !== 'Shell' && <Button variant="secondary" icon="refresh"
+          {!fullPageExample(name) && <Button variant="secondary" icon="refresh"
             onClick={() => reset(n => n + 1)}>{t('Reset preview')}</Button>}
         </header>
         <div className="flint-example-preview" data-example={name}>
-          {name === 'Shell'
-            ? <Button onClick={openShell}>{t('Preview full page')}</Button>
+          {fullPageExample(name)
+            ? <Button onClick={() => catalog && openPage(catalog)}>{t('Preview full page')}</Button>
             : <Preview key={name + generation} />}
         </div>
       </section>

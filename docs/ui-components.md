@@ -23,7 +23,8 @@ change. Type a title in **Form**, then switch packages. Your draft stays in
 the preview. Clear the title and choose **Save draft** to see a validation
 error.
 
-**Reset preview** starts that example again. For **Shell**, open the full page
+**Reset preview** starts that example again. For **Shell**, **ResourceListPage**
+and the resource list blocks, choose **Preview full page**
 and use **Back to gallery** to return. You can also browse the
 [example files](../ui/src/shared/examples/) directly or see the
 [mobile gallery in Vue](component-gallery-vue.png).
@@ -51,6 +52,18 @@ selections, structured fields, rating and text.
 | Edit text and files | `RichTextEditor`, `HtmlEditor`, `FileUpload`, `GalleryEditor`, `MediaPreview` |
 | Update part of a page | `SectionEditor`, `ProfileForm` |
 | Work with rows | `DataGrid`, `GridLayoutEditor`, `RecordActionButton`, `CollectionActionButton`, `BatchEditor` |
+| Arrange a resource list | `ResourceListPage`, `ListHeaderActions`, `ListSearch`, `ListFilters`, `ListViews`, `ListTools`, `ListBulkActions` |
+| Show a table or cards | `ListResults`, `ListTable`, `ListPagination`, `ListRowSelect`, `ListCell`, `ListRowActions` |
+
+Open **ListSearch** and search for `chair`. In **ListBulkActions**, select
+a product to see why archiving is unavailable. The gallery uses local data.
+**ListTools** shows how a failed refresh leaves the previous rows visible.
+
+In your application, pass the props of `Flint/Resources/Index` to
+`ResourceListPage`. Render a copied block inside it. The
+[React](../ui/src/shared/examples/ListResults.tsx) and
+[Vue](../ui/src/shared/examples/ListResults.vue) card examples read rows
+from `useResourceList()`. Replace `product` with a field key from your resource.
 
 Open **CollectionActionButton** and choose **Archive orders**. Type a reason.
 **Calculate** stays disabled because no orders are checked. The gallery sends

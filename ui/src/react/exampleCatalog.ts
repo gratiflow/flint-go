@@ -4,3 +4,4 @@ export { sources } from '../shared/exampleSources.ts'
 export const previews = import.meta.glob<ComponentType>(['../shared/examples/*.tsx', '!../shared/examples/Button.tsx'], {
   eager: true, import: 'default',
 })
+export { GalleryList } from './GalleryList.tsx'
