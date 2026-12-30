@@ -180,11 +180,14 @@ func (p *Panel) projectFetchRoutes(router *routing.Router) func() []fetchRoute {
 				// The panel's own fallback always rejects unmatched URLs.
 				continue
 			}
-			for _, grant := range grants {
-				if pathsOverlap(grant.rule[2], route.URI) {
-					rules = append(rules, fetchRoute{rule: [4]string{"", strings.Join(route.Methods, " "), route.URI, route.Domain}})
-					break
-				}
+			// A conflicting grant or a grant owned by another panel is
+			// explicitly denied even when no other pattern overlaps it.
+			deniedGrant := slices.Contains(route.Middleware, deniedGrantName) ||
+				slices.Contains(route.Middleware, hostGrantName) || slices.Contains(route.Middleware, siteGrantName)
+			if deniedGrant || slices.ContainsFunc(grants, func(grant fetchRoute) bool {
+				return pathsOverlap(grant.rule[2], route.URI)
+			}) {
+				rules = append(rules, fetchRoute{rule: [4]string{"", strings.Join(route.Methods, " "), route.URI, route.Domain}})
 			}
 		}
 		return rules

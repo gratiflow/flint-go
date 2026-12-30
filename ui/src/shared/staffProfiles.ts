@@ -64,7 +64,9 @@ export function syncStaffAccess(editor: StaffProfileEditor, previous: StaffListP
   const { targetId } = editor.getState()
   if (!targetId) return
   const current = next.items.find(item => item.id === targetId)
-  if (!current || current.editable !== previous.items.find(item => item.id === targetId)?.editable) editor.close()
+  // Filtering and pagination can move an authorized employee off this page.
+  // Only an explicit loss of access invalidates a draft on list refresh.
+  if (current?.editable === false && previous.items.find(item => item.id === targetId)?.editable !== false) editor.close()
 }
 
 export interface StaffRequestFn {

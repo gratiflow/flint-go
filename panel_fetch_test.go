@@ -62,6 +62,9 @@ func checkFetchMount(t *testing.T, base, order string) {
 				r.Post("/save", allow).Middleware(panel.FetchRoutes())
 				r.Get("/profile", allow).Name("site.profile").Middleware(panel.FetchRoutes(flint.WithSiteSession()))
 				r.Get("/elsewhere", deny).Middleware(other.FetchRoutes())
+				r.Middleware(panel.FetchRoutes()).Group(func(group *routing.Router) {
+					group.Get("/conflicting", deny).Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+				})
 				r.Fallback(deny)
 			},
 			Bare: func(r *routing.Router, _ *config.Config) {
@@ -81,6 +84,8 @@ func checkFetchMount(t *testing.T, base, order string) {
 		`["host","GET HEAD","/reports/recent/active"`,
 		`["site","GET HEAD","/profile"`,
 		`["","GET HEAD","/reports/42"`,
+		`["","GET HEAD","/elsewhere"`,
+		`["","GET HEAD","/conflicting"`,
 		`["host","GET HEAD PATCH","/api/me"`,
 		`["host","","/api/things"`,
 	} {
@@ -101,7 +106,7 @@ func checkFetchMount(t *testing.T, base, order string) {
 	client.Get("/api/things").AssertOK()
 	for _, path := range []string{
 		"/reports/42", "/reports/draft", "/reports/recent/hidden", "/reports/recent/conflict",
-		"/elsewhere", "/profile", base,
+		"/elsewhere", "/conflicting", "/profile", base,
 	} {
 		client.Get(path).AssertStatus(http.StatusForbidden)
 	}

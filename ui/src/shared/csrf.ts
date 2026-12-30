@@ -75,6 +75,7 @@ function pageRevision() {
     const advance = () => revisions.set(owner, revisions.get(owner)! + 1)
     revisions.set(owner, 0)
     owner.addEventListener?.('inertia:navigate', advance)
+    window.addEventListener?.('flint:history-change', advance)
     window.addEventListener?.('popstate', advance, true)
     window.addEventListener?.('pagehide', advance)
   }

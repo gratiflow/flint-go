@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 
 import { guardEditor, type DraftScope } from '../src/shared/editorGuard.ts'
+import { csrfOperation } from '../src/shared/csrf.ts'
 import { createEditor } from '../src/shared/editor.ts'
 import { installFeedback } from '../src/shared/feedback.ts'
 import { createGalleryDraftEditor } from '../src/shared/galleryEditor.ts'
@@ -195,6 +196,24 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
     holdVisit: () => { hold = true }, finishVisit, succeedVisit, targets,
     traverse, nextMove, moves, form: new ExitForm('form'), veto: (enabled: boolean) => { veto = enabled },
   }
+}
+
+for (const navigation of [true, false]) {
+  test('replacing a history entry invalidates late CSRF recovery only when its address changes (Navigation API ' + navigation + ')', t => {
+    const { window } = browser(t, true, navigation)
+    const headers: Record<string, string> = {
+      'X-Flint-CSRF-Recovery': 'same-session',
+      'X-Flint-CSRF-Mismatch': '1',
+      'X-Flint-CSRF-Token': 'next',
+    }
+    const same = csrfOperation('/admin/save')
+    window.history.replaceState({}, '', '/admin/0')
+    assert.ok(same.recover(419, name => headers[name]))
+    const old = csrfOperation('/admin/save')
+    window.history.replaceState({}, '', '/admin/other')
+    window.history.replaceState({}, '', '/admin/0')
+    assert.equal(old.recover(419, name => headers[name]), undefined)
+  })
 }
 
 test('standard guards share one dialog, keep form exceptions, and ask again after a host veto', async t => {

@@ -37,6 +37,11 @@
   const positionKey = 'flintHistoryPosition';
   let position = 0;
   let address = window.location.href;
+  function addressChanged() {
+    if (pending) pending.changed = true;
+    // Inertia does not emit navigate when replacing a history entry.
+    window.dispatchEvent(new CustomEvent('flint:history-change'));
+  }
   if (!navigation && history && (!script || script.hasAttribute('data-flint-history-app'))) {
     // Compatibility for browsers without the Navigation API. Add a position
     // only to Inertia's state; host and non-Inertia state are left untouched.
@@ -47,7 +52,7 @@
         const data = state && Object.hasOwn(state, 'page') ? { ...state, [positionKey]: next } : state;
         const previous = window.location.href;
         write(data, title, url);
-        if (pending && previous !== window.location.href) pending.changed = true;
+        if (previous !== window.location.href) addressChanged();
         address = window.location.href;
         position = next;
       };
@@ -63,8 +68,8 @@
     }
   });
   navigation?.addEventListener('currententrychange', event => {
-    if (pending && (event.navigationType === 'push' || event.navigationType === 'replace') &&
-        event.from?.url !== window.location.href) pending.changed = true;
+    if ((event.navigationType === 'push' || event.navigationType === 'replace') &&
+        event.from?.url !== window.location.href) addressChanged();
   });
 
   function currentEntry(event) {

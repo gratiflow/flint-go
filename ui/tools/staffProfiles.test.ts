@@ -30,16 +30,19 @@ test('staff reloads preserve equivalent editors and reset on changes to the targ
   assert.notEqual(staffEditorIdentity({ ...props, listUrl: '/other' }), identity)
 
   const item = { id: '1', name: 'Employee', editable: true }
-  const page = { items: [item], page: 1, total: 1, pageSize: 10 }
-  for (const items of [[], [{ ...item, editable: false }]]) {
-    const editor = await editedStaffProfile({})
-    syncStaffAccess(editor, page, { ...page, items: [{ ...item, name: 'Updated' }] })
-    assert.equal(editor.getState().draft.extension, '210')
-    syncStaffAccess(editor, page, { ...page, items })
-    assert.equal(editor.getState().open, false)
-    assert.deepEqual(editor.getState().draft, {})
-    editor.dispose()
-  }
+  const page = { items: [item], page: 1, total: 1, pageSize: 1 }
+  const editor = await editedStaffProfile({})
+  syncStaffAccess(editor, page, { ...page, items: [{ ...item, name: 'Updated' }] })
+  assert.equal(editor.getState().draft.extension, '210')
+  const shifted = { ...page, items: [{ ...item, id: '2' }], total: 2 }
+  syncStaffAccess(editor, page, shifted)
+  syncStaffAccess(editor, shifted, page)
+  assert.equal(editor.getState().draft.extension, '210')
+  assert.equal(editor.getState().record?.version, '1')
+  syncStaffAccess(editor, page, { ...page, items: [{ ...item, editable: false }] })
+  assert.equal(editor.getState().open, false)
+  assert.deepEqual(editor.getState().draft, {})
+  editor.dispose()
 })
 
 test('a partial staff projection cannot confirm a write or replace the draft', async () => {
