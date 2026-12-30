@@ -438,6 +438,58 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 `type LayoutGap = 'xs' | 'sm' | 'md' | 'lg';` · [type source](../../ui/src/shared/primitives.ts#L56)
 
+### ListBulkActions
+
+`ListBulkActions()` · [value source](../../ui/src/react/IndexPage.tsx#L441)
+
+### ListCell
+
+`ListCell({ row: input, field: key, readOnly }: { row: ResourceListRow, field: string, readOnly?: boolean })` · [value source](../../ui/src/react/IndexPage.tsx#L468)
+
+### ListCommand
+
+`interface ListCommand { readonly key: string; readonly label: string; readonly disabled: boolean; readonly reason?: string; readonly href?: string; run(trigger?: HTMLElement): void; }` · [type source](../../ui/src/shared/resourceList.ts#L21)
+
+### ListFilters
+
+`ListFilters({ open = true }: { open?: boolean })` · [value source](../../ui/src/react/IndexPage.tsx#L323)
+
+### ListHeaderActions
+
+`ListHeaderActions()` · [value source](../../ui/src/react/IndexPage.tsx#L286)
+
+### ListPagination
+
+`ListPagination()` · [value source](../../ui/src/react/IndexPage.tsx#L592)
+
+### ListResults
+
+`ListResults({ children }: { children?: ReactNode })` · [value source](../../ui/src/react/IndexPage.tsx#L568)
+
+### ListRowActions
+
+`ListRowActions({ row: input }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L488)
+
+### ListRowSelect
+
+`ListRowSelect({ row }: { row: ResourceListRow })` · [value source](../../ui/src/react/IndexPage.tsx#L479)
+
+### ListSearch
+
+`ListSearch()` · [value source](../../ui/src/react/IndexPage.tsx#L316)
+
+### ListTable
+
+`ListTable()` · [value source](../../ui/src/react/IndexPage.tsx#L533)
+
+### ListTools
+
+`ListTools()` · [value source](../../ui/src/react/IndexPage.tsx#L348)
+
+### ListViews
+
+`ListViews()` · [value source](../../ui/src/react/IndexPage.tsx#L341)
+
 ### LocaleSpec
 
 `interface LocaleSpec { code: string; label: string; shortLabel?: string; dir?: 'ltr' | 'rtl'; }` · [type source](../../ui/src/shared/locale.ts#L23)
@@ -619,6 +671,42 @@ Only the row's readable values reach a host detail component.
 ### ResolvedIcon
 
 `interface ResolvedIcon { viewBox: string; paths: readonly string[]; }` · [type source](../../ui/src/shared/icons.ts#L56)
+
+### ResourceListController
+
+`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly editingCell: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
+
+### ResourceListFilters
+
+`type ResourceListFilters = Readonly<Record<string, string | number | boolean | readonly string[] | { from?: string | number; to?: string | number; } | null | undefined>>;` · [type source](../../ui/src/shared/list.ts#L275)
+
+### ResourceListPage
+
+`ResourceListPage({ children, ...props }: ListProps & { children?: ReactNode })` · [value source](../../ui/src/react/IndexPage.tsx#L73)
+
+### ResourceListPager
+
+`interface ResourceListPager { readonly page: number; readonly pageSize: number; readonly total?: number; readonly first?: () => void; readonly previous?: () => void; readonly next?: () => void; readonly loadMore?: () => void; readonly loading: boolean; readonly sizes: readonly number[]; resize(size: number): void; }` · [type source](../../ui/src/shared/resourceList.ts#L37)
+
+### ResourceListProps
+
+`interface ListProps extends ShellProps { openRecord?: ListRecord; batchEdit?: BatchEditDescriptor; inlineChoices?: Record<string, FieldChoice[]>; formQuery?: string; detailAttachments?: boolean; titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized; }; resource: Resource; rows?: ListRecord[]; filters?: Record<string, string>; sort?: GridSort; page: number; pageSize: number; total: number; gridPager?: GridPagerData; exportUrl?: string; exportQueueUrl?: string; exportFormats?: string[]; exportFields?: string[]; exportMaxSelected?: number; exportContext?: string; importPreviewUrl?: string; importQueueUrl?: string; importApplyUrl?: string; importFormats?: string[]; importMaxBytes?: number; bulkTrashUrl?: string; bulkRestoreUrl?: string; bulkForceDeleteUrl?: string; bulkUpdates?: BulkUpdateAction[]; recordActions?: RecordAction[]; collectionActions?: CollectionAction[]; summaries?: Record<string, GridSummaryItem[]>; gridAutoLoad?: boolean; gridScroll?: { data: ListRecord[]; }; }` · [type source](../../ui/src/shared/contracts.ts#L552)
+
+### ResourceListQuery
+
+`interface ResourceListQuery { readonly search: string; readonly filters: Readonly<Record<string, string>>; readonly sort?: GridSort; readonly pageSize: number; }` · [type source](../../ui/src/shared/resourceList.ts#L30)
+
+### ResourceListRow
+
+`type ResourceListRow = Readonly<Pick<ListRecord, 'id' | 'values'>>;` · [type source](../../ui/src/shared/resourceList.ts#L19)
+
+### ResourceListSelection
+
+`interface ResourceListSelection { readonly count: number; canSelect(row: ResourceListRow): boolean; isSelected(row: ResourceListRow): boolean; toggle(row: ResourceListRow): void; selectLoaded(): void; clear(): void; }` · [type source](../../ui/src/shared/resourceList.ts#L65)
+
+### ResourceListViews
+
+`interface ResourceListViews { readonly items: readonly GridViewsState['views'][number][]; readonly active: string; readonly busy: boolean; readonly canSave: boolean; readonly error?: string; select(id: string): void; reset(): void; save(name: string): void; rename(id: string, name: string): void; overwrite(id: string): void; remove(id: string): void; setDefault(id: string): void; }` · [type source](../../ui/src/shared/resourceList.ts#L50)
 
 ### ResourcePresentation
 
@@ -941,6 +1029,10 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 ### usePanelRequest
 
 `usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L15)
+
+### useResourceList
+
+`useResourceList(): ResourceListController` · [value source](../../ui/src/react/IndexPage.tsx#L69)
 
 ### useSectionEditor
 

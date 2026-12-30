@@ -2,26 +2,24 @@ import { lazy, Suspense } from 'react'
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
 import { InfiniteScroll, Link, router, usePage } from '@inertiajs/react'
-import { Fragment, type ComponentType, type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ComponentType, type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { ListProps, ListRecord } from '../shared/contracts.ts'
 import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
-import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
-import { CollectionActionButton } from './CollectionActionButton.tsx'
+import { recordActionControls, type ActionControl } from '../shared/recordActions.ts'
 const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.tsx')).ActionDialog }))
-import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
-import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, listSelectionScope, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { createFormURL, display, formQuerySuffix, recordChanges, rowActionGroups, rowActionTrigger } from '../shared/list.ts'
+import { createResourceList, updateCommandKey, type ListCommand, type ResourceListController, type ResourceListRow } from '../shared/resourceList.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
-import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
-import { afterListReset, openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
+import { ListFilters as FilterForm, ListFiltersButton } from './ListFilters.tsx'
+import { openResourceForm, recordTitle, restoreListFocus } from '../shared/presentation.ts'
 import { rememberRecord } from '../shared/recordNavigation.ts'
-import { createGridViews, gridQueryHint, gridScope, resourceListPager } from '../shared/gridViews.ts'
-import { columnMinimum, confirmBatch } from '../shared/gridControls.ts'
+import { gridScope } from '../shared/gridViews.ts'
 import { GridControls } from './GridControls.tsx'
 import { RepeaterPreview } from './Repeater.tsx'
 import { DetailLayout } from './DetailLayout.tsx'
@@ -37,7 +35,7 @@ import '../shared/presentation.css'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 import { ImagePreview, type PreviewImage } from './ImagePreview.tsx'
-import { ListSearch } from './ListSearch.tsx'
+import { ListSearch as SearchForm } from './ListSearch.tsx'
 import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
 import { resourceInspection, type Inspection } from '../shared/inspector.ts'
@@ -47,62 +45,54 @@ import { SlotOutlet } from './SlotOutlet.tsx'
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import { Pager } from '../datagrid/react/Pager.tsx'
 
-export function IndexPage(props: ListProps) {
-  const { resource, filters = {}, pageSize, total } = props
+type Store = ReturnType<typeof createResourceList>
+interface ListContext {
+  props: ListProps
+  store: Store
+  snapshot: ReturnType<Store['getSnapshot']>
+  viewedID?: string
+  content: ReturnType<typeof recordLanguagesView>
+  previewImage: (label: string, fullSize?: string) => { label: string, open(src: string, alt: string): void }
+  moreTools: boolean
+  setMoreTools: (update: boolean | ((open: boolean) => boolean)) => void
+  view: (row: ListRecord) => void
+}
+
+const Context = createContext<ListContext | null>(null)
+
+function useListContext() {
+  const value = useContext(Context)
+  if (!value) throw new Error('Resource list components require a ResourceListPage ancestor.')
+  return value
+}
+
+export function useResourceList(): ResourceListController {
+  return useListContext().snapshot.list
+}
+
+export function IndexPage({ children, ...props }: ListProps & { children?: ReactNode }) {
+  return <ResourceListView key={gridScope(props)} page={props}>{children}</ResourceListView>
+}
+
+function ResourceListView({ page: props, children }: { page: ListProps, children?: ReactNode }) {
+  const { resource, total } = props
   const formSuffix = formQuerySuffix(props)
-  const exportKey = exportScope(props)
-  const exporter = useMemo(() => resumeListExport(router, exportKey), [exportKey])
-  const exportState = useSyncExternalStore(exporter.subscribe, exporter.getState)
-  const currentExporter = useRef(exporter)
-  useLayoutEffect(() => {
-    currentExporter.current = exporter
-    keepListExport(router, exportKey, exporter)
-    return exporter.cancel
-  }, [exportKey, exporter])
   useEffect(() => restoreListFocus(resource), [resource])
-  const columns = resource.fields.filter(field => field.read && !field.hideOnIndex)
   const detailFields = resource.fields.filter(field => field.read && !field.hideOnDetail)
   const { language, t } = useLocale()
   const [contentLocale, selectLocale] = useState('')
   const content = useMemo(() => recordLanguagesView(resource.fields, contentLocale, language), [resource.fields, contentLocale, language])
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
   const title = localizedTitle(language, resource)
-  const gridColumns = columns.map(field => ({ key: field.key, tooltip: field.tooltip && t(field.tooltip), label: localized(language, field.label, field.labels),
-    minWidth: columnMinimum(field), sortable: field.sortable, image: field.display === 'avatar' || field.display === 'image' ? field.display : undefined }))
-  const scope = gridScope(props)
-  const grid = useMemo(() => createGridViews(props, url => router.get(url)), [scope])
-  const layoutState = useSyncExternalStore(grid.subscribe, grid.getSnapshot)
-  const pager = resourceListPager(props, layoutState)
-  useEffect(() => { grid.sync(props) }, [grid, props])
-  useLayoutEffect(() => () => grid.dispose(), [grid])
-  const [actions] = useState(() => createListActions(router))
-  useLayoutEffect(() => actions.syncAction(props), [actions, props])
-  const { busy, error, message, needsRefresh, conflict, actionForm } = useSyncExternalStore(actions.subscribe, actions.getState)
-  const [editingCells, setEditingCells] = useState(0)
-  const trackEditor = useCallback(() => {
-    setEditingCells(count => count + 1)
-    return () => setEditingCells(count => count - 1)
-  }, [])
-  const [navigating, setNavigating] = useState(false)
-  const { searchField, searchValue, filterFields, filterLinks, activeFilters, filterCount, showFilterStrip, rows, empty } =
-    listResult(props, language, busy || navigating, error, gridQueryHint(layoutState))
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const latestView = useRef(view)
+  useLayoutEffect(() => { latestView.current = view })
+  const [store] = useState(() => createResourceList(props, router, language, row => latestView.current(row)))
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  useLayoutEffect(store.mount, [store])
+  useLayoutEffect(() => store.sync(props, language), [store, props, language])
+  const { actions, collection, setImportTrigger } = store
+  const { state: { busy, actionForm }, collectionState, collectionDialog, editingCells, importTrigger, catalog } = snapshot
   const [moreTools, setMoreTools] = useState(false)
-  const [importTrigger, setImportTrigger] = useState<HTMLButtonElement>()
-  // Refreshes replace the visible rows. Keep the original selection so a
-  // subsequent column fill can never silently expand to every loaded record.
-  const [batchSelection, setBatchSelection] = useState<string[]>()
-  useLayoutEffect(() => watchListNavigation(router, pending => {
-    if (pending) {
-      setImportTrigger(undefined)
-      setBatchSelection(undefined)
-      currentExporter.current.cancel()
-    }
-    setNavigating(pending)
-  }), [])
-  const exportBusy = busy || layoutState.busy || navigating || exportState.busy || !!batchSelection
-  const changes = recordChanges(resource, conflict)
-  const catalog = useMemo(() => actionCatalog(props), [props.recordActions, props.gridScroll?.data])
   const [viewedID, setViewedID] = useState<string>()
   const [reportView] = useState(createViewReporter)
   const detailSource = viewedRecord(props, viewedID)
@@ -153,34 +143,6 @@ export function IndexPage(props: ListProps) {
     return { label: t('Open image: {name}', { name: label }), open: (src: string, alt: string) => openImage(fullSize || src, alt) }
   }
 
-  function filter(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!busy) router.get(listFilterURL(props, new FormData(event.currentTarget), gridQueryHint(layoutState)))
-  }
-
-  function search(term: string) {
-    if (busy || !searchField) return
-    const next = listSearchFilters(filters, searchField.key, term)
-    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
-      onBeforeUpdate: term.trim() ? undefined : afterListReset(resource, 'search'),
-    })
-  }
-
-  function resetFilters() {
-    if (busy || navigating || layoutState.busy) return
-    const next = appliedSearchFilters(props)
-    router.get(pageURL({ ...props, filters: next }, gridQueryHint(layoutState)), {}, {
-      onBeforeUpdate: afterListReset(resource, 'filters'),
-    })
-  }
-
-  function removeFilter(key: string, index: number) {
-    if (busy || navigating || layoutState.busy) return
-    router.get(withoutListFilter(props, key, gridQueryHint(layoutState)), {}, {
-      onBeforeUpdate: afterListReset(resource, 'filters', index),
-    })
-  }
-
   useEffect(() => { if (props.openRecord) view(props.openRecord) }, [props.openRecord?.id])
   useLayoutEffect(() => {
     if (viewed || !detailSource) reportView(viewed)
@@ -197,125 +159,144 @@ export function IndexPage(props: ListProps) {
     dialog.current?.showModal()
   }
   const rowClickMode = resource.presentation?.rowClick
-  const canOpenDetail = detailFields.length > 0 || !!props.detailAttachments
-  const handleRowClick = rowClickHandler(rowClickMode, rows, canOpenDetail ? view : undefined,
-    target => router.get(target + formSuffix))
 
-  const eligible = selectableRows(props)
-  const pageRows = listSelectionScope(props)
-  const [selection, setSelection] = useState({ pageRows, ids: new Set<string>() })
-  const selected = eligible.filter(row => selection.pageRows === pageRows && selection.ids.has(row.id))
-  const selectedForTrash = selected.filter(row => row.deleteUrl)
-  const selectedForRestore = selected.filter(row => row.restoreUrl)
-  const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
-  const selectedForUpdate = selected.filter(row => row.editUrl && row.revision)
-  const checks = exportChecks(props, exportState.ids, eligible, selected)
-  const blocked = busy || needsRefresh
-  function select(ids: string[]) { setSelection({ pageRows, ids: new Set(ids) }) }
-
-  function changeCheck(control: HTMLInputElement, id?: string) {
-    if (exportState.ids) {
-      if (!exporter.toggle(id ? [id] : checks.page, control.checked, props.exportMaxSelected!)) {
-        control.checked = id ? checks.checked.has(id) : checks.all
-        control.indeterminate = !id && checks.some
-      }
-    } else if (!id) select(control.checked ? [...checks.page] : [])
-    else select(control.checked ? [...checks.checked, id] : [...checks.checked].filter(key => key !== id))
-  }
-
-  function actionButtons(controls: ActionControl[], menu = false) {
-    return controls.map(control => {
-      const style = menu ? 'flint-list-action' + (control.action.danger ? ' flint-list-action-danger' : '')
-        : 'flint-button ' + (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')
-      return <button key={control.action.key} type="button" className={'flint-record-action ' + style}
-        disabled={blocked || !!control.disabled} title={control.disabled} aria-label={control.label}
-        data-flint-tooltip={!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined}
-        aria-description={control.disabled} aria-haspopup={control.confirm || control.action.form ? 'dialog' : undefined}
-        onClick={event => void actions.beginAction(props, control, rowActionTrigger(event.currentTarget))}>
-        {control.icon && <Icon name={control.icon} />}
-        <span>{control.label}{control.disabled && <small>{control.disabled}</small>}</span>
-      </button>
-    })
-  }
-
-  const table = (
-        <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
-          summaries={props.summaries}
-          summaryFields={props.resource.presentation?.grid?.summaryFields} translate={t}
-          narrowMode={layoutState.narrowMode} onNarrowModeChange={grid.setNarrowMode}
-          resizeLabel={column => t('Resize {name}', { name: column.label })}
-          sort={props.sort} onSort={sort => router.get(pageURL({ ...props, sort }, gridQueryHint(layoutState)), {}, { preserveState: true, preserveScroll: true })}
-          onRowClick={handleRowClick}
-          rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
-          renderCell={(row, column) => {
-            const field = columns.find(item => item.key === column.key)!
-            return <IndexCell row={row} field={field} label={column.label} value={content.display(row, column.key)}
-              secondary={content.secondary(column.key)} blocked={blocked} choices={props.inlineChoices?.[column.key]}
-              trackEditor={trackEditor} previewImage={previewImage} />
-          }}
-          renderLeadingHeader={() => <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
-            aria-label={t(props.gridScroll ? 'Select all loaded records' : 'Select all on this page')}
-            disabled={exportState.ids ? exportBusy : blocked} checked={checks.all}
-            ref={node => { if (node) node.indeterminate = checks.some }} onChange={event => changeCheck(event.currentTarget)} /></label>}
-          renderLeadingCell={checks.page.size ? row => checks.page.has(row.id) && <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
-            aria-label={t('Select record {id}', { id: row.id })} disabled={exportState.ids ? exportBusy : blocked}
-            checked={checks.checked.has(row.id)} onChange={event => changeCheck(event.currentTarget, row.id)} /></label> : undefined}
-          renderActions={row => {
-            return <div className="flint-list-actions" data-viewing={detailSource?.id === row.id || undefined}>
-              {rowActionGroups(resource, row, canOpenDetail,
-                recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
-                const buttons = kinds.map(kind => {
-                  const label = t(kind === 'view' ? 'View' : kind === 'edit' ? 'Edit' : kind === 'restore' ? 'Restore'
-                    : kind === 'forceDelete' ? 'Delete permanently' : resource.softDelete ? 'Move to trash' : 'Delete')
-                  const help = resource.presentation?.rowActionTooltips?.[kind]
-                  const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
-                  if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
-                    data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
-                    aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</a>
-                  if (kind === 'view' && row.viewUrl) return <Link key={kind} className="flint-list-action" href={row.viewUrl + formSuffix}
-                    aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</Link>
-                  return <button key={kind} className={'flint-list-action' + (kind === 'delete' || kind === 'forceDelete' ? ' flint-list-action-danger' : '')}
-                    type="button" aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)} disabled={kind !== 'view' && blocked}
-                    onClick={event => {
-                      if (kind === 'view') view(row)
-                      else if (kind === 'restore') void actions.restore(props, row)
-                      else if (kind === 'forceDelete') void actions.confirmForceDelete(props, row, rowActionTrigger(event.currentTarget))
-                      else void actions.confirmRemove(props, row, rowActionTrigger(event.currentTarget))
-                    }}>{content}</button>
-                })
-                return overflow ? <RowActions key="overflow" label={t('Row actions')}>
-                  {actionButtons(commands, true)}
-                  {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action" data-flint-tooltip={action.tooltip && t(action.tooltip)}
-                    disabled={blocked} onClick={() => void actions.runAction(props, row, action)}>
-                    {localized(language, action.label, action.labels)}
-                  </button>)}
-                  {buttons}
-                </RowActions>
-                  : <Fragment key="inline">{actionButtons(commands)}{buttons}</Fragment>
-              })}
-              {row.duplicateUrl && <a className="flint-list-action" href={row.duplicateUrl}
-                aria-label={t('Create from record')} title={t('Create from record')}><Icon name="plus" /></a>}
+  const context = { props, store, snapshot, content, previewImage, moreTools, setMoreTools, view, viewedID }
+  return <Context.Provider value={context}>
+    <InlineInspection.Provider value={!!inspection}>
+      <Shell {...props} title={title} active={resource.url}>
+        <header className="flint-heading">
+          <div className="flint-list-title">
+            <h1 tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</h1>
+            {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
+            <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
+            {inspection?.header && <ResourceInspector report={inspection} position="header" />}
+          </div>
+          {children === undefined && <ListHeaderActions />}
+        </header>
+        <SlotOutlet entries={props.slots?.['resource.index.before']} props={{ ...props, resource }} />
+        <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
+          {children === undefined ? <DefaultList /> : <><ListFeedback />{children}</>}
+          {inspection?.footer && <ResourceInspector report={inspection} position="footer" />}
+        </section>
+        <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
+        <dialog ref={dialog} data-surface={resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+          onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
+          onClick={event => {
+            const dismiss = backdrop.current && isDialogBackdrop(event)
+            backdrop.current = false
+            if (dismiss) event.currentTarget.close()
+          }} onClose={event => {
+            // A close event can arrive after the same dialog has reopened.
+            if (event.currentTarget.open) return
+            backdrop.current = false
+            setViewedID(undefined)
+          }}>
+          <header>
+            <div>
+              <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
+              <h2 id="flint-list-record-title">{recordTitle(resource, shownRecord) ?? t('View record')}</h2>
+              <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
             </div>
-          }}
-        />
-  )
+            <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
+                    onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+          </header>
+          {detailSource && !viewed && (detailResult?.source !== detailSource
+            ? <p role="status">{t('Loading…')}</p>
+            : <div role="alert">
+                <p>{t(detailResult.refresh ? 'Refresh the list before continuing.' : 'Could not load the record.')}</p>
+                <button className="flint-button" type="button" onClick={() => {
+                  if (detailResult.refresh) {
+                    dialog.current?.close()
+                    void actions.refresh(props, false)
+                  } else setDetailAttempt(attempt => attempt + 1)
+                }}>{t(detailResult.refresh ? 'Refresh list' : 'Retry')}</button>
+              </div>)}
+          {viewed && shownRecord && (Detail ? <Detail key={viewed.id} {...recordDetailProps(shownRecord, detailFields)} /> :
+            <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
+              historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>
+              {group => <RecordDetailFields resource={resource} viewed={viewed} shownRecord={shownRecord}
+                fields={group.fields} columns={group.columns} fileSizes={fileSizes?.row === viewed ? fileSizes.sizes : undefined}
+                previewImage={previewImage} />}
+            </DetailLayout>
+          )}
+          {!Detail && viewed?.repeaterUrl && <RepeaterPreview
+            key={`repeaters-${viewed.id}:${viewed.revision}`} url={viewed.repeaterUrl} />}
+          {attachmentsLink && <section className="flint-record-attachments" aria-label={t('Attachments')}>
+            <h3>{t('Attachments')}</h3>
+            {!gallery ? <p role="status">{t('Loading attachments…')}</p>
+              : gallery.failed ? <p role="status">{t('Could not load attachments.')}</p>
+              : gallery.items.length === 0 ? <p>{t('No media attachments.')}</p>
+              : <ul>{gallery.items.map(item => <li key={item.id}>
+                  {item.kind === 'video' ? <video src={item.url} controls playsInline preload="none" aria-label={item.label} />
+                    : item.kind === 'file' ? <a href={item.url} download>{item.label}</a>
+                    : item.openInNewTab === true ? <a href={item.url} target="_blank" rel="noopener"
+                      aria-label={t('Open image: {name}', { name: item.label })}>
+                      <img src={item.url} alt={item.label} loading="lazy" />
+                    </a> : <button type="button" aria-haspopup="dialog" aria-label={t('Open image: {name}', { name: item.label })}
+                      onClick={() => openImage(item.url, item.label)}>
+                      <img src={item.url} alt={item.label} loading="lazy" />
+                    </button>}
+                  {item.kind !== 'file' && <span>{item.label}</span>}
+                </li>)}</ul>}
+          </section>}
+          {viewed && <SlotOutlet entries={props.slots?.['resource.detail']} props={{ ...props, resource, record: viewed }} />}
+          {viewed && (viewed.editUrl || !!viewed.recordActions?.length) && <footer className="flint-detail-actions">
+            <ActionButtons controls={recordActionControls(catalog, viewed, language)} />
+            {viewed.editUrl && <a className="flint-button" href={viewed.editUrl + formSuffix}
+              onClick={event => openResourceForm(event.nativeEvent, router, props, language, viewed)}>
+              <Icon name="pencil" />{t('Edit')}
+            </a>}
+          </footer>}
+        </dialog>
+        {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
+          <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
+            close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
+            url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} /></Suspense>}
+        {actionForm && <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
+          change={actions.changeActionField} submit={() => void actions.submitAction(props)} /></Suspense>}
+        {collectionState.draft && !collectionState.hidden && <Suspense fallback={<span role="status">{t('Loading…')}</span>}>
+          <ActionDialog draft={collectionState.draft} busy={collectionDialog.locked} collection={collectionDialog}
+            select={collection.select} cancel={collection.cancel} change={collection.change} submit={() => void store.submitCollection()} />
+        </Suspense>}
+        <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
+      </Shell>
+    </InlineInspection.Provider>
+  </Context.Provider>
+}
 
+function DefaultList() {
+  const { snapshot: { result: { filterFields, filterCount } }, moreTools } = useListContext()
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  return <>
+    <div className="flint-list-toolbar" data-tools-open={moreTools || undefined}>
+      <ListSearch />
+      {filterFields.length > 0 && <ListFiltersButton open={filtersOpen} count={filterCount}
+        onToggle={() => setFiltersOpen(open => !open)} />}
+      <ListViews />
+      <ListTools />
+    </div>
+    <ListFilters open={filtersOpen} />
+    <ListBulkActions />
+    <ListFeedback />
+    <ListResults><ListTable /></ListResults>
+    <ListPagination />
+  </>
+}
+
+export function ListHeaderActions() {
+  const { props, snapshot: { collectionControls } } = useListContext()
+  const { resource } = props
+  const { language, t } = useLocale()
+  const formSuffix = formQuerySuffix(props)
   const headerActionSlots = props.slots?.['resource.header.actions']
-  const collectionActionButtons = (props.collectionActions ?? []).filter(a => !!a.url).map(action => {
-    if (action.plan || action.selection) return <CollectionActionButton key={action.key} action={action} selectedRecords={selected}
-      disabled={blocked || navigating || !!batchSelection || !!exportState.ids || editingCells > 0}
-      onRefresh={async () => { await actions.refreshAfterCollection(props); select([]) }} />
-    const control = collectionActionControl(action, language)
-    return (
-      <button key={action.key} type="button"
-        className={'flint-button ' + (action.danger ? 'flint-button-danger' : 'flint-button-secondary')}
-        disabled={blocked} data-flint-tooltip={action.tooltip && t(action.tooltip)}
-        onClick={event => void actions.beginAction(props, control, event.currentTarget)}>
-        {control.icon && <Icon name={control.icon} />}
-        {control.label}
-      </button>
-    )
-  })
+  const collectionActionButtons = collectionControls.map(({ action, control, command }) =>
+    <button key={action.key} type="button" className={'flint-button ' + (action.danger ? 'flint-button-danger' : 'flint-button-secondary')}
+      data-collection-action={action.plan || action.selection ? action.key : undefined}
+      aria-haspopup={action.plan || action.selection ? 'dialog' : undefined}
+      disabled={command.disabled} title={command.reason} data-flint-tooltip={action.tooltip && t(action.tooltip)}
+      onClick={event => command.run(event.currentTarget)}>
+      {control.icon && <Icon name={control.icon} />}{control.label}
+    </button>)
   const headingPrimaryAction = props.titleAction?.url ? (
     <a className="flint-button" href={props.titleAction.url} data-flint-tooltip={props.titleAction.tooltip && t(props.titleAction.tooltip)}><Icon name="plus" />{localized(language, props.titleAction.label, props.titleAction.labels)}</a>
   ) : props.titleAction ? (
@@ -324,234 +305,299 @@ export function IndexPage(props: ListProps) {
     <a className="flint-button" href={createFormURL(resource, formSuffix)} data-flint-form-trigger="" data-flint-create=""
       onClick={event => openResourceForm(event.nativeEvent, router, props, language)}><Icon name="plus" />{t('New record')}</a>
   ) : null
+  if (!headerActionSlots?.length && !collectionActionButtons.length) return headingPrimaryAction
+  return <div className="flint-heading-actions">
+    {headerActionSlots?.length ? <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} /> : null}
+    {collectionActionButtons}
+    {headingPrimaryAction}
+  </div>
+}
 
-  return <InlineInspection.Provider value={!!inspection}>
-    <Shell {...props} title={title} active={resource.url}>
-      <header className="flint-heading">
-        <div className="flint-list-title">
-          <h1 tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</h1>
-          {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
-          <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
-          {inspection?.header && <ResourceInspector report={inspection} position="header" />}
-        </div>
-        {headerActionSlots?.length || collectionActionButtons.length ? (
-          <div className="flint-heading-actions">
-            {headerActionSlots?.length ? <SlotOutlet entries={headerActionSlots} props={{ ...props, resource }} /> : null}
-            {collectionActionButtons}
-            {headingPrimaryAction}
-          </div>
-        ) : headingPrimaryAction}
-      </header>
-      <SlotOutlet entries={props.slots?.['resource.index.before']} props={{ ...props, resource }} />
-      <section key={scope} className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
-        <div className="flint-list-toolbar" data-tools-open={moreTools || undefined}>
-          {searchField && (
-            <ListSearch key={searchField.key + ':' + searchValue} value={searchValue} busy={busy} onSearch={search}
-              label={localized(language, searchField.label, searchField.labels)} />
-          )}
-          {filterFields.length > 0 && <ListFiltersButton open={filtersOpen} count={filterCount}
-            onToggle={() => setFiltersOpen(open => !open)} />}
-          {columns.length > 0 && <GridControls grid={grid} state={layoutState} columns={gridColumns} busy={busy || editingCells > 0} />}
-          <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={busy}
-                  aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void actions.refresh(props, !batchSelection)}>
-            <Icon name="refresh" /><span>{t('Refresh')}</span>
-          </button>
-          <button type="button" className="flint-button flint-button-secondary flint-list-more" aria-expanded={moreTools}
-            title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
-            <Icon name="more" />
-          </button>
-          {props.batchEdit && !batchSelection && !exportState.ids && (
-            <button
-              className="flint-button flint-button-secondary"
-              type="button"
-              disabled={blocked || navigating || editingCells > 0}
-              data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
-              onClick={() => setBatchSelection(selected.map(row => row.id))}
-            >
-              <Icon name="pencil" /><span className="flint-tool-text">{t('Batch edit')}</span>
-            </button>
-          )}
-          {props.importPreviewUrl && !!props.importFormats?.length &&
-            <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
-              data-list-extra="" disabled={exportBusy} onClick={event => { setMoreTools(true); setImportTrigger(event.currentTarget) }}>
-              <Icon name="upload" />{t('Import')}
-            </button>}
-          {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
-            state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
-        </div>
-        {filterLinks && <nav className="flint-filter-links" aria-label={filterLinks.label} inert={exportBusy || editingCells > 0}>
-          {filterLinks.items.map(item => <Link key={item.value} href={item.url}
-            aria-current={item.active ? 'page' : undefined}>{item.label}</Link>)}
-        </nav>}
-        {showFilterStrip && <ActiveFilters activeFilters={activeFilters} filtersOpen={filtersOpen}
-          busy={busy || navigating || layoutState.busy} onReset={resetFilters} onRemove={removeFilter} />}
-        {!batchSelection && !exportState.ids && selected.length > 0 && <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
-          <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
-          <div className="flint-bulk-actions">
-            {props.bulkTrashUrl && selectedForTrash.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-              onClick={event => void actions.confirmTrashSelected(props, selected, event.currentTarget)}>
-              {t('Move selected to trash ({count})', { count: selectedForTrash.length })}
-            </button>}
-            {props.bulkRestoreUrl && selectedForRestore.length > 0 && <button className="flint-button flint-button-secondary" type="button" disabled={blocked}
-              onClick={event => void confirmBatch(event.currentTarget, t('Restore'), selectedForRestore.length, selected.length,
-                () => void actions.restoreSelected(props, selectedForRestore))}>{t('Restore selected ({count})', { count: selectedForRestore.length })}</button>}
-            {props.bulkForceDeleteUrl && selectedForForceDelete.length > 0 && <button className="flint-button flint-button-danger" type="button" disabled={blocked}
-              onClick={event => void actions.confirmForceDeleteSelected(props, selected, event.currentTarget)}>
-              {t('Delete selected permanently ({count})', { count: selectedForForceDelete.length })}
-            </button>}
-            {selectedForUpdate.length > 0 && props.bulkUpdates?.map(action => <button key={action.url} className="flint-button flint-button-secondary" data-flint-tooltip={action.tooltip && t(action.tooltip)}
-              type="button" disabled={blocked} onClick={event => void confirmBatch(event.currentTarget,
-                localized(language, action.label, action.labels), selectedForUpdate.length, selected.length,
-                () => void actions.updateSelected(props, action, selectedForUpdate))}>
-              {localized(language, action.label, action.labels)} ({selectedForUpdate.length})
-            </button>)}
-            {actionButtons(recordActionControls(catalog, selected, language))}
-            {props.batchEdit && (
-              <button className="flint-button flint-button-secondary" type="button" disabled={blocked || editingCells > 0}
-                onClick={() => setBatchSelection(selected.map(row => row.id))} data-batch-open-selected="">
-                <Icon name="pencil" />{t('Batch edit')} ({selected.length})
-              </button>
-            )}
-          </div>
-          <button className="flint-button flint-button-secondary" type="button" disabled={busy}
-            onClick={() => select([])}>{t('Clear selection')}</button>
-        </div>}
-        {filterFields.length > 0 && <ListFilters fields={filterFields} values={filters} count={filterCount}
-          open={filtersOpen} busy={busy} onSubmit={filter} onReset={resetFilters}>
-          {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
-        </ListFilters>}
-        {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
-        {conflict && changes.length > 0 && (
-          <section className="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
-            <h2 id="flint-list-conflict-title">{t('Record changed')}</h2>
-            <TableScroll>
-              <table className="flint-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('Field')}</th>
-                    <th scope="col">{t('Previous value')}</th>
-                    <th scope="col">{t('Current value')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {changes.map(field => (
-                    <tr key={field.key}>
-                      <th scope="row">{localized(language, field.label, field.labels)}</th>
-                      <td>{display(conflict.before.values[field.key], language, field.currency)}</td>
-                      <td>{display(conflict.current.values[field.key], language, field.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-          </section>
-        )}
-        {batchSelection ? (
-          <BatchEditor
-            edit={props.batchEdit}
-            rows={rows}
-            selectedIds={batchSelection}
-            rowLabel={row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)}
-            onRefresh={() => actions.refresh(props, false)}
-            onClose={() => setBatchSelection(undefined)}
-          />
-        ) : (
-          <>
-            {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
-            {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
-              next={({ fetch, hasMore, loading }) => hasMore && <div className="flint-pagination">
-                <button type="button" className="flint-button flint-button-secondary" disabled={busy || loading}
-                  onClick={() => fetch()}>{t('Load more')}</button>
-              </div>}>{table}</InfiniteScroll> : table}
-            {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
-          </>
-        )}
-        <div className="flint-list-footer">
-          {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
-          {pager && <Pager pager={pager} pageSize={pageSize}
-            label={t('Pagination')} previousLabel={t(props.gridPager?.refresh && total >= 0 ? 'Back to results' : 'Previous')} nextLabel={t('Next')}
-            sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
-            onNavigate={url => router.get(url, {}, { preserveScroll: true })} />}
-        </div>
-        {inspection?.footer && <ResourceInspector report={inspection} position="footer" />}
+export function ListSearch() {
+  const { snapshot: { result: { searchField, searchValue }, state, list } } = useListContext()
+  const { language } = useLocale()
+  return searchField ? <SearchForm key={searchField.key + ':' + searchValue} value={searchValue} busy={state.busy}
+    onSearch={list.search} label={localized(language, searchField.label, searchField.labels)} /> : null
+}
+
+export function ListFilters({ open = true }: { open?: boolean }) {
+  const { props, store, snapshot: { result, state: { busy }, list, exportBusy, editingCells } } = useListContext()
+  const { filterLinks, showFilterStrip, activeFilters, filterFields, filterCount, searchField, searchValue } = result
+  return <>
+    {filterLinks && <nav className="flint-filter-links" aria-label={filterLinks.label} inert={exportBusy || editingCells > 0}>
+      {filterLinks.items.map(item => <Link key={item.value} href={item.url}
+        aria-current={item.active ? 'page' : undefined}>{item.label}</Link>)}
+    </nav>}
+    {showFilterStrip && <ActiveFilters activeFilters={activeFilters} filtersOpen={open}
+      busy={list.busy} onReset={list.clearFilters} onRemove={store.removeFilter} />}
+    {filterFields.length > 0 && <FilterForm fields={filterFields} values={props.filters ?? {}} count={filterCount}
+      open={open} busy={busy} onSubmit={event => { event.preventDefault(); store.filter(new FormData(event.currentTarget)) }}
+      onReset={list.clearFilters}>
+      {searchField && <input type="hidden" name={'filter.' + searchField.key} value={searchValue} />}
+    </FilterForm>}
+  </>
+}
+
+export function ListViews() {
+  const { store, snapshot } = useListContext()
+  const { gridColumns, layoutState } = snapshot
+  return gridColumns.length ? <GridControls grid={store.grid} state={layoutState} columns={gridColumns}
+    busy={snapshot.exportBusy || !!snapshot.exportState.ids} /> : null
+}
+
+export function ListTools() {
+  const { props, store: { setBatchSelection, setImportTrigger }, snapshot, moreTools, setMoreTools } = useListContext()
+  const { list, blocked, navigating, editingCells, batchSelection, selected, gridColumns, layoutState,
+    exportState, exportKey, exporter, exportBusy } = snapshot
+  const { t } = useLocale()
+  return <>
+    <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={list.busy}
+            aria-label={t('Refresh')} title={t('Refresh')} onClick={() => void list.refresh()}>
+      <Icon name="refresh" /><span>{t('Refresh')}</span>
+    </button>
+    <button type="button" className="flint-button flint-button-secondary flint-list-more" aria-expanded={moreTools}
+      title={t('More tools')} aria-label={t('More tools')} onClick={() => setMoreTools(open => !open)}>
+      <Icon name="more" />
+    </button>
+    {props.batchEdit && !batchSelection && !exportState.ids && (
+      <button
+        className="flint-button flint-button-secondary"
+        type="button"
+        disabled={blocked || navigating || editingCells > 0}
+        data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
+        onClick={() => setBatchSelection(selected.map(row => row.id))}
+      >
+        <Icon name="pencil" /><span className="flint-tool-text">{t('Batch edit')}</span>
+      </button>
+    )}
+    {props.importPreviewUrl && !!props.importFormats?.length &&
+      <button type="button" className="flint-button flint-button-secondary" aria-haspopup="dialog"
+        data-list-extra="" disabled={exportBusy} onClick={event => { setMoreTools(true); setImportTrigger(event.currentTarget) }}>
+        <Icon name="upload" />{t('Import')}
+      </button>}
+    {exportKey && <ExportControls key={exportKey} list={props} exporter={exporter} revealTools={() => setMoreTools(true)}
+      state={exportState} busy={exportBusy} columns={gridColumns} layout={layoutState.layout} />}
+  </>
+}
+
+function ListFeedback() {
+  const { props, snapshot: { state: { message, error, conflict }, collectionState, list } } = useListContext()
+  const { language, t } = useLocale()
+  const changes = recordChanges(props.resource, conflict)
+  return <>
+    {collectionState.phase === 'refreshFailed' && <span className="flint-action-retry">
+      <span role="alert">{t('Action completed. Could not refresh the list.')}</span>
+      <button type="button" className="flint-button flint-button-secondary" onClick={() => void list.refresh()}>{t('Refresh list')}</button>
+    </span>}
+    {message && <p className="flint-list-message" data-error={error || undefined}>{t(message)}</p>}
+    {conflict && changes.length > 0 && (
+      <section className="flint-conflict flint-list-conflict" aria-labelledby="flint-list-conflict-title">
+        <h2 id="flint-list-conflict-title">{t('Record changed')}</h2>
+        <TableScroll>
+          <table className="flint-table">
+            <thead>
+              <tr>
+                <th scope="col">{t('Field')}</th>
+                <th scope="col">{t('Previous value')}</th>
+                <th scope="col">{t('Current value')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {changes.map(field => (
+                <tr key={field.key}>
+                  <th scope="row">{localized(language, field.label, field.labels)}</th>
+                  <td>{display(conflict.before.values[field.key], language, field.currency)}</td>
+                  <td>{display(conflict.current.values[field.key], language, field.currency)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
-      <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
-      <dialog ref={dialog} data-surface={resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
-        onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
-        onClick={event => {
-          const dismiss = backdrop.current && isDialogBackdrop(event)
-          backdrop.current = false
-          if (dismiss) event.currentTarget.close()
-        }} onClose={event => {
-          // A close event can arrive after the same dialog has reopened.
-          if (event.currentTarget.open) return
-          backdrop.current = false
-          setViewedID(undefined)
-        }}>
-        <header>
-          <div>
-            <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
-            <h2 id="flint-list-record-title">{recordTitle(resource, shownRecord) ?? t('View record')}</h2>
-            <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
-          </div>
-          <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
-                  onClick={() => dialog.current?.close()}><Icon name="close" /></button>
-        </header>
-        {detailSource && !viewed && (detailResult?.source !== detailSource
-          ? <p role="status">{t('Loading…')}</p>
-          : <div role="alert">
-              <p>{t(detailResult.refresh ? 'Refresh the list before continuing.' : 'Could not load the record.')}</p>
-              <button className="flint-button" type="button" onClick={() => {
-                if (detailResult.refresh) {
-                  dialog.current?.close()
-                  void actions.refresh(props, false)
-                } else setDetailAttempt(attempt => attempt + 1)
-              }}>{t(detailResult.refresh ? 'Refresh list' : 'Retry')}</button>
-            </div>)}
-        {viewed && shownRecord && (Detail ? <Detail key={viewed.id} {...recordDetailProps(shownRecord, detailFields)} /> :
-          <DetailLayout key={viewed.id} relationsUrl={viewed.relationsUrl} layout={resource.presentation?.viewLayout} fields={detailFields}
-            historyUrl={viewed.historyUrl} refreshRecord={() => void actions.refresh(props, false)}>
-            {group => <RecordDetailFields resource={resource} viewed={viewed} shownRecord={shownRecord}
-              fields={group.fields} columns={group.columns} fileSizes={fileSizes?.row === viewed ? fileSizes.sizes : undefined}
-              previewImage={previewImage} />}
-          </DetailLayout>
-        )}
-        {!Detail && viewed?.repeaterUrl && <RepeaterPreview
-          key={`repeaters-${viewed.id}:${viewed.revision}`} url={viewed.repeaterUrl} />}
-        {attachmentsLink && <section className="flint-record-attachments" aria-label={t('Attachments')}>
-          <h3>{t('Attachments')}</h3>
-          {!gallery ? <p role="status">{t('Loading attachments…')}</p>
-            : gallery.failed ? <p role="status">{t('Could not load attachments.')}</p>
-            : gallery.items.length === 0 ? <p>{t('No media attachments.')}</p>
-            : <ul>{gallery.items.map(item => <li key={item.id}>
-                {item.kind === 'video' ? <video src={item.url} controls playsInline preload="none" aria-label={item.label} />
-                  : item.kind === 'file' ? <a href={item.url} download>{item.label}</a>
-                  : item.openInNewTab === true ? <a href={item.url} target="_blank" rel="noopener"
-                    aria-label={t('Open image: {name}', { name: item.label })}>
-                    <img src={item.url} alt={item.label} loading="lazy" />
-                  </a> : <button type="button" aria-haspopup="dialog" aria-label={t('Open image: {name}', { name: item.label })}
-                    onClick={() => openImage(item.url, item.label)}>
-                    <img src={item.url} alt={item.label} loading="lazy" />
-                  </button>}
-                {item.kind !== 'file' && <span>{item.label}</span>}
-              </li>)}</ul>}
-        </section>}
-        {viewed && <SlotOutlet entries={props.slots?.['resource.detail']} props={{ ...props, resource, record: viewed }} />}
-        {viewed && (viewed.editUrl || !!viewed.recordActions?.length) && <footer className="flint-detail-actions">
-          {actionButtons(recordActionControls(catalog, viewed, language))}
-          {viewed.editUrl && <a className="flint-button" href={viewed.editUrl + formSuffix}
-            onClick={event => openResourceForm(event.nativeEvent, router, props, language, viewed)}>
-            <Icon name="pencil" />{t('Edit')}
-          </a>}
-        </footer>}
-      </dialog>
-      {importTrigger && props.importPreviewUrl && !!props.importFormats?.length &&
-        <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ImportDialog key={props.importPreviewUrl} trigger={importTrigger} applyUrl={props.importApplyUrl}
-          close={refresh => { setImportTrigger(undefined); if (refresh) void actions.refresh(props, false) }}
-          url={props.importPreviewUrl} queueUrl={props.importQueueUrl} formats={props.importFormats} maxBytes={props.importMaxBytes} /></Suspense>}
-      {actionForm && <Suspense fallback={<span className="flint-sr-only" role="status">{t('Loading…')}</span>}><ActionDialog draft={actionForm} busy={busy} cancel={actions.cancelAction}
-        change={actions.changeActionField} submit={() => void actions.submitAction(props)} /></Suspense>}
-      <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
-    </Shell>
-  </InlineInspection.Provider>
+    )}
+  </>
+}
+
+function ActionButtons({ controls, commands, menu = false }: {
+  controls: ActionControl[], commands?: readonly ListCommand[], menu?: boolean
+}) {
+  const { snapshot } = useListContext()
+  const { t } = useLocale()
+  return controls.map(control => {
+    const command = commands ? commands.find(item => item.key === control.action.key) : snapshot.actionCommand(control)
+    const style = menu ? 'flint-list-action' + (control.action.danger ? ' flint-list-action-danger' : '')
+      : 'flint-button ' + (control.action.danger ? 'flint-button-danger' : 'flint-button-secondary')
+    return <button key={control.action.key} type="button" className={'flint-record-action ' + style}
+      disabled={!command || command.disabled} title={control.disabled} aria-label={control.label}
+      data-flint-tooltip={!control.disabled && control.action.tooltip ? t(control.action.tooltip) : undefined}
+      aria-description={control.disabled} aria-haspopup={control.confirm || control.action.form ? 'dialog' : undefined}
+      onClick={event => command?.run(rowActionTrigger(event.currentTarget))}>
+      {control.icon && <Icon name={control.icon} />}
+      <span>{control.label}{control.disabled && <small>{control.disabled}</small>}</span>
+    </button>
+  })
+}
+
+export function ListBulkActions() {
+  const { language, t } = useLocale()
+  const { props, snapshot: { batchSelection, exportState, selected, list, catalog } } = useListContext()
+  if (batchSelection || exportState.ids || !selected.length) return null
+  const controls = recordActionControls(catalog, selected, language)
+  const commands = list.bulkActions.slice(controls.length)
+  const batch = commands.find(item => item.key === 'builtin:batchEdit')
+  return <div className="flint-list-bulk" role="group" aria-label={t('Selected records')}>
+    <strong aria-live="polite">{t('Selected: {count}', { count: selected.length })}</strong>
+    <div className="flint-bulk-actions">
+      {commands.filter(item => item !== batch).map(item => {
+        const tip = props.bulkUpdates?.find(update => updateCommandKey(update) === item.key)?.tooltip
+        return <button key={item.key} className={'flint-button ' + (item.key === 'builtin:forceDelete' ? 'flint-button-danger' : 'flint-button-secondary')}
+          type="button" disabled={item.disabled} title={item.reason} data-flint-tooltip={tip ? t(tip) : undefined}
+          onClick={event => item.run(event.currentTarget)}>{item.label}</button>
+      })}
+      <ActionButtons controls={controls} commands={list.bulkActions} />
+      {batch && <button className="flint-button flint-button-secondary" type="button" disabled={batch.disabled}
+        data-batch-open-selected="" onClick={event => batch.run(event.currentTarget)}>
+        <Icon name="pencil" />{batch.label}
+      </button>}
+    </div>
+    <button className="flint-button flint-button-secondary" type="button" disabled={list.busy}
+      onClick={list.selection.clear}>{t('Clear selection')}</button>
+  </div>
+}
+
+export function ListCell({ row: input, field: key, readOnly }: { row: ResourceListRow, field: string, readOnly?: boolean }) {
+  const { props, snapshot, store, content, previewImage } = useListContext()
+  const { language } = useLocale()
+  const cell = snapshot.cell(input, key)
+  if (!cell) return null
+  const { row, field } = cell
+  return <IndexCell row={row} field={field} label={localized(language, field.label, field.labels)} value={content.display(row, key)}
+    secondary={!!readOnly || content.secondary(key)} blocked={snapshot.blocked} choices={props.inlineChoices?.[key]}
+    trackEditor={store.trackEditor} previewImage={previewImage} />
+}
+
+export function ListRowSelect({ row }: { row: ResourceListRow }) {
+  const { snapshot, store } = useListContext()
+  const { t } = useLocale()
+  if (!snapshot.record(row) || !snapshot.checks.page.has(row.id)) return null
+  return <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
+    aria-label={t('Select record {id}', { id: row.id })} disabled={!snapshot.list.selection.canSelect(row)}
+    checked={snapshot.checks.checked.has(row.id)} onChange={event => store.changeCheck(event.currentTarget, row.id)} /></label>
+}
+
+export function ListRowActions({ row: input }: { row: ResourceListRow }) {
+  const { props, snapshot, viewedID, view } = useListContext()
+  const { resource } = props
+  const { catalog, canOpenDetail } = snapshot
+  const commandsForRow = snapshot.list.rowActions(input)
+  const builtins = new Map(commandsForRow.map(command => [command.key, command]))
+  const { language, t } = useLocale()
+  const formSuffix = formQuerySuffix(props)
+  const row = snapshot.record(input)
+  if (!row) return null
+  return <div className="flint-list-actions" data-viewing={viewedID === row.id || undefined}>
+    {rowActionGroups(resource, row, canOpenDetail,
+      recordActionControls(catalog, row, language)).map(({ overflow, actions: kinds, commands }) => {
+      const buttons = kinds.map(kind => {
+        const command = builtins.get('builtin:' + kind)!
+        const label = command.label
+        const help = resource.presentation?.rowActionTooltips?.[kind]
+        const content = <><Icon name={rowActionIcons[kind]} />{overflow && label}</>
+        if (kind === 'edit' && row.editUrl) return <a key={kind} className="flint-list-action" href={row.editUrl + formSuffix}
+          data-flint-form-trigger={row.id} onClick={event => openResourceForm(event.nativeEvent, router, props, language, row)}
+          aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</a>
+        if (kind === 'view' && row.viewUrl) return <Link key={kind} className="flint-list-action" href={row.viewUrl + formSuffix}
+          aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)}>{content}</Link>
+        return <button key={kind} className={'flint-list-action' + (kind === 'delete' || kind === 'forceDelete' ? ' flint-list-action-danger' : '')}
+          type="button" aria-label={label} title={help ? undefined : label} data-flint-tooltip={help && t(help)} disabled={kind !== 'view' && command.disabled}
+          onClick={event => {
+            if (kind === 'view') view(row)
+            else command.run(rowActionTrigger(event.currentTarget))
+          }}>{content}</button>
+      })
+      return overflow ? <RowActions key="overflow" label={t('Row actions')}>
+        <ActionButtons controls={commands} commands={commandsForRow} menu />
+        {row.rowActions?.map(action => <button key={action.url} type="button" className="flint-list-action" data-flint-tooltip={action.tooltip && t(action.tooltip)}
+          disabled={builtins.get(updateCommandKey(action))?.disabled} onClick={event => builtins.get(updateCommandKey(action))?.run(event.currentTarget)}>
+          {localized(language, action.label, action.labels)}
+        </button>)}
+        {buttons}
+      </RowActions>
+        : <Fragment key="inline"><ActionButtons controls={commands} commands={commandsForRow} />{buttons}</Fragment>
+    })}
+    {row.duplicateUrl && <a className="flint-list-action" href={row.duplicateUrl}
+      aria-label={t('Create from record')} title={t('Create from record')}><Icon name="plus" /></a>}
+  </div>
+}
+
+export function ListTable() {
+  const { props, store, snapshot } = useListContext()
+  const { grid, changeCheck } = store
+  const { gridColumns, layoutState, handleRowClick, result: { rows, empty }, state: { busy }, navigating,
+    exportState, exportBusy, blocked, checks } = snapshot
+  const { t } = useLocale()
+  return <DataGrid columns={gridColumns} layout={layoutState.layout} onLayoutChange={grid.update}
+    summaries={props.summaries}
+    summaryFields={props.resource.presentation?.grid?.summaryFields} translate={t}
+    narrowMode={layoutState.narrowMode} onNarrowModeChange={grid.setNarrowMode}
+    resizeLabel={column => t('Resize {name}', { name: column.label })}
+    sort={props.sort} onSort={store.sort}
+    onRowClick={handleRowClick}
+    rows={rows} busy={busy || navigating} emptyLabel={empty.label} actionsLabel={t('Actions')}
+    renderCell={(row, column) => <ListCell row={row} field={column.key} />}
+    renderLeadingHeader={() => <label className="flint-list-pick"><input className="flint-list-select" type="checkbox"
+      aria-label={t(props.gridScroll ? 'Select all loaded records' : 'Select all on this page')}
+      disabled={exportState.ids ? exportBusy : blocked} checked={checks.all}
+      ref={node => { if (node) node.indeterminate = checks.some }} onChange={event => changeCheck(event.currentTarget)} /></label>}
+    renderLeadingCell={checks.page.size ? row => <ListRowSelect row={row} /> : undefined}
+    renderActions={row => <ListRowActions row={row} />}
+  />
+}
+
+function LoadMore({ fetch, hasMore, loading }: { fetch: () => void, hasMore: boolean, loading: boolean }) {
+  const { store, snapshot } = useListContext()
+  const { t } = useLocale()
+  useLayoutEffect(() => { store.setLoadMore(hasMore ? fetch : undefined, loading) }, [store, fetch, hasMore, loading])
+  useLayoutEffect(() => () => store.setLoadMore(), [store])
+  return hasMore && <div className="flint-pagination">
+    <button type="button" className="flint-button flint-button-secondary" disabled={snapshot.list.busy || loading}
+      onClick={() => snapshot.list.pager.loadMore?.()}>{t('Load more')}</button>
+  </div>
+}
+
+export function ListResults({ children }: { children?: ReactNode }) {
+  const { props, store: { actions, setBatchSelection }, snapshot: { batchSelection, result: { rows, empty }, state, navigating } } = useListContext()
+  const { resource } = props
+  if (batchSelection) return <BatchEditor
+    edit={props.batchEdit}
+    rows={rows}
+    selectedIds={batchSelection}
+    rowLabel={row => recordTitle(resource, row as ListRecord) || batchEditRowLabel(row)}
+    onRefresh={() => actions.refresh(props, false)}
+    onClose={() => setBatchSelection(undefined)}
+  />
+  const results = rows.length ? children : <div className="datagrid-scroll" aria-busy={state.busy || navigating}>
+    <p className="datagrid-empty" role="status">{empty.label}</p>
+  </div>
+  return <>
+    {empty.icon && <div className="flint-list-empty-icon"><Icon name={empty.icon} /></div>}
+    {props.gridScroll ? <InfiniteScroll data="gridScroll" manual={!props.gridAutoLoad} onlyNext preserveUrl
+      next={({ fetch, hasMore, loading }) => <LoadMore fetch={fetch} hasMore={hasMore} loading={loading} />}>
+      <div>{results}</div>
+    </InfiniteScroll> : results}
+    {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
+  </>
+}
+
+export function ListPagination() {
+  const { props, store, snapshot: { pager, state: { busy } } } = useListContext()
+  const { total, pageSize } = props
+  const { language, t } = useLocale()
+  return <div className="flint-list-footer">
+    {total >= 0 && <span className="flint-count">{recordCount(language, total)}</span>}
+    {pager && <Pager pager={pager} pageSize={pageSize}
+      label={t('Pagination')} previousLabel={t(props.gridPager?.refresh && total >= 0 ? 'Back to results' : 'Previous')} nextLabel={t('Next')}
+      sizeLabel={t('Rows per page')} restartLabel={t('First page')} busy={busy}
+      onNavigate={store.navigate} />}
+  </div>
 }

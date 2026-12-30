@@ -68,7 +68,12 @@ func (d *desk) panel(cfg flint.Config, modules []flint.Module) *flint.Panel {
 		},
 	})
 	station := string(cfg.Client) + ":" + cfg.BasePath + ":" + mode
-	return flint.New(cfg, append(modules, page, flint.CRUD(assignments(station)))...)
+	if cfg.BasePath != "/" {
+		modules = append(modules, flint.Workspace())
+	}
+	// The two clients share an account, so keep personal grid preferences separate.
+	list := orders("desk-orders-" + string(cfg.Client), station, cfg.BasePath == "/")
+	return flint.New(cfg, append(modules, page, flint.CRUD(assignments(station), list))...)
 }
 
 func (d *desk) routes(router *routing.Router, panel *flint.Panel) {

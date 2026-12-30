@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
-import { clients, copyExample, examples, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
+import { clients, copyExample, examples, fullPageExample, hasStandalonePackage, loadExamples, sourceFor } from '../shared/componentExamples.ts'
 import ButtonExample from '../shared/examples/Button.vue'
 import Button from './Button.vue'
 import { useLocale } from './locale.ts'
@@ -8,7 +8,7 @@ import Select from './Select.vue'
 import Tabs from './Tabs.vue'
 
 const name = defineModel<string>({ required: true })
-const emit = defineEmits<{ openShell: [] }>()
+const emit = defineEmits<{ openPage: [catalog: typeof import('./exampleCatalog.ts')] }>()
 const { t } = useLocale()
 const generation = ref(0)
 const notice = ref('')
@@ -46,10 +46,10 @@ async function copy() {
       <section aria-labelledby="example-preview">
         <header>
           <h3 id="example-preview">{{ t('Live preview') }}</h3>
-          <Button v-if="name !== 'Shell'" variant="secondary" icon="refresh" @click="generation++">{{ t('Reset preview') }}</Button>
+          <Button v-if="!fullPageExample(name)" variant="secondary" icon="refresh" @click="generation++">{{ t('Reset preview') }}</Button>
         </header>
         <div class="flint-example-preview" :data-example="name">
-          <Button v-if="name === 'Shell'" @click="emit('openShell')">{{ t('Preview full page') }}</Button>
+          <Button v-if="fullPageExample(name)" @click="catalog && emit('openPage', catalog)">{{ t('Preview full page') }}</Button>
           <component v-else :is="preview" :key="name + generation" />
         </div>
       </section>

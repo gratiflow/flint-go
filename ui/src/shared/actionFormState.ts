@@ -59,8 +59,8 @@ function resolveDraft(draft: ActionDraft, data: FormState, prefill: boolean, tou
   return { ...next, resolution: { choices, errors } }
 }
 
-function identity(control: ActionControl) {
-  return JSON.stringify([control.action.key, control.url, control.records, control.action.form])
+export function actionIdentity(control: ActionControl) {
+  return JSON.stringify([control.action.key, control.url, control.records, control.confirm, control.action.form])
 }
 
 // One owner per dialog, shared by built-in pages and public record buttons.
@@ -86,14 +86,14 @@ export function createActionFormState(
     touched.clear()
     if (!draft?.control.row || !draft.control.action.form?.resolveUrl || draft.control.disabled) return publish(draft)
     href = window.location.href
-    owner = identity(draft.control)
+    owner = actionIdentity(draft.control)
     void resolve(draft)
   }
 
   function sync(control?: ActionControl) {
     const draft = read()
     if (!draft?.resolution) return
-    if (!control?.row || control.disabled || href !== window.location.href || identity(control) !== owner) open()
+    if (!control?.row || control.disabled || href !== window.location.href || actionIdentity(control) !== owner) open()
   }
 
   function change(draft: ActionDraft, key: string, value: EditorValue) {

@@ -22,7 +22,7 @@ export interface RelationTab {
 
 export const maxRelationSelection = 100
 
-interface Relations {
+export interface Relations {
   relations: RelationTab[]
   values?: Values
 }

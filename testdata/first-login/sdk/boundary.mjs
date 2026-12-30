@@ -12,9 +12,13 @@ const read = file => readFileSync(file, 'utf8')
 const metadata = JSON.parse(read(resolve(root, 'package.json')))
 const extension = client === 'vue' ? 'vue' : 'tsx'
 const analytics = join('pages', 'Analytics.' + extension)
+const override = 'ResourceIndex.' + extension
+const layout = 'OrdersLayout.' + extension
+const layoutImport = client === 'vue' ? './OrdersLayout.vue' : './OrdersLayout'
 const expected = new Map([
   [sdk, resolve(root, metadata.exports['.'].import)],
   [sdk + '/datagrid', resolve(root, metadata.exports['./datagrid'].import)],
+  [layoutImport, resolve(layout)],
   ['../desk', resolve('desk.ts')],
 ])
 const build = sdk + '/build'
@@ -55,17 +59,36 @@ for (const path of [privateModule, '../node_modules/' + privateModule, '#private
 for (const snippet of ['document.querySelector("meta")', 'window.addEventListener("flint:history-revalidate", f)',
   'import(variable)', 'require(variable)']) assert.throws(() => imports(snippet))
 
+function checkSources(files) {
+  for (const file of ['app.ts', 'vite.config.ts', 'desk.ts', override, layout, analytics, join('pages', 'Desk.' + extension)]) {
+    assert.ok(files.has(file), 'Missing application source: ' + file)
+  }
+  assert.ok(files.get(override).includes(layoutImport))
+}
 const files = scan(read)
-for (const file of ['app.ts', 'vite.config.ts', 'desk.ts', analytics, join('pages', 'Desk.' + extension)]) {
-  assert.ok(files.has(file), 'Missing application source: ' + file)
+checkSources(files)
+for (const missing of [override, layout]) {
+  const partial = new Map(files)
+  partial.delete(missing)
+  assert.throws(() => checkSources(partial), /Missing application source/)
+}
+const privateList = sdk + '/shared/list.js'
+assert.throws(() => import.meta.resolve(privateList), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' })
+for (const path of [privateList, './node_modules/' + privateList]) {
+  assert.throws(() => scan(file => file === layout
+    ? `import "${path}"\n${read(file)}` : read(file)), /Non-public import/)
 }
 // Exercise the real discovery path without modifying the frozen Analytics page.
 assert.throws(() => scan(file => file === analytics
   ? `import "../node_modules/${privateModule}"\n${read(file)}` : read(file)), /Non-public import/)
 
+assert.ok(read('vite.config.ts').includes(`'Flint/Resources/Index': './${override}'`))
 const builder = await createBuilder({}, null)
 const environment = builder.environments.client
 const resolveId = createIdResolver(environment.config)
+const indexTarget = await resolveId(environment, './' + override, resolve('vite.config.ts'))
+assert.ok(indexTarget, 'Missing resource page override')
+assert.equal(realpathSync(indexTarget), resolve(override))
 const { compilerOptions } = JSON.parse(read('tsconfig.json'))
 assert.ok(!compilerOptions.paths && !compilerOptions.baseUrl)
 const seen = new Set()

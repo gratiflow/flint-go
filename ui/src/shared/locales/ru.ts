@@ -461,6 +461,7 @@ export const russianMessages: Record<string, string> = {
   'Previously selected: {count}': 'Было выбрано: {count}',
   'Available now: {count}': 'Сейчас доступно: {count}',
   'Refresh list': 'Обновить список',
+  'Finish the current operation first.': 'Сначала завершите текущую операцию.',
   'Refresh the list before continuing.': 'Перед продолжением обновите список.',
   'Refresh the list to review the changed selection.': 'Обновите список, чтобы проверить изменившийся выбор.',
   'Selected: {count}': 'Выбрано записей — {count}',

@@ -73,6 +73,52 @@ directly: project only approved display fields and use a string row ID.
 Try the [standalone CRUD example](../examples/datagrid-crud) for search, filtering, sorting, row actions, native Laravel model events, and a Trash workflow without installing Flint.
 For the same model-to-table flow inside Flint, try the [Laravel resource example](../examples/laravel-resource). It uses the built-in grid and forms, with no custom frontend.
 
+### Resource cards and field access
+
+A [custom list](custom-pages.md#replace-one-resource-list) receives the same
+authorized response as the default list. `ListCell` looks up the current row
+and visible field before rendering a value, a registered display component
+or an inline editor. A hidden column disappears even when a card names its
+key explicitly. `HideOnIndex` excludes a field from every list layout.
+A row without read access has no cell for that field. A read-only row can
+still display the value. Set `readOnly` on a cell to suppress just that editor.
+
+For a dynamic card, iterate over `list.visibleFields` in the operator's column
+order. A hand-written card controls placement. Use `list.views.select(id)`
+to switch views and `list.views.reset()` to return to the original view.
+Go views also work without Workspace. Check `views.canSave` before offering
+personal views. Finish or cancel an inline edit before changing layouts.
+
+`selection.selectLoaded()` checks eligible rows already on screen. Appending
+a page preserves eligible checks and leaves new rows unchecked. Changing
+filters or replacing an ordinary page clears the selection. Use
+`selection.count` and `selection.isSelected(row)` for the current state.
+Export and batch editing keep separate selections. Use the available
+`pager.next`, `pager.previous` or `pager.loadMore` callbacks for navigation.
+The server owns cursor links and the recovery path for an empty page.
+
+#### Supply a page of models
+
+A host service can implement list membership, authorization, filtering,
+ordering, pagination and the total. For a registered `flint.Resource[Order]`
+with selection commands, share the service's rules with the selection source.
+
+```go
+orders.Handlers.List = func(ctx context.Context, q resource.Query) (datagrid.Page[Order], error) {
+    return service.ListOrders(ctx, q)
+}
+orders.SelectionSource = service.SelectOrders
+```
+
+Flint verifies the returned IDs against accessible records and supplies the
+per-row grants and revisions. Use `flint.ResourceSelection()` only if the
+resource rules fully describe membership. See [selection commands](actions-and-data.md).
+Changing the GET path or wrapping it with `WithMiddleware` and calling
+`next(r)` preserves the stock response. `DirectView` requires access to
+both the list and the record. A standalone `web.Handler` owns its response
+and data authorization. Arbitrary JSON, including raw `panel.Records().List`
+results, does not grant CRUD commands to a custom client.
+
 ### Row actions
 
 Declare `datagrid.Action[T]` with a key, display label, and `Visible`

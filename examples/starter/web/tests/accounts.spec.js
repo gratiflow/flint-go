@@ -7,6 +7,10 @@ const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
 const customGuestLayout = process.env.FLINT_TEST_CUSTOM_GUEST_LAYOUT === '1';
 
 test('guest Inertia shell renders the login form without storing form data in history', async ({ page }) => {
+  const scripts = [];
+  page.on('request', request => {
+    if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname);
+  });
   const response = await page.goto('/admin/login?lang=en&theme=dark&unexpected=guest-query');
   expect(response.headers()['cache-control']).toBe('private, no-store');
   const html = await response.text();
@@ -18,6 +22,8 @@ test('guest Inertia shell renders the login form without storing form data in hi
   expect(envelope.encryptHistory).not.toBe(true);
   expect(guest).not.toMatch(/guest-query|loginURL|csrf|navigation|flint-document-data/);
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
+  expect(scripts.some(path => /\/GuestPage-/.test(path))).toBe(true);
+  expect(scripts.filter(path => /\/(?:IndexPage|ResourceIndex)-/.test(path))).toEqual([]);
   const layout = page.getByTestId('custom-guest-layout');
   if (customGuestLayout) {
     await expect(layout.locator('.auth-form')).toBeVisible();

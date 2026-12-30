@@ -62,6 +62,24 @@ if err != nil { return nil, err }`,
   <RecordActionButton action={action} recordId={recordId} onRefresh={reloadAction} />
   <CollectionActionButton action={archive} onRefresh={reloadList}
     selectedRecords={rows.filter(row => selectedIds.includes(row.id))} />
+
+  {/* Alternative for a registered resource. Pass the original list page props.
+      In a child component, useResourceList().rows provides these same rows. */}
+  <ResourceListPage {...listProps}>
+    <header><ListSearch /><ListHeaderActions /></header>
+    <aside><ListFilters /></aside>
+    <ListViews /><ListTools /><ListBulkActions />
+    <ListResults>
+      {cards ? (listProps.gridScroll?.data ?? listProps.rows ?? []).map(row => (
+        <article key={row.id}>
+          <ListRowSelect row={row} />
+          <ListCell row={row} field="product" />
+          <ListRowActions row={row} />
+        </article>
+      )) : <ListTable />}
+    </ListResults>
+    <ListPagination />
+  </ResourceListPage>
 </>`,
   vue: `<!-- Import DataGrid and GridLayoutEditor from @gratiflow/flint-vue/datagrid.
      Omit narrow-mode and on-narrow-mode-change for a local choice. -->
@@ -76,7 +94,26 @@ if err != nil { return nil, err }`,
   :selected-ids="selectedIds" :on-refresh="reloadBatch" />
 <RecordActionButton :action="action" :record-id="recordId" :on-refresh="reloadAction" />
 <CollectionActionButton :action="archive" :on-refresh="reloadList"
-  :selected-records="rows.filter(row => selectedIds.includes(row.id))" />`,
+  :selected-records="rows.filter(row => selectedIds.includes(row.id))" />
+
+<!-- Alternative for a registered resource. Pass the original list page props.
+     In a child component, useResourceList().rows provides these same rows. -->
+<ResourceListPage v-bind="listProps">
+  <header><ListSearch /><ListHeaderActions /></header>
+  <aside><ListFilters /></aside>
+  <ListViews /><ListTools /><ListBulkActions />
+  <ListResults>
+    <template v-if="cards">
+      <article v-for="row in listProps.gridScroll?.data ?? listProps.rows ?? []" :key="row.id">
+        <ListRowSelect :row="row" />
+        <ListCell :row="row" field="product" />
+        <ListRowActions :row="row" />
+      </article>
+    </template>
+    <ListTable v-else />
+  </ListResults>
+  <ListPagination />
+</ResourceListPage>`,
 }
 
 const status = {

@@ -109,6 +109,54 @@ Keep shared business rules and permission checks in Go. Use the
 for protected interactions. Call `notify` for temporary feedback, and
 use the [inbox](background-operations.md) for events that need durable history.
 
+## Compose a resource list
+
+For ordinary CRUD, register the Go model, fields and policy. The prebuilt client
+already renders the list. To move the search box or use cards for one resource,
+build a client with a [resource index override](custom-pages.md#replace-one-resource-list).
+Import the following exports from the root of `@gratiflow/flint-react` or
+`@gratiflow/flint-vue`.
+
+| Placement | Components |
+| --- | --- |
+| Page and header | `ResourceListPage`, `ListHeaderActions` |
+| Search and filters | `ListSearch`, `ListFilters` |
+| Saved views, columns, refresh, import and export | `ListViews`, `ListTools` |
+| Selected records | `ListBulkActions` |
+| Results and navigation | `ListResults`, `ListTable`, `ListPagination` |
+| Individual cards | `ListRowSelect`, `ListCell`, `ListRowActions` |
+
+`ResourceListProps` carries a top-level `resource`. Keep using `PageProps<T>`
+for custom pages with `data`. Render one `ResourceListPage` per page. Its
+descendants share one `useResourceList()` controller. Calling the hook again
+does not fetch data. Read the current snapshot in React and access properties
+on the reactive controller in Vue.
+
+Read `rows`, `visibleFields`, `query`, `pager`, `views`, `selection`, `busy`,
+`needsRefresh` and `error`. Call `search(term)`, `applyFilters(values)`,
+`clearFilters()`, `sortBy(key)`, `open(row)` or `refresh()`. Keep a local draft
+until the server returns the applied query. A filter object replaces non-search
+conditions by public key. Use a string array for multiple choices and
+`{ from: 0, to: 100 }` for a range. Omit a key to remove it. Explicit `false`
+and an exact empty string on a filterable text field are real conditions.
+
+Disable local layout switches while `editingCell` is true. Replacing a table
+with cards unmounts the active editor without triggering a navigation guard.
+
+Use `rowActions(row)`, `bulkActions` or `collectionActions` for custom buttons.
+Named actions keep their Go key. Built-ins use a separate prefix, for example
+`builtin:view`, `builtin:edit`, `builtin:batchEdit` and `builtin:update:approve` for the
+bulk update named `approve`. Find a command by `key`, show its translated
+`label`, respect `disabled`
+and `reason`, and call `run()` from the button. A navigation command can
+provide an `href`. Read commands again after a selection or page change.
+For a custom edit button, use `command.run(event.currentTarget)` to respect
+the resource's page, modal or drawer setting. Give the button a stable HTML
+`id` based on the row ID. When a modal or drawer closes, Flint restores
+focus to that button if it is still visible and enabled in the list.
+Flint handles confirmation, plans, revision conflicts and refresh. If a
+confirmed write cannot refresh the page, retry the read only.
+
 ## Style custom pages and reuse primitives
 
 Use `--flint-*` variables for the current theme. Both `@gratiflow/flint-react` and `@gratiflow/flint-vue` (and their

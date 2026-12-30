@@ -27,7 +27,7 @@ type Reply = WritePayload & {
   location?: string
 }
 
-type State = {
+export type State = {
   draft?: ActionDraft
   mode?: CollectionSelectionMode
   plan?: { summary: string, confirmation?: string, requestId?: string }

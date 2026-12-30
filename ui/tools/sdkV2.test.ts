@@ -6,7 +6,15 @@ import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
+const listExports = [
+  'ResourceListPage', 'ResourceListProps', 'useResourceList', 'ResourceListController', 'ResourceListRow',
+  'ResourceListQuery', 'ResourceListFilters', 'ResourceListPager', 'ResourceListSelection', 'ResourceListViews',
+  'ListCommand', 'ListHeaderActions', 'ListSearch', 'ListFilters', 'ListViews', 'ListTools', 'ListBulkActions',
+  'ListResults', 'ListTable', 'ListPagination', 'ListCell', 'ListRowActions', 'ListRowSelect',
+]
+
 const expectedRootExports = [
+  ...listExports,
   'readGridWorkspace',
   'saveGridWorkspace',
   'Alert',
@@ -124,7 +132,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 229, `Expected 229 root exports for ${client}, got ${rootNames.size}`)
+    assert.equal(rootNames.size, 229 + listExports.length, `Unexpected root exports for ${client}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }

@@ -681,7 +681,12 @@ class ReleaseTest(unittest.TestCase):
                 before, after = old[client], current[client]
                 self.assertEqual(before['version'], after['version'])
                 self.assertEqual(before['exports'], after['exports'])
-                manifest = dict(client=client, pages=['Desk', 'Analytics'], **after['flint'])
+                manifest = dict(client=client, pages=['Desk', 'Analytics', 'Flint/Resources/Index'],
+                                owners={'pages': {'Flint/Resources/Index': 'application'}}, **after['flint'])
+                self.assertRaisesRegex(SystemExit, 'missing pages', verify, client, after, after,
+                                       dict(manifest, owners={'pages': {'Desk': 'application'}}))
+                self.assertRaisesRegex(SystemExit, 'missing pages', verify, client, after, after,
+                                       dict(manifest, pages=['Desk', 'Analytics']))
                 stale = dict(manifest, **before['flint'])
                 verify(client, after, after, manifest)
                 self.assertRaisesRegex(SystemExit, 'Installed SDK differs', verify, client, after, before, stale)

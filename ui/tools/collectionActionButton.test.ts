@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test'
 import type { CollectionAction, ListProps } from '../src/shared/contracts.ts'
 import { collectionDialog, createCollectionActionButton, type CollectionActionButtonProps } from '../src/shared/collectionActionButton.ts'
 import { listSelectionScope, selectableRows } from '../src/shared/list.ts'
+import { createResourceList } from '../src/shared/resourceList.ts'
 import { exportChecks } from '../src/shared/listExport.ts'
 import { installFeedback, type Notification } from '../src/shared/feedback.ts'
 import { currentLocale, ensureLocale } from '../src/shared/locale.ts'
@@ -359,3 +360,124 @@ test('an in-flight result cannot deliver a download to a new owner', async t => 
   assert.deepEqual(button.getState(), {})
   assert.equal(downloads(), 0)
 })
+
+test('list refresh recovers a confirmed collection write without replaying it or retaining a lock', async t => {
+  const { bodies } = setup(t, Response.json({ ok: true }))
+  const props: ListProps = {
+    resource: { key: 'orders', title: 'Orders', url: '/admin/orders', fields: [], canCreate: false,
+      presentation: { grid: { views: [{ id: 'one', name: 'One' }] } } },
+    page: 1, total: 1, pageSize: 10, rows: [{ id: '1', revision: 'r', values: {} }],
+    collectionActions: [{ ...action, plan: false, form: undefined }],
+  }
+  let reads = 0
+  const visits: string[] = []
+  const router = {
+    on: () => () => {},
+    get(url: string) { visits.push(url) },
+    reload(options: { onStart(): void, onBeforeUpdate(): void, onSuccess(page: { props: ListProps }): void, onFinish(): void }) {
+      options.onStart()
+      if (++reads === 2) {
+        options.onBeforeUpdate()
+        store.sync({ ...props }, 'en')
+        options.onSuccess({ props })
+      }
+      options.onFinish()
+    },
+  } as unknown as Parameters<typeof createResourceList>[1]
+  const store = createResourceList(props, router, 'en', () => {})
+  t.after(store.mount())
+  const list = () => store.getSnapshot().list
+  list().selection.selectLoaded()
+  list().collectionActions[0].run(trigger)
+  const pending = store.submitCollection()
+  assert.equal(list().busy, true)
+  list().views.select('one')
+  assert.deepEqual(visits, [])
+  await pending
+  assert.equal(list().needsRefresh, true)
+  assert.equal(store.collection.getState().phase, 'refreshFailed')
+  assert.equal(list().collectionActions[0].disabled, true)
+  await list().refresh()
+  assert.equal(list().needsRefresh, false)
+  assert.equal(store.collection.getState().phase, undefined)
+  assert.equal(list().collectionActions[0].disabled, false)
+  assert.equal(list().selection.count, 0)
+  assert.equal(reads, 2)
+  assert.equal(bodies.length, 1)
+  list().views.select('one')
+  assert.deepEqual(visits, ['/admin/orders?view=one'])
+})
+
+test('a late host confirmation cannot write after the same URL receives a new list', async t => {
+  const { bodies } = setup(t, Response.json({ ok: true }))
+  let approvals = 0
+  const dispose = installFeedback({ on: () => () => {} }, text => text, {
+    confirm: () => { approvals++; return true }, notify: false,
+  })
+  const row = { id: '1', revision: 'r', values: {}, recordActions: [{ key: action.key, url: action.url }] }
+  const props: ListProps = {
+    resource: { key: 'orders', title: 'Orders', url: '/admin/orders', fields: [], canCreate: false },
+    page: 1, total: 1, pageSize: 10, rows: [row],
+    recordActions: [{ key: action.key, label: action.label, danger: true, bulkUrl: action.url }],
+  }
+  const router = { on: () => () => {} } as unknown as Parameters<typeof createResourceList>[1]
+  const store = createResourceList(props, router, 'en', () => {})
+  t.after(store.mount())
+  try {
+    store.getSnapshot().list.rowActions(row)[0].run({ isConnected: true } as HTMLElement)
+    store.sync({ ...props, recordActions: [] }, 'en')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(approvals, 1)
+    assert.deepEqual(bodies, [])
+    store.sync(props, 'en')
+    store.getSnapshot().list.selection.selectLoaded()
+    store.getSnapshot().list.bulkActions[0].run({ isConnected: true } as HTMLElement)
+    store.getSnapshot().list.selection.clear()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(approvals, 2)
+    assert.deepEqual(bodies, [])
+  } finally { dispose() }
+})
+
+for (const idempotent of [false, true]) {
+  test('refresh reads through a hidden uncertain attempt, idempotent=' + idempotent, async t => {
+    const { bodies } = setup(t, new Error('lost'), Response.json({ ok: true }))
+    const item = { ...action, idempotent, plan: false, form: undefined, attemptScope: 'orders' }
+    const props: ListProps = {
+      resource: { key: 'orders', title: 'Orders', url: '/admin/orders', fields: [], canCreate: false },
+      page: 1, total: 1, pageSize: 10, rows: [{ id: '1', revision: 'r', values: {} }],
+      collectionActions: [item, { ...item, key: 'other' }],
+    }
+    let reads = 0
+    const router = {
+      on: () => () => {},
+      reload(options: { onStart(): void, onBeforeUpdate(): void, onSuccess(page: { props: ListProps }): void, onFinish(): void }) {
+        options.onStart()
+        reads++
+        const fresh = { ...props, collectionActions: props.collectionActions!.map(action => ({ ...action, context: 'signed-' + reads })) }
+        options.onBeforeUpdate()
+        store.sync(fresh, 'en')
+        options.onSuccess({ props: fresh })
+        options.onFinish()
+      },
+    } as unknown as Parameters<typeof createResourceList>[1]
+    const store = createResourceList(props, router, 'en', () => {})
+    t.after(store.mount())
+    const list = () => store.getSnapshot().list
+    list().selection.selectLoaded()
+    list().collectionActions[0].run(trigger)
+    await store.submitCollection()
+    store.collection.cancel()
+    assert.equal(store.collection.getState().hidden, true)
+    await list().refresh()
+    assert.equal(reads, 1)
+    assert.equal(bodies.length, 1)
+    assert.equal(store.collection.getState().phase, 'unknown')
+    assert.equal(list().collectionActions[1].disabled, true)
+    list().collectionActions[0].run(trigger)
+    assert.equal(store.getSnapshot().collectionDialog.submitLabel, idempotent ? 'Retry' : undefined)
+    await store.submitCollection()
+    assert.equal(bodies.length, idempotent ? 2 : 1)
+    if (idempotent) assert.deepEqual(bodies[1], bodies[0])
+  })
+}

@@ -97,3 +97,13 @@ export { registerSearchCommands, type SearchCommand } from '../shared/searchComm
 export { Shell } from './Shell.tsx'
 export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
 export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'
+export { IndexPage as ResourceListPage } from './IndexPage.tsx'
+export type { ListProps as ResourceListProps } from '../shared/contracts.ts'
+export {
+  ListBulkActions, ListCell, ListFilters, ListHeaderActions, ListPagination, ListResults, ListRowActions,
+  ListRowSelect, ListSearch, ListTable, ListTools, ListViews, useResourceList,
+} from './IndexPage.tsx'
+export type {
+  ListCommand, ResourceListController, ResourceListFilters, ResourceListPager, ResourceListQuery, ResourceListRow,
+  ResourceListSelection, ResourceListViews,
+} from '../shared/resourceList.ts'

@@ -115,7 +115,8 @@ def expected_sdk_packages(checkout, directory, env):
 def verify_sdk_manifest(client, expected, package, manifest):
     if package != expected:
         raise SystemExit('Installed SDK differs from the selected commit for ' + client)
-    if (manifest['client'] != client or not {'Desk', 'Analytics'} <= set(manifest['pages'])
+    if (manifest['client'] != client or not {'Desk', 'Analytics', 'Flint/Resources/Index'} <= set(manifest['pages'])
+            or manifest.get('owners', {}).get('pages', {}).get('Flint/Resources/Index') != 'application'
             or any(manifest.get(key) != value for key, value in expected['flint'].items())):
         raise SystemExit('Unexpected SDK or missing pages in the custom client manifest for ' + client)
 
@@ -134,11 +135,21 @@ def install_sdk_fixture(ui, client):
     pkg_file.write_text(json.dumps(pkg, indent=2) + '\n')
     shutil.copyfile(root / 'ui/sdk' / f'flint-{client}.tgz', ui / 'flint-sdk.tgz')
     source = fixtures / 'sdk'
-    component = 'Desk.tsx' if client == 'react' else 'Desk.vue'
-    for file in (component, 'desk.ts'):
+    extension = '.tsx' if client == 'react' else '.vue'
+    component = 'Desk' + extension
+    overrides = ('ResourceIndex' + extension, 'OrdersLayout' + extension)
+    for file in (component, 'desk.ts', *overrides):
         if (source / file).resolve() != source / file:
             raise SystemExit('Expected standalone SDK example ' + file)
     shutil.copyfile(source / component, ui / 'pages' / component)
+    for file in overrides:
+        shutil.copyfile(source / file, ui / file)
+    vite = ui / 'vite.config.ts'
+    config = vite.read_text()
+    anchor = "  pagesDir: './pages',"
+    if config.count(anchor) != 1:
+        raise SystemExit('Missing SDK page discovery in ' + str(vite))
+    vite.write_text(config.replace(anchor, anchor + "\n  pages: { 'Flint/Resources/Index': './" + overrides[0] + "' },"))
     transport = (source / 'desk.ts').read_text().replace('@gratiflow/flint-react', name)
     (ui / 'desk.ts').write_text(transport)
     shutil.copyfile(source / 'boundary.mjs', ui / 'boundary.mjs')
@@ -357,12 +368,13 @@ def check_browser_one(work, app, env, mode, base, client, password, primary=Fals
         else:
             raise SystemExit('Panel startup timed out')
         runner = 'check-sdk.mjs' if sdk else 'check.mjs'
-        result = subprocess.run(['node', runner, url, base, mode, digest, 'primary' if primary else 'menu'],
+        variant = client if sdk else ('primary' if primary else 'menu')
+        result = subprocess.run(['node', runner, url, base, mode, digest, variant],
                                 cwd=work / 'browser', check=True, stdout=subprocess.PIPE if sdk else None,
                                 env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', ''),
                                      'FLINT_TEST_LARAVEL_VERSION': PINS['laravel'].lstrip('v')},
                                 input=password, text=True, timeout=90)
-        if sdk and result.stdout.strip() != f'Desk passed {mode} {digest}':
+        if sdk and result.stdout.strip() != f'Desk and orders passed {client}:{base}:{mode[4:]} {digest}':
             raise SystemExit('Missing browser confirmation for ' + client)
         with print_lock:
             print('PASS', mode, base, client, flush=True)
@@ -594,8 +606,11 @@ def test(work, docs):
 
         # Only the current archives implement the panel transport, draft guard and action forms.
         shutil.copyfile(fixtures / 'sdk/check.mjs', runner / 'check-sdk.mjs')
+        shutil.copyfile(fixtures / 'sdk/orders.mjs', runner / 'orders.mjs')
         shutil.copyfile(fixtures / 'sdk/desk.go', app / 'desk.go')
         shutil.copyfile(fixtures / 'sdk/assignments.go', app / 'assignments.go')
+        shutil.copyfile(fixtures / 'sdk/orders.go', app / 'orders.go')
+        env['FLINT_TEST_PSQL'] = json.dumps(psql + ['site'])
         # Parallel browser sessions share the database but each server owns one assignment.
         query('''CREATE TABLE desk_assignments (
                      id bigserial PRIMARY KEY, station text UNIQUE NOT NULL, department text NOT NULL,
@@ -603,7 +618,15 @@ def test(work, docs):
                  INSERT INTO desk_assignments (station, department, employee, revision)
                  SELECT client || ':' || station, 'support', 'alex', 1
                  FROM (VALUES ('react'), ('vue')) AS clients(client)
-                 CROSS JOIN (VALUES ('/office:host'), ('/office:independent'), ('/:independent')) AS modes(station);''')
+                 CROSS JOIN (VALUES ('/office:host'), ('/office:independent'), ('/:independent')) AS modes(station);
+                 CREATE TABLE desk_grants (id bigserial PRIMARY KEY, station text UNIQUE NOT NULL);
+                 INSERT INTO desk_grants (station) SELECT station FROM desk_assignments;
+                 CREATE TABLE desk_orders (
+                     id bigserial PRIMARY KEY, station text NOT NULL, name text NOT NULL, region text NOT NULL,
+                     amount bigint NOT NULL, revision bigint NOT NULL);
+                 INSERT INTO desk_orders (station, name, region, amount, revision)
+                 SELECT station, 'Parcel ' || n, CASE WHEN n % 2 = 0 THEN 'west' ELSE 'east' END, 1000 + n, 1
+                 FROM desk_assignments CROSS JOIN generate_series(1, 7) AS n ORDER BY station, n;''')
         entry.write_text(entry.read_text().replace('panel := flint.New(cfg, modules...)',
                                                    'var editor desk\n\tpanel := editor.panel(cfg, modules)')
                          .replace('routes.Web(router, cfg)', 'editor.routes(router, panel)\n\t\t'
@@ -622,6 +645,11 @@ def test(work, docs):
                         WHERE department = 'billing' AND employee = 'bea' AND revision = 2)
                     FROM desk_assignments""") != f'{len(expected)}|{len(expected)}':
             raise SystemExit('Expected exactly one saved assignment per SDK browser')
+        if query("""SELECT count(*), count(*) FILTER (
+                        WHERE amount = 1001 AND name = 'Delivered' AND revision = 2),
+                        count(*) FILTER (WHERE amount <> 1001 AND revision = 1)
+                    FROM desk_orders""") != f'{7 * len(expected)}|{len(expected)}|{6 * len(expected)}':
+            raise SystemExit('Expected exactly one saved order per SDK browser')
 
 
 if __name__ == '__main__':

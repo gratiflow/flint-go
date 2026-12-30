@@ -3,6 +3,10 @@ export const examples = Object.keys(import.meta.glob('./examples/*.tsx')).map(pa
 const button = import.meta.glob<string>('./examples/Button.{tsx,vue}', { eager: true, query: '?raw', import: 'default' })
 export const clients = [{ key: 'React', label: 'React' }, { key: 'Vue', label: 'Vue' }]
 
+export function fullPageExample(name: string) {
+  return name === 'Shell' || name === 'ResourceListPage' || name.startsWith('List')
+}
+
 export function hasStandalonePackage(name: string) {
   return name === 'Form' || name === 'Wizard' || name === 'DataGrid'
 }

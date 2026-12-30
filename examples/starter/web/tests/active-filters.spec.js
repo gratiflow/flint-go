@@ -134,6 +134,11 @@ test('applying another condition keeps an explicit false toggle from a direct li
 test('a single removal keeps the applied search and other filters across history and keyboard navigation', async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark' });
+  const visits = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname === products && request.method() === 'GET') visits.push(url.search);
+  });
   const params = { 'filter.search': 'p', 'filter.stores.name': 'Riverside', sort: '-name' };
   await openPanelPage(page, products + '?' + new URLSearchParams({ ...params, 'filter.seller.name': 'Portside' }));
   const seller = button(page, 'Remove filter Seller · Portside');
@@ -163,6 +168,8 @@ test('a single removal keeps the applied search and other filters across history
   await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await expect(stores).toHaveText('Stores · Riverside');
 
+  await expect(page.locator('form#flint-list-filters')).toHaveCount(1);
+  expect(visits).toHaveLength(1);
   await seller.focus();
   await page.keyboard.down('Enter');
   try {
@@ -180,6 +187,7 @@ test('a single removal keeps the applied search and other filters across history
   await expect(rows).toHaveCount(2);
   await expect(rows.last()).toContainText('Cable Clip');
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ 'filter.search': 'p', sort: '-name' });
+  expect(visits).toHaveLength(3);
   await page.goBack();
   await expect(rows).toHaveCount(1);
   await expect(stores).toBeVisible();
