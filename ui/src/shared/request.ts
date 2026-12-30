@@ -20,12 +20,13 @@ export function rejectionNotice(status: number, headers?: Headers) {
 }
 
 export async function sendJSON(url: string, method: string, body: unknown, headers?: Record<string, string>,
-  background?: AbortSignal, panelOnly = false, replayAfterCSRF = true) {
+  background?: AbortSignal, mode: 'json' | 'panel' | 'panelRequest' | 'command' = 'json') {
+  const panelOnly = mode !== 'json'
   const finish = background ? undefined : beginProgress()
   try {
     const form = body instanceof FormData || body instanceof URLSearchParams
     const response = await fetchCommand(url, {
-      method, signal: background, retryOnCsrf: replayAfterCSRF,
+      method, signal: background, retryOnCsrf: mode !== 'command',
       headers: {
         Accept: 'application/json',
         ...(!form && { 'Content-Type': 'application/json' }),
@@ -33,7 +34,7 @@ export async function sendJSON(url: string, method: string, body: unknown, heade
         ...headers,
       },
       body: form ? body : JSON.stringify(body),
-    })
+    }, mode === 'panelRequest')
 
     const type = response.headers.get('content-type') ?? ''
     const json = type.includes('application/json') || (panelOnly && type.split(';')[0]?.endsWith('+json'))

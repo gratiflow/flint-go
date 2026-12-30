@@ -39,8 +39,11 @@ function browser(t: TestContext, { base = '/office', independent = true, reverse
   if (independent) meta.set('flint-session-binding', binding)
   if (policy) meta.set('flint-fetch', manifest)
   const querySelector = (selector: string) => [...meta].find(([name]) => selector === 'meta[name="' + name + '"]')?.[1] ?? null
-  const document = { head: { querySelector }, querySelector, cookie: 'another=value; XSRF-TOKEN=site%2Btoken%3D' }
-  for (const [name, value] of Object.entries({ window: { location }, document })) {
+  const document = Object.assign(new EventTarget(), {
+    head: { querySelector }, querySelector, cookie: 'another=value; XSRF-TOKEN=site%2Btoken%3D',
+  })
+  const window = Object.assign(new EventTarget(), { location })
+  for (const [name, value] of Object.entries({ window, document })) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { configurable: true, value })
     t.after(() => {
@@ -342,6 +345,21 @@ test('a stream exposes its first chunk while the producer is still open', async 
   assert.equal((await reader.read()).done, true)
 })
 
+test('cancelling an open reader reaches the producer without another request', async t => {
+  browser(t)
+  let stopped: unknown
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(Uint8Array.of(7)) },
+    cancel(reason) { stopped = reason },
+  })
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(stream))
+  const reader = (await panelFetch('/office/download')).body!.getReader()
+  assert.deepEqual((await reader.read()).value, Uint8Array.of(7))
+  await reader.cancel('enough')
+  assert.equal(stopped, 'enough')
+  assert.equal(send.mock.callCount(), 1)
+})
+
 test('a one-shot upload is neither read ahead nor repeated after a recoverable rejection', async t => {
   const { token } = browser(t)
   let pulls = 0
@@ -387,19 +405,28 @@ test('a signal cancels before dispatch and during a write without replaying it',
   assert.equal(send.mock.callCount(), 1)
 })
 
-for (const reason of ['abort', 'navigation', 'binding']) {
+for (const reason of ['abort', 'navigation', 'binding', 'return visit', 'history traversal', 'pagehide']) {
   test('a late rejection after ' + reason + ' cannot update the document, retry, or redirect', async t => {
     const { token, binding, location, redirects } = browser(t)
     const controller = new AbortController()
     const result = Promise.withResolvers<Response>()
     const session = Promise.withResolvers<Response>()
     const replies = [result, session]
-    const send = t.mock.method(globalThis, 'fetch', () => replies.shift()!.promise)
+    const send = t.mock.method(globalThis, 'fetch', () => replies.shift()?.promise ?? Promise.resolve(Response.json({})))
     const write = () => panelFetch('/office/write', { ...repeat, signal: controller.signal })
     const pending = Promise.all([write(), write()])
     assert.equal(send.mock.callCount(), 2)
     if (reason === 'abort') controller.abort()
     if (reason === 'navigation') location.href = 'https://app.test/office/other'
+    if (reason === 'return visit' || reason === 'history traversal') {
+      const start = location.href
+      for (const address of ['https://app.test/office/other', start]) {
+        location.href = address
+        if (reason === 'return visit') document.dispatchEvent(new Event('inertia:navigate'))
+        else window.dispatchEvent(new Event('popstate'))
+      }
+    }
+    if (reason === 'pagehide') window.dispatchEvent(new Event('pagehide'))
     if (reason === 'binding') binding.content = 'b'.repeat(64)
     result.resolve(mismatch())
     session.resolve(changedSession())
@@ -475,6 +502,43 @@ test('legacy JSON calls retain validation and replay while explicit commands onl
   await assert.rejects(panelRequest('/reports/7'), TypeError)
   assert.deepEqual(requests, ['panel-before', 'panel-after', 'third'])
   assert.equal(writes, 1)
+})
+
+for (const base of ['/', '/office']) {
+  test('legacy JSON reads still receive HTTP refusals under ' + base + ' without widening panelFetch', async t => {
+    const { panel } = browser(t, { base, independent: false })
+    const send = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+      assert.equal(new Headers(init.headers).has('X-Flint-Fetch'), false)
+      assert.equal(init.redirect, 'error')
+      assert.equal(init.credentials, 'same-origin')
+      return Response.json({ error: 'denied' }, { status: 403 })
+    })
+    const url = panel + '/letters'
+    await assert.rejects(panelFetch(url), TypeError)
+    assert.equal(send.mock.callCount(), 0)
+    const result = await panelRequest(url)
+    assert.equal(result.response.status, 403)
+    assert.deepEqual(result.data, { error: 'denied' })
+    assert.equal(send.mock.callCount(), 1)
+  })
+}
+
+test('legacy JSON on a root mount respects host session grants and cannot recover panel credentials', async t => {
+  const { token } = browser(t, { base: '/' })
+  const credentials: RequestCredentials[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers)
+    assert.equal(headers.has('X-Flint-Session-Binding'), false)
+    assert.equal(headers.has('X-CSRF-Token'), false)
+    credentials.push(init.credentials!)
+    return Response.json({ result: 'expired' }, { status: 419, headers: mismatchHeaders() })
+  })
+  for (const url of ['/api', '/public', '/account']) {
+    assert.equal((await panelRequest(url, { method: 'POST' })).response.status, 419)
+  }
+  await assert.rejects(panelRequest('/reports/42'), TypeError)
+  assert.deepEqual(credentials, ['omit', 'omit', 'same-origin'])
+  assert.equal(token.content, 'panel-before')
 })
 
 test('POST always uses the operation declared by its caller', async t => {

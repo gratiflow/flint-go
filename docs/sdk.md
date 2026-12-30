@@ -199,7 +199,12 @@ session can take the operator to sign-in. Never infer that a command can be
 repeated after losing its response.
 
 Existing `panelRequest` and `usePanelRequest` calls retain JSON parsing and
-their single confirmed CSRF retry. Collection commands still require the
+their single confirmed CSRF retry. For compatibility, these helpers can
+still receive an HTTP response for an unlisted URL inside the panel mount.
+With independent login, unlisted URLs receive no cookies or panel tokens.
+Conflicting route rules still block the request. Use `panelFetch` for new
+application endpoints and [connect them explicitly](routing.md#connect-application-routes-to-panelfetch).
+Collection commands still require the
 [explicit retry rules](actions-and-data.md). Rebuild both server and custom
 client together when adopting these additions to RC.4.
 

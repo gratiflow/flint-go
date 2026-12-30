@@ -65,11 +65,28 @@ function adminDocument(action: string) {
   }
 }
 
+// A response can arrive after the operator has left and returned to the
+// original URL. Track the document once, including history and bfcache.
+const revisions = new WeakMap<Document, number>()
+
+function pageRevision() {
+  if (!revisions.has(document)) {
+    const owner = document
+    const advance = () => revisions.set(owner, revisions.get(owner)! + 1)
+    revisions.set(owner, 0)
+    owner.addEventListener?.('inertia:navigate', advance)
+    window.addEventListener?.('popstate', advance, true)
+    window.addEventListener?.('pagehide', advance)
+  }
+  return revisions.get(document)
+}
+
 export function csrfOperation(url: string, method = 'POST') {
   const token = csrfToken()
   const binding = meta('flint-session-binding')?.content
   const safe = ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase())
   const source = binding && !safe ? adminDocument(url) : undefined
+  const revision = source && pageRevision()
   const headers: RequestHeaders = { 'X-CSRF-TOKEN': token }
   if (source && binding) {
     headers['X-Flint-Session-Binding'] = binding
@@ -80,7 +97,7 @@ export function csrfOperation(url: string, method = 'POST') {
 
   function recover(status: number, header: ReadHeader, active = () => true): RequestHeaders | undefined {
     if ((status !== 419 && status !== 401) || !source || redirected || !active() || window.location.href !== source.href ||
-        meta('flint-session-binding')?.content !== binding) return
+        pageRevision() !== revision || meta('flint-session-binding')?.content !== binding) return
 
     const recovery = header('X-Flint-CSRF-Recovery')
     if (recovery === 'session-changed') {

@@ -44,7 +44,7 @@ type panelHandler struct {
 }
 
 func (h *panelHandler) register(router *routing.Router, _ *config.Config) {
-	h.fetchRoutes = projectFetchRoutes(router)
+	h.fetchRoutes = h.panel.projectFetchRoutes(router)
 	h.admin = h.adminHandler()
 	group := router.Prefix(h.config.BasePath).Without(inertia.Middleware{}).Middleware(web.MiddlewareFunc(h.withTablePrefix))
 	panel := group.Middleware(web.MiddlewareFunc(h.requireAccessInitialization))

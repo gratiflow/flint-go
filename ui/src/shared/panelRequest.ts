@@ -29,7 +29,8 @@ async function sendPanelRequest<T>(url: string, options: PanelRequestOptions, re
       headers['Precognition-Validate-Only'] = options.precognition.join(',')
     }
   }
-  const { response, payload } = await sendJSON(panelTarget(url).href, method, body, headers, signal, true, replayAfterCSRF)
+  const { response, payload } = await sendJSON(panelTarget(url).href, method, body, headers, signal,
+    replayAfterCSRF ? 'panelRequest' : 'command')
   return { response, data: payload as T }
 }
 

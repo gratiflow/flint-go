@@ -70,7 +70,7 @@ function scopeFor(policy: Manifest, target: URL, method: string) {
   for (const [scope, methods, pattern, domain] of policy.routes) {
     if (methods && !methods.split(' ').includes(method)) continue
     if (!matchesDomain(domain, target.hostname) || !matches(pattern, path)) continue
-    if (!scope || (result && result !== scope)) return
+    if (!scope || (result && result !== scope)) return null
     result = scope
   }
   return result
@@ -110,16 +110,23 @@ export async function fetchResource(input: string | URL, options: PanelFetchOpti
   return transport(input, options, policy, redirect)
 }
 
-export async function fetchCommand(input: string | URL, options: PanelFetchOptions): Promise<Response> {
-  return transport(input, options, manifest())
+export async function fetchCommand(input: string | URL, options: PanelFetchOptions, legacyJSON = false): Promise<Response> {
+  return transport(input, options, manifest(), 'error', legacyJSON)
 }
 
-async function transport(input: string | URL, options: PanelFetchOptions, policy?: Manifest, redirect: 'manual' | 'error' = 'error') {
+async function transport(input: string | URL, options: PanelFetchOptions, policy?: Manifest,
+  redirect: 'manual' | 'error' = 'error', legacyJSON = false) {
   const method = (options.method ?? 'GET').toUpperCase()
   const { signal, cache } = options
   signal?.throwIfAborted()
-  const target = policy ? panelTarget(input, false) : undefined
-  const scope = policy && target ? scopeFor(policy, target, method) : 'panel'
+  const target = policy ? panelTarget(input, legacyJSON) : undefined
+  const rule = policy && target ? scopeFor(policy, target, method) : 'panel'
+  // RC.4 panelRequest accepts server URLs inside the mount, including
+  // endpoints omitted from the visible route list. Preserve HTTP responses
+  // without assuming an unknown URL owns an independent panel session.
+  // A conflicting or explicitly denied rule (null) is never eligible.
+  const legacy = legacyJSON && rule === undefined
+  const scope = legacy ? 'host' : rule
   if (!scope || !/^[A-Z]+$/.test(method)) throw new TypeError('Route not enabled for panelFetch')
   const url = target?.href ?? String(input)
   const headers = new Headers(options.headers)
@@ -129,8 +136,10 @@ async function transport(input: string | URL, options: PanelFetchOptions, policy
         ((options.body instanceof FormData || options.body instanceof URLSearchParams) && options.body.has('_method')))) {
       throw new TypeError('Use the HTTP method declared by the endpoint')
     }
-    headers.set('X-Flint-Fetch', scope)
-    headers.set('X-Flint-Fetch-Method', method)
+    if (!legacy) {
+      headers.set('X-Flint-Fetch', scope)
+      headers.set('X-Flint-Fetch-Method', method)
+    }
   }
   const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(method)
   const credentials = scope === 'host' && policy?.independent ? 'omit' : 'same-origin'

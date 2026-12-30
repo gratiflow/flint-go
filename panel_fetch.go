@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/gratiflow/flint-go/adminauth"
 	"github.com/gratiflow/flint-go/internal/featuregate"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 )
@@ -81,7 +82,7 @@ func denyFetch(r *web.Request, next web.Next) *web.Response {
 type fetchBoundary struct{ panel *Panel }
 
 func (b fetchBoundary) Handle(r *web.Request, next web.Next) *web.Response {
-	if scope := r.Header.Get(fetchHeader); scope != "" && scope != fetchScope(r.Route()) {
+	if scope := r.Header.Get(fetchHeader); scope != "" && scope != b.panel.fetchScope(r.Route()) {
 		return web.Abort(http.StatusForbidden)
 	}
 	return next(r)
@@ -111,14 +112,15 @@ func fetchMiddlewareName(m web.Middleware) string {
 }
 
 var (
-	panelMiddlewareName = fetchMiddlewareName(web.MiddlewareFunc((*panelHandler)(nil).withTablePrefix))
-	hostGrantName       = fetchMiddlewareName(web.MiddlewareFunc(fetchGrant{}.Handle))
-	siteGrantName       = fetchMiddlewareName(web.MiddlewareFunc(fetchGrant{}.withSite))
-	boundaryName        = fetchMiddlewareName(fetchBoundary{})
-	deniedGrantName     = fetchMiddlewareName(web.MiddlewareFunc(denyFetch))
+	panelMiddlewareName   = fetchMiddlewareName(web.MiddlewareFunc((*panelHandler)(nil).withTablePrefix))
+	sessionMiddlewareName = fetchMiddlewareName(web.MiddlewareFunc(adminauth.Service{}.SessionMiddleware))
+	hostGrantName         = fetchMiddlewareName(web.MiddlewareFunc(fetchGrant{}.Handle))
+	siteGrantName         = fetchMiddlewareName(web.MiddlewareFunc(fetchGrant{}.withSite))
+	boundaryName          = fetchMiddlewareName(fetchBoundary{})
+	deniedGrantName       = fetchMiddlewareName(web.MiddlewareFunc(denyFetch))
 )
 
-func fetchScope(route web.Route) string {
+func (p *Panel) fetchScope(route web.Route) string {
 	if strings.HasSuffix(route.URI, "/{fallback...}") || slices.Contains(route.Middleware, deniedGrantName) {
 		return ""
 	}
@@ -127,6 +129,14 @@ func fetchScope(route web.Route) string {
 		var grant string
 		switch name {
 		case panelMiddlewareName:
+			grant = panelFetchScope
+		case sessionMiddlewareName:
+			// Private upload channels use Laravel's bare router with Flint's
+			// independent session. Other session-backed routes stay private.
+			if !p.config.independentAuth || route.URI != p.URL("/broadcasting/auth") ||
+				len(route.Methods) != 1 || route.Methods[0] != http.MethodPost {
+				continue
+			}
 			grant = panelFetchScope
 		case hostGrantName:
 			grant = "host"
@@ -150,12 +160,12 @@ type fetchRoute struct {
 
 // Registration may continue after the panel is mounted. Snapshot the native
 // table once, on first document render, without caching an operator's grants.
-func projectFetchRoutes(router *routing.Router) func() []fetchRoute {
+func (p *Panel) projectFetchRoutes(router *routing.Router) func() []fetchRoute {
 	return sync.OnceValue(func() []fetchRoute {
 		var rules []fetchRoute
 		var denied []web.Route
 		for _, route := range router.Routes() {
-			scope := fetchScope(route)
+			scope := p.fetchScope(route)
 			if scope == "" {
 				denied = append(denied, route)
 				continue
