@@ -14,6 +14,7 @@ import { WizardProgress, WizardActions } from '../form/react/Wizard.tsx'
 import { wizardView } from '../shared/wizard.ts'
 import '../shared/resourceWizard.css'
 import { useLocale } from './locale.ts'
+import { FormDraftGroup } from './hooks.ts'
 import { Shell } from './Shell.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { Icon } from './Icon.tsx'
@@ -169,6 +170,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
   </button>
 
   const formElement = (
+    <FormDraftGroup.Provider value={editor.draftGroup}>
       <form ref={form} id={page ? 'flint-page-editor' : undefined} data-editor-page={page ? mode : undefined}
             data-preview={previewAside || undefined} noValidate={!!wizardPage} data-wizard={wizardPage?.step}
             className="flint-panel flint-form" onSubmit={event => {
@@ -244,7 +246,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                           [field.key]: [{ value: created.id, label: created.label }, ...(prev[field.key] ?? []).filter(c => c.value !== created.id)],
                         }))}
                         gallery={props.galleries?.[field.key]}
-                        onGallerySaved={() => router.reload({ only: ['record', 'galleries'] })}
+                        onGallerySaved={nested ? undefined : () => router.reload({ only: ['record', 'galleries'] })}
                         images={props.richTextImages?.[field.key]} videoChoicesUrl={props.richTextVideoChoices?.[field.key]}
                         mediaUpload={props.richTextUploads?.[field.key]} value={state.values[field.key]}
                         readOnlyFile={mode === 'edit' && !field.update}
@@ -295,6 +297,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
           </footer>
         </div>
       </form>
+    </FormDraftGroup.Provider>
   )
 
   const content = (

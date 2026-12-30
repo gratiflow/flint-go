@@ -1,8 +1,9 @@
 import { router } from '@inertiajs/react'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRegistration } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest, type PanelRequestState } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
@@ -85,6 +86,8 @@ export function useSectionDraftEditor(initial: SectionDescriptor, options?: Stan
     sync: editor.sync,
   }
 }
+
+export const FormDraftGroup = createContext<GalleryDraftOwner | undefined>(undefined)
 
 export function useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard {
   const registration = useRef<DraftGuardRegistration | undefined>(undefined)

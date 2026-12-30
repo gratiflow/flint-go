@@ -1,8 +1,9 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
+import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
@@ -66,6 +67,8 @@ export function useSectionDraftEditor(initial: SectionDescriptor | Ref<SectionDe
     sync: editor.sync,
   }
 }
+
+export const formDraftGroup: InjectionKey<GalleryDraftOwner> = Symbol('formDraftGroup')
 
 export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard {
   const release = guardEditor(router, { active: () => false })

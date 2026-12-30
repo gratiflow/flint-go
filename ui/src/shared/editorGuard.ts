@@ -33,14 +33,16 @@ export interface DraftGuard {
   requestLeave(): Promise<boolean>
 }
 
-interface DraftScope extends DraftGuardOptions {
+export interface DraftScope extends DraftGuardOptions {
+  /** Field drafts that are closed together with their owning record. */
+  draftGroup?: object
   active?: () => boolean
   onFormBlocked?: () => void
 }
 
 export type DraftGuardRegistration = DraftGuard & (() => void) & {
-  sync(active?: boolean, options?: DraftGuardOptions): void
-  canSubmitForm(): boolean
+  sync(active?: boolean, options?: DraftScope): void
+  canSubmitForm(local?: boolean): boolean
   startForm(id: string, dispatch: () => boolean): boolean
   requestUnload(url: URL, resume: () => void): Promise<boolean>
 }
@@ -54,6 +56,7 @@ interface Editor {
 
 interface Attempt {
   editors: Editor[]
+  local?: Editor
   controller: AbortController
   canClean?: Set<Editor>
   source?: string
@@ -89,7 +92,7 @@ function prompt(options: DraftGuardOptions, save: 'save' | 'saveAll' | undefined
 }
 
 // A parent and its nested editor share the navigation listeners and one
-// pending destination. Local dismissal only considers the selected editor.
+// pending destination. Local dismissal only includes the record and its fields.
 const guards = new WeakMap<EditorRouter, ReturnType<typeof createGuard>>()
 
 export function guardEditor(router: EditorRouter, scope: DraftScope = {}): DraftGuardRegistration {
@@ -117,11 +120,27 @@ function createGuard(router: EditorRouter) {
     }
   }
 
+  function belongsTo(owner: Editor, editor: Editor) {
+    const group = owner.options.draftGroup
+    return owner === editor || (group !== undefined && group === editor.options.draftGroup)
+  }
+
+  function localEditors(owner: Editor) {
+    return [...active].filter(editor => belongsTo(owner, editor))
+  }
+
   function register(scope: DraftScope): DraftGuardRegistration {
     const editor = { options: scope, mounted: true, generation: 0 }
     function sync(enabled = scope.active?.() ?? true, options: DraftScope = scope) {
       if (!editor.mounted) return
+      const moved = editor.options.draftGroup !== options.draftGroup
       editor.options = options
+      if (pending?.local) {
+        const included = pending.editors.includes(editor)
+        // A prompt cannot authorize a field that joined the form afterwards.
+        if ((moved && (included || pending.local === editor)) ||
+            (enabled && !included && belongsTo(pending.local, editor))) cancel()
+      }
       if (enabled === active.has(editor)) return
       if (enabled) {
         editor.generation++
@@ -137,20 +156,21 @@ function createGuard(router: EditorRouter) {
     function release() {
       editor.mounted = false
       active.delete(editor)
-      if (pending?.editors.includes(editor) && !pending.visiting) cancel()
+      if (pending && !pending.visiting && (pending.local === editor || pending.editors.includes(editor))) cancel()
       syncListeners()
     }
     function requestLeave() {
       if (!editor.mounted || pending) return Promise.resolve(false)
-      if (!active.has(editor)) {
-        const attempt = begin([editor])
+      const attempt = begin(localEditors(editor))
+      attempt.local = editor
+      if (!attempt.editors.length) {
         return Promise.resolve().then(() => {
-          const clean = pending === attempt && !active.has(editor)
+          const clean = pending === attempt
           finish(attempt)
           return clean
         })
       }
-      return run(begin([editor]), { kind: 'local' })
+      return run(attempt, { kind: 'local' })
     }
     function requestUnload(url: URL, resume: () => void) {
       if (!editor.mounted || pending) return Promise.resolve(false)
@@ -170,7 +190,7 @@ function createGuard(router: EditorRouter) {
       sync, requestLeave, requestUnload, startForm,
       // The server chooses the JSON redirect after writing, so there is no
       // destination yet against which to evaluate a sibling's keep policy.
-      canSubmitForm: () => editor.mounted && !pending && allowsForm(editor, active),
+      canSubmitForm: (local = false) => editor.mounted && !pending && allowsForm(editor, local ? localEditors(editor) : active),
     })
   }
 
@@ -216,6 +236,8 @@ function createGuard(router: EditorRouter) {
     const { editors, controller } = attempt
     const source = window.location.href
     attempt.source = source
+    const cleanOwner = attempt.local && !editors.includes(attempt.local) ? attempt.local : undefined
+    const ownerRevision = cleanOwner?.options.revision?.()
     const snapshot = editors.map(editor => ({
       editor, generation: editor.generation, revision: editor.options.revision?.(), custom: !!editor.options.beforeLeave, clean: false,
     }))
@@ -223,6 +245,7 @@ function createGuard(router: EditorRouter) {
     attempt.canClean = approvedClean
     function current(expected = source) {
       if (attempt !== pending || expected !== window.location.href || (trigger && !trigger.isConnected)) return false
+      if (cleanOwner && !Object.is(ownerRevision, cleanOwner.options.revision?.())) return false
       if (context.kind !== 'local' && affected(context).some(editor => !editors.includes(editor))) return false
       return snapshot.every(item => {
         const { editor, generation, custom } = item

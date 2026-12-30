@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 
 import type { GalleryState } from '../shared/contracts.ts'
 import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
@@ -7,7 +7,8 @@ import '../shared/galleryEditor.css'
 import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import Button from './Button.vue'
-import { useDraftGuard } from './composables.ts'
+import type { DraftScope } from '../shared/editorGuard.ts'
+import { formDraftGroup, useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{
@@ -25,19 +26,22 @@ const validationRef = ref<HTMLSpanElement | null>(null)
 const dragIndex = ref<number | null>(null)
 const dropActive = ref(false)
 
+const draftGroup = inject(formDraftGroup, undefined)
 const controller = createGalleryDraftEditor(props.gallery, {
   ...props.options,
   onSaved: next => {
     props.options?.onSaved?.(next)
     emit('saved', next)
   },
-})
+}, draftGroup)
 const state = ref(controller.getState())
 const locked = computed(() => props.disabled || state.value.write.busy)
-useDraftGuard(() => state.value.dirty || state.value.write.busy, {
+const guard: DraftScope = {
+  draftGroup,
   get save() { return props.disabled ? undefined : controller.saveForLeave },
   revision: controller.getState,
-})
+}
+useDraftGuard(() => state.value.dirty || state.value.write.busy, guard)
 const stopSub = controller.subscribe(() => {
   state.value = controller.getState()
 })

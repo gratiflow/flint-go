@@ -5,6 +5,7 @@ import { csrfOperation, laravelCSRFRejected } from './csrf.ts'
 import { fieldEntry, writableValues } from './formRules.ts'
 import { slugDefaults } from './slug.ts'
 import { guardEditor, type DraftGuardRegistration } from './editorGuard.ts'
+import type { GalleryDraftOwner } from './galleryEditor.ts'
 import { beginProgress, notifyServer, readNotification } from './feedback.ts'
 import { confirmRecordRemoval } from './list.ts'
 import { currentLocale, feedbackMessage, localizedError, translate, type Language, type Parameters } from './locale.ts'
@@ -299,6 +300,17 @@ function clonePivotMap(source?: PivotMap): PivotMap {
 
 export function createEditor(props: FormProps, navigate: (location: string) => void, router?: Pick<Router, 'visit' | 'on'>,
   nested?: NestedEditor, validate: () => boolean = () => true) {
+  const draftGroup: GalleryDraftOwner = {
+    gallerySaved(previous, saved) {
+      // Gallery writes compare and advance the record's revision atomically.
+      // They cannot replace a signed snapshot or reconcile a different base.
+      if (!baseRevision || baseRevision !== previous.revision || baseSnapshot !== undefined ||
+          state.section || state.conflict || !previous.saveUrl ||
+          props.galleries?.[previous.field]?.saveUrl !== previous.saveUrl) return
+      baseRevision = saved.revision
+      form?.rebase(baseRevision)
+    },
+  }
   const initial: Values = { ...(props.mode === 'create' ? props.initialValues : undefined), ...props.record?.values }
   let baseRevision = props.record?.revision
   let baseSnapshot = props.record?.snapshot
@@ -404,6 +416,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   function syncGuard() {
     if (router?.on && subscribers.size) {
       releaseGuard ??= guardEditor(router, {
+        draftGroup,
         active: shouldGuardExit,
         revision: () => editRevision,
         onFormBlocked: () => show({ message: 'Save or discard changes in other editors before submitting this form.' }),
@@ -747,8 +760,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     // A completed write keeps Save latched, but must still allow leaving.
     if (confirming || state.section?.pending || (state.busy && !committed && state.code !== 'unconfirmed_mutation')) return
     if (!nested) return visitDestination(destination)
-    if (!shouldGuardExit()) return nested.dismiss()
-    if (!releaseGuard) return
+    if (!releaseGuard) {
+      if (!shouldGuardExit()) nested.dismiss()
+      return
+    }
     confirming = true
     void releaseGuard.requestLeave().then(allowed => {
       confirming = false
@@ -888,11 +903,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (compare && state.conflict?.operation !== operation) return
     const target = deleting ? props.deleteUrl : props.submitUrl
     if (!target) return
-    // Inertia checks other drafts in its before event. JSON writes that
-    // redirect must check before dispatch, while the parent is still editable.
-    const redirects = !nested && !forLeave
-    const native = redirects && !wizard && !continueEditing && props.nativeForms && router
-    if (redirects && !native && releaseGuard && !releaseGuard.canSubmitForm()) return
+    // Inertia checks other drafts in its before event. Check JSON writes
+    // before dispatch, limiting a nested save to the form it closes.
+    const native = !nested && !forLeave && !wizard && !continueEditing && props.nativeForms && router
+    if (!forLeave && !native && releaseGuard && !releaseGuard.canSubmitForm(!!nested)) return
     // Keep the editor identity and resumable upload target independent of list navigation.
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
     const url = target + query + (continueEditing ? (query ? '&' : '?') + 'continue=edit' : '')
@@ -1011,6 +1025,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   return {
+    draftGroup,
     wizard,
     validateField,
     cancelSection,

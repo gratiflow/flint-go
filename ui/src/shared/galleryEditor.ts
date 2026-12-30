@@ -166,7 +166,11 @@ export function canSaveGallery(state: GalleryEditorState) {
     state.items.every(item => item.status === 'saved' || (item.status === 'staged' && !!item.uploadReceipt))
 }
 
-export function createGalleryDraftEditor(initial: GalleryState, options: GalleryEditorOptions = {}) {
+export interface GalleryDraftOwner {
+  gallerySaved(previous: GalleryState, saved: GalleryState): void
+}
+
+export function createGalleryDraftEditor(initial: GalleryState, options: GalleryEditorOptions = {}, owner?: GalleryDraftOwner) {
   const uploadFn = options.uploadFile ?? ((url: string, file: File, signal: AbortSignal) =>
     defaultUploadFile(url, file, signal, baseline.upload))
   const saveFn = options.saveGallery ?? defaultSaveGallery
@@ -446,7 +450,11 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
         emit({ conflictCurrent: saved })
         return false
       }
+      // Only a confirmed write advances the owning form. A reload can
+      // include an unrelated edit that must still conflict with its draft.
+      const previous = baseline
       applyAuthoritative(saved, 'Gallery saved.')
+      owner?.gallerySaved(previous, saved)
       if (!leaving) options.onSaved?.(saved)
       return !state.dirty
     }

@@ -4,7 +4,7 @@ import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 
-import { guardEditor, type DraftGuardOptions } from '../src/shared/editorGuard.ts'
+import { guardEditor, type DraftScope } from '../src/shared/editorGuard.ts'
 import { createEditor } from '../src/shared/editor.ts'
 import { installFeedback } from '../src/shared/feedback.ts'
 import { createGalleryDraftEditor } from '../src/shared/galleryEditor.ts'
@@ -168,7 +168,7 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
     visit,
   } as unknown as Parameters<typeof guardEditor>[0]
   const dispose = installFeedback(router, text => text)
-  function register(options: DraftGuardOptions = {}) {
+  function register(options: DraftScope = {}) {
     const release = guardEditor(router, options)
     t.after(release)
     return release
@@ -817,6 +817,30 @@ test('a completed JSON save does not redirect an editor that unmounted during hi
   assert.equal(send.mock.callCount(), 1)
 })
 
+function reorderedGallery(t: TestContext, page: ReturnType<typeof browser>, draftGroup: ReturnType<typeof createEditor>['draftGroup']) {
+  const initial = {
+    field: 'gallery', revision: '1', minItems: 0, maxItems: 5, canSave: true, canDelete: true,
+    allowCover: true, canUpload: false, loadUrl: '/admin/gallery', saveUrl: '/admin/gallery',
+    items: ['a', 'b'].map((id, i) => ({
+      id, revision: '1', label: id, mime: 'image/png', kind: 'image' as const, position: i + 1, cover: !i,
+    })),
+  }
+  const gallery = createGalleryDraftEditor(initial, {
+    saveGallery: async () => ({
+      status: 200, data: { gallery: { ...initial, revision: '2', items: [...initial.items].reverse() } },
+    }),
+  }, draftGroup)
+  t.after(gallery.dispose)
+  const guard = page.register({
+    draftGroup, revision: gallery.getState, get save() { return gallery.saveForLeave },
+    active: () => gallery.getState().dirty || gallery.getState().write.busy,
+  })
+  t.after(gallery.subscribe(() => guard.sync()))
+  gallery.moveItem(1, 0)
+  assert.equal(gallery.getState().dirty, true)
+  return gallery
+}
+
 async function saveWithDirtyGallery(t: TestContext, nativeForms: boolean) {
   const page = browser(t)
   const send = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) =>
@@ -828,18 +852,7 @@ async function saveWithDirtyGallery(t: TestContext, nativeForms: boolean) {
   }, () => assert.fail('native redirects belong to Inertia'), page.router)
   t.after(editor.subscribe(() => {}))
   editor.set('title', 'After')
-  const gallery = createGalleryDraftEditor({
-    field: 'gallery', revision: '1', minItems: 0, maxItems: 5, canSave: true, canDelete: true,
-    allowCover: true, canUpload: false, loadUrl: '/admin/gallery', saveUrl: '/admin/gallery',
-    items: ['a', 'b'].map((id, i) => ({
-      id, revision: '1', label: id, mime: 'image/png', kind: 'image', position: i + 1, cover: !i,
-    })),
-  })
-  t.after(gallery.dispose)
-  const guard = page.register({ revision: gallery.getState, get save() { return gallery.saveForLeave } })
-  t.after(gallery.subscribe(() => guard.sync(gallery.getState().dirty || gallery.getState().write.busy)))
-  gallery.moveItem(1, 0)
-  assert.equal(gallery.getState().dirty, true)
+  const gallery = reorderedGallery(t, page, editor.draftGroup)
   await editor.submit('save')
   assert.equal(send.mock.callCount(), 0)
   assert.deepEqual(page.visits, [])
@@ -880,27 +893,197 @@ test('a JSON parent save stops before PATCH with a reordered gallery and can ret
   assert.equal(page.canUnload(), true)
 })
 
-test('an explicit nested save updates the parent in place while its own draft remains guarded', async t => {
-  const page = browser(t)
-  const parent = page.register()
-  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ saved: true }))
-  let saved = 0
+function nestedRecord(t: TestContext, page?: ReturnType<typeof browser>, revision = '1') {
+  const events: string[] = []
   const child = createEditor({
     resource: { key: 'tags', title: 'Tags', url: '/admin/tags', fields: [], canCreate: true },
     mode: 'edit', submitUrl: '/admin/posts/2/relations/tags/records/4', nativeForms: false,
-    record: { id: '4', revision: '1', values: { title: 'Before' } },
-  }, () => assert.fail('unexpected redirect'), page.router, {
-    saved: () => { saved++ }, dismiss: () => assert.fail('unexpected dismissal'),
+    record: { id: '4', revision, values: { title: 'Before' } },
+    galleries: { gallery: { field: 'gallery', revision, items: [], saveUrl: '/admin/gallery' } },
+  }, () => assert.fail('unexpected redirect'), page?.router, {
+    saved: () => events.push('saved'), dismiss: () => events.push('dismissed'),
   })
-  t.after(child.subscribe(() => {}))
+  const release = child.subscribe(() => {})
+  t.after(release)
+  return { child, events, release }
+}
+
+test('a nested save waits for its own gallery but leaves a dirty outer form untouched', async t => {
+  const page = browser(t)
+  const { child, events } = nestedRecord(t, page)
+  const outer = nestedRecord(t, page).child
+  assert.notEqual(outer.draftGroup, child.draftGroup)
+  outer.set('title', 'Unsaved parent')
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ saved: true }))
+  const gallery = reorderedGallery(t, page, child.draftGroup)
   child.set('title', 'After')
   await child.submit('save')
+  assert.equal(send.mock.callCount(), 0)
+  assert.deepEqual(events, [])
+  assert.ok(child.getState().message)
+  assert.equal(child.getState().busy, false)
+  assert.equal(gallery.getState().dirty, true)
+  gallery.discard()
+  await child.submit('save')
   assert.equal(send.mock.callCount(), 1)
-  assert.equal(saved, 1)
+  assert.deepEqual(events, ['saved'])
   assert.deepEqual(page.visits, [])
   assert.equal(page.canUnload(), false)
-  parent.sync(false)
+  assert.equal(outer.getState().values.title, 'Unsaved parent')
+  outer.set('title', 'Before')
   assert.equal(page.canUnload(), true)
+})
+
+for (const leave of [false, true]) {
+  test('a confirmed gallery write advances the nested revision for ' + (leave ? 'Save and leave' : 'Save'), async t => {
+    const page = browser(t)
+    const { child, events } = nestedRecord(t, page)
+    const gallery = reorderedGallery(t, page, child.draftGroup)
+    child.set('title', 'After')
+    await gallery.save()
+    const send = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) => Response.json({ saved: true }))
+    if (leave) {
+      child.dismiss()
+      await setImmediate()
+      page.choose('Save and leave')
+      await setImmediate()
+    } else await child.submit('save')
+    assert.equal(send.mock.callCount(), 1)
+    assert.deepEqual(JSON.parse(String(send.mock.calls[0].arguments[1].body)), { revision: '2', values: { title: 'After' } })
+    assert.deepEqual(events, ['saved'])
+  })
+}
+
+test('a gallery loaded at a different revision cannot rebase stale record edits', async t => {
+  const page = browser(t)
+  const { child, events } = nestedRecord(t, page, '0')
+  const gallery = reorderedGallery(t, page, child.draftGroup)
+  child.set('title', 'After')
+  await gallery.save()
+  const send = t.mock.method(globalThis, 'fetch', async (_url: string, _init: RequestInit) =>
+    Response.json({ code: 'record_changed', record: { id: '4', revision: '2', values: { title: 'External edit' } } }, { status: 409 }))
+  await child.submit('save')
+  assert.equal(JSON.parse(String(send.mock.calls[0].arguments[1].body)).revision, '0')
+  assert.equal(child.getState().conflict?.record.revision, '2')
+  assert.deepEqual(events, [])
+})
+
+test('closing a clean nested record can save just its gallery while the outer guard stays active', async t => {
+  const page = browser(t)
+  const { child, events } = nestedRecord(t, page)
+  const parent = page.register({ beforeLeave: () => false })
+  const gallery = reorderedGallery(t, page, child.draftGroup)
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ saved: true }))
+  child.dismiss()
+  await setImmediate()
+  assert.deepEqual(events, [])
+  page.choose('Stay')
+  await setImmediate()
+  assert.equal(gallery.getState().dirty, true)
+  child.dismiss()
+  await setImmediate()
+  page.choose('Save and leave')
+  await setImmediate()
+  assert.equal(gallery.getState().revision, '2')
+  assert.equal(gallery.getState().dirty, false)
+  assert.equal(send.mock.callCount(), 0)
+  assert.deepEqual(events, ['dismissed'])
+  assert.deepEqual(page.visits, [])
+  assert.equal(page.canUnload(), false)
+  parent()
+  assert.equal(page.canUnload(), true)
+})
+
+test('a nested record and gallery share a single discard decision without individual saves', async t => {
+  const page = browser(t)
+  const { child, events } = nestedRecord(t, page)
+  child.set('title', 'After')
+  const gallery = reorderedGallery(t, page, child.draftGroup)
+  child.dismiss()
+  await setImmediate()
+  assert.deepEqual(page.buttons().map(node => node.textContent), ['Cancel', 'Discard changes'])
+  page.choose('Cancel')
+  await setImmediate()
+  assert.deepEqual(events, [])
+  assert.equal(child.getState().values.title, 'After')
+  assert.equal(gallery.getState().dirty, true)
+  child.dismiss()
+  await setImmediate()
+  page.choose('Discard changes')
+  await setImmediate()
+  assert.deepEqual(events, ['dismissed'])
+  assert.equal(page.document.body.children.some(node => node.open), false)
+})
+
+test('a local group rejects stale, cleaned, newly dirty and unmounted drafts while deciding', async t => {
+  const page = browser(t)
+  const { child, events, release } = nestedRecord(t, page)
+  const draftGroup = child.draftGroup
+  let version = 1
+  let saves = 0
+  const field = page.register({ draftGroup, revision: () => version, save() { saves++; return true } })
+  child.dismiss()
+  await setImmediate()
+  version++
+  page.choose('Save and leave')
+  await setImmediate()
+  assert.equal(saves, 0)
+  assert.deepEqual(events, [])
+  child.dismiss()
+  await setImmediate()
+  field.sync(false)
+  await setImmediate()
+  assert.equal(page.document.body.children.some(node => node.open), false)
+  field.sync(true)
+  child.dismiss()
+  await setImmediate()
+  const another = page.register({ draftGroup })
+  await setImmediate()
+  assert.equal(page.document.body.children.some(node => node.open), false)
+  another()
+  child.dismiss()
+  await setImmediate()
+  release()
+  await setImmediate()
+  assert.equal(page.document.body.children.some(node => node.open), false)
+  assert.deepEqual(events, [])
+  assert.equal(saves, 0)
+})
+
+test('without a router only a clean nested record closes immediately', t => {
+  const { child, events } = nestedRecord(t)
+  child.set('title', 'Changed')
+  child.dismiss()
+  assert.deepEqual(events, [])
+  child.set('title', 'Before')
+  child.dismiss()
+  assert.deepEqual(events, ['dismissed'])
+})
+
+test('local consent belongs to the original clean record and its current field registrations', async t => {
+  const page = browser(t)
+  const draftGroup = {}
+  let version = 1
+  const owner = page.register({ draftGroup, active: () => false, revision: () => version })
+  const clean = owner.requestLeave()
+  const field = page.register({ draftGroup })
+  assert.equal(await clean, false)
+  const changed = owner.requestLeave()
+  await setImmediate()
+  version++
+  page.choose('Discard changes')
+  assert.equal(await changed, false)
+  const moved = owner.requestLeave()
+  await setImmediate()
+  field.sync(true, { draftGroup: {} })
+  assert.equal(await moved, false)
+  assert.equal(await owner.requestLeave(), true)
+  field.sync(true)
+  const same = owner.requestLeave()
+  await setImmediate()
+  page.register({ draftGroup: {} })
+  page.choose('Discard changes')
+  assert.equal(await same, true)
 })
 
 test('the accepted list visit may replace an empty last page from onSuccess before onFinish', async t => {

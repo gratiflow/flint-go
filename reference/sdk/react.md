@@ -328,7 +328,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L114)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L115)
 
 ### FileUpload
 
@@ -368,7 +368,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### GalleryEditor
 
-`GalleryEditor({ id, label, gallery, disabled, options, onSaved }: GalleryEditorProps)` · [value source](../../ui/src/react/GalleryEditor.tsx#L19)
+`GalleryEditor({ id, label, gallery, disabled, options, onSaved }: GalleryEditorProps)` · [value source](../../ui/src/react/GalleryEditor.tsx#L20)
 
 ### GalleryEditorOptions
 
@@ -376,7 +376,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### GalleryEditorProps
 
-`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; disabled?: boolean; options?: GalleryEditorOptions; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/react/GalleryEditor.tsx#L10)
+`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; disabled?: boolean; options?: GalleryEditorOptions; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/react/GalleryEditor.tsx#L11)
 
 ### GalleryItem
 
@@ -928,11 +928,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L107)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L110)
 
 ### useDraftGuard
 
-`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L89)
+`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L92)
 
 ### useLocale
 
@@ -940,11 +940,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L14)
+`usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L15)
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L53)
+`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L54)
 
 ### useTusUpload
 
@@ -952,7 +952,7 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L26)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L27)
 
 ## @gratiflow/flint-react/build
 
@@ -1122,7 +1122,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L504)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L512)
 
 ### controllers.GalleryEditorOptions
 

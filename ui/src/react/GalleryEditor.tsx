@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import type { GalleryState } from '../shared/contracts.ts'
 import { canSaveGallery, createGalleryDraftEditor, type GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import '../shared/galleryEditor.css'
-import { useDraftGuard } from './hooks.ts'
+import type { DraftScope } from '../shared/editorGuard.ts'
+import { FormDraftGroup, useDraftGuard } from './hooks.ts'
 import { Alert, Badge, Button } from './primitives.tsx'
 import { useLocale } from './locale.ts'
 
@@ -23,6 +24,7 @@ export function GalleryEditor({ id, label, gallery, disabled, options, onSaved }
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [dropActive, setDropActive] = useState(false)
 
+  const draftGroup = useContext(FormDraftGroup)
   const controller = useMemo(
     () => createGalleryDraftEditor(gallery, {
       ...options,
@@ -30,15 +32,17 @@ export function GalleryEditor({ id, label, gallery, disabled, options, onSaved }
         options?.onSaved?.(next)
         onSaved?.(next)
       },
-    }),
-    [gallery.field, gallery.saveUrl],
+    }, draftGroup),
+    [gallery.field, gallery.saveUrl, draftGroup],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const locked = disabled || state.write.busy
-  useDraftGuard(state.dirty || state.write.busy, {
+  const guard: DraftScope = {
+    draftGroup,
     get save() { return disabled ? undefined : controller.saveForLeave },
     revision: controller.getState,
-  })
+  }
+  useDraftGuard(state.dirty || state.write.busy, guard)
 
   useEffect(() => {
     controller.syncProp(gallery)

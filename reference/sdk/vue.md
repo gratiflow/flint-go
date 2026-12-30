@@ -326,7 +326,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L114)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L115)
 
 ### FileUpload
 
@@ -926,11 +926,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L77)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/vue/composables.ts#L80)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L70)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L73)
 
 ### useLocale
 
@@ -938,11 +938,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>()` · [value source](../../ui/src/vue/composables.ts#L14)
+`usePanelRequest<T = unknown>()` · [value source](../../ui/src/vue/composables.ts#L15)
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions)` · [value source](../../ui/src/vue/composables.ts#L49)
+`useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions)` · [value source](../../ui/src/vue/composables.ts#L50)
 
 ### useTusUpload
 
@@ -950,7 +950,7 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L29)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L30)
 
 ## @gratiflow/flint-vue/build
 
@@ -1120,7 +1120,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L504)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L512)
 
 ### controllers.GalleryEditorOptions
 
