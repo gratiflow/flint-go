@@ -7,11 +7,15 @@ import {
 export default function OrdersLayout() {
   const list = useResourceList()
   const [cards, setCards] = useState(false)
+  const first = list.rows[0]
+  const edit = first && list.rowActions(first).find(command => command.key === 'builtin:edit')
   return <>
     <header><ListSearch /><ListHeaderActions /></header>
     <aside><ListFilters /></aside>
     <section aria-label="Order desk">
       <ListViews /><ListTools /><ListBulkActions />
+      {edit && <button type="button" id={'edit-order-' + first.id} disabled={edit.disabled}
+        title={edit.reason} onClick={event => edit.run(event.currentTarget)}>Edit first order</button>}
       <button type="button" disabled={list.editingCell} onClick={() => setCards(!cards)}>{cards ? 'Show table' : 'Show cards'}</button>
       {cards && list.rows.some(list.selection.canSelect) &&
         <button type="button" onClick={() => list.selection.selectLoaded()}>Select loaded orders</button>}

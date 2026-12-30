@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { ListProps, ListRecord } from '../src/shared/contracts.ts'
+import { formBackground } from '../src/shared/presentation.ts'
 import { recordActionControls } from '../src/shared/recordActions.ts'
 import { createResourceList } from '../src/shared/resourceList.ts'
 
@@ -18,7 +19,9 @@ const base: ListProps = {
   page: 1, total: -1, pageSize: 3, rows: [makeRow('1'), makeRow('2', false), makeRow('3')],
   bulkUpdates: [{ url: '/mark', label: 'Mark' }],
 }
-function setup(props: ListProps) {
+type FormVisit = { onBeforeUpdate(page: { component: string, props: object }): void }
+
+function setup(props: ListProps, onVisit?: (options?: FormVisit) => void) {
   const visits: string[] = []
   const events = new EventTarget()
   const counts = new Map<string, number>()
@@ -32,6 +35,7 @@ function setup(props: ListProps) {
       }
     },
     get(url: string) { visits.push(url) },
+    visit(url: string, options?: FormVisit) { visits.push(url); onVisit?.(options) },
   } as unknown as Parameters<typeof createResourceList>[1]
   const store = createResourceList(props, router, 'en', row => visits.push('detail:' + row.id))
   const stop = store.mount()
@@ -136,6 +140,35 @@ test('public criteria keep explicit false, exact empty, ranges and arrays withou
   assert.deepEqual(visits.slice(4), ['more'])
   stop()
 })
+
+for (const edit of ['page', 'modal', 'drawer'] as const) {
+  test('the public edit button uses the configured ' + edit + ' and preserves the list query', t => {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { scrollY: 72 } })
+    t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
+    const resource = { ...base.resource, presentation: { edit } }
+    const form = { ...resource }
+    const unrelated = { ...resource }
+    const trigger = { id: 'edit-order-1', closest: () => null } as unknown as HTMLElement
+    const { list, visits, stop } = setup({ ...base, resource, formQuery: 'filter.name=Desk&page=3' }, options => {
+      const component = 'Flint/Resources/Form'
+      options?.onBeforeUpdate({ component, props: { resource: unrelated, mode: 'edit', record: { id: '2' } } })
+      options?.onBeforeUpdate({ component, props: { resource: form, mode: 'edit', record: { id: '1' } } })
+    })
+    t.after(stop)
+    const command = list().rowActions(list().rows[0]).find(item => item.key === 'builtin:edit')!
+    assert.equal(command.href, '/orders/1?filter.name=Desk&page=3')
+    command.run(trigger)
+    assert.deepEqual(visits, [command.href])
+    assert.equal(formBackground(unrelated), undefined)
+    const background = formBackground(form)
+    if (edit === 'page') assert.equal(background, undefined)
+    else {
+      assert.equal(background?.surface, edit)
+      assert.equal(background?.position.top, 72)
+      assert.equal(background?.position.triggerId, trigger.id)
+    }
+  })
+}
 
 test('opening a row never runs an application command named view, even when viewing is unavailable', () => {
   const grant = { key: 'view', url: '/orders/1/confirm' }

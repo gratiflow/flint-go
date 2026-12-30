@@ -12,7 +12,7 @@ import {
 } from './list.ts'
 import { exportChecks, exportScope, keepListExport, resumeListExport } from './listExport.ts'
 import { localized, translate, type Language } from './locale.ts'
-import { afterListReset } from './presentation.ts'
+import { afterListReset, visitResourceForm } from './presentation.ts'
 import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from './recordActions.ts'
 
 export type { ResourceListFilters }
@@ -274,7 +274,10 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       for (const kind of kinds) {
         if (kind === 'view') commands.push(command('builtin:' + kind, t('View'), () => row.viewUrl ? router.get(row.viewUrl + suffix) : view(row),
           undefined, row.viewUrl && row.viewUrl + suffix))
-        if (kind === 'edit' && row.editUrl) commands.push(command('builtin:' + kind, t('Edit'), () => router.get(row.editUrl! + suffix), undefined, row.editUrl + suffix))
+        if (kind === 'edit' && row.editUrl) {
+          const href = row.editUrl + suffix
+          commands.push(command('builtin:edit', t('Edit'), trigger => visitResourceForm(router, page, language, href, row, trigger), undefined, href))
+        }
         if (kind === 'restore') commands.push(command('builtin:' + kind, t('Restore'), () => actions.restore(page, row)))
         if (kind === 'forceDelete') commands.push(command('builtin:' + kind, t('Delete permanently'), trigger => actions.confirmForceDelete(page, row, trigger)))
         if (kind === 'delete') commands.push(command('builtin:' + kind, t(resource.softDelete ? 'Move to trash' : 'Delete'), trigger => actions.confirmRemove(page, row, trigger)))

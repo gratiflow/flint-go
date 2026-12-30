@@ -235,7 +235,7 @@ interface ListBackground {
   position: ListPosition
 }
 
-type ListPosition = { top: number, gridTop: number, gridLeft: number }
+type ListPosition = { top: number, gridTop: number, gridLeft: number, triggerId?: string }
 
 // Associate the transition with the actual form response. No copy of a list,
 // draft, or upload credential goes into history, storage or the form request.
@@ -254,16 +254,22 @@ export function openResourceForm(event: MouseEvent, router: Pick<Router, 'visit'
   if (event.defaultPrevented || keyboardModifiesClick(event)) return
   const link = event.target instanceof Element && event.target.closest('a')
   if (!(link instanceof HTMLAnchorElement)) return
+  event.preventDefault()
+  visitResourceForm(router, props, language, link.href, row, link)
+}
+
+// Links and application buttons share the same response validation and
+// in-memory background. A command does not need to synthesize a click.
+export function visitResourceForm(router: Pick<Router, 'visit'>, props: ListProps, language: Language,
+  url: string, row?: ListRecord, trigger?: HTMLElement) {
   const mode = row ? 'edit' : 'create'
   const surface = props.resource.presentation?.[mode]
-  event.preventDefault()
-  const url = link.href
   if (surface !== 'modal' && surface !== 'drawer') {
     router.visit(url)
     return
   }
-  const grid = link.closest('.flint-list')?.querySelector('.datagrid-scroll')
-  const position = { top: window.scrollY, gridTop: grid?.scrollTop ?? 0, gridLeft: grid?.scrollLeft ?? 0 }
+  const grid = trigger?.closest('.flint-list')?.querySelector('.datagrid-scroll')
+  const position = { top: window.scrollY, gridTop: grid?.scrollTop ?? 0, gridLeft: grid?.scrollLeft ?? 0, triggerId: trigger?.id }
   router.visit(url, {
     onBeforeUpdate(page) {
       if (page.component !== 'Flint/Resources/Form') return
@@ -372,7 +378,9 @@ export function restoreListFocus(resource: Resource) {
   const focus = focusTargets.get(resource)
   if (!focus) return restoreToolbarFocus(resource)
   focusTargets.delete(resource)
-  const target = document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')
+  const button = focus.position?.triggerId ? document.getElementById(focus.position.triggerId) : null
+  const target = button?.closest('.flint-list') && !button.matches(':disabled') && button.getClientRects().length
+    ? button : document.querySelector<HTMLElement>('[data-flint-form-trigger="' + CSS.escape(focus.record) + '"]')
   const heading = document.querySelector<HTMLElement>('[data-flint-list-heading]')
   const visible = target && rowActionTrigger(target)
   if (visible?.getClientRects().length) {

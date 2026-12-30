@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   ListBulkActions, ListCell, ListFilters, ListHeaderActions, ListPagination, ListResults, ListRowActions,
   ListRowSelect, ListSearch, ListTable, ListTools, ListViews, useResourceList,
@@ -7,6 +7,8 @@ import {
 
 const list = useResourceList()
 const cards = ref(false)
+const first = computed(() => list.rows[0])
+const edit = computed(() => first.value && list.rowActions(first.value).find(command => command.key === 'builtin:edit'))
 </script>
 
 <template>
@@ -14,6 +16,8 @@ const cards = ref(false)
   <aside><ListFilters /></aside>
   <section aria-label="Order desk">
     <ListViews /><ListTools /><ListBulkActions />
+    <button v-if="edit" type="button" :id="'edit-order-' + first.id" :disabled="edit.disabled"
+      :title="edit.reason" @click="edit.run($event.currentTarget as HTMLButtonElement)">Edit first order</button>
     <button type="button" :disabled="list.editingCell" @click="cards = !cards">{{ cards ? 'Show table' : 'Show cards' }}</button>
     <button v-if="cards && list.rows.some(list.selection.canSelect)" type="button"
       @click="list.selection.selectLoaded()">Select loaded orders</button>

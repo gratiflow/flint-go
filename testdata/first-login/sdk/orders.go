@@ -32,9 +32,11 @@ func (DeskGrant) TableName() string { return "desk_grants" }
 
 func orders(key, station string, scroll bool) flint.Registration {
 	style := datagrid.PreviousNext
+	edit := resource.Drawer
 	batch := []string{"name"}
 	if scroll {
 		style = datagrid.LoadMore
+		edit = resource.Modal
 		batch = nil
 	}
 	return flint.Model(flint.Resource[DeskOrder]{
@@ -50,6 +52,7 @@ func orders(key, station string, scroll bool) flint.Registration {
 			fields.Integer("amount", "Amount", fields.Currency("USD")),
 		},
 		Presentation: resource.Presentation{
+			Edit:   edit,
 			Inline: []string{"name"},
 			Grid: &resource.GridPresentation{Views: []resource.GridView{
 				{ID: "compact", Name: "Compact", Layout: &resource.GridLayout{
