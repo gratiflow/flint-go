@@ -19,7 +19,7 @@ export function rejectionNotice(status: number, headers?: Headers) {
 }
 
 export async function sendJSON(url: string, method: string, body: unknown, headers?: Record<string, string>,
-  background?: AbortSignal, panelOnly = false) {
+  background?: AbortSignal, panelOnly = false, replayAfterCSRF = true) {
   const finish = background ? undefined : beginProgress()
   try {
     const csrf = csrfOperation(url, method)
@@ -43,7 +43,7 @@ export async function sendJSON(url: string, method: string, body: unknown, heade
       ? csrf.recover(response.status, name => response.headers.get(name))
       : undefined
     const refreshed = recover(response)
-    if (refreshed) {
+    if (refreshed && replayAfterCSRF) {
       response = await send(refreshed)
       recover(response)
     }

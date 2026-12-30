@@ -440,6 +440,7 @@ type Descriptor struct {
 	BulkTrash            bool              `json:"-"`
 	BulkForceDelete      bool              `json:"-"`
 	HasCollectionActions bool              `json:"-"`
+	HasCollectionPlans   bool              `json:"-"`
 	BatchEdit            []string          `json:"batchEdit,omitempty"`
 	CompactActions       bool              `json:"compactActions,omitempty"`
 	OverflowActions      *[]RowAction      `json:"overflowActions,omitempty"`

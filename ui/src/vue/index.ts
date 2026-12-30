@@ -18,6 +18,9 @@ export type {
   ProfileField, ProfileFieldKind, ProfileFormDescriptor, ProfileFormField, ProfileFormSection,
   ProfileOption, ProfileSection, ProfileValue, ProfileValues,
 } from '../shared/contracts.ts'
+export { default as CollectionActionButton } from './CollectionActionButton.vue'
+export type { CollectionActionButtonProps } from '../shared/collectionActionButton.ts'
+export type { CollectionAction, CollectionSelectionMode } from '../shared/contracts.ts'
 export { default as RecordActionButton } from './RecordActionButton.vue'
 export { default as BatchEditor } from './BatchEditor.vue'
 export type {

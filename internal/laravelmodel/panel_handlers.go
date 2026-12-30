@@ -14,6 +14,7 @@ import (
 
 // PanelTargets keeps auxiliary operations separate from configurable CRUD paths.
 type PanelTargets struct {
+	CustomList                                               bool
 	CustomShow                                               bool
 	List, Show, CreateForm, EditForm, Create, Update, Delete string
 	CreateMethod, UpdateMethod, DeleteMethod                 string

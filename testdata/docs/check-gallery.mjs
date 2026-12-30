@@ -445,6 +445,19 @@ async function exercise(page, name) {
       await dialog.getByRole('button', { name: 'Confirm rating' }).click()
       return expect(next).toBeChecked()
     }
+    case 'CollectionActionButton': {
+      const opener = button('Archive orders')
+      await opener.click()
+      const dialog = page.getByRole('dialog', { name: 'Archive orders' })
+      await expect(dialog.getByRole('status')).toHaveText('Select at least one record.')
+      const reason = dialog.getByRole('textbox', { name: /Reason/ })
+      await reason.fill('End of quarter')
+      await expect(reason).toHaveValue('End of quarter')
+      await expect(dialog.getByRole('button', { name: 'Calculate' })).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      return expect(opener).toBeFocused()
+    }
     case 'RecordActionButton':
       await button('Refresh list').click()
       return expect(demo).toContainText('Already published')

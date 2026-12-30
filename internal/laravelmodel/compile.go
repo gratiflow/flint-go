@@ -65,9 +65,10 @@ type Options[T any] struct {
 	AuthorizeRecordFields func(context.Context, T) (resource.FieldPolicy, error)
 	// Actions are typed, explicitly authorized transitions on a saved record.
 	Actions []RecordAction[T]
-	// CollectionActions are resource-level commands rendered in the list header
-	// without requiring row selection.
+	// CollectionActions are resource-level commands rendered in the list header.
 	CollectionActions []CollectionAction
+	SelectionSource   SelectionSource
+	SelectionScope    func(context.Context) (string, error)
 	// WritePolicy declaratively disables Create, Update and Delete mutations.
 	resource.WritePolicy
 	// BeforeSave runs inside the write path after field policies and before model
@@ -200,6 +201,7 @@ type store[T any] struct {
 	galleries          map[string]*boundGallery
 	recordActions      []boundAction[T]
 	collectionActions  []boundCollectionAction
+	selectionStorage   SelectionStorage
 	mappedCols         map[string]binding
 	lastWriteWins      bool
 	deletedAt          binding

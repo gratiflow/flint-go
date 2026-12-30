@@ -102,6 +102,7 @@ export function sdkPackage(root, client) {
       jsonObjectField: true,
       rowClick: true,
       collectionActions: true,
+      collectionActionPlans: true,
       dashboardTables: true,
       mediaPreview: true,
       logoutChoice: true,

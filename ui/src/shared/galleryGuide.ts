@@ -43,6 +43,9 @@ presentation.Grid = &resource.GridPresentation{
 edit, err := flint.DescribeBatchEdit(r, "products", refs)
 if err != nil { return nil, err }
 action, err := flint.DescribeAction(r, "products", "publish", refs)
+if err != nil { return nil, err }
+// Use the validated query that produced the list.
+archive, err := flint.DescribeCollectionAction(r, "products", "archive", query)
 if err != nil { return nil, err }`,
   react: `// DataGrid and GridLayoutEditor come from @gratiflow/flint-react/datagrid.
 // Omit narrowMode and onNarrowModeChange to keep the choice local.
@@ -52,11 +55,13 @@ if err != nil { return nil, err }`,
     layout={layout} onLayoutChange={setLayout} sort={sort} onSort={setSort}
     summaryFields={["product", "stock"]} narrowMode={mode} onNarrowModeChange={setMode} />
   {/* Optional panel components use the main SDK entry point.
-      Keep selectedIds fixed during editing. Empty IDs target all eligible rows.
-      Refresh callbacks return updated descriptors. */}
+      Only BatchEditor treats empty selectedIds as all eligible rows.
+      reloadBatch and reloadAction return fresh descriptors. */}
   {edit && selectedIds.length > 0 && <BatchEditor edit={edit} rows={rows}
     selectedIds={selectedIds} onRefresh={reloadBatch} />}
   <RecordActionButton action={action} recordId={recordId} onRefresh={reloadAction} />
+  <CollectionActionButton action={archive} onRefresh={reloadList}
+    selectedRecords={rows.filter(row => selectedIds.includes(row.id))} />
 </>`,
   vue: `<!-- Import DataGrid and GridLayoutEditor from @gratiflow/flint-vue/datagrid.
      Omit narrow-mode and on-narrow-mode-change for a local choice. -->
@@ -65,11 +70,13 @@ if err != nil { return nil, err }`,
   :layout="layout" :on-layout-change="setLayout" :sort="sort" :on-sort="setSort"
   :summary-fields="['product', 'stock']" :narrow-mode="mode" :on-narrow-mode-change="setMode" />
 <!-- Optional panel components use the main SDK entry point.
-     Keep selectedIds fixed during editing. Empty IDs target all eligible rows.
-     Refresh callbacks return updated descriptors. -->
+     Only BatchEditor treats empty selectedIds as all eligible rows.
+     reloadBatch and reloadAction return fresh descriptors. -->
 <BatchEditor v-if="edit && selectedIds.length" :edit="edit" :rows="rows"
   :selected-ids="selectedIds" :on-refresh="reloadBatch" />
-<RecordActionButton :action="action" :record-id="recordId" :on-refresh="reloadAction" />`,
+<RecordActionButton :action="action" :record-id="recordId" :on-refresh="reloadAction" />
+<CollectionActionButton :action="archive" :on-refresh="reloadList"
+  :selected-records="rows.filter(row => selectedIds.includes(row.id))" />`,
 }
 
 const status = {

@@ -9,11 +9,12 @@ import { feedbackWithin } from '../shared/feedback.ts'
 import { createViewReporter } from '../shared/history.ts'
 import { rowActionIcons } from '../shared/icons.ts'
 import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from '../shared/recordActions.ts'
+import { CollectionActionButton } from './CollectionActionButton.tsx'
 const ActionDialog = lazy(async () => ({ default: (await import('./ActionDialog.tsx')).ActionDialog }))
 import { exportChecks, exportScope, keepListExport, resumeListExport } from '../shared/listExport.ts'
 import { ExportControls } from './ExportControls.tsx'
 const ImportDialog = lazy(async () => ({ default: (await import('./ImportDialog.tsx')).ImportDialog }))
-import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
+import { appliedSearchFilters, createFormURL, createListActions, display, formQuerySuffix, listFilterURL, listSearchFilters, pageURL, recordChanges, listResult, rowActionGroups, rowActionTrigger, rowClickHandler, listSelectionScope, selectableRows, watchListNavigation, withoutListFilter } from '../shared/list.ts'
 import { isDialogBackdrop, viewedRecord, loadDetail, resolvedDetail, type DetailResult, recordDetailProps, recordDetailSlot, recordAttachmentsURL, loadRecordAttachments, loadRecordFileSizes, type RecordAttachments, type RecordDetailProps } from '../shared/recordDetail.ts'
 import { localized, localizedTitle, recordCount } from '../shared/locale.ts'
 import { ListFilters, ListFiltersButton } from './ListFilters.tsx'
@@ -200,15 +201,16 @@ export function IndexPage(props: ListProps) {
     target => router.get(target + formSuffix))
 
   const eligible = selectableRows(props)
-  const [selection, setSelection] = useState({ pageRows: props.rows, ids: new Set<string>() })
-  const selected = eligible.filter(row => selection.pageRows === props.rows && selection.ids.has(row.id))
+  const pageRows = listSelectionScope(props)
+  const [selection, setSelection] = useState({ pageRows, ids: new Set<string>() })
+  const selected = eligible.filter(row => selection.pageRows === pageRows && selection.ids.has(row.id))
   const selectedForTrash = selected.filter(row => row.deleteUrl)
   const selectedForRestore = selected.filter(row => row.restoreUrl)
   const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
-  const selectedForUpdate = selected.filter(row => row.editUrl)
+  const selectedForUpdate = selected.filter(row => row.editUrl && row.revision)
   const checks = exportChecks(props, exportState.ids, eligible, selected)
   const blocked = busy || needsRefresh
-  function select(ids: string[]) { setSelection({ pageRows: props.rows, ids: new Set(ids) }) }
+  function select(ids: string[]) { setSelection({ pageRows, ids: new Set(ids) }) }
 
   function changeCheck(control: HTMLInputElement, id?: string) {
     if (exportState.ids) {
@@ -299,6 +301,9 @@ export function IndexPage(props: ListProps) {
 
   const headerActionSlots = props.slots?.['resource.header.actions']
   const collectionActionButtons = (props.collectionActions ?? []).filter(a => !!a.url).map(action => {
+    if (action.plan || action.selection) return <CollectionActionButton key={action.key} action={action} selectedRecords={selected}
+      disabled={blocked || navigating || !!batchSelection || !!exportState.ids || editingCells > 0}
+      onRefresh={async () => { await actions.refreshAfterCollection(props); select([]) }} />
     const control = collectionActionControl(action, language)
     return (
       <button key={action.key} type="button"

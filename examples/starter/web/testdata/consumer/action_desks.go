@@ -28,12 +28,15 @@ import (
 func runActionForms(env *config.Env) error {
 	host, panel := bootstrap.BuildWithModules(env, func(modules []flint.Module) []flint.Module {
 		return append(modules,
-			flint.Module{ID: "support", Resources: []flint.Registration{tickets()}},
+			flint.Module{ID: "support", Resources: []flint.Registration{tickets(), ticketFeed()}},
 			actionDesk{"tickets", "move", "queue", "/ticket-desk", "TicketDesk", "Ticket desk", "Обращения"}.page(),
 			actionDesk{"demo-orders", "cancel", "status", "/order-desk", "OrderDesk", "Order desk", "Заказы операторов"}.page(),
 		)
 	})
-	host.Migrations = append(host.Migrations, db.Migration{Name: "2026_12_15_200000_create_tickets", Run: createTickets})
+	host.Migrations = append(host.Migrations,
+		db.Migration{Name: "2026_12_15_200000_create_tickets", Run: createTickets},
+		db.Migration{Name: "2026_12_18_200000_create_archive_receipts", Run: createArchiveReceipts},
+	)
 	host.Seeders = append(slices.Clone(host.Seeders), laravel.Seeder{Name: "tickets", Run: seedTickets})
 	return panel.Run(host)
 }
@@ -114,9 +117,38 @@ func tickets() flint.Registration {
 			}
 			return resource.ErrForbidden
 		},
-		Actions: []flint.RecordAction[Ticket]{move},
+		Actions:           []flint.RecordAction[Ticket]{move},
+		CollectionActions: []flint.CollectionAction{archiveTickets()},
 	},
 	)
+}
+
+// The feed uses the built-in scrolling index and excludes archived tickets.
+// A retry without a receipt lookup must recheck membership in this feed.
+func ticketFeed() flint.Registration {
+	archive := archiveTickets()
+	archive.LookupResult = nil
+	archive.Selection = []flint.SelectionMode{flint.SelectedRows}
+	return flint.Model(flint.Resource[Ticket]{
+		Key: "ticket-feed", Title: "Ticket feed", Titles: map[string]string{"ru": "Лента обращений"},
+		Concurrency: flint.Revision("revision"),
+		Pagination:  datagrid.Pagination{DefaultSize: 5, Style: datagrid.LoadMore},
+		Fields: []flint.Field{
+			fields.Integer("id", "ID", fields.Sortable()),
+			fields.Text("subject", "Subject"),
+			fields.Text("queue", "Queue"),
+		},
+		Scope: func(_ context.Context, q *model.Builder[Ticket]) *model.Builder[Ticket] {
+			return q.WhereNe("queue", "archive")
+		},
+		Authorize: func(ctx context.Context, op resource.Operation, _ *Ticket) error {
+			if _, ok := flint.PrincipalFrom(ctx); ok && op == resource.List {
+				return nil
+			}
+			return resource.ErrForbidden
+		},
+		CollectionActions: []flint.CollectionAction{archive},
+	})
 }
 
 type actionDesk struct {
@@ -157,7 +189,7 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 	refs := make([]resource.RevisionedID, 0, len(page.Records))
 	for _, row := range page.Records {
 		refs = append(refs, resource.RevisionedID{ID: row.ID, Revision: row.Revision})
-		view := map[string]any{"id": row.ID, "state": row.Values[desk.filter]}
+		view := map[string]any{"id": row.ID, "revision": row.Revision, "state": row.Values[desk.filter]}
 		if desk.resource == "tickets" {
 			view["subject"], view["closed"] = row.Values["subject"], row.Values["closed"]
 		} else {
@@ -169,9 +201,17 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	key := "manifest"
+	if desk.resource == "tickets" {
+		key = "archive"
+	}
+	collection, err := flint.DescribeCollectionAction(r, desk.resource, key, query)
+	if err != nil {
+		return nil, err
+	}
 	selection := url.Values{"page": {strconv.Itoa(page.Page)}, "filter": {params.Get("filter")}, "sort": {params.Get("sort")}}
 	return map[string]any{
-		"rows": rows, "action": desc, "page": page.Page, "hasNext": page.Total > page.Page*page.PageSize,
+		"rows": rows, "action": desc, "collection": collection, "page": page.Page, "hasNext": page.Total > page.Page*page.PageSize,
 		"filter": params.Get("filter"), "descending": query.Sort.Direction == resource.Descending,
 		"url": flint.PanelURL(r, desk.path), "refreshUrl": flint.PanelURL(r, desk.path+"/rows") + "?" + selection.Encode(),
 	}, nil

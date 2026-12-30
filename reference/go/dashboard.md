@@ -198,10 +198,10 @@ ChartPoint describes one labelled data point inside a ChartSeries.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L428) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L429) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L430) | `float64` |
-| [`Detail`](../../internal/panelweb/module.go#L431) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L429) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L430) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L431) | `float64` |
+| [`Detail`](../../internal/panelweb/module.go#L432) | `string` |
 
 ### ChartSeries
 
@@ -211,11 +211,11 @@ ChartSeries describes one named series inside a WidgetChart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L436) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L437) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L438) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L439) | `string` |
-| [`Points`](../../internal/panelweb/module.go#L440) | `[]ChartPoint` |
+| [`Key`](../../internal/panelweb/module.go#L437) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L438) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L439) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L440) | `string` |
+| [`Points`](../../internal/panelweb/module.go#L441) | `[]ChartPoint` |
 
 ### CustomSpec
 
@@ -340,19 +340,19 @@ Widget describes a home-page widget. Span is its width in a twelve-column grid.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L398) | `string` |
-| [`Key`](../../internal/panelweb/module.go#L400) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L401) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L402) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L403) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L404) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L405) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L406) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L407) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L408) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L409) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L410) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L411) | `*WidgetEmptyState` |
+| [`Tooltip`](../../internal/panelweb/module.go#L399) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L401) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L402) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L403) | `map[string]string` |
+| [`Kind`](../../internal/panelweb/module.go#L404) | `WidgetKind` |
+| [`Component`](../../internal/panelweb/module.go#L405) | `string` |
+| [`Span`](../../internal/panelweb/module.go#L406) | `int` |
+| [`Destination`](../../internal/panelweb/module.go#L407) | `string` |
+| [`Permission`](../../internal/panelweb/module.go#L408) | `string` |
+| [`Feature`](../../internal/panelweb/module.go#L409) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L410) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/module.go#L411) | `func(*web.Request) (WidgetData, error)` |
+| [`EmptyState`](../../internal/panelweb/module.go#L412) | `*WidgetEmptyState` |
 
 ### WidgetChart
 
@@ -362,12 +362,12 @@ WidgetChart carries structured chart series data for the built-in SVG chart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Type`](../../internal/panelweb/module.go#L445) | `string` |
-| [`Series`](../../internal/panelweb/module.go#L446) | `[]ChartSeries` |
-| [`Periods`](../../internal/panelweb/module.go#L447) | `[]string` |
-| [`ActivePeriod`](../../internal/panelweb/module.go#L448) | `string` |
-| [`YLabel`](../../internal/panelweb/module.go#L449) | `string` |
-| [`YLabels`](../../internal/panelweb/module.go#L450) | `map[string]string` |
+| [`Type`](../../internal/panelweb/module.go#L446) | `string` |
+| [`Series`](../../internal/panelweb/module.go#L447) | `[]ChartSeries` |
+| [`Periods`](../../internal/panelweb/module.go#L448) | `[]string` |
+| [`ActivePeriod`](../../internal/panelweb/module.go#L449) | `string` |
+| [`YLabel`](../../internal/panelweb/module.go#L450) | `string` |
+| [`YLabels`](../../internal/panelweb/module.go#L451) | `map[string]string` |
 
 ### WidgetData
 
@@ -377,12 +377,12 @@ WidgetData is display data, never executable content.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L478) | `string` |
-| [`Delta`](../../internal/panelweb/module.go#L479) | `*WidgetDelta` |
-| [`Chart`](../../internal/panelweb/module.go#L480) | `*WidgetChart` |
-| [`Table`](../../internal/panelweb/module.go#L481) | `*WidgetTable` |
-| [`Items`](../../internal/panelweb/module.go#L482) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L483) | `any` |
+| [`Value`](../../internal/panelweb/module.go#L479) | `string` |
+| [`Delta`](../../internal/panelweb/module.go#L480) | `*WidgetDelta` |
+| [`Chart`](../../internal/panelweb/module.go#L481) | `*WidgetChart` |
+| [`Table`](../../internal/panelweb/module.go#L482) | `*WidgetTable` |
+| [`Items`](../../internal/panelweb/module.go#L483) | `[]WidgetItem` |
+| [`Data`](../../internal/panelweb/module.go#L484) | `any` |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -396,8 +396,8 @@ WidgetDelta carries an optional metric delta badge label and tone.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L422) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L423) | `string` |
+| [`Text`](../../internal/panelweb/module.go#L423) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L424) | `string` |
 
 ### WidgetEmptyState
 
@@ -407,8 +407,8 @@ WidgetEmptyState supplies plain text for a widget with no visible data.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L416) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L417) | `map[string]string` |
+| [`Text`](../../internal/panelweb/module.go#L417) | `string` |
+| [`Translations`](../../internal/panelweb/module.go#L418) | `map[string]string` |
 
 ### WidgetItem
 
@@ -418,15 +418,15 @@ WidgetItem links to an authorized panel destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L489) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L490) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L491) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L492) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L493) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L494) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L495) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L496) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L498) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Tooltip`](../../internal/panelweb/module.go#L490) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L491) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L492) | `map[string]string` |
+| [`Detail`](../../internal/panelweb/module.go#L493) | `string` |
+| [`Details`](../../internal/panelweb/module.go#L494) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L495) | `int64` |
+| [`Destination`](../../internal/panelweb/module.go#L496) | `string` |
+| [`Create`](../../internal/panelweb/module.go#L497) | `bool` |
+| [`Link`](../../internal/panelweb/module.go#L499) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
 
 ### WidgetKind
 
@@ -442,8 +442,8 @@ WidgetTable carries structured columns and rows for a TableWidget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Columns`](../../internal/panelweb/module.go#L471) | `[]WidgetTableColumn` |
-| [`Rows`](../../internal/panelweb/module.go#L472) | `[]map[string]WidgetTableCell` |
+| [`Columns`](../../internal/panelweb/module.go#L472) | `[]WidgetTableColumn` |
+| [`Rows`](../../internal/panelweb/module.go#L473) | `[]map[string]WidgetTableCell` |
 
 ### WidgetTableCell
 
@@ -453,10 +453,10 @@ WidgetTableCell holds one display cell in a dashboard table widget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L463) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L464) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L465) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L466) | `string` |
+| [`Text`](../../internal/panelweb/module.go#L464) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L465) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L466) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L467) | `string` |
 
 ### WidgetTableColumn
 
@@ -466,10 +466,10 @@ WidgetTableColumn defines one column in a dashboard table widget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L455) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L456) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L457) | `map[string]string` |
-| [`Align`](../../internal/panelweb/module.go#L458) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L456) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L457) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L458) | `map[string]string` |
+| [`Align`](../../internal/panelweb/module.go#L459) | `string` |
 
 ## Constants
 

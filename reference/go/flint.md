@@ -41,7 +41,7 @@ AllowOperationWhen narrows op so it is permitted only when predicate returns tru
 
 ### AuditLogDefaults
 
-`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L358)
+`func AuditLogDefaults[T any](res Resource[T]) Resource[T]` · [Source](../../flint.go#L366)
 
 AuditLogDefaults applies read-only defaults suitable for immutable log and audit tables.
 
@@ -83,13 +83,13 @@ BaseModules builds a ready-to-use panel that runs immediately after database mig
 
 ### BelongsTo
 
-`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L179)
+`func BelongsTo[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L184)
 
 BelongsTo declares a labelled list column backed by a Laravel belongs&#95;to association. Use fields.Editable to enable the scoped form selector. The foreign key defaults to &#60;association&#62;&#95;id; override it with fields.Column. Scope must add only WHERE predicates.
 
 ### BelongsToMany
 
-`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L193)
+`func BelongsToMany[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) ManyRelation[T, R]` · [Source](../../flint.go#L198)
 
 BelongsToMany edits links to existing records together with the parent form. Declare the pivot on the native model, then grant each kind of change explicitly.
 
@@ -183,6 +183,12 @@ DescribeAction loads one registered action for the current page of a custom tabl
 
 DescribeBatchEdit returns batch-editable columns, authorized row baselines, and mutation URLs for a custom admin page showing rows of the named resource. A nil descriptor with no error indicates that batch editing is disabled or no supplied row is editable by the viewer.
 
+### DescribeCollectionAction
+
+`func DescribeCollectionAction(r *web.Request, resourceKey string, actionKey string, query resource.Query) (*CollectionActionDescriptor, error)` · [Source](../../collection_actions.go#L57)
+
+DescribeCollectionAction supplies an authorized command for a custom panel page. Pass the validated list query used by the page. A nil result hides it.
+
 ### DynamicChoices
 
 `func DynamicChoices[T any](key string, deps []string, fn func(context.Context, Draft[T]) ([]resource.Choice, error)) Reaction[T]` · [Source](../../resource_features.go#L136)
@@ -215,7 +221,7 @@ ExtendResource creates a patch for the registered resource key. By default start
 
 ### FeatureScopeFor
 
-`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L263)
+`func FeatureScopeFor[S feature.Scope](resolve func(context.Context) S) FeatureScope` · [Source](../../flint.go#L268)
 
 FeatureScopeFor binds a typed scope resolver (such as auth.User&#91;User&#93;) to evaluate non-global Laravel feature flags across routes, navigation, dashboard widgets and record actions.
 
@@ -233,7 +239,7 @@ FormEffectAction declares a record side-effect action with a typed input modal.
 
 ### From
 
-`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L459)
+`func From(ctx context.Context) *Panel` · [Source](../../flint.go#L469)
 
 From returns the panel registered with the Laravel application carrying ctx. Like laravel.ServicesOf, it panics if the package was not installed. It does not start server services or grant the caller any permissions.
 
@@ -263,7 +269,7 @@ GetGrid declares a GET handler that renders the built-in grid page.
 
 ### HasOne
 
-`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L203)
+`func HasOne[T, R any](key string, title string, name string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L208)
 
 HasOne declares a read-only display column backed by a Laravel has&#95;one association. Scope must add only WHERE predicates; label formats each loaded related record.
 
@@ -317,7 +323,7 @@ MenuGroup declares a sidebar heading. It appears only when it has visible childr
 
 ### Model
 
-`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L373)
+`func Model[T any](res Resource[T]) Registration` · [Source](../../flint.go#L381)
 
 Model compiles a unified &#91;Resource&#93; declaration into a panel registration. Flint validates the registration when Laravel boots the panel; the host owns the model and its migrations.
 
@@ -329,19 +335,19 @@ ModelScope adapts a native Laravel model scope to Resource.Scope.
 
 ### MorphOption
 
-`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L227)
+`func MorphOption[R any](morphType string, title string, scope func(context.Context, *model.Builder[R]) *model.Builder[R], label func(R) string) MorphTarget` · [Source](../../flint.go#L232)
 
 MorphOption declares one allowed polymorphic target model for &#91;MorphToSelect&#93;. If morphType is empty, it defaults to model.MorphName&#91;R&#93;().
 
 ### MorphTo
 
-`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L214)
+`func MorphTo[T any](key string, title string, name string, label func(any) string, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L219)
 
 MorphTo declares a read-only display column backed by a Laravel polymorphic morph&#95;to interface field. Label formats each loaded target; nil renders as empty.
 
 ### MorphToSelect
 
-`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L237)
+`func MorphToSelect[T any](key string, title string, name string, targets []MorphTarget, options ...fields.Option) Relation[T]` · [Source](../../flint.go#L242)
 
 MorphToSelect declares an editable polymorphic selector backed by a Laravel model:"morph&#95;to" association and its &#60;name&#62;&#95;type and &#60;name&#62;&#95;id columns.
 
@@ -353,7 +359,7 @@ NavigationBadges asks the host for decorations on authorized, visible destinatio
 
 ### New
 
-`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L467)
+`func New(cfg Config, modules ...Module) *Panel` · [Source](../../flint.go#L477)
 
 New prepares a panel for the host's laravel.Options.Packages. With Laravel authentication, set Config.Authorize to admit staff or install &#91;Access&#93;. Add &#91;CRUD&#93; once for model resources (&#91;StandardModules&#93; includes it). Install &#91;IndependentAuth&#93; for Flint's own administrator accounts and sessions.
 
@@ -467,7 +473,7 @@ RecordNavigation adds server-side search and direct record previews. Only explic
 
 ### Related
 
-`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L171)
+`func Related[T, R any](name string, resourceKey string) Collection[T, R]` · [Source](../../flint.go#L176)
 
 Related displays a native has&#95;many or belongs&#95;to&#95;many association in a tab. The target resource supplies columns, filters, forms and access rules. Each write operation must be enabled explicitly.
 
@@ -536,6 +542,12 @@ ResourceLink declares a list target by its public key. Resolve it with URL insid
 `func ResourcePermission(key string, operation resource.Operation) string` · [Source](../../access.go#L101)
 
 ResourcePermission returns the stable key for a registered resource operation.
+
+### ResourceSelection
+
+`func ResourceSelection() SelectionSource` · [Source](../../collection_actions.go#L53)
+
+ResourceSelection declares that the standard resource rules fully describe membership, including mandatory scope for AllAccessibleRows.
 
 ### Revision
 
@@ -909,6 +921,18 @@ ActionFileValue carries a validated inline file submitted in a FormAction modal.
 | [`ContentType`](../../resource/action_command.go#L48) | `string` |
 | [`Data`](../../resource/action_command.go#L49) | `[]byte` |
 
+### ActionPlan
+
+`type ActionPlan struct` · [Source](../../collection_actions.go#L31)
+
+ActionPlan describes a calculation without side effects.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Summary`](../../internal/laravelmodel/collection_command.go#L33) | `string` |
+| [`Version`](../../internal/laravelmodel/collection_command.go#L34) | `string` |
+| [`CanApply`](../../internal/laravelmodel/collection_command.go#L35) | `bool` |
+
 ### ActionSpec
 
 `type ActionSpec[T any] struct` · [Source](../../actions.go#L26)
@@ -976,15 +1000,15 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 ### BulkUpdate
 
-`type BulkUpdate struct` · [Source](../../flint.go#L153)
+`type BulkUpdate struct` · [Source](../../flint.go#L158)
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L454) | `string` |
-| [`Key`](../../resource/resource.go#L455) | `string` |
-| [`Label`](../../resource/resource.go#L456) | `string` |
-| [`Labels`](../../resource/resource.go#L457) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L458) | `map[string]any` |
+| [`Tooltip`](../../resource/resource.go#L455) | `string` |
+| [`Key`](../../resource/resource.go#L456) | `string` |
+| [`Label`](../../resource/resource.go#L457) | `string` |
+| [`Labels`](../../resource/resource.go#L458) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L459) | `map[string]any` |
 
 ### Calculation
 
@@ -1003,18 +1027,18 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/resource.go#L519) | `string` |
-| [`Label`](../../resource/resource.go#L520) | `string` |
+| [`Value`](../../resource/resource.go#L520) | `string` |
+| [`Label`](../../resource/resource.go#L521) | `string` |
 
 ### Client
 
-`type Client string` · [Source](../../flint.go#L246)
+`type Client string` · [Source](../../flint.go#L251)
 
 Client selects the embedded browser client.
 
 ### Collection
 
-`type Collection[T any, R any] struct` · [Source](../../flint.go#L166)
+`type Collection[T any, R any] struct` · [Source](../../flint.go#L171)
 
 Collection configures a typed relationship between a parent and its related model.
 
@@ -1032,30 +1056,84 @@ Collection configures a typed relationship between a parent and its related mode
 
 ### CollectionAction
 
-`type CollectionAction struct` · [Source](../../flint.go#L352)
+`type CollectionAction struct` · [Source](../../flint.go#L360)
 
 CollectionAction declares a resource-level command rendered in the list header.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/laravelmodel/collection_actions.go#L20) | `string` |
-| [`Label`](../../internal/laravelmodel/collection_actions.go#L21) | `string` |
-| [`Labels`](../../internal/laravelmodel/collection_actions.go#L22) | `map[string]string` |
-| [`Title`](../../internal/laravelmodel/collection_actions.go#L23) | `string` |
-| [`Titles`](../../internal/laravelmodel/collection_actions.go#L24) | `map[string]string` |
-| [`Icon`](../../internal/laravelmodel/collection_actions.go#L25) | `string` |
-| [`Tooltip`](../../internal/laravelmodel/collection_actions.go#L26) | `string` |
-| [`Danger`](../../internal/laravelmodel/collection_actions.go#L27) | `bool` |
-| [`Confirm`](../../internal/laravelmodel/collection_actions.go#L28) | `bool` |
-| [`Permission`](../../internal/laravelmodel/collection_actions.go#L29) | `string` |
-| [`Feature`](../../internal/laravelmodel/collection_actions.go#L30) | `string` |
-| [`Authorize`](../../internal/laravelmodel/collection_actions.go#L31) | `func(context.Context) error` |
-| [`Fields`](../../internal/laravelmodel/collection_actions.go#L32) | `[]resource.Field` |
-| [`Run`](../../internal/laravelmodel/collection_actions.go#L33) | `func(context.Context, map[string]any) (resource.ActionEffect, error)` |
+| [`Key`](../../internal/laravelmodel/collection_actions.go#L22) | `string` |
+| [`Label`](../../internal/laravelmodel/collection_actions.go#L23) | `string` |
+| [`Labels`](../../internal/laravelmodel/collection_actions.go#L24) | `map[string]string` |
+| [`Title`](../../internal/laravelmodel/collection_actions.go#L25) | `string` |
+| [`Titles`](../../internal/laravelmodel/collection_actions.go#L26) | `map[string]string` |
+| [`Icon`](../../internal/laravelmodel/collection_actions.go#L27) | `string` |
+| [`Tooltip`](../../internal/laravelmodel/collection_actions.go#L28) | `string` |
+| [`Danger`](../../internal/laravelmodel/collection_actions.go#L29) | `bool` |
+| [`Confirm`](../../internal/laravelmodel/collection_actions.go#L30) | `bool` |
+| [`Permission`](../../internal/laravelmodel/collection_actions.go#L31) | `string` |
+| [`Feature`](../../internal/laravelmodel/collection_actions.go#L32) | `string` |
+| [`Authorize`](../../internal/laravelmodel/collection_actions.go#L33) | `func(context.Context) error` |
+| [`Fields`](../../internal/laravelmodel/collection_actions.go#L34) | `[]resource.Field` |
+| [`Run`](../../internal/laravelmodel/collection_actions.go#L35) | `func(context.Context, map[string]any) (resource.ActionEffect, error)` |
+| [`Selection`](../../internal/laravelmodel/collection_actions.go#L36) | `[]SelectionMode` |
+| [`Plan`](../../internal/laravelmodel/collection_actions.go#L38) | `func(context.Context, CollectionInput) (ActionPlan, error)` Plan calculates consequences without writing or starting work. |
+| [`Apply`](../../internal/laravelmodel/collection_actions.go#L40) | `func(context.Context, CollectionInput) (resource.ActionEffect, error)` Apply owns the write and the atomic check of PlanVersion. |
+| [`Idempotent`](../../internal/laravelmodel/collection_actions.go#L43) | `bool` Idempotent enables explicit retries. The application must durably deduplicate RequestID and reject mismatched fingerprints. |
+| [`LookupResult`](../../internal/laravelmodel/collection_actions.go#L46) | `func(context.Context, CollectionAttempt) (*resource.ActionEffect, error)` LookupResult returns a prior authorized result, or nil, nil only when this attempt definitely did not run. Return an error if uncertain. |
+
+### CollectionActionDescriptor
+
+`type CollectionActionDescriptor struct` · [Source](../../collection_actions.go#L35)
+
+CollectionActionDescriptor is the public client contract for a list command.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Key`](../../internal/laravelmodel/collection_actions.go#L51) | `string` |
+| [`Label`](../../internal/laravelmodel/collection_actions.go#L52) | `string` |
+| [`Labels`](../../internal/laravelmodel/collection_actions.go#L53) | `map[string]string` |
+| [`Title`](../../internal/laravelmodel/collection_actions.go#L54) | `string` |
+| [`Titles`](../../internal/laravelmodel/collection_actions.go#L55) | `map[string]string` |
+| [`Icon`](../../internal/laravelmodel/collection_actions.go#L56) | `string` |
+| [`Tooltip`](../../internal/laravelmodel/collection_actions.go#L57) | `string` |
+| [`Danger`](../../internal/laravelmodel/collection_actions.go#L58) | `bool` |
+| [`Confirm`](../../internal/laravelmodel/collection_actions.go#L59) | `bool` |
+| [`URL`](../../internal/laravelmodel/collection_actions.go#L60) | `string` |
+| [`Form`](../../internal/laravelmodel/collection_actions.go#L61) | `*resource.ActionForm` |
+| [`Selection`](../../internal/laravelmodel/collection_actions.go#L62) | `[]SelectionMode` |
+| [`Plan`](../../internal/laravelmodel/collection_actions.go#L63) | `bool` |
+| [`Idempotent`](../../internal/laravelmodel/collection_actions.go#L64) | `bool` |
+| [`Context`](../../internal/laravelmodel/collection_actions.go#L65) | `string` |
+| [`AttemptScope`](../../internal/laravelmodel/collection_actions.go#L67) | `string` AttemptScope remains stable across refreshes for the same operator and tenant. |
+
+### CollectionAttempt
+
+`type CollectionAttempt struct` · [Source](../../collection_actions.go#L33)
+
+CollectionAttempt identifies a request for a previously committed effect.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`RequestID`](../../internal/laravelmodel/collection_command.go#L41) | `string` |
+| [`Fingerprint`](../../internal/laravelmodel/collection_command.go#L42) | `string` |
+| [`PlanVersion`](../../internal/laravelmodel/collection_command.go#L43) | `string` |
+
+### CollectionInput
+
+`type CollectionInput struct` · [Source](../../collection_actions.go#L29)
+
+CollectionInput holds checked form values, records and attempt metadata.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`CollectionAttempt`](../../internal/laravelmodel/collection_command.go#L48) | `CollectionAttempt` |
+| [`Values`](../../internal/laravelmodel/collection_command.go#L49) | `map[string]any` |
+| [`Selection`](../../internal/laravelmodel/collection_command.go#L50) | `*Selection` |
 
 ### Concurrency
 
-`type Concurrency struct` · [Source](../../flint.go#L156)
+`type Concurrency struct` · [Source](../../flint.go#L161)
 
 Concurrency configures how a resource handles concurrent edits.
 
@@ -1067,30 +1145,31 @@ Concurrency configures how a resource handles concurrent edits.
 
 ### Config
 
-`type Config struct` · [Source](../../flint.go#L275)
+`type Config struct` · [Source](../../flint.go#L280)
 
 Config describes the core panel settings installed by the host application. Optional subsystems such as IndependentAuth, Access, NotificationPreferences and CRUD are configured through their respective modules passed to &#91;New&#93;.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`BasePath`](../../flint.go#L277) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
-| [`Client`](../../flint.go#L278) | `Client` |
-| [`ClientFS`](../../flint.go#L279) | `fs.FS` |
-| [`LoginURL`](../../flint.go#L280) | `string` |
-| [`HomeURL`](../../flint.go#L281) | `string` |
-| [`DisableHomeLink`](../../flint.go#L284) | `bool` DisableHomeLink hides the "Back to application" navigation link instead of defaulting an empty HomeURL to "/". |
-| [`TablePrefix`](../../flint.go#L286) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
-| [`UploadProfiles`](../../flint.go#L289) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
-| [`ResolvePrincipal`](../../flint.go#L291) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
-| [`Authorize`](../../flint.go#L294) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
-| [`DiagnoseError`](../../flint.go#L299) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
-| [`Inspector`](../../flint.go#L302) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
-| [`Observer`](../../flint.go#L305) | `telemetry.Observer` Observer records panel and background worker telemetry using the Null Object pattern. A nil Observer defaults to telemetry.NoopObserver{}. |
-| [`Journal`](../../flint.go#L308) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
-| [`FeatureScope`](../../flint.go#L311) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
-| [`Icons`](../../flint.go#L314) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
-| [`Vite`](../../flint.go#L318) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
-| [`ViteEntries`](../../flint.go#L321) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
+| [`BasePath`](../../flint.go#L282) | `string` BasePath mounts panel routes. An empty value defaults to /admin. |
+| [`Client`](../../flint.go#L283) | `Client` |
+| [`ClientFS`](../../flint.go#L284) | `fs.FS` |
+| [`LoginURL`](../../flint.go#L285) | `string` |
+| [`HomeURL`](../../flint.go#L286) | `string` |
+| [`DisableHomeLink`](../../flint.go#L289) | `bool` DisableHomeLink hides the "Back to application" navigation link instead of defaulting an empty HomeURL to "/". |
+| [`TablePrefix`](../../flint.go#L291) | `string` TablePrefix overrides FLINT&#95;TABLE&#95;PREFIX for Flint-owned tables. Set it before migrating the database. |
+| [`UploadProfiles`](../../flint.go#L294) | `map[string]resource.Upload` UploadProfiles supplies shared settings for fields.FileFromProfile. An unspecified disk still uses the host application's default Laravel disk. |
+| [`SelectionStorage`](../../flint.go#L297) | `SelectionStorage` SelectionStorage controls temporary storage for checked collection IDs. The zero value never creates temporary files. |
+| [`ResolvePrincipal`](../../flint.go#L299) | `func(*web.Request) (Principal, bool, error)` ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication. |
+| [`Authorize`](../../flint.go#L302) | `func(context.Context, Principal) error` Authorize checks panel admission for browser, direct Go, MCP and realtime callers. Omit when Access supplies admission through RBAC. |
+| [`DiagnoseError`](../../flint.go#L307) | `func(r *web.Request, failure Failure) (Diagnostic, error)` DiagnoseError grants request-scoped access to a curated internal failure description. A nil callback, an error, or an empty diagnostic withholds it. The host must check the current administrator's permission and return only content safe to include in a browser response. |
+| [`Inspector`](../../flint.go#L310) | `*inspector.Inspector` Inspector measures authorized page and table reads. Install the same inspector on laravel.Options to receive SQL events. |
+| [`Observer`](../../flint.go#L313) | `telemetry.Observer` Observer records panel and background worker telemetry using the Null Object pattern. A nil Observer defaults to telemetry.NoopObserver{}. |
+| [`Journal`](../../flint.go#L316) | `*audit.Journal` Journal connects opted-in resources and modules to the application's audit journal. Register its migrations once with Laravel, even when several panels share it. |
+| [`FeatureScope`](../../flint.go#L319) | `FeatureScope` FeatureScope evaluates non-global go.laravel.com/feature flags. Build it with &#91;FeatureScopeFor&#93;. Global flags are evaluated automatically. |
+| [`Icons`](../../flint.go#L322) | `map[string]IconSpec` Icons optionally registers custom SVG path icons available to sidebar navigation, actions, and &#60;Icon name="..." /&#62; without requiring a custom frontend bundle. |
+| [`Vite`](../../flint.go#L326) | `*vite.Vite` Vite optionally enables Vite HMR in APP&#95;ENV=local when the dev server hot file is active. Outside APP&#95;ENV=local, Vite is strictly ignored (fail-closed) and Flint serves its embedded assets. |
+| [`ViteEntries`](../../flint.go#L329) | `[]string` ViteEntries lists the Vite entry points passed to Vite.Tags during local HMR. Defaults to &#91;&#93;string{"app.ts"} when empty. |
 
 ### Diagnostic
 
@@ -1200,13 +1279,13 @@ Failure describes the server error offered to Config.DiagnoseError. Operation us
 
 ### FeatureScope
 
-`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L258)
+`type FeatureScope func(ctx context.Context, flag feature.Definition) (any, error)` · [Source](../../flint.go#L263)
 
 FeatureScope resolves the active scope for non-global go.laravel.com/feature flags. Construct one with &#91;FeatureScopeFor&#93;. Global flags work automatically without configuring FeatureScope.
 
 ### Field
 
-`type Field struct` · [Source](../../flint.go#L151)
+`type Field struct` · [Source](../../flint.go#L156)
 
 Field declares a model field exposed to the panel.
 
@@ -1463,19 +1542,19 @@ HeaderLink opens one authorized destination or filtered resource list in the sha
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L258) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L259) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L260) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L261) | `map[string]string` |
-| [`Icon`](../../internal/panelweb/module.go#L262) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L263) | `string` |
-| [`Link`](../../internal/panelweb/module.go#L264) | `ResourceListLink` |
-| [`Authorize`](../../internal/panelweb/module.go#L265) | `func(*web.Request) error` |
-| [`Count`](../../internal/panelweb/module.go#L266) | `func(*web.Request) (int, error)` |
+| [`Tooltip`](../../internal/panelweb/module.go#L259) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L260) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L261) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L262) | `map[string]string` |
+| [`Icon`](../../internal/panelweb/module.go#L263) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L264) | `string` |
+| [`Link`](../../internal/panelweb/module.go#L265) | `ResourceListLink` |
+| [`Authorize`](../../internal/panelweb/module.go#L266) | `func(*web.Request) error` |
+| [`Count`](../../internal/panelweb/module.go#L267) | `func(*web.Request) (int, error)` |
 
 ### IconSpec
 
-`type IconSpec struct` · [Source](../../flint.go#L345)
+`type IconSpec struct` · [Source](../../flint.go#L353)
 
 IconSpec defines a custom SVG path icon registered via &#91;Config.Icons&#93;.
 
@@ -1517,7 +1596,7 @@ LocaleSpec describes one selectable panel language.
 
 ### ManyRelation
 
-`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L189)
+`type ManyRelation[T any, R any] struct` · [Source](../../flint.go#L194)
 
 ManyRelation configures a many-to-many selector before Build adds it to Relations.
 
@@ -1589,7 +1668,7 @@ Module contributes resources, routes, navigation, settings, migrations and clien
 
 ### MorphTarget
 
-`type MorphTarget interface` · [Source](../../flint.go#L223)
+`type MorphTarget interface` · [Source](../../flint.go#L228)
 
 MorphTarget configures one allowed polymorphic model target for &#91;MorphToSelect&#93;.
 
@@ -1601,18 +1680,18 @@ Navigation declares an authorized destination or breadcrumb.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L224) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L225) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L226) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L227) | `map[string]string` |
-| [`Path`](../../internal/panelweb/module.go#L228) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L229) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L230) | `int` |
-| [`Hidden`](../../internal/panelweb/module.go#L231) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L233) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
-| [`Group`](../../internal/panelweb/module.go#L235) | `bool` Group makes this destination a non-link heading for its visible children. |
-| [`Feature`](../../internal/panelweb/module.go#L237) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
-| [`Authorize`](../../internal/panelweb/module.go#L238) | `func(*web.Request) error` |
+| [`Tooltip`](../../internal/panelweb/module.go#L225) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L226) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L227) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L228) | `map[string]string` |
+| [`Path`](../../internal/panelweb/module.go#L229) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L230) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L231) | `int` |
+| [`Hidden`](../../internal/panelweb/module.go#L232) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L234) | `string` Icon names the sidebar icon. A dynamic badge can override it. |
+| [`Group`](../../internal/panelweb/module.go#L236) | `bool` Group makes this destination a non-link heading for its visible children. |
+| [`Feature`](../../internal/panelweb/module.go#L238) | `string` Feature hides this destination when the named go.laravel.com/feature flag is inactive. |
+| [`Authorize`](../../internal/panelweb/module.go#L239) | `func(*web.Request) error` |
 
 ### NavigationBadge
 
@@ -1622,12 +1701,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L505) | `string` |
-| [`Icon`](../../internal/panelweb/module.go#L506) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L507) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L508) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L509) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L510) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L506) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L507) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L508) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L509) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L510) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L511) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -1643,14 +1722,14 @@ NavigationItem is the public projection of an authorized destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L243) | `string` |
-| [`ID`](../../internal/panelweb/module.go#L244) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L245) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L246) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L247) | `string` |
-| [`Parent`](../../internal/panelweb/module.go#L248) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L249) | `bool` |
-| [`Icon`](../../internal/panelweb/module.go#L250) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L244) | `string` |
+| [`ID`](../../internal/panelweb/module.go#L245) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L246) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L247) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L248) | `string` |
+| [`Parent`](../../internal/panelweb/module.go#L249) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L250) | `bool` |
+| [`Icon`](../../internal/panelweb/module.go#L251) | `string` |
 
 ### NavigationPatch
 
@@ -1698,7 +1777,7 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 ### Panel
 
-`type Panel struct` · [Source](../../flint.go#L444)
+`type Panel struct` · [Source](../../flint.go#L454)
 
 Panel is a Laravel package that mounts a Flint administrative panel.
 
@@ -1713,7 +1792,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
 | [`Operations`](../../background.go#L175) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L201) | `Records() RecordService` Records returns the resource record operations for this panel. |
-| [`Register`](../../flint.go#L592) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
+| [`Register`](../../flint.go#L602) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
 | [`ServerReady`](../../runtime.go#L35) | `ServerReady() bool` ServerReady reports whether the serving runtime has started its configured services. A registered panel managed directly by a host is ready here; that host may also check the services it starts itself. |
@@ -1722,7 +1801,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 
 ### PanelAction
 
-`type PanelAction struct` · [Source](../../flint.go#L355)
+`type PanelAction struct` · [Source](../../flint.go#L363)
 
 PanelAction declares a module- or panel-level command without a CRUD resource.
 
@@ -1751,19 +1830,19 @@ PanelState contains authorized request-local context and page properties.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Locale`](../../internal/panelweb/module.go#L286) | `string` |
-| [`LocaleRevision`](../../internal/panelweb/module.go#L287) | `string` |
-| [`Navigation`](../../internal/panelweb/module.go#L288) | `[]NavigationItem` |
-| [`Breadcrumbs`](../../internal/panelweb/module.go#L289) | `[]NavigationItem` |
-| [`Destination`](../../internal/panelweb/module.go#L290) | `string` |
-| [`ActiveURL`](../../internal/panelweb/module.go#L291) | `string` |
-| [`Props`](../../internal/panelweb/module.go#L292) | `inertia.Props` |
-| [`SlotProps`](../../internal/panelweb/module.go#L293) | `map[string]any` |
-| [`ViewData`](../../internal/panelweb/module.go#L294) | `map[string]any` |
+| [`Locale`](../../internal/panelweb/module.go#L287) | `string` |
+| [`LocaleRevision`](../../internal/panelweb/module.go#L288) | `string` |
+| [`Navigation`](../../internal/panelweb/module.go#L289) | `[]NavigationItem` |
+| [`Breadcrumbs`](../../internal/panelweb/module.go#L290) | `[]NavigationItem` |
+| [`Destination`](../../internal/panelweb/module.go#L291) | `string` |
+| [`ActiveURL`](../../internal/panelweb/module.go#L292) | `string` |
+| [`Props`](../../internal/panelweb/module.go#L293) | `inertia.Props` |
+| [`SlotProps`](../../internal/panelweb/module.go#L294) | `map[string]any` |
+| [`ViewData`](../../internal/panelweb/module.go#L295) | `map[string]any` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`HasModule`](../../internal/panelweb/module.go#L299) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
+| [`HasModule`](../../internal/panelweb/module.go#L300) | `HasModule(id string) bool` HasModule reports whether the panel includes the indicated module. |
 
 ### Presentation
 
@@ -1897,13 +1976,13 @@ RecordService exposes authorized CRUD, action, export and import operations on r
 
 ### Registration
 
-`type Registration struct` · [Source](../../flint.go#L349)
+`type Registration struct` · [Source](../../flint.go#L357)
 
 Registration is a resource returned by &#91;Model&#93;. Pass it to &#91;CRUD&#93; or contribute it through &#91;Module&#93;.Resources when the panel already has CRUD.
 
 ### Relation
 
-`type Relation[T any] struct` · [Source](../../flint.go#L159)
+`type Relation[T any] struct` · [Source](../../flint.go#L164)
 
 Relation connects a resource field to a Laravel model relationship.
 
@@ -1913,7 +1992,7 @@ Relation connects a resource field to a Laravel model relationship.
 
 ### RelationManager
 
-`type RelationManager[T any] interface` · [Source](../../flint.go#L163)
+`type RelationManager[T any] interface` · [Source](../../flint.go#L168)
 
 RelationManager adds a native collection to a saved record's viewer and editor. Use &#91;Related&#93; to bind the collection to a registered resource.
 
@@ -1974,36 +2053,38 @@ Resource declares a model-backed Flint CRUD resource in one cohesive struct. Key
 | [`BatchEdit`](../../flint.go#L100) | `[]string` |
 | [`Actions`](../../flint.go#L101) | `[]RecordAction[T]` |
 | [`CollectionActions`](../../flint.go#L102) | `[]CollectionAction` |
-| [`TitleAction`](../../flint.go#L103) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
-| [`ReadOnly`](../../flint.go#L106) | `bool` Declarative CRUD write guards. |
-| [`DisableCreate`](../../flint.go#L107) | `bool` |
-| [`DisableUpdate`](../../flint.go#L108) | `bool` |
-| [`DisableDelete`](../../flint.go#L109) | `bool` |
-| [`Connection`](../../flint.go#L112) | `*db.DB` Filtering, scoping and authorization. |
-| [`Scope`](../../flint.go#L113) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
-| [`MediaScope`](../../flint.go#L114) | `func(*model.Builder[T]) *model.Builder[T]` |
-| [`Authorize`](../../flint.go#L115) | `func(context.Context, resource.Operation, *T) error` |
-| [`AuthorizeEdit`](../../flint.go#L116) | `func(context.Context, T) error` |
-| [`AuthorizeFields`](../../flint.go#L117) | `func(context.Context) (resource.FieldPolicy, error)` |
-| [`AuthorizeRecordFields`](../../flint.go#L118) | `func(context.Context, T) (resource.FieldPolicy, error)` |
-| [`AccessScopes`](../../flint.go#L119) | `func(ctx context.Context, row T) ([]access.ScopeRef, error)` |
-| [`AccessScopeQuery`](../../flint.go#L120) | `func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)` |
-| [`Filters`](../../flint.go#L121) | `[]crud.Option[T]` |
-| [`DefaultFilters`](../../flint.go#L122) | `map[string]string` |
-| [`ListScope`](../../flint.go#L123) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
-| [`ValidateCreate`](../../flint.go#L126) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
-| [`ValidateUpdate`](../../flint.go#L127) | `func(context.Context, T) (validation.Errors, error)` |
-| [`ValidateUpdateWith`](../../flint.go#L128) | `func(context.Context, UpdateCheck[T]) (validation.Errors, error)` |
-| [`ValidateDelete`](../../flint.go#L129) | `func(context.Context, resource.Operation, T) error` |
-| [`Create`](../../flint.go#L130) | `func(context.Context, *T) error` |
-| [`Update`](../../flint.go#L131) | `func(context.Context, *T, db.Values) error` |
-| [`Delete`](../../flint.go#L132) | `func(context.Context, *T) error` |
-| [`BeforeSave`](../../flint.go#L133) | `func(context.Context, resource.Operation, *T) error` |
-| [`AfterWrite`](../../flint.go#L134) | `func(context.Context, resource.Operation, T) error` |
-| [`AfterCommit`](../../flint.go#L135) | `func(context.Context, resource.Operation, T) error` |
-| [`History`](../../flint.go#L136) | `*history.Options[T]` |
-| [`Export`](../../flint.go#L137) | `*operations.ExportOptions[T]` |
-| [`Import`](../../flint.go#L138) | `*operations.ImportOptions[T]` |
+| [`SelectionSource`](../../flint.go#L104) | `SelectionSource` SelectionSource declares membership for collection actions on a custom list. |
+| [`SelectionScope`](../../flint.go#L107) | `func(context.Context) (string, error)` SelectionScope binds list contexts and confirmations to a host tenant or access version in addition to the panel principal and operation partition. |
+| [`TitleAction`](../../flint.go#L108) | `func(context.Context, resource.ListContext) (resource.ListTitleAction, error)` |
+| [`ReadOnly`](../../flint.go#L111) | `bool` Declarative CRUD write guards. |
+| [`DisableCreate`](../../flint.go#L112) | `bool` |
+| [`DisableUpdate`](../../flint.go#L113) | `bool` |
+| [`DisableDelete`](../../flint.go#L114) | `bool` |
+| [`Connection`](../../flint.go#L117) | `*db.DB` Filtering, scoping and authorization. |
+| [`Scope`](../../flint.go#L118) | `func(context.Context, *model.Builder[T]) *model.Builder[T]` |
+| [`MediaScope`](../../flint.go#L119) | `func(*model.Builder[T]) *model.Builder[T]` |
+| [`Authorize`](../../flint.go#L120) | `func(context.Context, resource.Operation, *T) error` |
+| [`AuthorizeEdit`](../../flint.go#L121) | `func(context.Context, T) error` |
+| [`AuthorizeFields`](../../flint.go#L122) | `func(context.Context) (resource.FieldPolicy, error)` |
+| [`AuthorizeRecordFields`](../../flint.go#L123) | `func(context.Context, T) (resource.FieldPolicy, error)` |
+| [`AccessScopes`](../../flint.go#L124) | `func(ctx context.Context, row T) ([]access.ScopeRef, error)` |
+| [`AccessScopeQuery`](../../flint.go#L125) | `func(ctx context.Context, grants []access.ScopeRef) (*db.Query, error)` |
+| [`Filters`](../../flint.go#L126) | `[]crud.Option[T]` |
+| [`DefaultFilters`](../../flint.go#L127) | `map[string]string` |
+| [`ListScope`](../../flint.go#L128) | `func(ctx context.Context, filters map[string]string) (crud.Predicate[T], error)` |
+| [`ValidateCreate`](../../flint.go#L131) | `func(context.Context, T) (validation.Errors, error)` Validation, custom persistence hooks and data lifecycle. |
+| [`ValidateUpdate`](../../flint.go#L132) | `func(context.Context, T) (validation.Errors, error)` |
+| [`ValidateUpdateWith`](../../flint.go#L133) | `func(context.Context, UpdateCheck[T]) (validation.Errors, error)` |
+| [`ValidateDelete`](../../flint.go#L134) | `func(context.Context, resource.Operation, T) error` |
+| [`Create`](../../flint.go#L135) | `func(context.Context, *T) error` |
+| [`Update`](../../flint.go#L136) | `func(context.Context, *T, db.Values) error` |
+| [`Delete`](../../flint.go#L137) | `func(context.Context, *T) error` |
+| [`BeforeSave`](../../flint.go#L138) | `func(context.Context, resource.Operation, *T) error` |
+| [`AfterWrite`](../../flint.go#L139) | `func(context.Context, resource.Operation, T) error` |
+| [`AfterCommit`](../../flint.go#L140) | `func(context.Context, resource.Operation, T) error` |
+| [`History`](../../flint.go#L141) | `*history.Options[T]` |
+| [`Export`](../../flint.go#L142) | `*operations.ExportOptions[T]` |
+| [`Import`](../../flint.go#L143) | `*operations.ImportOptions[T]` |
 
 ### ResourceAuthRule
 
@@ -2066,19 +2147,19 @@ ResourceExtension describes a type-safe, fail-closed extension to a registered r
 
 ### ResourceHandlers
 
-`type ResourceHandlers[T any] struct` · [Source](../../flint.go#L145)
+`type ResourceHandlers[T any] struct` · [Source](../../flint.go#L150)
 
 ResourceHandlers replaces selected panel operations with model-aware functions.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`List`](../../internal/laravelmodel/panel_handlers.go#L38) | `func(context.Context, resource.Query) (datagrid.Page[T], error)` |
-| [`Show`](../../internal/laravelmodel/panel_handlers.go#L39) | `func(context.Context, T) (T, error)` |
-| [`CreateForm`](../../internal/laravelmodel/panel_handlers.go#L40) | `func(context.Context, resource.Record) (map[string]any, error)` |
-| [`EditForm`](../../internal/laravelmodel/panel_handlers.go#L41) | `func(context.Context, resource.Record) (map[string]any, error)` |
-| [`Create`](../../internal/laravelmodel/panel_handlers.go#L42) | `func(context.Context, T) error` |
-| [`Update`](../../internal/laravelmodel/panel_handlers.go#L43) | `func(context.Context, ResourceUpdate[T]) error` |
-| [`Delete`](../../internal/laravelmodel/panel_handlers.go#L44) | `func(context.Context, T) error` |
+| [`List`](../../internal/laravelmodel/panel_handlers.go#L39) | `func(context.Context, resource.Query) (datagrid.Page[T], error)` |
+| [`Show`](../../internal/laravelmodel/panel_handlers.go#L40) | `func(context.Context, T) (T, error)` |
+| [`CreateForm`](../../internal/laravelmodel/panel_handlers.go#L41) | `func(context.Context, resource.Record) (map[string]any, error)` |
+| [`EditForm`](../../internal/laravelmodel/panel_handlers.go#L42) | `func(context.Context, resource.Record) (map[string]any, error)` |
+| [`Create`](../../internal/laravelmodel/panel_handlers.go#L43) | `func(context.Context, T) error` |
+| [`Update`](../../internal/laravelmodel/panel_handlers.go#L44) | `func(context.Context, ResourceUpdate[T]) error` |
+| [`Delete`](../../internal/laravelmodel/panel_handlers.go#L45) | `func(context.Context, T) error` |
 
 ### ResourceListLink
 
@@ -2125,7 +2206,7 @@ ResourceRestored is dispatched via go.laravel.com/event after a restore transact
 
 ### ResourceRoutes
 
-`type ResourceRoutes struct` · [Source](../../flint.go#L142)
+`type ResourceRoutes struct` · [Source](../../flint.go#L147)
 
 ResourceRoutes overrides panel CRUD endpoints independently of REST publications.
 
@@ -2141,16 +2222,16 @@ ResourceRoutes overrides panel CRUD endpoints independently of REST publications
 
 ### ResourceUpdate
 
-`type ResourceUpdate[T any] struct` · [Source](../../flint.go#L148)
+`type ResourceUpdate[T any] struct` · [Source](../../flint.go#L153)
 
 ResourceUpdate is a validated panel update with the original row and changed fields.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Original`](../../internal/laravelmodel/panel_handlers.go#L27) | `T` |
-| [`Candidate`](../../internal/laravelmodel/panel_handlers.go#L28) | `T` |
-| [`Values`](../../internal/laravelmodel/panel_handlers.go#L29) | `map[string]any` |
-| [`Revision`](../../internal/laravelmodel/panel_handlers.go#L30) | `string` |
+| [`Original`](../../internal/laravelmodel/panel_handlers.go#L28) | `T` |
+| [`Candidate`](../../internal/laravelmodel/panel_handlers.go#L29) | `T` |
+| [`Values`](../../internal/laravelmodel/panel_handlers.go#L30) | `map[string]any` |
+| [`Revision`](../../internal/laravelmodel/panel_handlers.go#L31) | `string` |
 
 ### ResourceUpdated
 
@@ -2237,18 +2318,79 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L518) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L519) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L520) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L521) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L522) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L523) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L519) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L520) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L521) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L522) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L523) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L524) | `map[string]string` |
 
 ### SearchProvider
 
 `type SearchProvider func(r *web.Request, query string) ([]SearchItem, error)` · [Source](../../module.go#L90)
 
 SearchProvider returns authorized command-palette results for a search term.
+
+### Selection
+
+`type Selection struct` · [Source](../../collection_actions.go#L19)
+
+Selection is a repeatable, request-local set of authorized record references.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Count`](../../internal/laravelmodel/collection_selection_storage.go#L100) | `Count() int` Count reports the number of verified references. |
+| [`ForEachBatch`](../../internal/laravelmodel/collection_selection_storage.go#L120) | `ForEachBatch(ctx context.Context, size int, fn func([]resource.RevisionedID) error) error` ForEachBatch reads private copies in stable order until cancellation or error. |
+| [`Mode`](../../internal/laravelmodel/collection_selection_storage.go#L97) | `Mode() SelectionMode` Mode reports how the operator selected the records. |
+
+### SelectionMode
+
+`type SelectionMode string` · [Source](../../collection_actions.go#L17)
+
+SelectionMode is a server-allowed scope of a collection action.
+
+### SelectionQuery
+
+`type SelectionQuery struct` · [Source](../../collection_actions.go#L21)
+
+SelectionQuery describes the membership rules for a custom list source.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Mode`](../../internal/laravelmodel/collection_selection.go#L19) | `SelectionMode` |
+| [`Filters`](../../internal/laravelmodel/collection_selection.go#L20) | `map[string]string` |
+| [`TrashedMode`](../../internal/laravelmodel/collection_selection.go#L21) | `resource.TrashedMode` |
+| [`IDs`](../../internal/laravelmodel/collection_selection.go#L22) | `[]string` |
+
+### SelectionSource
+
+`type SelectionSource func(context.Context, SelectionQuery, func([]string) error) error` · [Source](../../collection_actions.go#L23)
+
+SelectionSource lists IDs in stable key order, without page boundaries.
+
+### SelectionStorage
+
+`type SelectionStorage struct` · [Source](../../collection_actions.go#L25)
+
+SelectionStorage sets per-request storage limits for a panel.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Mode`](../../internal/laravelmodel/collection_selection_storage.go#L40) | `SelectionStorageMode` |
+| [`MemoryBytes`](../../internal/laravelmodel/collection_selection_storage.go#L41) | `int64` |
+| [`MaxBytes`](../../internal/laravelmodel/collection_selection_storage.go#L42) | `int64` |
+| [`MaxRows`](../../internal/laravelmodel/collection_selection_storage.go#L43) | `int` |
+| [`TempDir`](../../internal/laravelmodel/collection_selection_storage.go#L44) | `string` |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Validate`](../../internal/laravelmodel/collection_selection_storage.go#L48) | `Validate() error` Validate checks limits without touching the filesystem. |
+
+### SelectionStorageMode
+
+`type SelectionStorageMode string` · [Source](../../collection_actions.go#L27)
+
+SelectionStorageMode controls whether selection data may leave memory.
 
 ### Setting
 
@@ -2258,17 +2400,17 @@ Setting contributes a component or local host link to Settings.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L330) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L331) | `SettingGroup` |
-| [`Title`](../../internal/panelweb/module.go#L332) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L333) | `map[string]string` |
-| [`Order`](../../internal/panelweb/module.go#L334) | `int` |
-| [`Component`](../../internal/panelweb/module.go#L335) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L336) | `string` |
-| [`PanelPath`](../../internal/panelweb/module.go#L339) | `string` PanelPath links to a route relative to this panel's configured base. Use either PanelPath or URL. |
-| [`SettingsPage`](../../internal/panelweb/module.go#L342) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
-| [`Authorize`](../../internal/panelweb/module.go#L343) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L344) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L331) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L332) | `SettingGroup` |
+| [`Title`](../../internal/panelweb/module.go#L333) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L334) | `map[string]string` |
+| [`Order`](../../internal/panelweb/module.go#L335) | `int` |
+| [`Component`](../../internal/panelweb/module.go#L336) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L337) | `string` |
+| [`PanelPath`](../../internal/panelweb/module.go#L340) | `string` PanelPath links to a route relative to this panel's configured base. Use either PanelPath or URL. |
+| [`SettingsPage`](../../internal/panelweb/module.go#L343) | `bool` SettingsPage keeps the appearance draft across visits to this Inertia settings screen. Leave false for a link to a resource or host page. |
+| [`Authorize`](../../internal/panelweb/module.go#L344) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L345) | `bool` |
 
 ### SettingGroup
 
@@ -2284,13 +2426,13 @@ Slot installs a client component in a panel position.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L273) | `string` |
-| [`Position`](../../internal/panelweb/module.go#L274) | `string` |
-| [`Target`](../../internal/panelweb/module.go#L275) | `string` |
-| [`Order`](../../internal/panelweb/module.go#L276) | `int` |
-| [`Permission`](../../internal/panelweb/module.go#L277) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L278) | `func(*web.Request) error` |
-| [`ShowReadOnly`](../../internal/panelweb/module.go#L279) | `bool` |
+| [`ID`](../../internal/panelweb/module.go#L274) | `string` |
+| [`Position`](../../internal/panelweb/module.go#L275) | `string` |
+| [`Target`](../../internal/panelweb/module.go#L276) | `string` |
+| [`Order`](../../internal/panelweb/module.go#L277) | `int` |
+| [`Permission`](../../internal/panelweb/module.go#L278) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L279) | `func(*web.Request) error` |
+| [`ShowReadOnly`](../../internal/panelweb/module.go#L280) | `bool` |
 
 ### TwoFactorChallengeHandlers
 
@@ -2424,6 +2566,18 @@ WorkspaceOptions configures optional features of the personal workspace.
 | [`Grids`](../../internal/modules/workspace/module.go#L23) | `map[string]string` Grids maps stable standalone grid keys to their owning navigation destinations. |
 
 ## Constants
+
+### AllAccessibleRows
+
+`const AllAccessibleRows SelectionMode = "allAccessible"` · [Source](../../collection_actions.go#L44)
+
+AllAccessibleRows omits user filters and defaults but preserves access and trash restrictions.
+
+### FilteredRows
+
+`const FilteredRows SelectionMode = "filtered"` · [Source](../../collection_actions.go#L42)
+
+FilteredRows includes all pages of the active filtered list.
 
 ### FormPage
 
@@ -2627,6 +2781,18 @@ InspectorDebug permits viewing raw SQL queries in SQL Inspector (including produ
 
 InspectorView permits viewing page and table timing metrics in SQL Inspector.
 
+### MemoryOnly
+
+`const MemoryOnly SelectionStorageMode = "memoryOnly"` · [Source](../../collection_actions.go#L46)
+
+MemoryOnly never writes selection data to a file.
+
+### MemoryThenTempFile
+
+`const MemoryThenTempFile SelectionStorageMode = "memoryThenTempFile"` · [Source](../../collection_actions.go#L48)
+
+MemoryThenTempFile permits bounded temporary storage above the memory threshold.
+
 ### ModeDrawer
 
 `const ModeDrawer resource.PresentationMode = "drawer"` · [Source](../../aliases.go#L37)
@@ -2695,9 +2861,15 @@ ProxyOff disables trusting forwarded headers (direct connection).
 
 ### React
 
-`const React Client = "react"` · [Source](../../flint.go#L250)
+`const React Client = "react"` · [Source](../../flint.go#L255)
 
 React is the default client.
+
+### SelectedRows
+
+`const SelectedRows SelectionMode = "selected"` · [Source](../../collection_actions.go#L40)
+
+SelectedRows requires the operator's explicit, nonempty selection.
 
 ### SettingAppearance
 
@@ -2769,7 +2941,7 @@ React is the default client.
 
 ### Vue
 
-`const Vue Client = "vue"` · [Source](../../flint.go#L252)
+`const Vue Client = "vue"` · [Source](../../flint.go#L257)
 
 Vue is the Vue client.
 
@@ -2810,6 +2982,12 @@ ErrOperationUnavailable means the module for this operation was not installed.
 `var ErrPanelNotRegistered error` · [Source](../../operations.go#L34)
 
 ErrPanelNotRegistered means this panel is unavailable in the caller's Laravel application.
+
+### ErrPlanChanged
+
+`var ErrPlanChanged error` · [Source](../../collection_actions.go#L13)
+
+ErrPlanChanged asks the operator to calculate a new plan. Return it before modifying anything if the application's version check fails.
 
 ### ErrSettingsConflict
 

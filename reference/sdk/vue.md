@@ -180,6 +180,22 @@ The server supplies both the action and the grants for this page of records.
 
 `CodeEditor · defineProps<{ id: string modelValue: string language?: string lineNumbers?: boolean rows?: number disabled: boolean required?: boolean errorId?: string placeholder?: string }>() · defineEmits<{ 'update:modelValue': [value: string] }>()` · [value source](../../ui/src/vue/CodeEditor.vue#L1)
 
+### CollectionAction
+
+`interface CollectionAction { selection?: CollectionSelectionMode[]; context?: string; attemptScope?: string; plan?: boolean; idempotent?: boolean; key: string; label: string; labels?: Localized; title?: string; titles?: Localized; icon?: string; tooltip?: string; danger?: boolean; confirm?: boolean; url: string; form?: RecordAction['form']; }` · [type source](../../ui/src/shared/contracts.ts#L530)
+
+### CollectionActionButton
+
+`CollectionActionButton · defineProps<CollectionActionButtonProps>()` · [value source](../../ui/src/vue/CollectionActionButton.vue#L1)
+
+### CollectionActionButtonProps
+
+`interface CollectionActionButtonProps { action: CollectionAction | null; selectedRecords?: readonly { id: string; revision?: string; }[]; onRefresh: () => Promise<void>; disabled?: boolean; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/collectionActionButton.ts#L12)
+
+### CollectionSelectionMode
+
+`type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible';` · [type source](../../ui/src/shared/contracts.ts#L528)
+
 ### ColorField
 
 `ColorField · defineProps<{ id: string modelValue: unknown disabled: boolean required?: boolean errorId?: string placeholder?: string }>() · defineEmits<{ 'update:modelValue': [value: string] }>()` · [value source](../../ui/src/vue/ColorField.vue#L1)
@@ -274,7 +290,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldChoice
 
-`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L579)
+`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; }` · [type source](../../ui/src/shared/contracts.ts#L586)
 
 ### FieldDisplayProps
 
@@ -350,15 +366,15 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryItem
 
-`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L721)
+`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L728)
 
 ### GalleryState
 
-`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L740)
+`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L747)
 
 ### GalleryUploadConfig
 
-`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L733)
+`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L740)
 
 ### GridPreferences
 
@@ -492,11 +508,11 @@ Inertia props of an application screen registered with flint.Page.
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L42)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L51)
 
 ### PendingUpload
 
-`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L593)
+`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L600)
 
 ### Popover
 
@@ -594,11 +610,11 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextImageOption
 
-`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L612)
+`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L619)
 
 ### RichTextUpload
 
-`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L623)
+`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L630)
 
 ### RowActions
 
@@ -614,7 +630,7 @@ Only the row's readable values reach a host detail component.
 
 ### SectionDescriptor
 
-`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L679)
+`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L686)
 
 ### SectionEditor
 
@@ -632,7 +648,7 @@ An explicit field list keeps the original, host-defined input controls.
 
 ### SectionForm
 
-`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L693)
+`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L700)
 
 An independent section returned by flint.EditSections, ready for SectionEditor.
 
@@ -646,11 +662,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionResult
 
-`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L710)
+`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L717)
 
 ### SectionState
 
-`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L703)
+`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L710)
 
 ### Select
 
@@ -698,7 +714,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StagedGalleryUpload
 
-`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L756)
+`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L763)
 
 ### StandaloneSectionOptions
 
@@ -770,7 +786,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### VueFieldProps
 
-`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L829)
+`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L836)
 
 ### VueTusUploadResult
 
@@ -1387,6 +1403,7 @@ Render only the control. The form keeps the label, descriptions and errors.
 ## Capabilities
 
 - `actionEffects`
+- `collectionActionPlans`
 - `collectionActions`
 - `dashboardTables`
 - `fullPageView`

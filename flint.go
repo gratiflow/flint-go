@@ -100,7 +100,12 @@ type Resource[T any] struct {
 	BatchEdit         []string
 	Actions           []RecordAction[T]
 	CollectionActions []CollectionAction
-	TitleAction       func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
+	// SelectionSource declares membership for collection actions on a custom list.
+	SelectionSource SelectionSource
+	// SelectionScope binds list contexts and confirmations to a host tenant or
+	// access version in addition to the panel principal and operation partition.
+	SelectionScope func(context.Context) (string, error)
+	TitleAction    func(context.Context, resource.ListContext) (resource.ListTitleAction, error)
 
 	// Declarative CRUD write guards.
 	ReadOnly      bool
@@ -287,6 +292,9 @@ type Config struct {
 	// UploadProfiles supplies shared settings for fields.FileFromProfile.
 	// An unspecified disk still uses the host application's default Laravel disk.
 	UploadProfiles map[string]resource.Upload
+	// SelectionStorage controls temporary storage for checked collection IDs.
+	// The zero value never creates temporary files.
+	SelectionStorage SelectionStorage
 	// ResolvePrincipal supplies the trusted identity for this panel. A nil resolver uses Laravel authentication.
 	ResolvePrincipal func(*web.Request) (Principal, bool, error)
 	// Authorize checks panel admission for browser, direct Go, MCP and realtime callers.
@@ -407,6 +415,8 @@ func Model[T any](res Resource[T]) Registration {
 		AuthorizeRecordFields: res.AuthorizeRecordFields,
 		Actions:               res.Actions,
 		CollectionActions:     res.CollectionActions,
+		SelectionSource:       res.SelectionSource,
+		SelectionScope:        res.SelectionScope,
 		WritePolicy: resource.WritePolicy{
 			ReadOnly:      reflect.ValueOf(res).FieldByName("ReadOnly").Bool(),
 			DisableCreate: res.DisableCreate,
@@ -898,11 +908,19 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 		return nil, err
 	}
 	ctx.modules = ordered
+	if err := p.config.SelectionStorage.Validate(); err != nil {
+		return nil, fmt.Errorf("flint: selection storage: %w", err)
+	}
 	resources, err := admincrud.InstallResources(
 		ctx.modules, bundle.CheckComponents, p.config.UploadProfiles, p.config.Journal != nil,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("flint: %w", err)
+	}
+	for _, compiled := range resources {
+		if commands, ok := compiled.(laravelmodel.CollectionCommands); ok {
+			commands.ConfigureSelectionStorage(p.config.SelectionStorage)
+		}
 	}
 	if observe := p.config.Inspector; observe != nil {
 		for _, compiled := range resources {

@@ -284,7 +284,7 @@ func installResource(
 	}
 	if ca, ok := compiled.(laravelmodel.CollectionActionExecutable); ok && ca.HasCollectionActions() {
 		panelweb.MarkPanelJournalWriter(module)
-		h.installCommandRoute(module, "/collection-actions/", h.operations.CollectionKeys, h.runCollectionAction)
+		h.installCollectionRoutes(module, routes.List, definition.HasCollectionPlans)
 	}
 	h.wizardRoutes(module, path)
 	if definition.Presentation != nil && definition.Presentation.LazyDetail {

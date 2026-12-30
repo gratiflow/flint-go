@@ -1,14 +1,16 @@
 export interface DeskRow {
   id: string
+  revision: string
   subject?: string
   total?: string | number
   state: string
   closed?: boolean
 }
 
-export interface DeskData<T> {
+export interface DeskData<T, C = unknown> {
   rows: DeskRow[]
   action: T | null
+  collection: C | null
   url: string
   refreshUrl: string
   filter: string
@@ -18,7 +20,7 @@ export interface DeskData<T> {
 }
 
 const captions: Record<string, [string, string]> = {
-  inbox: ['Inbox', 'Входящие'], support: ['Support', 'Поддержка'], billing: ['Billing', 'Оплата'],
+  archive: ['Archive', 'Архив'], inbox: ['Inbox', 'Входящие'], support: ['Support', 'Поддержка'], billing: ['Billing', 'Оплата'],
   draft: ['Draft', 'Черновик'], confirmed: ['Confirmed', 'Подтверждён'], processing: ['Processing', 'В обработке'],
   cancelled: ['Cancelled', 'Отменён'], completed: ['Completed', 'Выполнен'],
 }
@@ -27,7 +29,7 @@ export function deskLabels(tickets: boolean, locale?: string) {
   const ru = locale === 'ru'
   const status = (key: string) => captions[key]?.[ru ? 1 : 0] ?? key
   const money = new Intl.NumberFormat(ru ? 'ru-RU' : 'en-US', { style: 'currency', currency: 'RUB' })
-  const filters = tickets ? ['inbox', 'support', 'billing'] : ['draft', 'confirmed', 'processing', 'completed', 'cancelled']
+  const filters = tickets ? ['inbox', 'support', 'billing', 'archive'] : ['draft', 'confirmed', 'processing', 'completed', 'cancelled']
   return {
     filter: tickets ? (ru ? 'Очередь' : 'Queue') : (ru ? 'Статус' : 'Status'),
     items: filters.map(key => ({ key, text: status(key) })),

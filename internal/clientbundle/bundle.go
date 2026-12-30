@@ -21,32 +21,33 @@ import (
 const Contract = 9
 
 type Manifest struct {
-	LazyDetail          bool            `json:"lazyDetail,omitempty"`
-	IndependentSections bool            `json:"independentSections,omitempty"`
-	RelationForms       bool            `json:"relationForms,omitempty"`
-	HTMLEditor          bool            `json:"htmlEditor,omitempty"`
-	TreePicker          bool            `json:"treePicker,omitempty"`
-	GalleryEditor       bool            `json:"galleryEditor,omitempty"`
-	SlugEditor          bool            `json:"slugEditor,omitempty"`
-	ActionEffects       bool            `json:"actionEffects,omitempty"`
-	TableSummaries      bool            `json:"tableSummaries,omitempty"`
-	SoftDeleteModes     bool            `json:"softDeleteModes,omitempty"`
-	MorphToSelect       bool            `json:"morphToSelect,omitempty"`
-	FullPageView        bool            `json:"fullPageView,omitempty"`
-	RichTextLinks       bool            `json:"richTextLinks,omitempty"`
-	ScaledNumericFields bool            `json:"scaledNumericFields,omitempty"`
-	PasswordField       bool            `json:"passwordField,omitempty"`
-	JSONObjectField     bool            `json:"jsonObjectField,omitempty"`
-	RowClick            bool            `json:"rowClick,omitempty"`
-	CollectionActions   bool            `json:"collectionActions,omitempty"`
-	DashboardTables     bool            `json:"dashboardTables,omitempty"`
-	MediaPreview        bool            `json:"mediaPreview,omitempty"`
-	LogoutChoice        bool            `json:"logoutChoice,omitempty"`
-	Client              panelweb.Client `json:"client"`
-	Contract            int             `json:"contract"`
-	Components          []string        `json:"components"`
-	Pages               []string        `json:"pages"`
-	Slots               []string        `json:"slots"`
+	LazyDetail            bool            `json:"lazyDetail,omitempty"`
+	IndependentSections   bool            `json:"independentSections,omitempty"`
+	RelationForms         bool            `json:"relationForms,omitempty"`
+	HTMLEditor            bool            `json:"htmlEditor,omitempty"`
+	TreePicker            bool            `json:"treePicker,omitempty"`
+	GalleryEditor         bool            `json:"galleryEditor,omitempty"`
+	SlugEditor            bool            `json:"slugEditor,omitempty"`
+	ActionEffects         bool            `json:"actionEffects,omitempty"`
+	TableSummaries        bool            `json:"tableSummaries,omitempty"`
+	SoftDeleteModes       bool            `json:"softDeleteModes,omitempty"`
+	MorphToSelect         bool            `json:"morphToSelect,omitempty"`
+	FullPageView          bool            `json:"fullPageView,omitempty"`
+	RichTextLinks         bool            `json:"richTextLinks,omitempty"`
+	ScaledNumericFields   bool            `json:"scaledNumericFields,omitempty"`
+	PasswordField         bool            `json:"passwordField,omitempty"`
+	JSONObjectField       bool            `json:"jsonObjectField,omitempty"`
+	RowClick              bool            `json:"rowClick,omitempty"`
+	CollectionActions     bool            `json:"collectionActions,omitempty"`
+	CollectionActionPlans bool            `json:"collectionActionPlans,omitempty"`
+	DashboardTables       bool            `json:"dashboardTables,omitempty"`
+	MediaPreview          bool            `json:"mediaPreview,omitempty"`
+	LogoutChoice          bool            `json:"logoutChoice,omitempty"`
+	Client                panelweb.Client `json:"client"`
+	Contract              int             `json:"contract"`
+	Components            []string        `json:"components"`
+	Pages                 []string        `json:"pages"`
+	Slots                 []string        `json:"slots"`
 	// Independent administrators require the confirmation and token directory controls.
 	IndependentAPITokens bool `json:"independentApiTokens,omitempty"`
 	// Older contract-9 builds predate the per-file inventory.
@@ -70,29 +71,30 @@ type Bundle struct {
 func Dev(client panelweb.Client) Bundle {
 	return Bundle{
 		Manifest: Manifest{
-			Client:              client,
-			Contract:            Contract,
-			LazyDetail:          true,
-			IndependentSections: true,
-			RelationForms:       true,
-			HTMLEditor:          true,
-			TreePicker:          true,
-			GalleryEditor:       true,
-			SlugEditor:          true,
-			ActionEffects:       true,
-			TableSummaries:      true,
-			SoftDeleteModes:     true,
-			MorphToSelect:       true,
-			FullPageView:        true,
-			RichTextLinks:       true,
-			ScaledNumericFields: true,
-			PasswordField:       true,
-			JSONObjectField:     true,
-			RowClick:            true,
-			CollectionActions:   true,
-			DashboardTables:     true,
-			MediaPreview:        true,
-			LogoutChoice:        true,
+			Client:                client,
+			Contract:              Contract,
+			LazyDetail:            true,
+			IndependentSections:   true,
+			RelationForms:         true,
+			HTMLEditor:            true,
+			TreePicker:            true,
+			GalleryEditor:         true,
+			SlugEditor:            true,
+			ActionEffects:         true,
+			TableSummaries:        true,
+			SoftDeleteModes:       true,
+			MorphToSelect:         true,
+			FullPageView:          true,
+			RichTextLinks:         true,
+			ScaledNumericFields:   true,
+			PasswordField:         true,
+			JSONObjectField:       true,
+			RowClick:              true,
+			CollectionActions:     true,
+			CollectionActionPlans: true,
+			DashboardTables:       true,
+			MediaPreview:          true,
+			LogoutChoice:          true,
 
 			IndependentAPITokens: true,
 		},
@@ -325,6 +327,10 @@ func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
 	if !b.RowClick && definition.Presentation != nil && definition.Presentation.RowClick != resource.RowClickOff {
 		return fmt.Errorf("flint: resource %s requires row click navigation/drawer (rowClick). Rebuild the client with the bundled SDK",
 			definition.Key)
+	}
+	if !b.CollectionActionPlans && definition.HasCollectionPlans {
+		return fmt.Errorf("flint: resource %s requires collection action plans (collectionActionPlans). "+
+			"Rebuild the client with the bundled SDK", definition.Key)
 	}
 	if !b.CollectionActions && definition.HasCollectionActions {
 		return fmt.Errorf("flint: resource %s requires collection actions (collectionActions). Rebuild the client with the bundled SDK",

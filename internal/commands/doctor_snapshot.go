@@ -251,7 +251,8 @@ func clientMetadata(m clientbundle.Manifest) ClientMetadata {
 	flags := map[string]bool{
 		"independentApiTokens": m.IndependentAPITokens,
 		"actionEffects":        m.ActionEffects, "collectionActions": m.CollectionActions, "dashboardTables": m.DashboardTables,
-		"fullPageView": m.FullPageView, "galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor,
+		"collectionActionPlans": m.CollectionActionPlans,
+		"fullPageView":          m.FullPageView, "galleryEditor": m.GalleryEditor, "htmlEditor": m.HTMLEditor,
 		"independentSections": m.IndependentSections, "jsonObjectField": m.JSONObjectField, "lazyDetail": m.LazyDetail,
 		"logoutChoice": m.LogoutChoice, "mediaPreview": m.MediaPreview, "morphToSelect": m.MorphToSelect,
 		"passwordField": m.PasswordField, "relationForms": m.RelationForms, "richTextLinks": m.RichTextLinks,

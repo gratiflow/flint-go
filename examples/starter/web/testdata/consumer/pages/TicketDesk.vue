@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { ActionDescriptor, PageProps } from '@gratiflow/flint-vue'
+import type { ActionDescriptor, CollectionAction, PageProps } from '@gratiflow/flint-vue'
 import ActionDesk from '../ActionDesk.vue'
 import type { DeskData } from './actionDesk'
 
-defineProps<PageProps<DeskData<ActionDescriptor>>>()
+defineProps<PageProps<DeskData<ActionDescriptor, CollectionAction>>>()
 </script>
 
 <template>

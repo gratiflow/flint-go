@@ -36,13 +36,19 @@ custom fields, slots or explicitly registered pages.
 The [action example](../action_desks.go) keeps the starter's independent
 administrator login and catalogue under `/panel`. It adds a Ticket model,
 migration and seeder. Each page calls `Records().List` for the current query
-and passes those IDs and revisions to `flint.DescribeAction`.
+and passes those IDs and revisions to `flint.DescribeAction`. The same
+query goes to `flint.DescribeCollectionAction`. The SDK's
+`CollectionActionButton` takes the resulting descriptor, the checked
+records and a callback that reloads the same page.
 
 - [TicketDesk](TicketDesk.tsx) ([Vue](TicketDesk.vue)) moves open tickets
   between queues. The action requires `tickets.move` and explains why
-  closed tickets are skipped.
+  closed tickets are skipped. With `tickets.archive`, operators can also
+  [archive tickets](../ticket_archive.go) after checking a calculated count.
+  A unique request ID protects the write and a receipt records its result.
 - [OrderDesk](OrderDesk.tsx) ([Vue](OrderDesk.vue)) reuses the registered
   `demo-orders.cancel` action, including its conditional comment field.
+  The manifest command downloads the checked orders in one CSV file.
 
 Copy the two page components, `actionDesk.ts` and `actionDesk.css` into
 `pages/`. Put [ActionDesk.tsx](../ActionDesk.tsx) or

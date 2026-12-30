@@ -159,6 +159,16 @@ func Verify(ctx context.Context, resourceKey, token string) (Verified, error) {
 	return Verified{}, ErrInvalid
 }
 
+// CollectionBinding uses the same verified principal, panel tables and host
+// partition as batch edit, with an independent purpose and list context.
+func CollectionBinding(ctx context.Context, target string) (string, error) {
+	if partition, configured := panelstore.Partition(ctx); configured && partition == "" {
+		return "", ErrInvalid
+	}
+	binding, err := contextBinding(ctx, "flint/collection/v1/"+target)
+	return base64.RawURLEncoding.EncodeToString(binding), err
+}
+
 func contextBinding(ctx context.Context, resourceKey string) ([]byte, error) {
 	principal, ok := panel.PrincipalFrom(ctx)
 	if !ok || !principal.Valid() {

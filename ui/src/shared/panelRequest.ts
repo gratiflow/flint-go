@@ -26,6 +26,15 @@ function panelTarget(input: string) {
 
 /** Send a JSON request to a server-provided panel URL. Check response.ok before using data. */
 export async function panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {}) {
+  return sendPanelRequest<T>(url, options, true)
+}
+
+// Recover session headers for future requests without replaying a command.
+export function postPanelCommand<T>(url: string, body: unknown, signal: AbortSignal) {
+  return sendPanelRequest<T>(url, { method: 'POST', body, signal }, false)
+}
+
+async function sendPanelRequest<T>(url: string, options: PanelRequestOptions, replayAfterCSRF: boolean) {
   const { method = 'GET', body, signal } = options
   let headers: Record<string, string> | undefined
   if (options.precognition) {
@@ -35,7 +44,7 @@ export async function panelRequest<T = unknown>(url: string, options: PanelReque
       headers['Precognition-Validate-Only'] = options.precognition.join(',')
     }
   }
-  const { response, payload } = await sendJSON(panelTarget(url), method, body, headers, signal, true)
+  const { response, payload } = await sendJSON(panelTarget(url), method, body, headers, signal, true, replayAfterCSRF)
   return { response, data: payload as T }
 }
 

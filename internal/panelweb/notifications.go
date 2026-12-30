@@ -278,6 +278,8 @@ var russianNotices = map[string]string{
 	"Records restored. Could not refresh the list.":         "Записи восстановлены. Не удалось обновить список.",
 	"Select valid records.":                                 "Выберите подходящие записи.",
 	"This action is no longer available. Refresh the list.": "Действие больше недоступно. Обновите список.",
+	"The data changed. Calculate again.":                    "Данные изменились. Повторите расчёт.",
+	"The selection changed. Refresh the list.":              "Выборка изменилась. Обновите список.",
 	"Selected records updated.":                             "Выбранные записи обновлены.",
 	"Selected records updated. Could not refresh the list.": "Выбранные записи обновлены. Не удалось обновить список.",
 	"The selection changed. No records were updated.":       "Список выбранных записей изменился. Ни одна запись не обновлена.",
