@@ -4,20 +4,14 @@ Optional on-device dictation for a custom Flint React or Vue panel. The panel SD
 
 ## Install in the panel client
 
-Build the adapter from this directory with Node.js 24 and npm 11.
+Use `@gratiflow/flint-react` or `@gratiflow/flint-vue` version `1.0.0-rc.5` or later in the 1.x series. The adapter installs `@gratiflow/speech@0.2.0` automatically.
 
 ```sh
-npm ci
-npm run check
-npm pack
-```
-
-Install the resulting archive in your application's panel client, alongside its usual Flint SDK and framework. The archive declares its own dependency on `@gratiflow/speech@0.2.0`.
-
-```sh
-npm install ./gratiflow-flint-speech-0.1.0.tgz
+npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.5
 npx --no-install gratiflow-speech-prepare ./static/speech
 ```
+
+To test a source checkout with Node.js 24 and npm 11, run `npm ci && npm run check` in `ui/speech`. Install the verified archive at `ui/sdk/flint-speech.tgz` in your panel client.
 
 Serve the prepared directory, including its license notices, at `/static/speech/`. Keep the version directory intact. The three TinyASR model files total 36,223,773 bytes. Serve the `.gz` files without a `Content-Encoding: gzip` header and exclude model files from preloading.
 
@@ -64,11 +58,13 @@ actionDescription := fields.ForAction(description, fields.TextTool("dictation"))
 
 ## Recording and privacy
 
-Open **Dictate** to load the engine and check the local model. **Install** downloads and verifies the model. Only **Start recording** requests the microphone. **Stop** releases it and produces an editable preview. **Insert** confirms the text at the field's saved selection. Use **Cancel** or Escape inside the tool to discard the preview. Editing the original field revokes the active insertion. Submit or save the form normally.
+Open **Dictate** to load the engine and check the cached model marker. **Install** downloads and verifies the model. **Start recording** verifies the cached files before requesting the microphone. Silence and pause hints keep recording active. If streaming fails during capture, **Stop** retries transcription once on the device using the complete recording.
+
+**Stop** releases the microphone and produces an editable preview. **Insert** confirms the text at the field's saved selection. Use **Cancel** or Escape inside the tool to discard the preview. Editing the original field revokes the active insertion. Submit or save the form normally.
 
 TinyASR runs locally. The adapter keeps the preview in memory and never submits audio or partial transcripts. Confirmed text follows the normal form workflow, including validation and dependent field requests. The optional `loadDriver: () => Promise<SpeechDriver>` replaces TinyASR explicitly. Only supply trusted local drivers and import them lazily. There is no automatic cloud fallback.
 
-Use HTTPS or localhost with Cache Storage, Web Crypto, WebAssembly, Worker, DecompressionStream, AudioWorklet, MediaRecorder and microphone permission. Offline recognition requires the application, engine code, worker, worklet and model to be available on the device. The adapter does not cache the entire panel or coordinate microphone use between tabs.
+Use HTTPS or localhost with Cache Storage, Web Crypto, WebAssembly, Worker, DecompressionStream, AudioWorklet, MediaRecorder and microphone permission. Offline recognition requires the application, engine code, worker, worklet and model to be available on the device. When Web Locks are available, the adapter coordinates model installs and microphone capture across tabs using the configured `cachePrefix` and falls back to in-tab locking otherwise. The adapter does not cache the entire panel.
 
 ## Package checks
 

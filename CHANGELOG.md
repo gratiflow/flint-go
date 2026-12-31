@@ -4,6 +4,8 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
+- The optional [dictation adapter](ui/speech/README.md) is available separately as `@gratiflow/flint-speech@1.0.0-rc.5` for custom React and Vue panels. It coordinates microphone access across tabs with Web Locks and retries local transcription once if streaming fails during capture.
+
 ## [v1.0.0-rc.5]
 
 Flint RC.5 lets applications compose resource lists and widget pages, reuse fields in action forms and customize translations and inbox messages. It keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`.

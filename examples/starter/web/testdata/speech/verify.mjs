@@ -353,7 +353,14 @@ async function controlled({ page, requests, notes, engine }) {
   await submit(page, dialog, 'Comment', 'POST', notes + '/1/actions/comment', { body: 'Single action' })
   await page.goto(notes + '/1/edit')
   await expect(body).toHaveValue('Single action')
+  const other = await page.context().newPage()
+  await other.goto(notes + '/create')
+  await button(other, 'Dictate Body').click()
   await start(page, 'Body')
+  await button(tool(other), 'Start recording').click()
+  await expect(tool(other).getByRole('status')).toContainText('busy')
+  assert.equal(await other.evaluate(() => window.requests), 0)
+  await expect(button(tool(page), 'Stop')).toBeVisible()
   await page.evaluate(() => {
     window.addEventListener('pagehide', () => {
       sessionStorage.setItem('released', String(window.tracks.length > 0 && window.tracks.every(t => t.readyState === 'ended')))
@@ -361,6 +368,14 @@ async function controlled({ page, requests, notes, engine }) {
   })
   await page.goto(notes)
   assert.equal(await page.evaluate(() => sessionStorage.getItem('released')), 'true')
+  await button(tool(other), 'Retry').click()
+  await button(tool(other), 'Start recording').click()
+  await expect(button(tool(other), 'Stop')).toBeVisible()
+  assert.equal(await other.evaluate(() => window.requests), 1)
+  await button(tool(other), 'Cancel').click()
+  await stopped(other)
+  await other.close()
+  console.log(client, 'cross-tab microphone exclusion and reuse verified')
 }
 
 async function real({ context, page, notes, dist, engine, requests }) {

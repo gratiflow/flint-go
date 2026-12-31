@@ -142,10 +142,14 @@ the field, the editor hides all text tools until the form is reopened.
 
 ### Enable on-device dictation
 
-RC.5 ships the text tool slot. To enable dictation, [build the separate
-`@gratiflow/flint-speech` archive](../ui/speech/README.md#install-in-the-panel-client)
-and install it in your custom client. This adapter is outside the RC.5
-npm release and the prebuilt clients.
+Install the optional [dictation adapter](../ui/speech/README.md#install-in-the-panel-client)
+in your custom React or Vue panel with Flint SDK `1.0.0-rc.5` or later.
+The prebuilt clients do not include dictation.
+
+```sh
+npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.5
+```
+
 For Vue, use `/vue`, `@gratiflow/flint-vue/build` and `flintBuild('vue', …)`.
 Keep existing discovery options and extensions in your configuration.
 
