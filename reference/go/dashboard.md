@@ -69,6 +69,12 @@ Distribution compares labeled numeric values.
 
 Filtered opens a resource list with the supplied filters when the viewer has access. The target is resolved on each dashboard request.
 
+### Group
+
+`func Group(key string, title string) GroupSpec` · [Source](../../dashboard/page.go#L129)
+
+Group starts a stack. Use Columns to arrange children side by side.
+
 ### Labels
 
 `func Labels(labels map[string]string) ItemOption` · [Source](../../dashboard/actions.go#L23)
@@ -135,6 +141,18 @@ Metric starts a display value or a resource count.
 
 Monitor displays status details or numeric readings.
 
+### ResourceCommand
+
+`func ResourceCommand(key string, resourceKey string, actionKey string) Widget` · [Source](../../dashboard/page.go#L146)
+
+ResourceCommand places an existing collection command without a selection. The placement key is unique on this page even if the command is used twice.
+
+### ResourceList
+
+`func ResourceList(key string, title string) ResourceListSpec` · [Source](../../dashboard/page.go#L42)
+
+ResourceList declares an independent instance of an existing resource.
+
 ### SumModel
 
 `func SumModel[T any](s MetricSpec, valueCol string, timeCol string, period Period, format func(float64) string, scope func(*web.Request, *model.Builder[T]) (*model.Builder[T], error)) Widget` · [Source](../../dashboard/metrics.go#L187)
@@ -146,6 +164,12 @@ SumModel sums valueCol on rows of T matching scope within period's current windo
 `func Table(key string, title string) TableSpec` · [Source](../../dashboard/dashboard.go#L123)
 
 Table displays a compact tabular widget with columns, badges, and safe panel links.
+
+### Text
+
+`func Text(key string, title string, value string) Widget` · [Source](../../dashboard/page.go#L156)
+
+Text displays a plain text value in a standard widget on the page.
 
 ### ThisMonth
 
@@ -190,6 +214,12 @@ ActionsSpec declares a group of links to authorized panel pages.
 | [`Titles`](../../dashboard/actions.go#L67) | `Titles(titles map[string]string) ActionsSpec` Titles supplies translations of the default title. |
 | [`Tooltip`](../../dashboard/actions.go#L61) | `Tooltip(text string) ActionsSpec` Tooltip sets plain text help for this widget's heading. |
 
+### BulkAction
+
+`type BulkAction struct` · [Source](../../dashboard/page.go#L18)
+
+BulkAction limits an inherited command and optionally its selection modes.
+
 ### ChartPoint
 
 `type ChartPoint struct` · [Source](../../dashboard/dashboard.go#L48)
@@ -198,10 +228,10 @@ ChartPoint describes one labelled data point inside a ChartSeries.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Label`](../../internal/panelweb/module.go#L431) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L432) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L433) | `float64` |
-| [`Detail`](../../internal/panelweb/module.go#L434) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L433) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L434) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L435) | `float64` |
+| [`Detail`](../../internal/panelweb/module.go#L436) | `string` |
 
 ### ChartSeries
 
@@ -211,11 +241,11 @@ ChartSeries describes one named series inside a WidgetChart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L439) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L440) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L441) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L442) | `string` |
-| [`Points`](../../internal/panelweb/module.go#L443) | `[]ChartPoint` |
+| [`Key`](../../internal/panelweb/module.go#L441) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L442) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L443) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L444) | `string` |
+| [`Points`](../../internal/panelweb/module.go#L445) | `[]ChartPoint` |
 
 ### CustomSpec
 
@@ -235,11 +265,34 @@ CustomSpec declares a custom client-rendered dashboard widget with typed data T.
 | [`Titles`](../../dashboard/dashboard.go#L365) | `Titles(titles map[string]string) CustomSpec[T]` Titles supplies translations of the default title. |
 | [`Tooltip`](../../dashboard/dashboard.go#L359) | `Tooltip(text string) CustomSpec[T]` Tooltip sets plain text help for this widget's heading. |
 
+### GroupSpec
+
+`type GroupSpec struct` · [Source](../../dashboard/page.go#L123)
+
+GroupSpec arranges page widgets in a responsive group.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Authorize`](../../dashboard/page.go#L191) | `Authorize(check func(*web.Request) error) GroupSpec` Authorize checks access before loading any data. |
+| [`Columns`](../../dashboard/page.go#L134) | `Columns(n int) GroupSpec` Columns sets the number of columns in a group, from one to twelve. |
+| [`Feature`](../../dashboard/page.go#L185) | `Feature(key string) GroupSpec` Feature requires an enabled feature. |
+| [`Items`](../../dashboard/page.go#L140) | `Items(children ...Widget) Widget` Items completes a group. Children inherit the group policy. |
+| [`Permission`](../../dashboard/page.go#L179) | `Permission(key string) GroupSpec` Permission requires a registered permission. |
+| [`Span`](../../dashboard/page.go#L161) | `Span(n int) GroupSpec` Span sets the width in the twelve-column layout. |
+| [`Titles`](../../dashboard/page.go#L167) | `Titles(titles map[string]string) GroupSpec` Titles adds localized titles. |
+| [`Tooltip`](../../dashboard/page.go#L173) | `Tooltip(text string) GroupSpec` Tooltip sets plain text help. |
+
 ### ItemOption
 
 `type ItemOption func(*WidgetItem)` · [Source](../../dashboard/actions.go#L15)
 
 ItemOption customizes the presentation of a shortcut.
+
+### ListTool
+
+`type ListTool string` · [Source](../../dashboard/page.go#L21)
+
+ListTool identifies an optional control on a resource list.
 
 ### MetricSpec
 
@@ -271,6 +324,35 @@ Period defines a current time window and its equal-length previous window for de
 | --- | --- |
 | [`In`](../../dashboard/metrics.go#L55) | `In(loc *time.Location) Period` In sets the timezone used to compute period boundaries (defaults to time.UTC). |
 | [`WithNow`](../../dashboard/metrics.go#L61) | `WithNow(now func() time.Time) Period` WithNow overrides the clock source for deterministic tests. |
+
+### ResourceListSpec
+
+`type ResourceListSpec struct` · [Source](../../dashboard/page.go#L36)
+
+ResourceListSpec configures one instance of a resource. All options are local.
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Authorize`](../../dashboard/page.go#L227) | `Authorize(check func(*web.Request) error) ResourceListSpec` Authorize checks access before loading any data. |
+| [`BulkActions`](../../dashboard/page.go#L73) | `BulkActions(actions ...BulkAction) ResourceListSpec` BulkActions restricts inherited commands to the given keys and selection modes. An empty list is invalid. Use WithoutBulkActions to remove all of them. |
+| [`Feature`](../../dashboard/page.go#L221) | `Feature(key string) ResourceListSpec` Feature requires an enabled feature. |
+| [`From`](../../dashboard/page.go#L47) | `From(resourceKey string) Widget` From binds the list to a registered resource. It also completes an unfiltered list. |
+| [`HeaderActions`](../../dashboard/page.go#L86) | `HeaderActions(commands ...Widget) ResourceListSpec` HeaderActions places selection-free commands in this list's header. |
+| [`InitialFilters`](../../dashboard/page.go#L60) | `InitialFilters(args ...crud.Argument) ResourceListSpec` InitialFilters starts the list with editable filters. Clearing them keeps RequiredFilters. |
+| [`Permission`](../../dashboard/page.go#L215) | `Permission(key string) ResourceListSpec` Permission requires a registered permission. |
+| [`RequiredFilters`](../../dashboard/page.go#L54) | `RequiredFilters(args ...crud.Argument) ResourceListSpec` RequiredFilters sets server-side membership conditions, including for whole-list commands. |
+| [`RowActions`](../../dashboard/page.go#L66) | `RowActions(actions ...RowAction) ResourceListSpec` RowActions selects the named row actions in display order. Built-in controls remain separate. |
+| [`Span`](../../dashboard/page.go#L197) | `Span(n int) ResourceListSpec` Span sets the width in the twelve-column layout. |
+| [`Titles`](../../dashboard/page.go#L203) | `Titles(titles map[string]string) ResourceListSpec` Titles adds localized titles. |
+| [`Tooltip`](../../dashboard/page.go#L209) | `Tooltip(text string) ResourceListSpec` Tooltip sets plain text help. |
+| [`WithoutBulkActions`](../../dashboard/page.go#L80) | `WithoutBulkActions() ResourceListSpec` WithoutBulkActions removes all inherited bulk commands from this list. |
+| [`WithoutTools`](../../dashboard/page.go#L92) | `WithoutTools(tools ...ListTool) ResourceListSpec` WithoutTools removes controls from this instance. Resource policies still govern access elsewhere. |
+
+### RowAction
+
+`type RowAction struct` · [Source](../../dashboard/page.go#L15)
+
+RowAction names a shared action or wraps a typed local action declared by the host.
 
 ### RowsSpec
 
@@ -340,19 +422,19 @@ Widget describes a home-page widget. Span is its width in a twelve-column grid.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L401) | `string` |
-| [`Key`](../../internal/panelweb/module.go#L403) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L404) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L405) | `map[string]string` |
-| [`Kind`](../../internal/panelweb/module.go#L406) | `WidgetKind` |
-| [`Component`](../../internal/panelweb/module.go#L407) | `string` |
-| [`Span`](../../internal/panelweb/module.go#L408) | `int` |
-| [`Destination`](../../internal/panelweb/module.go#L409) | `string` |
-| [`Permission`](../../internal/panelweb/module.go#L410) | `string` |
-| [`Feature`](../../internal/panelweb/module.go#L411) | `string` |
-| [`Authorize`](../../internal/panelweb/module.go#L412) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/module.go#L413) | `func(*web.Request) (WidgetData, error)` |
-| [`EmptyState`](../../internal/panelweb/module.go#L414) | `*WidgetEmptyState` |
+| [`Tooltip`](../../internal/panelweb/module.go#L402) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L405) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L406) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L407) | `map[string]string` |
+| [`Kind`](../../internal/panelweb/module.go#L408) | `WidgetKind` |
+| [`Component`](../../internal/panelweb/module.go#L409) | `string` |
+| [`Span`](../../internal/panelweb/module.go#L410) | `int` |
+| [`Destination`](../../internal/panelweb/module.go#L411) | `string` |
+| [`Permission`](../../internal/panelweb/module.go#L412) | `string` |
+| [`Feature`](../../internal/panelweb/module.go#L413) | `string` |
+| [`Authorize`](../../internal/panelweb/module.go#L414) | `func(*web.Request) error` |
+| [`Load`](../../internal/panelweb/module.go#L415) | `func(*web.Request) (WidgetData, error)` |
+| [`EmptyState`](../../internal/panelweb/module.go#L416) | `*WidgetEmptyState` |
 
 ### WidgetChart
 
@@ -362,12 +444,12 @@ WidgetChart carries structured chart series data for the built-in SVG chart.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Type`](../../internal/panelweb/module.go#L448) | `string` |
-| [`Series`](../../internal/panelweb/module.go#L449) | `[]ChartSeries` |
-| [`Periods`](../../internal/panelweb/module.go#L450) | `[]string` |
-| [`ActivePeriod`](../../internal/panelweb/module.go#L451) | `string` |
-| [`YLabel`](../../internal/panelweb/module.go#L452) | `string` |
-| [`YLabels`](../../internal/panelweb/module.go#L453) | `map[string]string` |
+| [`Type`](../../internal/panelweb/module.go#L450) | `string` |
+| [`Series`](../../internal/panelweb/module.go#L451) | `[]ChartSeries` |
+| [`Periods`](../../internal/panelweb/module.go#L452) | `[]string` |
+| [`ActivePeriod`](../../internal/panelweb/module.go#L453) | `string` |
+| [`YLabel`](../../internal/panelweb/module.go#L454) | `string` |
+| [`YLabels`](../../internal/panelweb/module.go#L455) | `map[string]string` |
 
 ### WidgetData
 
@@ -377,12 +459,12 @@ WidgetData is display data, never executable content.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../internal/panelweb/module.go#L481) | `string` |
-| [`Delta`](../../internal/panelweb/module.go#L482) | `*WidgetDelta` |
-| [`Chart`](../../internal/panelweb/module.go#L483) | `*WidgetChart` |
-| [`Table`](../../internal/panelweb/module.go#L484) | `*WidgetTable` |
-| [`Items`](../../internal/panelweb/module.go#L485) | `[]WidgetItem` |
-| [`Data`](../../internal/panelweb/module.go#L486) | `any` |
+| [`Value`](../../internal/panelweb/module.go#L483) | `string` |
+| [`Delta`](../../internal/panelweb/module.go#L484) | `*WidgetDelta` |
+| [`Chart`](../../internal/panelweb/module.go#L485) | `*WidgetChart` |
+| [`Table`](../../internal/panelweb/module.go#L486) | `*WidgetTable` |
+| [`Items`](../../internal/panelweb/module.go#L487) | `[]WidgetItem` |
+| [`Data`](../../internal/panelweb/module.go#L488) | `any` |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -396,8 +478,8 @@ WidgetDelta carries an optional metric delta badge label and tone.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L425) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L426) | `string` |
+| [`Text`](../../internal/panelweb/module.go#L427) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L428) | `string` |
 
 ### WidgetEmptyState
 
@@ -407,8 +489,8 @@ WidgetEmptyState supplies plain text for a widget with no visible data.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L419) | `string` |
-| [`Translations`](../../internal/panelweb/module.go#L420) | `map[string]string` |
+| [`Text`](../../internal/panelweb/module.go#L421) | `string` |
+| [`Translations`](../../internal/panelweb/module.go#L422) | `map[string]string` |
 
 ### WidgetItem
 
@@ -418,15 +500,15 @@ WidgetItem links to an authorized panel destination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L492) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L493) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L494) | `map[string]string` |
-| [`Detail`](../../internal/panelweb/module.go#L495) | `string` |
-| [`Details`](../../internal/panelweb/module.go#L496) | `map[string]string` |
-| [`Value`](../../internal/panelweb/module.go#L497) | `int64` |
-| [`Destination`](../../internal/panelweb/module.go#L498) | `string` |
-| [`Create`](../../internal/panelweb/module.go#L499) | `bool` |
-| [`Link`](../../internal/panelweb/module.go#L501) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Tooltip`](../../internal/panelweb/module.go#L494) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L495) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L496) | `map[string]string` |
+| [`Detail`](../../internal/panelweb/module.go#L497) | `string` |
+| [`Details`](../../internal/panelweb/module.go#L498) | `map[string]string` |
+| [`Value`](../../internal/panelweb/module.go#L499) | `int64` |
+| [`Destination`](../../internal/panelweb/module.go#L500) | `string` |
+| [`Create`](../../internal/panelweb/module.go#L501) | `bool` |
+| [`Link`](../../internal/panelweb/module.go#L503) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
 
 ### WidgetKind
 
@@ -442,8 +524,8 @@ WidgetTable carries structured columns and rows for a TableWidget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Columns`](../../internal/panelweb/module.go#L474) | `[]WidgetTableColumn` |
-| [`Rows`](../../internal/panelweb/module.go#L475) | `[]map[string]WidgetTableCell` |
+| [`Columns`](../../internal/panelweb/module.go#L476) | `[]WidgetTableColumn` |
+| [`Rows`](../../internal/panelweb/module.go#L477) | `[]map[string]WidgetTableCell` |
 
 ### WidgetTableCell
 
@@ -453,10 +535,10 @@ WidgetTableCell holds one display cell in a dashboard table widget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Text`](../../internal/panelweb/module.go#L466) | `string` |
-| [`Tone`](../../internal/panelweb/module.go#L467) | `string` |
-| [`URL`](../../internal/panelweb/module.go#L468) | `string` |
-| [`Destination`](../../internal/panelweb/module.go#L469) | `string` |
+| [`Text`](../../internal/panelweb/module.go#L468) | `string` |
+| [`Tone`](../../internal/panelweb/module.go#L469) | `string` |
+| [`URL`](../../internal/panelweb/module.go#L470) | `string` |
+| [`Destination`](../../internal/panelweb/module.go#L471) | `string` |
 
 ### WidgetTableColumn
 
@@ -466,10 +548,10 @@ WidgetTableColumn defines one column in a dashboard table widget.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../internal/panelweb/module.go#L458) | `string` |
-| [`Label`](../../internal/panelweb/module.go#L459) | `string` |
-| [`Labels`](../../internal/panelweb/module.go#L460) | `map[string]string` |
-| [`Align`](../../internal/panelweb/module.go#L461) | `string` |
+| [`Key`](../../internal/panelweb/module.go#L460) | `string` |
+| [`Label`](../../internal/panelweb/module.go#L461) | `string` |
+| [`Labels`](../../internal/panelweb/module.go#L462) | `map[string]string` |
+| [`Align`](../../internal/panelweb/module.go#L463) | `string` |
 
 ## Constants
 
@@ -480,6 +562,10 @@ WidgetTableColumn defines one column in a dashboard table widget.
 ### ActivityWidget
 
 `const ActivityWidget WidgetKind = "activity"` · [Source](../../dashboard/dashboard.go#L25)
+
+### BatchTool
+
+`const BatchTool ListTool = "batch"` · [Source](../../dashboard/page.go#L31)
 
 ### ByDay
 
@@ -497,6 +583,14 @@ WidgetTableColumn defines one column in a dashboard table widget.
 
 `const ChartWidget WidgetKind = "chart"` · [Source](../../dashboard/dashboard.go#L22)
 
+### ColumnsTool
+
+`const ColumnsTool ListTool = "columns"` · [Source](../../dashboard/page.go#L27)
+
+### CreateTool
+
+`const CreateTool ListTool = "create"` · [Source](../../dashboard/page.go#L30)
+
 ### CustomWidget
 
 `const CustomWidget WidgetKind = "custom"` · [Source](../../dashboard/dashboard.go#L29)
@@ -504,6 +598,22 @@ WidgetTableColumn defines one column in a dashboard table widget.
 ### DistributionWidget
 
 `const DistributionWidget WidgetKind = "distribution"` · [Source](../../dashboard/dashboard.go#L23)
+
+### EditTool
+
+`const EditTool ListTool = "edit"` · [Source](../../dashboard/page.go#L32)
+
+### ExportTool
+
+`const ExportTool ListTool = "export"` · [Source](../../dashboard/page.go#L29)
+
+### FiltersTool
+
+`const FiltersTool ListTool = "filters"` · [Source](../../dashboard/page.go#L25)
+
+### ImportTool
+
+`const ImportTool ListTool = "import"` · [Source](../../dashboard/page.go#L28)
 
 ### ListWidget
 
@@ -517,6 +627,14 @@ WidgetTableColumn defines one column in a dashboard table widget.
 
 `const MonitorWidget WidgetKind = "monitor"` · [Source](../../dashboard/dashboard.go#L27)
 
+### SearchTool
+
+`const SearchTool ListTool = "search"` · [Source](../../dashboard/page.go#L24)
+
 ### TableWidget
 
 `const TableWidget WidgetKind = "table"` · [Source](../../dashboard/dashboard.go#L28)
+
+### ViewsTool
+
+`const ViewsTool ListTool = "views"` · [Source](../../dashboard/page.go#L26)

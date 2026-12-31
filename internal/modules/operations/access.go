@@ -91,11 +91,14 @@ func (p *Service) restoreOperation(ctx context.Context, row operationRow, in *op
 	if owner.principal != actor || owner.partition != in.Partition || row.Owner != owner.key {
 		return nil, resource.ErrForbidden
 	}
-	return p.host.WithJournal(ctx, actor, in.Browser), nil
+	return p.restoreWidget(p.host.WithJournal(ctx, actor, in.Browser), row.Resource, in.Widget)
 }
 
 func (p *Service) operationModel(ctx context.Context, row operationRow, in *operationInput) (laravelmodel.Compiled, error) {
-	model := p.resources[row.Resource]
+	if in.Widget != "" && laravelmodel.WidgetIdentity(ctx, row.Resource) != in.Widget {
+		return nil, resource.ErrForbidden
+	}
+	model := p.scopedResource(row.Resource, in.Widget)
 	if model == nil {
 		return nil, panel.ErrOperationUnavailable
 	}

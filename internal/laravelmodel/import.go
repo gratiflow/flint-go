@@ -329,6 +329,33 @@ func (s *store[T]) importQuery(ctx context.Context) (*model.Builder[T], error) {
 	return s.visible(ctx, q)
 }
 
+func (s *store[T]) checkWidgetMatches(ctx context.Context, rows []T) error {
+	w := s.widgetScope(ctx)
+	if w == nil || len(w.required) == 0 || len(rows) == 0 {
+		return nil
+	}
+	var err error
+	refs := make([]resource.RevisionedID, len(rows))
+	for i, row := range rows {
+		refs[i].ID, err = s.id(reflect.ValueOf(row))
+		if err != nil {
+			return err
+		}
+	}
+	scoped, err := s.importQuery(ctx)
+	if err != nil {
+		return err
+	}
+	found, err := s.selectionRows(ctx, scoped, refs)
+	if err != nil {
+		return err
+	}
+	if len(found) != len(refs) {
+		return resource.ErrForbidden
+	}
+	return nil
+}
+
 func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch []*importLine) ([][]any, error) {
 	matches := make([][]any, len(batch))
 	wanted := make(map[string][]int, len(batch))
@@ -341,7 +368,9 @@ func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch 
 	if len(wanted) == 0 {
 		return matches, nil
 	}
-	q, err := s.importQuery(ctx)
+	// Look up matches across the visible resource first. A record outside
+	// this widget is an inaccessible match, never a new record.
+	q, err := s.importQuery(withoutWidget(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -373,6 +402,9 @@ func (s *store[T]) importMatchBatch(ctx context.Context, o *importConfig, batch 
 	}
 	if len(rows) > importQueryLimit {
 		return nil, importing.ErrLimit
+	}
+	if err := s.checkWidgetMatches(ctx, rows); err != nil {
+		return nil, err
 	}
 	for _, row := range rows {
 		for _, i := range o.matchIndices(reflect.ValueOf(row), wanted, batch) {
@@ -664,12 +696,18 @@ func (s *store[T]) PrepareImport(ctx context.Context) (func(importing.Request) (
 	if s.importer == nil {
 		return nil, resource.ErrForbidden
 	}
+	if s.widget != nil {
+		ctx = s.widget.Context(ctx)
+	}
 	return s.importer.PrepareImport(ctx)
 }
 
 func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.ApplyRequest) (importing.Report, error), error) {
 	if s.importer == nil {
 		return nil, resource.ErrForbidden
+	}
+	if s.widget != nil {
+		ctx = s.widget.Context(ctx)
 	}
 	return s.importer.PrepareImportApply(ctx)
 }
@@ -678,6 +716,9 @@ func (s *store[T]) PrepareImportApply(ctx context.Context) (func(importing.Apply
 func (s *store[T]) ReadImportReport(ctx context.Context, in importing.ApplyRequest) (importing.Report, error) {
 	if s.importer == nil {
 		return importing.Report{}, resource.ErrForbidden
+	}
+	if s.widget != nil {
+		ctx = s.widget.Context(ctx)
 	}
 	return s.importer.ReadImportReport(ctx, in)
 }

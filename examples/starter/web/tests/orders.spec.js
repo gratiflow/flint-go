@@ -42,10 +42,11 @@ async function capture(page, info, name) {
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path, animations: 'disabled' });
   const image = {
+    'desk-react': 'order-desk-react', 'desk-vue': 'order-desk-vue',
     'desktop-react': 'starter-order-react', 'mobile-vue': 'starter-order-mobile-vue',
     'status-react': 'order-status-react', 'status-mobile-vue': 'order-status-mobile-vue',
   }[name + '-' + info.project.name];
-  if (image && refresh) {
+  if (image && (refresh || name === 'desk' && process.env.FLINT_TEST_DESK_SCREENSHOTS === '1')) {
     await copyFile(path, new URL('../../../../docs/' + image + '.png', import.meta.url));
   }
   await info.attach(name, { path, contentType: 'image/png' });
@@ -378,4 +379,170 @@ test('personal widget order and a default order view survive a status shortcut',
   await expect(bar.getByRole('link', { name: 'All', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.goto(orders);
   await expect(bar.getByRole('link', { name: 'Draft' })).toHaveAttribute('aria-current', 'page');
+});
+
+async function seedDesk(page) {
+  await page.goto(orders);
+  const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': token };
+  async function post(path, data) {
+    const response = await page.request.post(orders + path, { headers, data });
+    expect(response.status(), await response.text()).toBe(200);
+    return response.json();
+  }
+  for (const quantity of ['13', '15']) {
+    const { recordId } = await post('', {
+      values: { seller: '1', fulfillment: 'delivery', address: 'Central depot' },
+      repeaters: { items: [{ values: { product: '2', quantity }, expected: { price: '20000' } }] },
+    });
+    expect(recordId).toBeTruthy();
+    await post('/' + recordId + '/actions/confirm', { revision: '1', confirmed: true });
+    if (quantity === '15') await post('/' + recordId + '/actions/process', { revision: '2', confirmed: true });
+  }
+}
+
+test('order desk isolates queues, carrier retries and the page URL', async ({ page }, info) => {
+  await seedDesk(page);
+  const desk = '/panel/order-desk';
+  const base = desk + '/_widgets/';
+  const block = key => page.locator('[data-flint-widget="' + key + '"]');
+  const reads = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname.startsWith(base)) reads.push(url.pathname.slice(base.length));
+  });
+  await page.route('**' + base + 'late', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await page.goto(desk);
+  const a = block('confirmed');
+  const b = block('processing');
+  const search = scope => scope.getByRole('searchbox', { name: 'Search', exact: true });
+  await expect(a.getByRole('search', { name: 'Confirmed orders', exact: true })).toBeVisible();
+  await expect(b.getByRole('search', { name: 'In progress', exact: true })).toBeVisible();
+  await expect(search(a)).toBeVisible();
+  await expect(search(b)).toBeVisible();
+  await expect(a.locator('.flint-widget-required')).toContainText(/confirmed/i);
+  await expect(b.locator('.flint-widget-required')).toContainText(/processing/i);
+  await expect(block('print')).toContainText('Blank labels');
+  await expect(block('total')).toContainText('Total orders');
+  await expect(block('breakdown')).toContainText('Orders by status');
+  await expect(block('late').getByRole('alert')).toBeVisible();
+  expect([...reads].sort()).toEqual(['breakdown', 'confirmed', 'late', 'print', 'processing', 'total']);
+  reads.length = 0;
+  await button(block('late'), 'Retry').click();
+  await expect(block('late')).toContainText('Harbor to Central');
+  expect(reads.splice(0)).toEqual(['late']);
+  await expect(a).toContainText('2,600.00');
+  await expect(b).toContainText('3,000.00');
+  await capture(page, info, 'desk');
+  await search(a).fill('Northwind');
+  await search(a).press('Enter');
+  await expect.poll(() => reads.slice()).toEqual(['confirmed']);
+  await expect(a).toHaveAttribute('aria-busy', 'false');
+  await expect(search(b)).toHaveValue('');
+  await expect(page).toHaveURL(url => url.pathname === desk && !url.search);
+  expect(reads.splice(0)).toEqual(['confirmed']);
+  const writes = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/actions/process')) writes.push(request.url());
+  });
+  await button(a, 'Row actions').click();
+  await button(page.locator('.flint-list-popover:popover-open'), 'Start processing').click();
+  await button(page.locator('.flint-action-dialog:modal'), 'Start processing').click();
+  await expect(a).not.toContainText('2,600.00');
+  await expect(b).toContainText('3,000.00');
+  await expect(b).not.toContainText('2,600.00');
+  expect(reads).toEqual(['confirmed']);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toContain(base + 'confirmed/');
+  await page.setViewportSize({ width: 320, height: 680 });
+  await expect(search(a)).toHaveValue('Northwind');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goto(desk);
+  await expect(search(a)).toHaveValue('');
+  await expect(b).toContainText('2,600.00');
+});
+
+test('overlapping order lists keep focus, selection and personal settings local', async ({ page }) => {
+  await seedDesk(page);
+  const path = '/panel/order-desk';
+  const base = path + '/_widgets/';
+  // Give both instances the very same authorized record, including its ID.
+  // Leave their layout keys and their real Workspace endpoints untouched.
+  await page.route('**' + base + 'processing', async route => {
+    const url = new URL(base + 'confirmed', route.request().url());
+    const response = await route.fetch({ url: url.href });
+    await route.fulfill({ response });
+  });
+  await page.setViewportSize({ width: 1440, height: 980 });
+  await page.goto(path);
+  const a = page.locator('[data-flint-widget="confirmed"]');
+  const b = page.locator('[data-flint-widget="processing"]');
+  await expect(a).toContainText('2,600.00');
+  await expect(b).toContainText('2,600.00');
+  const select = scope => scope.getByRole('checkbox', { name: /^Select record / }).first();
+  await select(b).check();
+  await expect(select(a)).not.toBeChecked();
+  await select(b).uncheck();
+  const view = button(b, 'View').first();
+  await view.click();
+  const details = page.locator('.flint-record-detail[open]');
+  await expect(details).toContainText('Central depot');
+  await page.keyboard.press('Escape');
+  await expect(view).toBeFocused();
+  const search = scope => scope.getByRole('searchbox', { name: 'Search', exact: true });
+  const filtered = page.waitForResponse(r => {
+    const url = new URL(r.url());
+    return url.pathname === base + 'confirmed' && url.searchParams.get('filter.search') === 'Northwind';
+  });
+  await search(a).fill('Northwind');
+  await search(a).press('Enter');
+  expect((await filtered).status()).toBe(200);
+  await expect(a).toHaveAttribute('aria-busy', 'false');
+  const ids = [];
+  for (const [scope, key, label, column] of [
+    [a, 'confirmed', 'Seller', 'seller.name'], [b, 'processing', 'Fulfillment', 'fulfillment'],
+  ]) {
+    async function save(change) {
+      const saved = page.waitForResponse(r => r.url().endsWith('/settings/workspace') && r.request().method() === 'POST');
+      await change();
+      const response = await saved;
+      expect(response.status()).toBe(200);
+      expect(response.request().postDataJSON().key).toBe('grid:widget:orders.desk:' + key);
+      return (await response.json()).value;
+    }
+    const customize = button(scope, 'Customize view');
+    if (!await customize.isVisible()) await button(scope, 'More tools').press('Enter');
+    await customize.click();
+    const modal = page.getByRole('dialog', { name: 'Customize view' });
+    const layout = await save(() => modal.getByRole('checkbox', { name: label, exact: true }).uncheck());
+    expect(layout.layout.columns.filter(item => item.hidden).map(item => item.key)).toEqual([column]);
+    await modal.getByRole('textbox', { name: 'View name' }).fill('Morning');
+    const saved = await save(() => button(modal, 'Save as new').click());
+    expect(saved.views).toHaveLength(1);
+    expect(saved.views[0]).toMatchObject({ name: 'Morning', id: saved.active, layout: layout.layout });
+    ids.push(saved.active);
+    if (scope === a) {
+      expect(saved.views[0].filters.search).toBe('Northwind');
+      const defaults = await save(() => button(modal, 'Make default').click());
+      expect(defaults.defaultId).toBe(saved.active);
+    } else {
+      expect(saved.defaultId).toBeFalsy();
+    }
+    await button(modal, 'Done').click();
+  }
+  expect(ids[0]).not.toBe(ids[1]);
+  await page.reload();
+  await expect(search(a)).toHaveValue('Northwind');
+  await expect(search(b)).toHaveValue('');
+  for (const [scope, id, name, visible, hidden] of [
+    [a, ids[0], 'Morning ★', 'fulfillment', 'seller.name'], [b, ids[1], 'Morning', 'seller.name', 'fulfillment'],
+  ]) {
+    const picker = scope.locator('select.flint-grid-views');
+    await expect(picker.locator('option[value="' + id + '"]')).toHaveText(name);
+    await expect(scope.locator('th[data-grid-column="' + visible + '"]')).toHaveCount(1);
+    await expect(scope.locator('th[data-grid-column="' + hidden + '"]')).toHaveCount(0);
+    await expect(scope).toContainText('2,600.00');
+  }
+  await expect(page).toHaveURL(url => url.pathname === path && !url.search);
 });

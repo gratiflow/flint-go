@@ -38,6 +38,7 @@ interface Preview extends Columns {
 }
 
 interface Report {
+  committed?: boolean
   total: number
   created: number
   updated: number
@@ -67,6 +68,7 @@ export interface ImportOptions {
   queueUrl?: string
   operation?: Operation
   queued?: () => void
+  onCommitted?: (key: string) => void
   formats: string[]
   maxBytes?: number
 }
@@ -166,7 +168,7 @@ function requestError(response: Response, data: { message?: string, code?: strin
 
 // Preview data lives only in the open dialog. Synchronous requests resend the
 // file. A queued preview uses its own server-provided links after the first upload.
-export function createImportPreview({ url, applyUrl, queueUrl, operation, queued, formats, maxBytes }: ImportOptions, confirm = confirmAction) {
+export function createImportPreview({ url, applyUrl, queueUrl, operation, queued, onCommitted, formats, maxBytes }: ImportOptions, confirm = confirmAction) {
   let file: File | undefined
   let background = false
   let enqueue = queueCommand()
@@ -322,6 +324,7 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
         return
       }
       if (!validReport(data, checked, true)) return uncertain()
+      if (data.committed === true) onCommitted?.('builtin:import')
       refresh = true
       file = undefined
       update({ ...initial, report: data })

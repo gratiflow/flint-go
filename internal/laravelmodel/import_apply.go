@@ -188,7 +188,7 @@ func (m *modelImporter) parseImport(
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
-	confirmation, err := importing.Verify(ctx, m.drv.resourceKey, in.Request, in.Confirmation)
+	confirmation, err := importing.Verify(ctx, widgetProofKey(ctx, m.drv.resourceKey), in.Request, in.Confirmation)
 	if err != nil {
 		return importing.Confirmation{}, nil, err
 	}
@@ -251,15 +251,19 @@ func (m *modelImporter) transactImport(
 	if claimed && (errors.Is(err, importing.ErrStale) || errors.Is(err, importing.ErrInvalid)) {
 		return rejectedImport(lines), err
 	}
+	if err == nil && claimed && report.Created+report.Updated > 0 {
+		noteWidgetCommit(ctx)
+	}
 	return report, err
 }
 
 // Only the receipt contains internal record IDs. Use them to check the
 // original operation against the current caller's scope on each replay.
 type importReceipt struct {
-	Report importing.Report  `json:"report"`
-	IDs    []string          `json:"ids"`
-	Access []apiImportAccess `json:"access,omitempty"`
+	Report    importing.Report  `json:"report"`
+	IDs       []string          `json:"ids"`
+	Revisions []int64           `json:"revisions,omitempty"`
+	Access    []apiImportAccess `json:"access,omitempty"`
 }
 
 func (m *modelImporter) commitImport(
@@ -286,7 +290,10 @@ func (m *modelImporter) commitImport(
 	if err := m.cfg.lockImportRelationsFor(ctx, lines, allowed); err != nil {
 		return importing.Report{}, err
 	}
-	if err := m.verifyImportWrites(ctx, lines, receipt); err != nil {
+	if WidgetIdentity(ctx, m.drv.resourceKey) != "" {
+		receipt.Revisions = make([]int64, len(lines))
+	}
+	if err := m.verifyImportWrites(withoutWidget(ctx), lines, receipt); err != nil {
 		return importing.Report{}, err
 	}
 	data, err := json.Marshal(receipt)
@@ -345,7 +352,8 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 	if err := json.Unmarshal(data, &receipt); err != nil {
 		return importing.Report{}, err
 	}
-	if len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) ||
+	widget := WidgetIdentity(ctx, m.drv.resourceKey) != ""
+	if widget && len(receipt.Revisions) != len(lines) || len(lines) != len(receipt.IDs) || len(lines) != len(receipt.Report.Rows) ||
 		m.cfg.api && len(lines) != len(receipt.Access) {
 		return importing.Report{}, importing.ErrStale
 	}
@@ -358,7 +366,9 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 			return importing.Report{}, err
 		}
 	}
-	err = m.drv.visitRows(ctx, receipt.IDs, func(i int, row any) error {
+	// These IDs come from the committed receipt. A write may have moved
+	// them outside the widget, but resource access must still hold.
+	err = m.drv.visitRows(withoutWidget(ctx), receipt.IDs, func(i int, row any) error {
 		if len(lines[i].problems) != 0 {
 			return resource.ErrForbidden
 		}
@@ -368,6 +378,9 @@ func (m *modelImporter) replayImport(ctx context.Context, lines []*importLine, d
 		created := receipt.Report.Rows[i].Status == importCreated
 		if err := m.authorizeReplayRow(ctx, lines[i], row, schemaFP, created, receipt.Access, i); err != nil {
 			return err
+		}
+		if widget && reflect.Indirect(reflect.ValueOf(row)).FieldByIndex(m.drv.revision.index).Int() != receipt.Revisions[i] {
+			return importing.ErrStale
 		}
 		if created {
 			if err := m.drv.authorizeOp(ctx, resource.Create); err != nil {

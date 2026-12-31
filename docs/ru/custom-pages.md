@@ -135,6 +135,101 @@ defineProps<PageProps<Counts>>()
 `flint.SlotDashboardAfter`, `flint.SlotResourceFormAside` и др.) используйте
 `flint.ShareSlot` в поле `Module.Share`.
 
+## Страница заказов на Go
+
+Добавьте `Widgets` в `flint.PageOptions` и оставьте `Component` пустым.
+Штатный клиент React или Vue покажет страницу без сборки собственного
+интерфейса. Для одного списка достаточно
+`dashboard.ResourceList("recent", "Заказы").From("orders")`.
+Первый ключ обозначает виджет на странице, второй указывает на ресурс.
+
+Здесь приложение задаёт проверку доступа `canViewOrders`, источник графика и
+таблицу перевозчика. Передайте страницу в `flint.New` вместе с ресурсом.
+В [примере Starter](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/order_desk.go)
+ключ ресурса равен `demo-orders`.
+
+```go
+const (
+    status      crud.Key[string] = "status"
+    fulfillment crud.Key[string] = "fulfillment"
+)
+
+desk := flint.Page(flint.PageOptions{
+    ID: "orders.desk", Path: "/order-desk", Title: "Order desk",
+    Authorize: canViewOrders,
+    Widgets: []dashboard.Widget{
+        dashboard.ResourceList("confirmed", "Confirmed orders").
+            Span(6).RequiredFilters(status.Set("confirmed")).From("orders"),
+        dashboard.ResourceList("processing", "In progress").
+            Span(6).RequiredFilters(status.Set("processing")).
+            InitialFilters(fulfillment.Set("delivery")).From("orders"),
+        dashboard.Group("totals", "Overview").Columns(2).Items(
+            dashboard.Metric("total", "Orders").ForResource("orders").Count(),
+            dashboard.Chart("breakdown", "By status").Series(orderChart),
+        ),
+        flint.GridWidget("late", deliveriesGrid, loadDeliveries),
+    },
+})
+```
+
+По умолчанию страница откроется по адресу `/admin/order-desk`. Каждый видимый
+источник загружается независимо. Группа не делает запросов. Ключи должны быть
+уникальны на всей странице, включая вложенные группы и команды в заголовках.
+Для страницы с обычными загрузчиками Go модули CRUD, Dashboard и Workspace
+не нужны. Передайте в `GridWidget` описание `flint.Grid` и функцию
+`datagrid.Source[flint.GridRow]`. Она проверяет доступ, отбирает строки и
+возвращает нужную страницу. Загрузчик графика принимает `*web.Request` и
+возвращает `(dashboard.WidgetChart, error)`.
+
+**Состав очереди.** Сервер учитывает обязательные условия до подсчёта,
+разбиения на страницы, экспорта и выполнения команд, включая
+`AllAccessibleRows`. Закреплённое значение заменяет значение ресурса по
+умолчанию. Запрос с попыткой изменить его отклоняется. При первом открытии
+действуют `InitialFilters` и значения ресурса для остальных ключей. После
+сброса остаются обязательные условия. При возврате или выборе личного
+представления действуют сохранённые параметры. Один ключ нельзя объявить
+одновременно обязательным и начальным. Если собственный источник списка не
+может гарантировать состав очереди, регистрация завершится ошибкой.
+Создание и импорт используют правила ресурса. Фильтры не задают значения
+новых записей. Существующие записи должны принадлежать очереди.
+
+**Действия.** Список наследует разрешённые действия. Задайте их порядок через
+`RowActions(flint.RowActionRef("invoice"), flint.RowAction[Order](addToTrip))`.
+Второе действие доступно только в этом виджете. Для массовых команд укажите
+`BulkActions(flint.BulkActionRef("manifest", flint.SelectedRows))` или
+отключите их через `WithoutBulkActions()`. Убрать импорт можно вызовом
+`WithoutTools(dashboard.ImportTool)`. Команду без выборки, например
+`dashboard.ResourceCommand("print", "orders", "labels")`, разместите явно
+в `PageOptions.HeaderActions`, в `HeaderActions(...)` списка или в группе.
+Она сохраняет область действия ресурса.
+
+**Переходы.** Адрес страницы остаётся коротким. При возврате в той же вкладке
+восстанавливаются применённые параметры и позиции списков. Новая ссылка
+открывает страницу с начальными настройками. Workspace хранит личные виды
+и столбцы отдельно для каждого пользователя, страницы и виджета. После записи
+обновляется исходный список. Для замены вывода или обновления соседа
+используйте [SDK](sdk.md). Если у приложения свой клиент, перед подключением
+страницы обновите сборку. В манифесте нужен экран `Flint/Widgets`.
+
+Starter подключает модуль `orders.desk`, если включены независимая авторизация,
+управление доступом и демокаталог. Страница открывается по пути `/order-desk`
+внутри панели.
+При `FLINT_WORKSPACE=false` страница работает без личных представлений.
+Если у приложения уже есть страница по этому адресу, в
+`bootstrap.BuildWithModules` уберите модуль `orders.desk` перед регистрацией
+своей страницы. Ресурс заказов и его действия останутся доступны.
+
+При независимой авторизации переход из карточки по кнопке «Назад» может
+потребовать перезагрузки страницы для проверки сессии. Для такого возврата
+Flint использует Navigation API и разовую запись в `sessionStorage`.
+В неё входят параметры выборки, число загруженных страниц и позиции
+прокрутки. Строки, выделение и черновики туда не попадают. Если браузер
+блокирует хранилище или не позволяет определить запись истории, после
+проверки сессии списки открываются с начальными настройками.
+
+Сравните одни и те же очереди в [React](../order-desk-react.png)
+и [Vue](../order-desk-vue.png).
+
 ## Свой список для одного ресурса
 
 Сохраните регистрацию ресурса на Go и имя страницы Inertia `Flint/Resources/Index`.

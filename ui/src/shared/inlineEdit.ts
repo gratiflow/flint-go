@@ -54,7 +54,7 @@ export function canSaveInline(props: InlineProps, draft: InlineDraft | undefined
     sameInlineCell(props, draft) && props.row.revision === draft.revision
 }
 
-export async function saveInline(props: InlineProps, draft: InlineDraft, router?: Pick<Router, 'reload'>) {
+export async function saveInline(props: InlineProps, draft: InlineDraft, router?: Pick<Router, 'reload'>, widget?: import('./widgetPage.ts').WidgetSource) {
   const { row, field } = props
   const { language } = currentLocale.getState()
   const failed = translate(language, 'The operation could not be completed.')
@@ -63,7 +63,8 @@ export async function saveInline(props: InlineProps, draft: InlineDraft, router?
   async function refresh() {
     // The guard owns the pending destination. Keep the cell read-only if
     // the host vetoes that visit, with only a refresh left to retry.
-    const fresh = router && await readAfterWrite(options => router.reload(options))
+    const fresh = router && (widget ? await widget.reload().then(() => true, () => false)
+      : await readAfterWrite(options => router.reload(options)))
     return fresh ? '' : { saved: true, message: translate(language, 'Saved. Reload the list to see the changes.') }
   }
   if (draft.stopped || !inlineEnabled(props) || props.blocked || !sameInlineCell(props, draft)) return failed
@@ -82,6 +83,7 @@ export async function saveInline(props: InlineProps, draft: InlineDraft, router?
     if (response.status >= 500) return unknown
     if (!response.ok) return stopped(rejectionNotice(response.status, response.headers)?.message ?? failed)
     if (typeof data.location !== 'string' || !data.location.trim()) return unknown
+    if (data.committed === true) widget?.committed('builtin:inline')
     notifyServer(data.notification)
     if (source !== renderedPageHref()) return unknown
     return refresh()

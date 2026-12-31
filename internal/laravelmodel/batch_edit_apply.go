@@ -35,7 +35,7 @@ func (s *store[T]) ApplyBatchEdit(
 	if _, err := s.validateBatchEditInputFor(records, schemaFP); err != nil {
 		return resource.BatchEditApplyResult{}, err
 	}
-	verified, err := batchconfirm.Verify(ctx, s.descriptor.Key, confirmation)
+	verified, err := batchconfirm.Verify(ctx, widgetProofKey(ctx, s.descriptor.Key), confirmation)
 	if err != nil {
 		return resource.BatchEditApplyResult{}, resource.ErrInvalidConfirmation
 	}

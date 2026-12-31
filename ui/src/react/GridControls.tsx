@@ -3,11 +3,14 @@ import type { GridColumn } from '../datagrid/contract.ts'
 import { GridLayoutEditor } from '../datagrid/react/GridLayoutEditor.tsx'
 import { gridViewPicker, type GridViews, type GridViewSnapshot } from '../shared/gridControls.ts'
 import { Icon } from './Icon.tsx'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 
 export function GridControls({ grid, state, columns, busy }: {
   grid: GridViews, state: GridViewSnapshot, columns: GridColumn[], busy: boolean
 }) {
+  const widget = useWidget()
+  const disabled = widget?.node.disabledTools ?? []
   const { t } = useLocale()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -16,18 +19,18 @@ export function GridControls({ grid, state, columns, busy }: {
   const { active, options, value, title } = gridViewPicker(state, t)
   const blank = !name.trim()
   return <>
-    {state.views.length > 0 && <span className="flint-grid-picker">
+    {!disabled.includes('views') && state.views.length > 0 && <span className="flint-grid-picker">
       <select className="flint-grid-views" aria-label={t('Saved views')} title={title}
         value={value} disabled={busy || state.busy} onChange={event => grid.select(event.target.value)}>
         {options.map(option => <option key={option.id} value={option.id} disabled={option.disabled}>{option.label}</option>)}
       </select>
       <Icon name="down" />
     </span>}
-    <button type="button" className="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
+    {(!disabled.includes('columns') || !disabled.includes('views') && state.canSave) && <button type="button" className="flint-button flint-button-secondary flint-list-tool" data-list-extra={widget ? '' : undefined} aria-haspopup="dialog"
       aria-label={t('Customize view')} title={t('Customize view')}
       disabled={busy} onClick={() => { setName(active?.name ?? ''); setDeleting(''); dialog.current?.showModal() }}>
       <Icon name="grid" /><span>{t('Customize view')}</span>
-    </button>
+    </button>}
     {state.error && <span role="alert" className="flint-grid-error">{t(state.error)}</span>}
     <dialog ref={dialog} className="flint-grid-dialog" aria-labelledby={id}>
       <header>
@@ -36,8 +39,8 @@ export function GridControls({ grid, state, columns, busy }: {
           onClick={() => dialog.current?.close()}><Icon name="close" /></button>
       </header>
       <div className="flint-grid-settings">
-        <GridLayoutEditor columns={columns} layout={state.layout} onLayoutChange={grid.update} translate={t} />
-        {state.canSave && <section className="flint-grid-saved">
+        {!disabled.includes('columns') && <GridLayoutEditor columns={columns} layout={state.layout} onLayoutChange={grid.update} translate={t} />}
+        {!disabled.includes('views') && state.canSave && <section className="flint-grid-saved">
           <h3>{active?.name ?? t('Saved views')}</h3>
           <p>{t('Save columns, filters, search and sort together.')}</p>
           <label className="flint-field">{t('View name')}
@@ -66,7 +69,7 @@ export function GridControls({ grid, state, columns, busy }: {
       </div>
       {state.error && <p role="alert" className="flint-grid-error">{t(state.error)}</p>}
       <footer>
-        <button type="button" className="flint-button flint-button-secondary" onClick={grid.reset}>{t('Reset layout')}</button>
+        {!disabled.includes('columns') && <button type="button" className="flint-button flint-button-secondary" onClick={grid.reset}>{t('Reset layout')}</button>}
         <button type="button" className="flint-button" onClick={() => dialog.current?.close()}>{t('Done')}</button>
       </footer>
     </dialog>

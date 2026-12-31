@@ -41,6 +41,8 @@ var (
 type operationAccessKey struct{}
 
 type panelOperations struct {
+	widgetPages          map[string]*widgetScreen
+	widgetGrids          map[string]*pageWidget
 	workspaceGrids       map[string]string
 	mcp                  *mcpService
 	developer            *developerService

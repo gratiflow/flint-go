@@ -17,6 +17,7 @@ import { currencyInputHint, display } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
 import { focusFirstInvalid } from '../shared/writeState.ts'
 import { useDraftGuard } from './hooks.ts'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 import { Alert, Badge, Button, Modal } from './primitives.tsx'
 import { BatchConflictTable } from './BatchConflictTable.tsx'
@@ -44,6 +45,7 @@ function parseCellInput(col: BatchEditColumn, raw: string): FieldValue {
 }
 
 export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLabel, onClose }: BatchEditorProps) {
+  const widget = useWidget()
   const { language, t } = useLocale()
   const containerRef = useRef<HTMLElement>(null)
   const refreshRef = useRef(onRefresh)
@@ -55,7 +57,7 @@ export function BatchEditor({ edit, rows, selectedIds, request, onRefresh, rowLa
     () => createBatchEditor(edit, {
       collectionUrl: edit?.applyUrl,
       request,
-      onRefresh: reason => refreshRef.current?.(reason),
+      onCommitted: widget?.committed, onRefresh: reason => refreshRef.current?.(reason),
     }),
     // Recreate controller only when switching resources/endpoints.
     [target],

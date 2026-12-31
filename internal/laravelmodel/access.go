@@ -129,6 +129,10 @@ func (s *store[T]) checkOperationGrant(ctx context.Context, decision accesscheck
 }
 
 func (s *store[T]) visible(ctx context.Context, query *model.Builder[T]) (*model.Builder[T], error) {
+	query, err := s.widgetVisible(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	decision := accesscheck.From(ctx)
 	if decision == nil {
 		return query, nil
@@ -158,6 +162,11 @@ func (s *store[T]) findWritten(ctx context.Context, id string, operation resourc
 	if err != nil {
 		var empty T
 		return empty, err
+	}
+	// A successful write may move the row outside this list. Re-read it
+	// under the resource policy, without imposing its former widget state.
+	if s.widgetScope(ctx) != nil {
+		ctx = (*WidgetScope)(nil).Context(ctx)
 	}
 	requireVisible := accesscheck.From(ctx) == nil
 	row, err := s.findOn(ctx, s.trashScope(query, false), id, false, requireVisible)

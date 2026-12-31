@@ -419,6 +419,7 @@ export interface ListRecord extends RecordData {
   fieldLinks?: Record<string, string>
   fileInfo?: Record<string, { mime?: string, preview?: 'image' | 'video', size?: number }>
   editUrl?: string
+  canBulkUpdate?: boolean
   deleteUrl?: string
   deleteMethod?: 'DELETE' | 'POST' | 'PUT' | 'PATCH'
   restoreUrl?: string
@@ -460,6 +461,7 @@ export interface RecordAction {
   confirmLabels?: Localized
   sideEffectOnly?: boolean
   bulk?: boolean
+  bulkOnly?: boolean
   bulkUrl?: string
   form?: {
     fields: Field[]
@@ -550,6 +552,15 @@ export interface CollectionAction {
 }
 
 export interface ListProps extends ShellProps {
+  requiredFilters?: Record<string, string>
+  requiredFilterLabels?: Record<string, {
+    label: string
+    labels?: Localized
+    choice?: { label: string, labels?: Localized }
+  }>
+  widgetWorkspaceKey?: string
+  widgetScope?: string
+  widgetQuery?: string
   openRecord?: ListRecord
   batchEdit?: BatchEditDescriptor
   inlineChoices?: Record<string, FieldChoice[]>

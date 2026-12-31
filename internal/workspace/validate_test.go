@@ -41,3 +41,25 @@ func TestNormalizeWorkspaceSections(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectGridKeepsLockedFiltersOutOfPersonalViews(t *testing.T) {
+	ctx := workspace.Enable(t.Context(), nil, nil, func(grid string) func(string) bool {
+		if grid != "widget:desk:queue" {
+			return nil
+		}
+		return func(key string) bool { return key == "status" }
+	})
+	const saved = `{"views":[{"id":"user:a","name":"Morning","filters":{"status":"draft","search":"Jane"}}]}`
+	const want = `{"views":[{"id":"user:a","name":"Morning","filters":{"search":"Jane"}}]}`
+	original := workspace.Entry{Revision: "3", Value: json.RawMessage(saved)}
+	view, err := workspace.ProjectGrid(ctx, "grid:widget:desk:queue", original)
+	if err != nil || view.Revision != "3" || string(view.Value) != want {
+		t.Fatalf("widget view: %s (%s), %v", view.Value, view.Revision, err)
+	}
+	for _, key := range []string{"grid:orders", "grid:widget:desk:other"} {
+		other, err := workspace.ProjectGrid(ctx, key, original)
+		if err != nil || string(other.Value) != string(original.Value) {
+			t.Fatalf("unrelated view %s: %s, %v", key, other.Value, err)
+		}
+	}
+}

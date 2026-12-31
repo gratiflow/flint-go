@@ -1,3 +1,4 @@
+import { useWidget } from './widgetContext.ts'
 import { Link, router } from '@inertiajs/react'
 import { Fragment, useLayoutEffect, useState } from 'react'
 
@@ -18,21 +19,23 @@ import { RowActions } from './RowActions.tsx'
 import { Shell } from './Shell.tsx'
 
 export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: StandaloneGrid }) {
+  const widget = useWidget()
   const { language, t } = useLocale()
   const [mode, setMode] = useState<GridNarrowMode>('summary')
   const [state, setState] = useState<GridState>({ busy: false })
-  const [actions] = useState(() => gridActions(router, setState))
+  const [actions] = useState(() => gridActions(router, setState, widget))
   useLayoutEffect(() => actions.dispose, [actions])
   const [filtersOpen, setFiltersOpen] = useState(false)
   const controls = gridControls(grid, t)
   useLayoutEffect(() => restoreToolbarFocus(grid), [grid])
   const navigate = (url: string, control?: ToolbarControl, index?: number) => {
+    if (widget) return widget.navigate(url)
     if (!state.busy) visitGrid(router, url, control, index)
   }
   const reset = () => navigate(controls.filterURL(), 'filters')
   const table = gridProps(grid, language, t)
 
-  return <Shell {...pageShell(shell)} title={table.label}>
+  const content = <>
     <PageHeader tooltip={grid.tooltip && t(grid.tooltip)} title={table.label} hint={grid.description && t(grid.description)}>
       {gridLinks(grid, t)?.map(link => <Link key={link.key} data-flint-tooltip={link.tooltip && t(link.tooltip)} href={link.url} className={link.style}>
         {link.icon && <Icon name={link.icon} />}{link.label}
@@ -77,5 +80,6 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
             })}
           </div> : undefined} />
     </section>
-  </Shell>
+  </>
+  return widget ? content : <Shell {...pageShell(shell)} title={table.label}>{content}</Shell>
 }

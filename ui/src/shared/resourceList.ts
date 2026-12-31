@@ -6,11 +6,12 @@ import type { BulkUpdateAction, Field, ListProps, ListRecord } from './contracts
 import { columnMinimum, confirmBatch } from './gridControls.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager, type GridViewsState } from './gridViews.ts'
 import {
-  appliedSearchFilters, createListActions, formQuerySuffix, listFilterURL, listResult, listSearchFilters,
+  appliedSearchFilters, canBulkUpdate, createListActions, formQuerySuffix, listFilterURL, listResult, listSearchFilters,
   listSelectionScope, pageURL, rowActionGroups, rowClickHandler, selectableRows, watchListNavigation,
   withoutListFilter, type ResourceListFilters,
 } from './list.ts'
-import { exportChecks, exportScope, keepListExport, resumeListExport } from './listExport.ts'
+import type { WidgetSource } from './widgetPage.ts'
+import { createListExport, exportChecks, exportScope, keepListExport, resumeListExport } from './listExport.ts'
 import { localized, translate, type Language } from './locale.ts'
 import { afterListReset, visitResourceForm } from './presentation.ts'
 import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from './recordActions.ts'
@@ -95,6 +96,21 @@ export interface ResourceListController {
 
 type ListRouter = Pick<Router, 'on' | 'get' | 'reload' | 'visit'>
 
+function requiredFilterLabels({ requiredFilters, requiredFilterLabels: labels, resource, inlineChoices }: ListProps, language: Language) {
+  return Object.entries(requiredFilters ?? {}).map(([key, input]) => {
+    const raw = String(input)
+    const field = resource.fields.find(item => item.key === key)
+    const filter = labels && Object.hasOwn(labels, key) ? labels[key] : undefined
+    const source = filter ?? field
+    const label = source && localized(language, translate(language, source.label), source.labels)
+    const badge = field?.badges && Object.hasOwn(field.badges, raw) ? field.badges[raw] : undefined
+    const choices = inlineChoices && Object.hasOwn(inlineChoices, key) ? inlineChoices[key] : undefined
+    const match = filter?.choice ?? badge ?? choices?.find(item => item.value === raw)
+    const value = match && localized(language, translate(language, match.label), match.labels)
+    return { key, label: label || key, value: value || (raw === '' ? translate(language, 'Empty string') : raw) }
+  })
+}
+
 // Legacy updates carry their identifier in the server endpoint. Positions
 // change when a policy removes a preceding action from the response.
 export function updateCommandKey(action: BulkUpdateAction) {
@@ -104,19 +120,23 @@ export function updateCommandKey(action: BulkUpdateAction) {
 
 // One store per mounted resource and workspace. Blocks observe the same
 // snapshot and never register their own Inertia listeners.
-export function createResourceList(initial: ListProps, router: ListRouter, locale: Language, view: (row: ListRecord) => void) {
+export function createResourceList(initial: ListProps, router: ListRouter, locale: Language, view: (row: ListRecord) => void, widget?: WidgetSource) {
   let props = initial
   let language = locale
   const actions = createListActions(router, {
-    currentPage: () => props,
+    widget, currentPage: () => props,
     selection: () => ids,
     canConfirm: (): boolean => active && !current.blocked && !editingCells && !current.exportState.ids && !current.collectionState.draft,
   })
-  const grid = createGridViews(props, url => router.get(url))
+  const query: ListRouter['get'] = (url, data, options) => {
+    if (widget) widget.navigate(String(url))
+    else router.get(url, data, options)
+  }
+  const grid = createGridViews(props, url => query(url))
   const collection = createCollectionActionButton()
   let collectionKey: string | undefined
   let exportKey = exportScope(props)
-  const exporter = resumeListExport(router, exportKey)
+  const exporter = widget ? createListExport() : resumeListExport(router, exportKey)
   const listeners = new Set<() => void>()
   let active = false
   let navigating = false
@@ -132,6 +152,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
 
   function publish() {
     current = snapshot()
+    widget?.setEditing(!!(editingCells || batchSelection || importTrigger || current.state.actionForm || current.collectionState.draft))
     for (const listener of listeners) listener()
   }
 
@@ -146,6 +167,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       action: props.collectionActions?.find(item => item.key === collectionKey && item.url) ?? null,
       selectedRecords: selectedRows(),
       disabled: state.busy || state.needsRefresh || navigating || !!batchSelection || !!exp.ids || exp.busy || !!editingCells || grid.getSnapshot().busy,
+      onCommitted: widget?.committed,
       async onRefresh() {
         await actions.refreshAfterCollection(props)
         select([])
@@ -177,20 +199,20 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     return active && !navigating && !grid.getSnapshot().busy && !actions.getState().busy
   }
   function navigate(url: string) {
-    if (ready()) router.get(url, {}, { preserveScroll: true })
+    if (ready()) query(url, {}, { preserveScroll: true })
   }
   function sort(sort: GridSort) {
     if (!ready() || !current.columns.some(field => field.key === sort.key && field.sortable)) return
-    router.get(pageURL({ ...props, sort }, gridQueryHint(grid.getSnapshot())), {}, { preserveState: true, preserveScroll: true })
+    query(pageURL({ ...props, sort }, gridQueryHint(grid.getSnapshot())), {}, { preserveState: true, preserveScroll: true })
   }
   function filter(values: ResourceListFilters | FormData) {
-    if (active && !actions.getState().busy) router.get(listFilterURL(props, values, gridQueryHint(grid.getSnapshot())))
+    if (active && !actions.getState().busy) query(listFilterURL(props, values, gridQueryHint(grid.getSnapshot())))
   }
   function reset(key?: string, index?: number) {
     if (!ready()) return
     const hint = gridQueryHint(grid.getSnapshot())
     const url = key === undefined ? pageURL({ ...props, filters: appliedSearchFilters(props) }, hint) : withoutListFilter(props, key, hint)
-    router.get(url, {}, { onBeforeUpdate: afterListReset(props.resource, 'filters', index) })
+    query(url, {}, { onBeforeUpdate: afterListReset(props.resource, 'filters', index) })
   }
 
   function snapshot() {
@@ -223,6 +245,12 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       const source = record(row)
       if (source && field && Object.hasOwn(source.values, key)) return { row: source, field }
     }
+    const imports = page.importPreviewUrl && page.importFormats?.length
+    const scopeHint = widget && (resource.canCreate || imports)
+      ? translate(language, imports
+        ? 'New records follow resource rules without list filters. Import updates existing records only within this queue.'
+        : 'New records follow resource rules without list filters.')
+      : undefined
     const selected = selectedRows()
     const checks = exportChecks(page, exportState.ids, eligible, selected)
     const catalog = actionCatalog(page)
@@ -230,9 +258,11 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     const suffix = formQuerySuffix(page)
     const handleRowClick = rowClickHandler(resource.presentation?.rowClick, rows, canOpenDetail ? view : undefined,
       url => router.get(url + suffix))
-    const pager = resourceListPager(page, layoutState)
+    const append = !!widget && page.gridAutoLoad !== undefined
+    const navigation = resourceListPager(page, layoutState)
+    const pager = append ? undefined : navigation
     const transition = (url?: string) => url ? () => { if (page === props) navigate(url) } : undefined
-    const canCustomize = (): boolean => active && page === props && !current.exportBusy && !current.exportState.ids
+    const canCustomize = (): boolean => !widget?.node.disabledTools?.includes('views') && active && page === props && !current.exportBusy && !current.exportState.ids
     const personal = () => canCustomize() && grid.getSnapshot().canSave
     const t = (message: string, count?: number) => translate(language, message, { count: count ?? 0 })
     const picked = ids
@@ -291,7 +321,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     const selectedForTrash = selected.filter(row => row.deleteUrl)
     const selectedForRestore = selected.filter(row => row.restoreUrl)
     const selectedForForceDelete = selected.filter(row => row.forceDeleteUrl)
-    const selectedForUpdate = selected.filter(row => row.editUrl && row.revision)
+    const selectedForUpdate = selected.filter(canBulkUpdate)
     const bulkActions = selected.length ? recordActionControls(catalog, selected, language).map(actionCommand) : []
     if (page.bulkTrashUrl && selectedForTrash.length) bulkActions.push(command('builtin:trash', t('Move selected to trash ({count})', selectedForTrash.length),
       trigger => actions.confirmTrashSelected(page, selected, trigger)))
@@ -316,12 +346,13 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       pager: {
         page: page.page, pageSize, total: total < 0 ? undefined : total,
         first: transition(pager?.first), previous: transition(pager?.previous), next: transition(pager?.next),
-        loadMore: loadMore && !loading ? () => { if (page === props && ready() && !loading) loadMore?.() } : undefined,
-        loading, sizes: pager?.sizes?.map(item => item.size) ?? [],
+        loadMore: append && navigation?.next && !navigating ? widget.append
+          : loadMore && !loading ? () => { if (page === props && ready() && !loading) loadMore?.() } : undefined,
+        loading: append ? navigating : loading, sizes: pager?.sizes?.map(item => item.size) ?? [],
         resize(size) { transition(pager?.sizes?.find(item => item.size === size)?.url)?.() },
       },
       views: {
-        items: layoutState.views, active: layoutState.active, canSave: layoutState.canSave, busy: layoutState.busy, error: layoutState.error || undefined,
+        items: layoutState.views, active: layoutState.active, canSave: !widget?.node.disabledTools?.includes('views') && layoutState.canSave, busy: layoutState.busy, error: layoutState.error || undefined,
         select(id) { if (canCustomize()) grid.select(id) },
         reset() { if (canCustomize()) grid.select('') },
         save(name) { if (personal()) grid.save(name) },
@@ -342,13 +373,14 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
         // A new search may supersede an unfinished filter visit.
         if (!active || actions.getState().busy || !searchField) return
         const filters = listSearchFilters(props.filters ?? {}, searchField.key, term)
-        router.get(pageURL({ ...props, filters }, gridQueryHint(grid.getSnapshot())), {}, {
+        query(pageURL({ ...props, filters }, gridQueryHint(grid.getSnapshot())), {}, {
           onBeforeUpdate: term.trim() ? undefined : afterListReset(props.resource, 'search'),
         })
       },
       applyFilters: filter, clearFilters: () => reset(),
       sortBy(key) { sort(nextSort(key, props.sort)) },
       async refresh() {
+        if (widget && editingCells) return widget.refresh()
         if (!ready()) return
         const phase = collection.getState().phase
         if (phase === 'refreshFailed') await collection.refresh(collectionProps())
@@ -367,6 +399,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     }
     return {
       list, result, state, layoutState, pager, columns, gridColumns, catalog, selected, checks, blocked,
+      requiredFilters: requiredFilterLabels(page, language), scopeHint, pendingRefresh: widget?.getSnapshot().pendingRefresh,
       navigating, editingCells, batchSelection, importTrigger, exporter, exportState, exportBusy, exportKey,
       canOpenDetail, handleRowClick, collectionState, collectionKey, collectionControls,
       locked, actionCommand, collectionDialog: collectionDialog(collectionState, collectionInput, language),
@@ -388,7 +421,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     if (key !== exportKey) {
       exportKey = key
       exporter.reset()
-      if (active) keepListExport(router, key, exporter)
+      if (active && !widget) keepListExport(router, key, exporter)
     }
     actions.syncAction(next)
     collection.sync(collectionProps())
@@ -397,7 +430,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
   }
 
   return {
-    actions, grid, collection, sync, filter, sort, navigate, removeFilter: reset, setBatchSelection,
+    widget, actions, grid, collection, sync, filter, sort, navigate, removeFilter: reset, setBatchSelection,
     getSnapshot: () => current,
     subscribe(listener: () => void) {
       listeners.add(listener)
@@ -407,7 +440,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       active = true
       const stop = [
         grid.subscribe(publish), actions.subscribe(publish), exporter.subscribe(publish), collection.subscribe(publish),
-        watchListNavigation(router, pending => {
+        widget ? widget.subscribe(() => { navigating = !!widget.getSnapshot().loading; publish() }) : watchListNavigation(router, pending => {
           navigating = pending
           if (pending) {
             batchSelection = undefined
@@ -417,7 +450,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
           publish()
         }),
       ]
-      keepListExport(router, exportKey, exporter)
+      if (!widget) keepListExport(router, exportKey, exporter)
       grid.sync(props)
       return () => {
         active = false

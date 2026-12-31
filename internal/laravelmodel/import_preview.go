@@ -138,7 +138,7 @@ func (m *modelImporter) previewImportFor(
 			return importing.Preview{}, err
 		}
 		req.Mapping = result.Mapping
-		result.Confirmation, err = importing.Sign(ctx, m.drv.resourceKey, req, importDigest(lines))
+		result.Confirmation, err = importing.Sign(ctx, widgetProofKey(ctx, m.drv.resourceKey), req, importDigest(lines))
 		if err != nil {
 			return importing.Preview{}, err
 		}

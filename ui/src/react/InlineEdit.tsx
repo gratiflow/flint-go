@@ -1,3 +1,4 @@
+import { useWidget } from './widgetContext.ts'
 import { router } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { canSaveInline, inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
@@ -6,6 +7,7 @@ import { useDraftGuard } from './hooks.ts'
 import { useLocale } from './locale.ts'
 
 export function InlineEdit(props: InlineProps & { children: ReactNode, trackEditor: () => () => void }) {
+  const widget = useWidget()
   const { t } = useLocale()
   const trigger = useRef<HTMLButtonElement>(null)
   const [draft, setDraft] = useState<InlineDraft>()
@@ -37,7 +39,7 @@ export function InlineEdit(props: InlineProps & { children: ReactNode, trackEdit
   async function save(forLeave = false) {
     if (busy || props.blocked || !draft || draft.stopped || !form.current?.reportValidity()) return false
     setBusy(true)
-    const result = await saveInline(props, draft, forLeave ? undefined : router)
+    const result = await saveInline(props, draft, forLeave ? undefined : router, widget)
     setBusy(false)
     if (typeof result !== 'string') {
       setDraft(current => current === draft ? { ...draft, saved: result.saved, stopped: !result.saved } : current)

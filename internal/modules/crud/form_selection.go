@@ -30,5 +30,11 @@ func (h resourceHandler) formSelection(r *web.Request) resource.Query {
 }
 
 func (h resourceHandler) listLocation(r *web.Request) string {
+	if h.widget != nil {
+		if panelweb.IsInertiaForm(r) {
+			return h.widgetBack(r)
+		}
+		return h.indexURL(r)
+	}
 	return panelweb.ListLocation(h.indexURL(r), h.formSelection(r))
 }

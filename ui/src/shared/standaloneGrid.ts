@@ -196,11 +196,13 @@ export interface GridState {
 }
 
 // Keep the action locked until the server supplies fresh rows and permissions.
-export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (state: GridState) => void) {
+export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (state: GridState) => void, widget?: import('./widgetPage.ts').WidgetSource) {
   let pending: AbortController | undefined
 
+  let waitForGrid: (() => void) | undefined
+
   async function run(action: Action, trigger: EventTarget | null) {
-    if (pending || !action.method) return
+    if (pending || waitForGrid || !action.method) return
     pending = new AbortController()
     const { signal } = pending
     const t = (key: string) => translate(currentLocale.getState().language, key)
@@ -225,20 +227,31 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
         return
       }
       saved = true
-      const fresh = await refreshRows(router, signal)
+      const fresh = widget ? await widget.reload().then(() => true, () => false) : await refreshRows(router, signal)
       if (!fresh) error = t('Saved. Reload the list to see the changes.')
       else if (action.success && !signal.aborted) notify({ type: 'success', message: t(action.success) })
     } catch {
       error ??= t('The result could not be confirmed. Check the record before retrying.')
     } finally {
       pending = undefined
+      if (!signal.aborted && error && widget) {
+        // Either retry button or an SDK refresh can supply authoritative rows.
+        // Loading and failed reads retain the previous grid and its write lock.
+        const refreshed = widget.afterCurrentRead()
+        waitForGrid = widget.subscribe(() => {
+          if (!refreshed() || !widget.getSnapshot().grid) return
+          waitForGrid?.()
+          waitForGrid = undefined
+          update({ busy: false })
+        })
+      }
       if (!signal.aborted) update({ busy: false, error, saved })
     }
   }
 
   return {
     run,
-    refresh: () => router.visit(window.location.href, { replace: true }),
-    dispose: () => pending?.abort(),
+    refresh: () => widget ? widget.retry() : router.visit(window.location.href, { replace: true }),
+    dispose: () => { pending?.abort(); waitForGrid?.() },
   }
 }

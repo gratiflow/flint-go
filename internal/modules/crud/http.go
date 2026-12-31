@@ -33,6 +33,8 @@ const (
 )
 
 type resourceHandler struct {
+	noEdit        bool
+	widget        *laravelmodel.WidgetScope
 	targets       laravelmodel.PanelTargets
 	operations    laravelmodel.PanelOperations
 	mutation      resource.Operation
@@ -128,6 +130,20 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 		return h.invalidListQuery(r)
 	}
 
+	if h.widget != nil {
+		desc, err := h.descriptorFor(r, "", resource.List)
+		if err != nil {
+			return h.resourceError(r, err)
+		}
+		query.Filters, err = h.widget.Query(query.Filters, r.URL.RawQuery == "", desc.Filters)
+		if err != nil {
+			return h.invalidListQuery(r)
+		}
+	}
+	return h.renderList(r, query)
+}
+
+func (h resourceHandler) renderList(r *web.Request, query resource.Query) *web.Response {
 	collection := h.indexURL(r)
 	paging := h.resource.Pagination()
 	query.PageURL = panelweb.ListPageURL(collection, query, sizeParameter(query.PageSize, paging.DefaultSize))
@@ -160,6 +176,10 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	rows, caps := h.indexRows(r, page.Records, definition, lazyDetailEnabled(definition, query.Filters), needUpdateFlag)
 	h.putRelationLinks(r, rows, query.Filters)
 
+	var labels map[string]requiredFilterLabel
+	if h.widget != nil {
+		definition, labels = h.widgetDescriptor(definition)
+	}
 	document := h.page(r, definition, page.CanCreate)
 	props := panelweb.ResourceListProps(
 		document,
@@ -208,6 +228,10 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	pager := listPager(collection, query, page.Navigation, paging)
 	props["gridPager"] = pager
 	putIndexBulkProps(r, props, h.collectionURL(r), definition, paging.Style != datagrid.LoadMore, bulkUpdates, caps)
+	if h.widget != nil && h.focused == nil {
+		props["widgetScope"] = panelweb.WidgetVisitScope(r)
+		return h.widgetResponse(props, query, pager, page.Navigation, paging, labels)
+	}
 	if paging.Style == datagrid.LoadMore {
 		delete(props, "rows")
 		if paging.AutoLoad {
@@ -221,6 +245,23 @@ func (h resourceHandler) index(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render(indexPage, props)
+}
+
+func (h resourceHandler) widgetResponse(
+	props inertia.Props, query resource.Query, pager panelweb.ListPager, nav datagrid.Navigation, paging datagrid.Pagination,
+	labels map[string]requiredFilterLabel,
+) *web.Response {
+	props["requiredFilters"] = h.widget.Required()
+	if len(labels) != 0 {
+		props["requiredFilterLabels"] = labels
+	}
+	if paging.Style == datagrid.LoadMore {
+		pager.Next = nav.NextURL
+		keepEmptyFilters(&pager, query.Filters)
+		props["gridPager"] = pager
+		props["gridAutoLoad"] = paging.AutoLoad
+	}
+	return web.JSON(props)
 }
 
 func putIndexDuplicateLinks(
@@ -360,9 +401,12 @@ func (h resourceHandler) indexRows(
 		h.putActionLinks(r, &row, record)
 		h.putHistoryLinks(r, &row, record)
 		if record.CanUpdate && panelweb.ResourceDocumentAvailable(r, h.targets.EditForm) {
-			row.EditURL = panelweb.ResourceURL(r, h.targets.EditForm, record.ID)
-			h.inlineAction(r, &row, record)
+			if !h.noEdit {
+				row.EditURL = panelweb.ResourceURL(r, h.targets.EditForm, record.ID)
+				h.inlineAction(r, &row, record)
+			}
 			if withBulkUpdate && record.Revision != "" {
+				row.CanBulkUpdate = h.noEdit
 				row.Revision = record.Revision
 				caps.hasUpdate = true
 			}
@@ -471,7 +515,7 @@ func sizeParameter(size, defaultSize int) int {
 
 func (h resourceHandler) invalidListQuery(r *web.Request) *web.Response {
 	const code = "invalid_filters"
-	if r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
+	if h.widget != nil || r.Header.Get("X-Inertia") == "" && r.ExpectsJSON() {
 		return panelweb.CodedResponseError(r, http.StatusBadRequest, code, "Check the filters and page number.")
 	}
 
@@ -518,6 +562,9 @@ func listQuery(r *web.Request) (resource.Query, error) {
 
 func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	selection := h.formSelection(r)
+	if h.widget != nil {
+		selection = resource.Query{}
+	}
 	var record resource.Record
 	var err error
 	if id := r.URL.Query().Get("copyFrom"); id != "" {
@@ -550,7 +597,9 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
 		props["hasRelations"] = true
 	}
-	if selection := panelweb.ListSelection(selection); selection != "" {
+	if h.widget != nil {
+		props["backUrl"] = h.widgetBack(r)
+	} else if selection := panelweb.ListSelection(selection); selection != "" {
 		props["backUrl"] = h.indexURL(r) + "?" + selection
 	}
 	panelweb.DeliverFormFeedback(r, props)
@@ -614,7 +663,9 @@ func (h resourceHandler) editForm(r *web.Request) *web.Response {
 	if h.targets.UpdateMethod != http.MethodPatch {
 		props["submitMethod"] = h.targets.UpdateMethod
 	}
-	if back := h.listLocation(r); back != h.indexURL(r) {
+	if h.widget != nil {
+		props["backUrl"] = h.widgetBack(r)
+	} else if back := h.listLocation(r); back != h.indexURL(r) {
 		props["backUrl"] = back
 	}
 	if record.CanDelete {
@@ -706,10 +757,10 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 
 	location := h.writeLocation(r, record)
 	if managers, ok := h.managers(); ok && managers.HasManagers() &&
-		record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
+		!h.noEdit && record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
 		location = panelweb.ListLocation(panelweb.ResourceURL(r, h.targets.EditForm, record.ID), h.formSelection(r))
 	}
-	return mutationSuccess(r, location, "Record created.", record)
+	return h.mutationSuccess(r, location, "Record created.", record)
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {
@@ -729,12 +780,15 @@ func (h resourceHandler) update(r *web.Request) *web.Response {
 	}
 
 	if outcome.Changed {
-		return mutationSuccess(r, h.writeLocation(r, outcome.Record), "Record updated.")
+		return h.mutationSuccess(r, h.writeLocation(r, outcome.Record), "Record updated.")
 	}
-	return mutationSuccess(r, h.listLocation(r), "")
+	return mutationResult(r, h.listLocation(r), false, "")
 }
 
 func (h resourceHandler) writeLocation(r *web.Request, record resource.Record) string {
+	if h.widget != nil {
+		return h.listLocation(r)
+	}
 	if record.Values == nil {
 		return panelweb.BasePath(r.Context())
 	}
@@ -767,9 +821,9 @@ func (h resourceHandler) delete(r *web.Request) *web.Response {
 	}
 
 	if h.resource.Definition().SoftDelete {
-		return mutationSuccess(r, h.listLocation(r), "Record moved to trash.")
+		return h.mutationSuccess(r, h.listLocation(r), "Record moved to trash.")
 	}
-	return mutationSuccess(r, h.listLocation(r), "Record deleted.")
+	return h.mutationSuccess(r, h.listLocation(r), "Record deleted.")
 }
 
 func (h resourceHandler) restore(r *web.Request) *web.Response {
@@ -783,7 +837,7 @@ func (h resourceHandler) restore(r *web.Request) *web.Response {
 	if err := h.resource.Restore(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
-	return mutationSuccess(r, h.indexURL(r), "Record restored.")
+	return h.mutationSuccess(r, h.indexURL(r), "Record restored.")
 }
 
 func (h resourceHandler) restoreMany(r *web.Request) *web.Response {
@@ -822,7 +876,7 @@ func (h resourceHandler) forceDelete(r *web.Request) *web.Response {
 	if err := fd.ForceDelete(r, r.PathValue("id"), h.mutationPrecondition(mutation)); err != nil {
 		return h.resourceError(r, err)
 	}
-	return mutationSuccess(r, h.indexURL(r), "Record deleted permanently.")
+	return h.mutationSuccess(r, h.indexURL(r), "Record deleted permanently.")
 }
 
 func (h resourceHandler) forceDeleteMany(r *web.Request) *web.Response {
@@ -858,10 +912,14 @@ func (h resourceHandler) transitionTrashMany(
 			return h.resourceError(r, err)
 		}
 	}
-	return web.JSON(map[string]any{
+	result := map[string]any{
 		locationKey:    h.indexURL(r),
 		"notification": panelweb.Notice(r, "success", successMessage, "{count}", strconv.Itoa(len(command.Records))),
-	})
+	}
+	if h.widget != nil {
+		result["committed"] = true
+	}
+	return web.JSON(result)
 }
 
 func (h resourceHandler) updateMany(r *web.Request) *web.Response {
@@ -878,7 +936,8 @@ func (h resourceHandler) updateMany(r *web.Request) *web.Response {
 	if invalid != nil {
 		return invalid
 	}
-	if err := actions.UpdateMany(r, r.PathValue("action"), command.Records); err != nil {
+	ctx, committed := laravelmodel.ObserveWidgetCommit(r)
+	if err := actions.UpdateMany(ctx, r.PathValue("action"), command.Records); err != nil {
 		var conflict *resource.ConflictError
 		switch {
 		case errors.Is(err, resource.ErrInvalidQuery):
@@ -890,10 +949,17 @@ func (h resourceHandler) updateMany(r *web.Request) *web.Response {
 			return h.resourceError(r, err)
 		}
 	}
-	return mutationSuccess(r, h.indexURL(r), "Selected records updated.")
+	if h.widget != nil && !committed() {
+		return mutationResult(r, h.indexURL(r), false, "")
+	}
+	return h.mutationSuccess(r, h.indexURL(r), "Selected records updated.")
 }
 
-func mutationSuccess(r *web.Request, target, message string, created ...resource.Record) *web.Response {
+func (h resourceHandler) mutationSuccess(r *web.Request, target, message string, created ...resource.Record) *web.Response {
+	return mutationResult(r, target, h.widget != nil, message, created...)
+}
+
+func mutationResult(r *web.Request, target string, committed bool, message string, created ...resource.Record) *web.Response {
 	var notice *panelweb.Notification
 	if message != "" {
 		notice = panelweb.Notice(r, "success", message)
@@ -906,10 +972,11 @@ func mutationSuccess(r *web.Request, target, message string, created ...resource
 		recordID = created[0].ID
 	}
 	return web.JSON(struct {
+		Committed    bool                   `json:"committed,omitempty,omitzero"`
 		RecordID     string                 `json:"recordId,omitempty"`
 		Location     string                 `json:"location"`
 		Notification *panelweb.Notification `json:"notification,omitempty"`
-	}{RecordID: recordID, Location: target, Notification: notice})
+	}{Committed: committed, RecordID: recordID, Location: target, Notification: notice})
 }
 
 func (h resourceHandler) resourceError(r *web.Request, err error) *web.Response {

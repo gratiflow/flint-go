@@ -97,6 +97,9 @@ func SelectionContext(ctx context.Context, key, scope string, filters map[string
 		"panel": {panelstore.Table(ctx, "")}, "resource": {key},
 		"principal": {panel.PreferenceKey(principal)}, "scope": {scope},
 	}
+	if identity := laravelmodel.WidgetIdentity(ctx, key); identity != "" {
+		values.Set("widget", identity)
+	}
 	if partition, _ := panelstore.Partition(ctx); partition != "" {
 		values.Set("partition", partition)
 	}

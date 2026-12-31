@@ -78,7 +78,7 @@ export function resourceListPager(props: ListProps, state: GridViewsState) {
   return gridViewPager(navigation, state)
 }
 
-const key = (props: ListProps) => 'grid:' + props.resource.key
+const key = (props: ListProps) => props.widgetWorkspaceKey ?? 'grid:' + props.resource.key
 const fields = (props: ListProps) => props.resource.fields.filter(field => field.read && !field.hideOnIndex)
 const drafts = new WeakMap<object, { scope: string, layout: GridLayout }>()
 
@@ -286,7 +286,7 @@ export function createGridViews(initial: ListProps, navigate: (url: string) => v
         first = true
       }
       props = next
-      const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
+      const query = new URLSearchParams(props.widgetQuery ?? (typeof location === 'undefined' ? '' : location.search))
       receiveSettings()
       const defaultView = find(settings.defaultId)
       const explicit = query.get('view')

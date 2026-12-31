@@ -37,7 +37,7 @@ func (s *store[T]) ExecuteAction(ctx context.Context, request ActionRequest) (re
 		return empty, resource.ErrInvalidQuery
 	}
 	a := s.recordAction(request.Key)
-	if a == nil {
+	if a == nil || !request.Bulk && s.widget.BulkOnly(request.Key) {
 		return empty, resource.ErrNotFound
 	}
 	if !featuregate.Active(ctx, a.feature) {
@@ -138,6 +138,7 @@ func (s *store[T]) executeEffectAction(
 		if err := validateActionEffect(eff, len(rows) > 1); err != nil {
 			return empty, err
 		}
+		eff.Committed = eff.Committed || lastEffect.Committed
 		lastEffect = eff
 		hasEffect = true
 		records = append(records, targets[i])

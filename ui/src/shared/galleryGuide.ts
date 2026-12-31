@@ -80,6 +80,9 @@ if err != nil { return nil, err }`,
     </ListResults>
     <ListPagination />
   </ResourceListPage>
+  {/* Inside an existing shell, choose the embedded list or a page of independent widgets. */}
+  <ResourceList {...listProps} />
+  <WidgetPage {...pageProps} overrides={{ processing: OrderCards }} />
 </>`,
   vue: `<!-- Import DataGrid and GridLayoutEditor from @gratiflow/flint-vue/datagrid.
      Omit narrow-mode and on-narrow-mode-change for a local choice. -->
@@ -113,7 +116,10 @@ if err != nil { return nil, err }`,
     <ListTable v-else />
   </ListResults>
   <ListPagination />
-</ResourceListPage>`,
+</ResourceListPage>
+<!-- Inside an existing shell, choose the embedded list or a page of independent widgets. -->
+<ResourceList v-bind="listProps" />
+<WidgetPage v-bind="pageProps" :overrides="{ processing: OrderCards }" />`,
 }
 
 const status = {

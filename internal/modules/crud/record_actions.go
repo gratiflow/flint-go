@@ -20,7 +20,8 @@ import (
 
 type actionDescription struct {
 	resource.RecordActionInfo
-	BulkURL string `json:"bulkUrl,omitempty"`
+	BulkURL  string `json:"bulkUrl,omitempty"`
+	BulkOnly bool   `json:"bulkOnly,omitempty,omitzero"`
 }
 
 // DescribeAction supplies the same URLs to a custom page as to the resource list.
@@ -75,6 +76,9 @@ func (h resourceHandler) bulkActionURL(r *web.Request, info resource.RecordActio
 func (h resourceHandler) putActionLinks(r *web.Request, row *panelweb.ResourceListRow, record resource.Record) {
 	for _, state := range record.RecordActions {
 		url := h.actionURL(r, record.ID, state.Key)
+		if h.widget.BulkOnly(state.Key) {
+			url = h.bulkActionURL(r, resource.RecordActionInfo{Key: state.Key, Bulk: true})
+		}
 		if url == "" {
 			continue
 		}
@@ -103,7 +107,7 @@ func (h resourceHandler) putRecordActions(r *web.Request, props inertia.Props, r
 				continue
 			}
 			h.attachActionChoicesURL(r, &info)
-			description := actionDescription{RecordActionInfo: info}
+			description := actionDescription{RecordActionInfo: info, BulkOnly: h.widget.BulkOnly(link.Key)}
 			if scroll {
 				// Inertia merges only gridScroll.data on subsequent pages.
 				// A policy can grant this action for the first time on any page.
@@ -189,7 +193,7 @@ func (h resourceHandler) runCollectionAction(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	h.logCollectionAction(r, key)
-	return collectionEffectResponse(r, effect, h.indexURL(r))
+	return h.collectionEffectResponse(r, effect, h.indexURL(r))
 }
 
 func (h resourceHandler) logCollectionAction(r *web.Request, key string) {
@@ -205,8 +209,11 @@ func (h resourceHandler) logCollectionAction(r *web.Request, key string) {
 	}
 }
 
-func collectionEffectResponse(r *web.Request, effect resource.ActionEffect, location string) *web.Response {
+func (h resourceHandler) collectionEffectResponse(r *web.Request, effect resource.ActionEffect, location string) *web.Response {
 	out := map[string]any{"ok": true}
+	if h.widget != nil && effect.Committed && effect.OperationID == "" {
+		out["committed"] = true
+	}
 	if location != "" {
 		out[locationKey] = location
 	}
@@ -300,12 +307,12 @@ func (h resourceHandler) executeAction(r *web.Request, input laravelmodel.Action
 		return h.actionEffectResponse(r, *outcome.Effect)
 	}
 	if outcome.Changed == 0 {
-		return mutationSuccess(r, h.indexURL(r), "")
+		return mutationResult(r, h.indexURL(r), false, "")
 	}
 	if input.Bulk {
-		return mutationSuccess(r, h.indexURL(r), "Selected records updated.")
+		return h.mutationSuccess(r, h.indexURL(r), "Selected records updated.")
 	}
-	return mutationSuccess(r, h.indexURL(r), "Record updated.")
+	return h.mutationSuccess(r, h.indexURL(r), "Record updated.")
 }
 
 func encodeDownload(eff resource.ActionEffect) resource.ActionEffect {
@@ -331,6 +338,9 @@ func (h resourceHandler) actionEffectResponse(r *web.Request, eff resource.Actio
 	payload := map[string]any{
 		locationKey: location,
 		"effect":    eff,
+	}
+	if h.widget != nil && eff.Committed && eff.OperationID == "" {
+		payload["committed"] = true
 	}
 	if eff.Notice != "" {
 		payload["notification"] = panelweb.Notice(r, tone, eff.Notice)

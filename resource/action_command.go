@@ -35,6 +35,9 @@ type ActionDownload struct {
 // ActionEffect describes the side-effect outcome of a non-mutating record action
 // (toast notice, local redirect, file download, or background operation ID).
 type ActionEffect struct {
+	// Committed confirms a completed change by a custom handler. Leave it
+	// false for no-ops, previews and submissions to a background queue.
+	Committed   bool            `json:"-"`
 	Notice      string          `json:"notice,omitempty"`
 	Tone        string          `json:"tone,omitempty"`
 	RedirectURL string          `json:"redirectUrl,omitempty"`

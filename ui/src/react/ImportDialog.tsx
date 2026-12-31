@@ -2,15 +2,17 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { createImportPreview, importView, type ImportOptions } from '../shared/importPreview.ts'
 import { openFormDialog } from '../shared/presentation.ts'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 import '../shared/importPreview.css'
 
 export function ImportDialog(props: ImportOptions & { trigger: HTMLButtonElement, close: (refresh: boolean) => void }) {
+  const widget = useWidget()
   const { language, t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const errors = useRef<HTMLDivElement>(null)
   const [background, setBackground] = useState(false)
-  const [controller] = useState(() => createImportPreview({ ...props, queued: () => props.close(false) }))
+  const [controller] = useState(() => createImportPreview({ ...props, onCommitted: widget?.committed, queued: () => props.close(false) }))
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   const { columns, preview, report } = state
   const view = importView(state, props, language)

@@ -166,6 +166,7 @@ type binding struct {
 }
 
 type store[T any] struct {
+	widget             *WidgetScope
 	captureCreate      func(T)
 	wizard             *wizardPlan
 	observe            func(context.Context, string) context.Context

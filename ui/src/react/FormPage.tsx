@@ -1,3 +1,4 @@
+import { watchWidgetReturn } from '../shared/widgetVisit.ts'
 import { router } from '@inertiajs/react'
 import { TableScroll } from './TableScroll.tsx'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -353,5 +354,6 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
 }
 
 export function FormPage(props: FormProps) {
+  useLayoutEffect(() => watchWidgetReturn(router), [])
   return <Editor key={props.submitUrl ?? JSON.stringify([props.resource.url, props.record?.id, props.mode])} {...props} />
 }

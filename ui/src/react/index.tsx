@@ -107,3 +107,8 @@ export type {
   ListCommand, ResourceListController, ResourceListFilters, ResourceListPager, ResourceListQuery, ResourceListRow,
   ResourceListSelection, ResourceListViews,
 } from '../shared/resourceList.ts'
+
+export type { WidgetNode, WidgetCommit, WidgetPageController } from '../shared/widgetPage.ts'
+export { useWidgetPage } from './widgetContext.ts'
+export { ResourceList } from './IndexPage.tsx'
+export { WidgetPage, type WidgetPageProps } from './WidgetPage.tsx'

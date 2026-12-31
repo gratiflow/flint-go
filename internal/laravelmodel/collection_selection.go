@@ -3,6 +3,7 @@ package laravelmodel
 import (
 	"cmp"
 	"context"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -121,6 +122,9 @@ func (r *selectionReader[T]) prepare(
 		return request, err
 	}
 	if request.Mode == AllAccessibleRows {
+		if s.widget != nil {
+			request.Filters = s.widget.Required()
+		}
 		r.builder, err = s.filterForMode(ctx, nil, trash, r.fields)
 		return request, err
 	}
@@ -136,6 +140,9 @@ func (r *selectionReader[T]) prepare(
 		return request, ErrPlanChanged
 	}
 	r.builder, err = s.listQueryForMode(ctx, filters, trash, r.fields)
+	if s.widget != nil {
+		maps.Copy(request.Filters, s.widget.required)
+	}
 	return request, err
 }
 

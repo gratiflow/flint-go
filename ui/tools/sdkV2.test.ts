@@ -15,6 +15,7 @@ const listExports = [
 
 const expectedRootExports = [
   ...listExports,
+  'ResourceList', 'WidgetPage', 'WidgetPageProps', 'WidgetCommit', 'WidgetNode', 'WidgetPageController', 'useWidgetPage',
   'readGridWorkspace',
   'saveGridWorkspace',
   'Alert',
@@ -132,7 +133,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 229 + listExports.length, `Unexpected root exports for ${client}`)
+    assert.equal(rootNames.size, 236 + listExports.length, `Unexpected root exports for ${client}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }
@@ -147,3 +148,29 @@ for (const client of ['react', 'vue']) {
     }
   })
 }
+
+test('list overrides cannot remove or duplicate the feedback and refresh controls', async () => {
+  const react = ts.createSourceFile('IndexPage.tsx', readFileSync(root + '/src/react/IndexPage.tsx', 'utf8'), ts.ScriptTarget.Latest, true)
+  const parents: string[] = []
+  function inspect(node: ts.Node) {
+    if (ts.isJsxSelfClosingElement(node) && node.tagName.getText() === 'ListFeedback') {
+      parents.push(ts.isJsxElement(node.parent) ? node.parent.openingElement.tagName.getText() : 'conditional')
+    }
+    ts.forEachChild(node, inspect)
+  }
+  inspect(react)
+  assert.deepEqual(parents, ['section'])
+
+  const { parse } = await import('vue/compiler-sfc')
+  const template = parse(readFileSync(root + '/src/vue/ResourceListView.vue', 'utf8')).descriptor.template!
+  const tags: string[] = []
+  function inspectTemplate(element: { tag: string, children: unknown[] }) {
+    for (const child of element.children) {
+      if (!child || typeof child !== 'object' || !('tag' in child)) continue
+      if (child.tag === 'ListFeedback') tags.push(element.tag)
+      inspectTemplate(child as typeof element)
+    }
+  }
+  inspectTemplate(template.ast!)
+  assert.deepEqual(tags, ['section'])
+})

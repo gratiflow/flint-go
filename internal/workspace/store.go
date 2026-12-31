@@ -35,11 +35,14 @@ type enabledKey struct{}
 type gridPolicy struct {
 	destination func(string) string
 	allowed     func(*web.Request, string) bool
+	locked      func(string) func(string) bool
 }
 
 // Enable binds the installed module to one request, including non-Inertia handlers.
-func Enable(ctx context.Context, destination func(string) string, allowed func(*web.Request, string) bool) context.Context {
-	return context.WithValue(ctx, enabledKey{}, gridPolicy{destination: destination, allowed: allowed})
+func Enable(ctx context.Context, destination func(string) string, allowed func(*web.Request, string) bool,
+	locked func(string) func(string) bool,
+) context.Context {
+	return context.WithValue(ctx, enabledKey{}, gridPolicy{destination: destination, allowed: allowed, locked: locked})
 }
 
 // Enabled excludes read-only sessions from personal activity and preferences.

@@ -66,6 +66,11 @@ func (s *store[T]) listQueryFor(
 func (s *store[T]) listQueryForMode(
 	ctx context.Context, submitted map[string]string, mode resource.TrashedMode, fp resolvedFieldPolicy,
 ) (*model.Builder[T], error) {
+	if s.widget != nil {
+		if err := s.widget.Check(submitted); err != nil {
+			return nil, err
+		}
+	}
 	if len(s.options.DefaultFilters) == 0 && s.options.ListScope == nil {
 		return s.filterForMode(ctx, submitted, mode, fp)
 	}
@@ -76,6 +81,9 @@ func (s *store[T]) listQueryForMode(
 	query, err := s.filterForMode(ctx, values, mode, fp)
 	if err != nil || s.options.ListScope == nil {
 		return query, err
+	}
+	if s.widget != nil {
+		maps.Copy(values, s.widget.required)
 	}
 	predicate, err := s.options.ListScope(ctx, values)
 	if err != nil {

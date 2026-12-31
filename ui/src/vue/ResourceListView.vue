@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Contents, useWidget } from './widgetContext.ts'
 import { router, usePage } from '@inertiajs/vue3'
 import slots from 'virtual:flint-slots'
 import { type Component, computed, defineAsyncComponent, onMounted, provide, ref, shallowRef, toRaw, watch } from 'vue'
@@ -43,7 +44,13 @@ import { provideResourceList } from './resourceList.ts'
 
 const ActionDialog = defineAsyncComponent(() => import('./ActionDialog.vue'))
 const ImportDialog = defineAsyncComponent(() => import('./ImportDialog.vue'))
-const props = defineProps<ListProps>()
+// Absent means paginated. Vue's implicit false would turn that into manual
+// Load More and require per-chunk export grants on a regular page.
+const props = withDefaults(defineProps<ListProps & { standalone?: boolean, override?: Component }>(), {
+  gridAutoLoad: undefined,
+})
+const widget = useWidget()
+const detailID = 'flint-list-record-title' + (widget ? '-' + widget.node.key : '')
 const page = usePage()
 onMounted(() => restoreListFocus(toRaw(props.resource)))
 const formSuffix = computed(() => formQuerySuffix(props))
@@ -58,7 +65,7 @@ const contentLocale = computed({
 const inspection = computed(() =>
   resourceInspection(page.flash?.flintInspector as Inspection | undefined, props.resource.key, locale.value.language, t))
 provide(inlineInspection, inspection)
-const title = computed(() => localizedTitle(locale.value.language, props.resource))
+const title = computed(() => widget?.node.title || localizedTitle(locale.value.language, props.resource))
 const filtersOpen = ref(false)
 const moreTools = ref(false)
 const viewedID = ref<string>()
@@ -162,45 +169,52 @@ const rowClickMode = computed(() => props.resource.presentation?.rowClick)
 </script>
 
 <template>
-  <Shell v-bind="props" :title="title" :active="resource.url">
+  <component :is="!standalone || widget ? Contents : Shell" v-bind="!standalone || widget ? {} : { ...props, title, active: resource.url }">
     <header class="flint-heading">
       <div class="flint-list-title">
-        <h1 :tabindex="resource.presentation?.tooltip ? 0 : -1" :data-flint-tooltip="resource.presentation?.tooltip && t(resource.presentation.tooltip)" data-flint-list-heading>{{ title }}</h1>
+        <component :is="widget || !standalone ? 'h2' : 'h1'" :tabindex="resource.presentation?.tooltip ? 0 : -1" :data-flint-tooltip="resource.presentation?.tooltip && t(resource.presentation.tooltip)" data-flint-list-heading>{{ title }}</component>
         <span v-if="total >= 0" class="flint-list-total" :title="recordCount(locale.language, total)">{{ total.toLocaleString(locale.language) }}</span>
         <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="snapshot.editingCells > 0" />
         <ResourceInspector v-if="inspection?.header" :report="inspection" position="header" />
       </div>
+      <slot name="header" />
       <ListHeaderActions v-if="!$slots.default" />
     </header>
     <ShellSlots :entries="props.slots?.['resource.index.before']" :props="{ ...props, resource }" />
     <section class="flint-panel flint-list" :data-compact-actions="resource.compactActions || undefined" :aria-label="title">
-      <template v-if="$slots.default">
-        <ListFeedback />
-        <slot />
-      </template>
-      <template v-else>
+      <span v-if="snapshot.pendingRefresh" class="flint-widget-pending" role="status">{{ t('Changes available') }}</span>
+      <div v-if="snapshot.requiredFilters.length || snapshot.scopeHint" class="flint-widget-scope">
+        <div v-if="snapshot.requiredFilters.length" class="flint-widget-required">
+          <span v-for="{ key, label, value } in snapshot.requiredFilters" :key="key">
+            <Icon name="lock" /><span>{{ label }}: <strong>{{ value }}</strong></span>
+          </span>
+        </div>
+        <p v-if="snapshot.scopeHint" class="flint-field-hint">{{ snapshot.scopeHint }}</p>
+      </div>
+      <ListFeedback />
+      <slot v-if="$slots.default" />
+      <component v-else :is="override || Contents" :widget="widget?.node">
         <div class="flint-list-toolbar" :data-tools-open="moreTools || undefined">
-          <ListSearch />
-          <ListFiltersButton v-if="snapshot.result.filterFields.length" :open="filtersOpen"
+          <ListSearch v-if="!widget?.node.disabledTools?.includes('search')" />
+          <ListFiltersButton v-if="!widget?.node.disabledTools?.includes('filters') && snapshot.result.filterFields.length" :open="filtersOpen"
             :count="snapshot.result.filterCount" @toggle="filtersOpen = !filtersOpen" />
           <ListViews />
           <ListTools />
         </div>
-        <ListFilters :open="filtersOpen" />
+        <ListFilters v-if="!widget?.node.disabledTools?.includes('filters')" :open="filtersOpen" />
         <ListBulkActions />
-        <ListFeedback />
         <ListResults><ListTable /></ListResults>
         <ListPagination />
-      </template>
+      </component>
       <ResourceInspector v-if="inspection?.footer" :report="inspection" position="footer" />
     </section>
     <ShellSlots :entries="props.slots?.['resource.index.after']" :props="{ ...props, resource }" />
-    <dialog ref="dialog" :data-surface="resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+    <dialog ref="dialog" :data-surface="resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)" :data-size="resource.presentation?.viewLayout?.size" class="flint-list-dialog flint-record-detail" :aria-labelledby="detailID"
             @pointerdown="backdrop = $event.button === 0 && isDialogBackdrop($event)" @click="dismissBackdrop" @close="closeDetail">
       <header>
         <div>
           <p class="flint-record-detail-context">{{ title }}<span v-if="viewed"> #{{ viewed.id }}</span></p>
-          <h2 id="flint-list-record-title">{{ recordTitle(resource, shownRecord) ?? t('View record') }}</h2>
+          <h2 :id="detailID">{{ recordTitle(resource, shownRecord) ?? t('View record') }}</h2>
           <RecordLanguage v-model="contentLocale" :locales="content.locales" :disabled="snapshot.editingCells > 0" />
         </div>
         <button class="flint-list-action" type="button" :aria-label="t('Close')" :title="t('Close')" @click="dialog?.close()">
@@ -262,5 +276,5 @@ const rowClickMode = computed(() => props.resource.presentation?.rowClick)
       :busy="collectionDialog.locked" :collection="collectionDialog" @select="collection.select" @cancel="collection.cancel"
       @change="collection.change" @submit="store.submitCollection()" />
     <ImagePreview ref="imagePreview" />
-  </Shell>
+  </component>
 </template>

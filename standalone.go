@@ -123,6 +123,10 @@ type GridAction struct {
 // Title defaults to the current destination. EmptyLabel has a localized default.
 // It makes no model queries and registers no write endpoints.
 func RenderGrid(r *web.Request, grid Grid) *web.Response {
+	return renderGrid(r, grid, false)
+}
+
+func renderGrid(r *web.Request, grid Grid, embedded bool) *web.Response {
 	title, titles := panelweb.PageTitle(r, grid.Title)
 	grid.Title = title
 	if grid.EmptyLabel == "" {
@@ -176,13 +180,17 @@ func RenderGrid(r *web.Request, grid Grid) *web.Response {
 		}
 		grid.Summaries = projected
 	}
-	return inertia.Render(GridPage, inertia.Props{"grid": struct {
+	props := inertia.Props{"grid": struct {
 		Grid
 		Titles    map[string]string   `json:"titles,omitempty"`
 		Selection gridSelection       `json:"selection,omitzero"`
 		Numbers   []datagrid.PageLink `json:"numbers,omitempty"`
 		Reset     string              `json:"reset,omitempty"`
-	}{grid, titles, selection, grid.Navigation.Links, grid.Navigation.ResetURL}})
+	}{grid, titles, selection, grid.Navigation.Links, grid.Navigation.ResetURL}}
+	if embedded {
+		return web.JSON(props).WithHeader("Cache-Control", "private, no-store")
+	}
+	return inertia.Render(GridPage, props)
 }
 
 func (grid Grid) valid() bool {

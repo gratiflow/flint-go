@@ -90,7 +90,7 @@ try {
               }
             }
             await exercise(page, name)
-          } else if (name === 'ResourceListPage' || name.startsWith('List')) {
+          } else if (['ResourceList', 'ResourceListPage', 'WidgetPage'].includes(name) || name.startsWith('List')) {
             await exercise(page, name)
           } else if (portable) {
             if (name === 'Form') await demo.getByRole('textbox').fill('Retain my title')
@@ -433,6 +433,10 @@ async function exercise(page, name) {
         name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Draft'),
       })
       return expect(demo).toContainText('draft.txt')
+    case 'WidgetPage':
+      await expect(demo.getByRole('heading', { level: 1, name: 'Dispatch' })).toBeVisible()
+      await expect(demo.getByText('Two parcels are ready for pickup.', { exact: true })).toBeVisible()
+      return expect(demo.getByRole('heading', { name: 'Delivery' })).toHaveCount(0)
     case 'Wizard':
       await text.fill('Canal Hall')
       await button('Next').click()
@@ -560,6 +564,20 @@ async function exercise(page, name) {
       await services.selectOption(['setup'])
       await button('Save draft').click()
       return expect(output).toHaveText('Order · setup')
+    }
+    case 'ResourceList': {
+      const url = page.url()
+      await expect(demo.getByRole('heading', { level: 2, name: 'Products' })).toBeVisible()
+      const list = demo.getByRole('region', { name: 'Products' })
+      await expect(list.getByRole('table')).toContainText('Desk lamp')
+      const view = list.getByRole('button', { name: 'View', exact: true })
+      await view.press('Enter')
+      const detail = page.getByRole('dialog')
+      await expect(detail).toContainText('Desk lamp')
+      await page.keyboard.press('Escape')
+      await expect(detail).toBeHidden()
+      await expect(view).toBeFocused()
+      return expect(page).toHaveURL(url)
     }
     case 'RowActions': {
       await button('Row actions').click()

@@ -63,7 +63,8 @@ func (p *Service) queuePreview(ctx context.Context, key string, req QueueImportP
 		}
 		return p.remapPreview(ctx, owner, c, source)
 	}
-	imp, ok := p.resources[key].(laravelmodel.Importable)
+	c.in.Widget = laravelmodel.WidgetIdentity(ctx, key)
+	imp, ok := p.scopedResource(key, c.in.Widget).(laravelmodel.Importable)
 	if !ok || !imp.CanQueueImport() {
 		return Operation{}, panel.ErrOperationUnavailable
 	}
@@ -97,6 +98,7 @@ func (p *Service) remapPreview(
 		return Operation{}, resource.ErrNotFound
 	}
 	c.resource = parent.Resource
+	c.in.Widget = previous.Widget
 	c.in.Export.Format, c.format = previous.Export.Format, parent.Format
 	c.in.Object, c.in.Size, c.in.Checksum = previous.Object, previous.Size, previous.Checksum
 	return p.submit(ctx, owner, c)
@@ -123,7 +125,18 @@ func (p *Service) repeatChild(ctx context.Context, owner operationOwner, c opera
 	if err != nil || prev.Digest != digest {
 		return Operation{}, false, ErrOperationConflict
 	}
-	model, err := p.operationModel(ctx, prev, &operationInput{})
+	var in operationInput
+	if prev.Payload != "" {
+		in, err = prev.decode(ctx)
+		if err != nil {
+			return Operation{}, false, err
+		}
+		ctx, err = p.restoreWidget(ctx, prev.Resource, in.Widget)
+		if err != nil {
+			return Operation{}, false, err
+		}
+	}
+	model, err := p.operationModel(ctx, prev, &in)
 	if err != nil {
 		return Operation{}, false, err
 	}
@@ -182,7 +195,7 @@ func (p *Service) ReadImportPreview(ctx context.Context, id string) (OperationPr
 		return OperationPreview{}, panel.ErrOperationUnavailable
 	}
 	out := OperationPreview{ImportPreview: *in.Preview}
-	if imp, ok := p.resources[row.Resource].(laravelmodel.Importable); ok &&
+	if imp, ok := p.scopedResource(row.Resource, in.Widget).(laravelmodel.Importable); ok &&
 		in.Confirmation != "" && row.Successor == "" && imp.CanApplyImport() {
 		deadline := importing.ConfirmationExpires(in.Confirmation)
 		out.CanApply = date.Now(ctx).Before(deadline)
@@ -211,11 +224,11 @@ func (p *Service) queueImportApply(
 	if op, found, err := p.repeatChild(ctx, owner, c); found || err != nil {
 		return op, err
 	}
-	_, row, in, err := p.ownedResult(ctx, owner, id, previewKind)
+	ctx, row, in, err := p.ownedResult(ctx, owner, id, previewKind)
 	if err != nil {
 		return Operation{}, err
 	}
-	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
+	imp, ok := p.scopedResource(row.Resource, in.Widget).(laravelmodel.Importable)
 	if !ok {
 		return Operation{}, panel.ErrOperationUnavailable
 	}
@@ -245,7 +258,7 @@ func (p *Service) ReadImportReport(ctx context.Context, id string) (importing.Re
 	if err != nil {
 		return importing.Report{}, row.reportSourceError(ctx, in, err)
 	}
-	imp, ok := p.resources[row.Resource].(laravelmodel.Importable)
+	imp, ok := p.scopedResource(row.Resource, in.Widget).(laravelmodel.Importable)
 	if !ok {
 		return importing.Report{}, panel.ErrOperationUnavailable
 	}

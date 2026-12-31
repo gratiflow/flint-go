@@ -1,3 +1,5 @@
+import { useWidget } from './widgetContext.ts'
+import type { WidgetNode } from '../shared/widgetPage.ts'
 import { lazy, Suspense } from 'react'
 import slots from 'virtual:flint-slots'
 import { TableScroll } from './TableScroll.tsx'
@@ -74,7 +76,19 @@ export function IndexPage({ children, ...props }: ListProps & { children?: React
   return <ResourceListView key={gridScope(props)} page={props}>{children}</ResourceListView>
 }
 
-function ResourceListView({ page: props, children }: { page: ListProps, children?: ReactNode }) {
+type ListOverride = ComponentType<{ widget: WidgetNode, children?: ReactNode }>
+export function ResourceList({ children, header, override, ...props }: ListProps & {
+  children?: ReactNode, header?: ReactNode, override?: ListOverride
+}) {
+  return <ResourceListView key={gridScope(props)} page={props} embedded header={header} override={override}>{children}</ResourceListView>
+}
+
+function ResourceListView({ page: props, children, embedded, header, override: Override }: {
+  page: ListProps, children?: ReactNode, embedded?: boolean, header?: ReactNode, override?: ListOverride
+}) {
+  const widget = useWidget()
+  const Heading = embedded ? 'h2' : 'h1'
+  const detailID = 'flint-list-record-title' + (widget ? '-' + widget.node.key : '')
   const { resource, total } = props
   const formSuffix = formQuerySuffix(props)
   useEffect(() => restoreListFocus(resource), [resource])
@@ -83,10 +97,10 @@ function ResourceListView({ page: props, children }: { page: ListProps, children
   const [contentLocale, selectLocale] = useState('')
   const content = useMemo(() => recordLanguagesView(resource.fields, contentLocale, language), [resource.fields, contentLocale, language])
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
-  const title = localizedTitle(language, resource)
+  const title = widget?.node.title || localizedTitle(language, resource)
   const latestView = useRef(view)
   useLayoutEffect(() => { latestView.current = view })
-  const [store] = useState(() => createResourceList(props, router, language, row => latestView.current(row)))
+  const [store] = useState(() => createResourceList(props, router, language, row => latestView.current(row), widget))
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot)
   useLayoutEffect(store.mount, [store])
   useLayoutEffect(() => store.sync(props, language), [store, props, language])
@@ -161,25 +175,34 @@ function ResourceListView({ page: props, children }: { page: ListProps, children
   const rowClickMode = resource.presentation?.rowClick
 
   const context = { props, store, snapshot, content, previewImage, moreTools, setMoreTools, view, viewedID }
-  return <Context.Provider value={context}>
-    <InlineInspection.Provider value={!!inspection}>
-      <Shell {...props} title={title} active={resource.url}>
+  const body = <>
         <header className="flint-heading">
           <div className="flint-list-title">
-            <h1 tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</h1>
+            <Heading tabIndex={resource.presentation?.tooltip ? 0 : -1} data-flint-tooltip={resource.presentation?.tooltip && t(resource.presentation.tooltip)} data-flint-list-heading="">{title}</Heading>
             {total >= 0 && <span className="flint-list-total" title={recordCount(language, total)}>{total.toLocaleString(language)}</span>}
             <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
             {inspection?.header && <ResourceInspector report={inspection} position="header" />}
           </div>
+          {header}
           {children === undefined && <ListHeaderActions />}
         </header>
         <SlotOutlet entries={props.slots?.['resource.index.before']} props={{ ...props, resource }} />
         <section className="flint-panel flint-list" data-compact-actions={resource.compactActions || undefined} aria-label={title}>
-          {children === undefined ? <DefaultList /> : <><ListFeedback />{children}</>}
+          {snapshot.pendingRefresh && <span className="flint-widget-pending" role="status">{t('Changes available')}</span>}
+          {(snapshot.requiredFilters.length > 0 || snapshot.scopeHint) && <div className="flint-widget-scope">
+            {snapshot.requiredFilters.length > 0 && <div className="flint-widget-required">
+              {snapshot.requiredFilters.map(({ key, label, value }) =>
+                <span key={key}><Icon name="lock" /><span>{label}: <strong>{value}</strong></span></span>)}
+            </div>}
+            {snapshot.scopeHint && <p className="flint-field-hint">{snapshot.scopeHint}</p>}
+          </div>}
+          <ListFeedback />
+          {Override && widget ? <Override widget={widget.node}><DefaultList /></Override>
+            : children === undefined ? <DefaultList /> : children}
           {inspection?.footer && <ResourceInspector report={inspection} position="footer" />}
         </section>
         <SlotOutlet entries={props.slots?.['resource.index.after']} props={{ ...props, resource }} />
-        <dialog ref={dialog} data-surface={resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby="flint-list-record-title"
+        <dialog ref={dialog} data-surface={resource.presentation?.view || (rowClickMode === 'drawer' ? 'drawer' : undefined)} data-size={resource.presentation?.viewLayout?.size} className="flint-list-dialog flint-record-detail" aria-labelledby={detailID}
           onPointerDown={event => { backdrop.current = event.button === 0 && isDialogBackdrop(event) }}
           onClick={event => {
             const dismiss = backdrop.current && isDialogBackdrop(event)
@@ -194,7 +217,7 @@ function ResourceListView({ page: props, children }: { page: ListProps, children
           <header>
             <div>
               <p className="flint-record-detail-context">{title}{viewed && <span> #{viewed.id}</span>}</p>
-              <h2 id="flint-list-record-title">{recordTitle(resource, shownRecord) ?? t('View record')}</h2>
+              <h2 id={detailID}>{recordTitle(resource, shownRecord) ?? t('View record')}</h2>
               <RecordLanguage locales={content.locales} value={content.current} onChange={selectLocale} disabled={editingCells > 0} />
             </div>
             <button className="flint-list-action" type="button" aria-label={t('Close')} title={t('Close')}
@@ -259,25 +282,27 @@ function ResourceListView({ page: props, children }: { page: ListProps, children
             select={collection.select} cancel={collection.cancel} change={collection.change} submit={() => void store.submitCollection()} />
         </Suspense>}
         <ImagePreview dialog={imageDialog} image={image} onClose={() => setImage(null)} />
-      </Shell>
+  </>
+  return <Context.Provider value={context}>
+    <InlineInspection.Provider value={!!inspection}>
+      {embedded ? body : <Shell {...props} title={title} active={resource.url}>{body}</Shell>}
     </InlineInspection.Provider>
   </Context.Provider>
 }
 
 function DefaultList() {
-  const { snapshot: { result: { filterFields, filterCount } }, moreTools } = useListContext()
+  const { store, snapshot: { result: { filterFields, filterCount } }, moreTools } = useListContext()
   const [filtersOpen, setFiltersOpen] = useState(false)
   return <>
     <div className="flint-list-toolbar" data-tools-open={moreTools || undefined}>
-      <ListSearch />
-      {filterFields.length > 0 && <ListFiltersButton open={filtersOpen} count={filterCount}
+      {!store.widget?.node.disabledTools?.includes('search') && <ListSearch />}
+      {!store.widget?.node.disabledTools?.includes('filters') && filterFields.length > 0 && <ListFiltersButton open={filtersOpen} count={filterCount}
         onToggle={() => setFiltersOpen(open => !open)} />}
       <ListViews />
       <ListTools />
     </div>
-    <ListFilters open={filtersOpen} />
+    {!store.widget?.node.disabledTools?.includes('filters') && <ListFilters open={filtersOpen} />}
     <ListBulkActions />
-    <ListFeedback />
     <ListResults><ListTable /></ListResults>
     <ListPagination />
   </>
@@ -325,7 +350,9 @@ export function ListFilters({ open = true }: { open?: boolean }) {
   const { filterLinks, showFilterStrip, activeFilters, filterFields, filterCount, searchField, searchValue } = result
   return <>
     {filterLinks && <nav className="flint-filter-links" aria-label={filterLinks.label} inert={exportBusy || editingCells > 0}>
-      {filterLinks.items.map(item => <Link key={item.value} href={item.url}
+      {filterLinks.items.map(item => store.widget
+        ? <button type="button" key={item.value} aria-current={item.active ? 'page' : undefined} onClick={() => store.navigate(item.url)}>{item.label}</button>
+        : <Link key={item.value} href={item.url}
         aria-current={item.active ? 'page' : undefined}>{item.label}</Link>)}
     </nav>}
     {showFilterStrip && <ActiveFilters activeFilters={activeFilters} filtersOpen={open}
@@ -346,7 +373,7 @@ export function ListViews() {
 }
 
 export function ListTools() {
-  const { props, store: { setBatchSelection, setImportTrigger }, snapshot, moreTools, setMoreTools } = useListContext()
+  const { props, store: { widget, setBatchSelection, setImportTrigger }, snapshot, moreTools, setMoreTools } = useListContext()
   const { list, blocked, navigating, editingCells, batchSelection, selected, gridColumns, layoutState,
     exportState, exportKey, exporter, exportBusy } = snapshot
   const { t } = useLocale()
@@ -364,7 +391,7 @@ export function ListTools() {
         className="flint-button flint-button-secondary"
         type="button"
         disabled={blocked || navigating || editingCells > 0}
-        data-batch-toggle="" aria-label={t('Batch edit')} title={t('Batch edit')}
+        data-batch-toggle="" data-list-extra={widget ? '' : undefined} aria-label={t('Batch edit')} title={t('Batch edit')}
         onClick={() => setBatchSelection(selected.map(row => row.id))}
       >
         <Icon name="pencil" /><span className="flint-tool-text">{t('Batch edit')}</span>
@@ -565,6 +592,19 @@ function LoadMore({ fetch, hasMore, loading }: { fetch: () => void, hasMore: boo
   </div>
 }
 
+function WidgetLoadMore() {
+  const { props, store, snapshot: { list } } = useListContext()
+  const { t } = useLocale()
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (button.current && props.gridAutoLoad && !list.busy) return store.widget?.observeMore(button.current)
+  }, [store, props.gridAutoLoad, props.gridPager?.next, list.busy])
+  return props.gridPager?.next && <div className="flint-pagination">
+    <button ref={button} className="flint-button flint-button-secondary" type="button" disabled={list.busy}
+      onClick={list.pager.loadMore}>{t('Load more')}</button>
+  </div>
+}
+
 export function ListResults({ children }: { children?: ReactNode }) {
   const { props, store: { actions, setBatchSelection }, snapshot: { batchSelection, result: { rows, empty }, state, navigating } } = useListContext()
   const { resource } = props
@@ -585,6 +625,7 @@ export function ListResults({ children }: { children?: ReactNode }) {
       next={({ fetch, hasMore, loading }) => <LoadMore fetch={fetch} hasMore={hasMore} loading={loading} />}>
       <div>{results}</div>
     </InfiniteScroll> : results}
+    {props.gridAutoLoad !== undefined && !props.gridScroll && <WidgetLoadMore />}
     {empty.hint && <p className="flint-list-empty-hint">{empty.hint}</p>}
   </>
 }

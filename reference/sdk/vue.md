@@ -18,11 +18,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### ActionDownload
 
-`interface ActionDownload { filename: string; contentType?: string; url?: string; dataBase64?: string; }` · [type source](../../ui/src/shared/contracts.ts#L429)
+`interface ActionDownload { filename: string; contentType?: string; url?: string; dataBase64?: string; }` · [type source](../../ui/src/shared/contracts.ts#L430)
 
 ### ActionEffect
 
-`interface ActionEffect { notice?: string; tone?: 'success' | 'info' | 'warning' | 'error'; redirectUrl?: string; operationId?: string; download?: ActionDownload; }` · [type source](../../ui/src/shared/contracts.ts#L436)
+`interface ActionEffect { notice?: string; tone?: 'success' | 'info' | 'warning' | 'error'; redirectUrl?: string; operationId?: string; download?: ActionDownload; }` · [type source](../../ui/src/shared/contracts.ts#L437)
 
 ### ActionRefreshReason
 
@@ -54,31 +54,31 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditApplyResult
 
-`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L525)
+`interface BatchEditApplyResult { updated: number; revisions?: Record<string, string>; notification?: unknown; }` · [type source](../../ui/src/shared/contracts.ts#L527)
 
 ### BatchEditChange
 
-`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L502)
+`interface BatchEditChange { from: FieldValue; to: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L504)
 
 ### BatchEditColumn
 
-`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L478)
+`interface BatchEditColumn { key: string; label: string; labels?: Localized; kind: 'text' | 'integer' | 'boolean' | 'select' | 'date' | 'decimal' | string; currency?: string; required?: boolean; nullable?: boolean; choices?: FieldChoice[]; }` · [type source](../../ui/src/shared/contracts.ts#L480)
 
 ### BatchEditConflict
 
-`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L519)
+`interface BatchEditConflict { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L521)
 
 ### BatchEditDescriptor
 
-`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L495)
+`interface BatchEditDescriptor { columns: BatchEditColumn[]; rows: Record<string, BatchEditRow>; previewUrl: string; applyUrl: string; }` · [type source](../../ui/src/shared/contracts.ts#L497)
 
 ### BatchEditPreview
 
-`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L513)
+`interface BatchEditPreview { rows: BatchEditPreviewRow[]; unchangedCount?: number; confirmation?: string; }` · [type source](../../ui/src/shared/contracts.ts#L515)
 
 ### BatchEditPreviewRow
 
-`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L507)
+`interface BatchEditPreviewRow { id: string; revision: string; changes: Record<string, BatchEditChange>; }` · [type source](../../ui/src/shared/contracts.ts#L509)
 
 ### BatchEditRecordInput
 
@@ -90,7 +90,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditRow
 
-`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L489)
+`interface BatchEditRow { id: string; revision: string; values: Record<string, FieldValue>; }` · [type source](../../ui/src/shared/contracts.ts#L491)
 
 ### BatchEditRowMeta
 
@@ -182,7 +182,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### CollectionAction
 
-`interface CollectionAction { selection?: CollectionSelectionMode[]; context?: string; attemptScope?: string; plan?: boolean; idempotent?: boolean; key: string; label: string; labels?: Localized; title?: string; titles?: Localized; icon?: string; tooltip?: string; danger?: boolean; confirm?: boolean; url: string; form?: RecordAction['form']; }` · [type source](../../ui/src/shared/contracts.ts#L533)
+`interface CollectionAction { selection?: CollectionSelectionMode[]; context?: string; attemptScope?: string; plan?: boolean; idempotent?: boolean; key: string; label: string; labels?: Localized; title?: string; titles?: Localized; icon?: string; tooltip?: string; danger?: boolean; confirm?: boolean; url: string; form?: RecordAction['form']; }` · [type source](../../ui/src/shared/contracts.ts#L535)
 
 ### CollectionActionButton
 
@@ -190,11 +190,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### CollectionActionButtonProps
 
-`interface CollectionActionButtonProps { action: CollectionAction | null; selectedRecords?: readonly { id: string; revision?: string; }[]; onRefresh: () => Promise<void>; disabled?: boolean; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/collectionActionButton.ts#L12)
+`interface CollectionActionButtonProps { action: CollectionAction | null; selectedRecords?: readonly { id: string; revision?: string; }[]; onRefresh: () => Promise<void>; onCommitted?: (key: string) => void; disabled?: boolean; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/collectionActionButton.ts#L12)
 
 ### CollectionSelectionMode
 
-`type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible';` · [type source](../../ui/src/shared/contracts.ts#L531)
+`type CollectionSelectionMode = 'selected' | 'filtered' | 'allAccessible';` · [type source](../../ui/src/shared/contracts.ts#L533)
 
 ### ColorField
 
@@ -302,7 +302,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldChoice
 
-`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; reason?: string; }` · [type source](../../ui/src/shared/contracts.ts#L589)
+`interface FieldChoice { value: string; label: string; labels?: Localized; disabled?: boolean; reason?: string; }` · [type source](../../ui/src/shared/contracts.ts#L600)
 
 ### FieldDisplayProps
 
@@ -378,15 +378,15 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryItem
 
-`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L732)
+`interface GalleryItem { id: string; revision: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; position: number; cover?: boolean; previewUrl: string; downloadUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L743)
 
 ### GalleryState
 
-`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L751)
+`interface GalleryState { field: string; revision: string; items: GalleryItem[]; upload?: GalleryUploadConfig; minItems?: number; maxItems?: number; allowCover?: boolean; canUpload?: boolean; canSave?: boolean; canDelete?: boolean; loadUrl?: string; uploadUrl?: string; saveUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L762)
 
 ### GalleryUploadConfig
 
-`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L744)
+`interface GalleryUploadConfig { tus?: Omit<TusClient, 'statusUrl'>; mode: 'multipart' | 'tus'; mediaTypes: string[]; maxBytes: number; }` · [type source](../../ui/src/shared/contracts.ts#L755)
 
 ### GridPreferences
 
@@ -446,7 +446,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### ListCommand
 
-`interface ListCommand { readonly key: string; readonly label: string; readonly disabled: boolean; readonly reason?: string; readonly href?: string; run(trigger?: HTMLElement): void; }` · [type source](../../ui/src/shared/resourceList.ts#L21)
+`interface ListCommand { readonly key: string; readonly label: string; readonly disabled: boolean; readonly reason?: string; readonly href?: string; run(trigger?: HTMLElement): void; }` · [type source](../../ui/src/shared/resourceList.ts#L22)
 
 ### ListFilters
 
@@ -582,7 +582,7 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### PendingUpload
 
-`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L604)
+`interface PendingUpload { receipt: string; name: string; expiresAt: string; }` · [type source](../../ui/src/shared/contracts.ts#L615)
 
 ### Popover
 
@@ -666,9 +666,13 @@ Only the row's readable values reach a host detail component.
 
 `interface ResolvedIcon { viewBox: string; paths: readonly string[]; }` · [type source](../../ui/src/shared/icons.ts#L56)
 
+### ResourceList
+
+`ResourceList · defineProps<ListProps & { standalone?: boolean, override?: Component }>()` · [value source](../../ui/src/vue/ResourceListView.vue#L1)
+
 ### ResourceListController
 
-`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly editingCell: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L74)
+`interface ResourceListController { readonly rows: readonly ResourceListRow[]; readonly visibleFields: readonly Field[]; readonly query: ResourceListQuery; readonly pager: ResourceListPager; readonly views: ResourceListViews; readonly selection: ResourceListSelection; readonly busy: boolean; readonly editingCell: boolean; readonly needsRefresh: boolean; readonly error?: string; search(value: string): void; applyFilters(values: ResourceListFilters): void; clearFilters(): void; sortBy(key: string): void; refresh(): Promise<void>; open(row: ResourceListRow): void; rowActions(row: ResourceListRow): readonly ListCommand[]; readonly bulkActions: readonly ListCommand[]; readonly collectionActions: readonly ListCommand[]; }` · [type source](../../ui/src/shared/resourceList.ts#L75)
 
 ### ResourceListFilters
 
@@ -680,27 +684,27 @@ Only the row's readable values reach a host detail component.
 
 ### ResourceListPager
 
-`interface ResourceListPager { readonly page: number; readonly pageSize: number; readonly total?: number; readonly first?: () => void; readonly previous?: () => void; readonly next?: () => void; readonly loadMore?: () => void; readonly loading: boolean; readonly sizes: readonly number[]; resize(size: number): void; }` · [type source](../../ui/src/shared/resourceList.ts#L37)
+`interface ResourceListPager { readonly page: number; readonly pageSize: number; readonly total?: number; readonly first?: () => void; readonly previous?: () => void; readonly next?: () => void; readonly loadMore?: () => void; readonly loading: boolean; readonly sizes: readonly number[]; resize(size: number): void; }` · [type source](../../ui/src/shared/resourceList.ts#L38)
 
 ### ResourceListProps
 
-`interface ListProps extends ShellProps { openRecord?: ListRecord; batchEdit?: BatchEditDescriptor; inlineChoices?: Record<string, FieldChoice[]>; formQuery?: string; detailAttachments?: boolean; titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized; }; resource: Resource; rows?: ListRecord[]; filters?: Record<string, string>; sort?: GridSort; page: number; pageSize: number; total: number; gridPager?: GridPagerData; exportUrl?: string; exportQueueUrl?: string; exportFormats?: string[]; exportFields?: string[]; exportMaxSelected?: number; exportContext?: string; importPreviewUrl?: string; importQueueUrl?: string; importApplyUrl?: string; importFormats?: string[]; importMaxBytes?: number; bulkTrashUrl?: string; bulkRestoreUrl?: string; bulkForceDeleteUrl?: string; bulkUpdates?: BulkUpdateAction[]; recordActions?: RecordAction[]; collectionActions?: CollectionAction[]; summaries?: Record<string, GridSummaryItem[]>; gridAutoLoad?: boolean; gridScroll?: { data: ListRecord[]; }; }` · [type source](../../ui/src/shared/contracts.ts#L552)
+`interface ListProps extends ShellProps { requiredFilters?: Record<string, string>; requiredFilterLabels?: Record<string, { label: string; labels?: Localized; choice?: { label: string; labels?: Localized; }; }>; widgetWorkspaceKey?: string; widgetScope?: string; widgetQuery?: string; openRecord?: ListRecord; batchEdit?: BatchEditDescriptor; inlineChoices?: Record<string, FieldChoice[]>; formQuery?: string; detailAttachments?: boolean; titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized; }; resource: Resource; rows?: ListRecord[]; filters?: Record<string, string>; sort?: GridSort; page: number; pageSize: number; total: number; gridPager?: GridPagerData; exportUrl?: string; exportQueueUrl?: string; exportFormats?: string[]; exportFields?: string[]; exportMaxSelected?: number; exportContext?: string; importPreviewUrl?: string; importQueueUrl?: string; importApplyUrl?: string; importFormats?: string[]; importMaxBytes?: number; bulkTrashUrl?: string; bulkRestoreUrl?: string; bulkForceDeleteUrl?: string; bulkUpdates?: BulkUpdateAction[]; recordActions?: RecordAction[]; collectionActions?: CollectionAction[]; summaries?: Record<string, GridSummaryItem[]>; gridAutoLoad?: boolean; gridScroll?: { data: ListRecord[]; }; }` · [type source](../../ui/src/shared/contracts.ts#L554)
 
 ### ResourceListQuery
 
-`interface ResourceListQuery { readonly search: string; readonly filters: Readonly<Record<string, string>>; readonly sort?: GridSort; readonly pageSize: number; }` · [type source](../../ui/src/shared/resourceList.ts#L30)
+`interface ResourceListQuery { readonly search: string; readonly filters: Readonly<Record<string, string>>; readonly sort?: GridSort; readonly pageSize: number; }` · [type source](../../ui/src/shared/resourceList.ts#L31)
 
 ### ResourceListRow
 
-`type ResourceListRow = Readonly<Pick<ListRecord, 'id' | 'values'>>;` · [type source](../../ui/src/shared/resourceList.ts#L19)
+`type ResourceListRow = Readonly<Pick<ListRecord, 'id' | 'values'>>;` · [type source](../../ui/src/shared/resourceList.ts#L20)
 
 ### ResourceListSelection
 
-`interface ResourceListSelection { readonly count: number; canSelect(row: ResourceListRow): boolean; isSelected(row: ResourceListRow): boolean; toggle(row: ResourceListRow): void; selectLoaded(): void; clear(): void; }` · [type source](../../ui/src/shared/resourceList.ts#L65)
+`interface ResourceListSelection { readonly count: number; canSelect(row: ResourceListRow): boolean; isSelected(row: ResourceListRow): boolean; toggle(row: ResourceListRow): void; selectLoaded(): void; clear(): void; }` · [type source](../../ui/src/shared/resourceList.ts#L66)
 
 ### ResourceListViews
 
-`interface ResourceListViews { readonly items: readonly GridViewsState['views'][number][]; readonly active: string; readonly busy: boolean; readonly canSave: boolean; readonly error?: string; select(id: string): void; reset(): void; save(name: string): void; rename(id: string, name: string): void; overwrite(id: string): void; remove(id: string): void; setDefault(id: string): void; }` · [type source](../../ui/src/shared/resourceList.ts#L50)
+`interface ResourceListViews { readonly items: readonly GridViewsState['views'][number][]; readonly active: string; readonly busy: boolean; readonly canSave: boolean; readonly error?: string; select(id: string): void; reset(): void; save(name: string): void; rename(id: string, name: string): void; overwrite(id: string): void; remove(id: string): void; setDefault(id: string): void; }` · [type source](../../ui/src/shared/resourceList.ts#L51)
 
 ### ResourcePresentation
 
@@ -716,11 +720,11 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextImageOption
 
-`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L623)
+`interface RichTextImageOption { id: string; label: string; url: string; kind?: 'video'; processing?: 'pending' | 'ready' | 'failed' | 'unavailable'; variant?: 'primary' | 'compressed'; managed?: boolean; retryUrl?: string; }` · [type source](../../ui/src/shared/contracts.ts#L634)
 
 ### RichTextUpload
 
-`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L634)
+`interface RichTextUpload { video?: TusClient & { confirmUrl: string; maxBytes: number; }; createUrl: string; choicesUrl: string; fileField: string; values: Record<string, string>; idPrefix: string; imageTypes?: string[]; videoTypes?: string[]; }` · [type source](../../ui/src/shared/contracts.ts#L645)
 
 ### RowActions
 
@@ -736,7 +740,7 @@ Only the row's readable values reach a host detail component.
 
 ### SectionDescriptor
 
-`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L690)
+`interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L701)
 
 ### SectionEditor
 
@@ -754,7 +758,7 @@ An explicit field list keeps the original, host-defined input controls.
 
 ### SectionForm
 
-`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L704)
+`interface SectionForm extends SectionDescriptor { inline?: boolean; title?: string; titles?: Localized; searchUrl?: string; targetKey: string; fields: Field[]; choices?: Record<string, FieldChoice[]>; }` · [type source](../../ui/src/shared/contracts.ts#L715)
 
 An independent section returned by flint.EditSections, ready for SectionEditor.
 
@@ -768,11 +772,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionResult
 
-`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L721)
+`interface SectionResult extends FailureDetails { key?: string; changed?: boolean; sectionState?: SectionState; code?: string; message?: string; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; }` · [type source](../../ui/src/shared/contracts.ts#L732)
 
 ### SectionState
 
-`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L714)
+`interface SectionState { sections: Record<string, SectionDescriptor>; remainderSnapshot: string; revision?: string; snapshot?: string; }` · [type source](../../ui/src/shared/contracts.ts#L725)
 
 ### Select
 
@@ -820,7 +824,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StagedGalleryUpload
 
-`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L767)
+`interface StagedGalleryUpload { receipt: string; label: string; mime: string; kind: 'image' | 'video' | 'file'; size: number; }` · [type source](../../ui/src/shared/contracts.ts#L778)
 
 ### StandaloneSectionOptions
 
@@ -892,7 +896,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### VueFieldProps
 
-`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L840)
+`interface VueFieldProps extends FieldProps { modelValue: FieldValue; }` · [type source](../../ui/src/shared/contracts.ts#L851)
 
 ### VueTusUploadResult
 
@@ -905,6 +909,26 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 ### Widget
 
 `interface Widget { tooltip?: string; key: string; title: string; titles?: Localized; kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor' | 'custom'; component?: string; span: number; value?: string; delta?: { text: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; }; chart?: { type?: 'line' | 'area' | 'bar' | 'donut'; series: Array<{ key: string; label: string; labels?: Localized; tone?: string; points: Array<{ label: string; labels?: Localized; value: number; detail?: string; }>; }>; periods?: string[]; activePeriod?: string; yLabel?: string; yLabels?: Localized; }; table?: WidgetTable; metricUrl?: string; items?: Array<{ tooltip?: string; label: string; labels?: Localized; url?: string; value: number; detail?: string; details?: Localized; }>; data?: unknown; emptyState?: { text: string; translations?: Localized; }; failed?: boolean; }` · [type source](../../ui/src/shared/dashboard.ts#L24)
+
+### WidgetCommit
+
+`interface WidgetCommit { widgetKey: string; actionKey: string; }` · [type source](../../ui/src/shared/widgetPage.ts#L23)
+
+### WidgetNode
+
+`interface WidgetNode { key: string; title: string; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L8)
+
+### WidgetPage
+
+`WidgetPage · defineProps<WidgetPageProps>()` · [value source](../../ui/src/vue/WidgetPage.vue#L1)
+
+### WidgetPageController
+
+`interface WidgetPageController { refresh(key: string): Promise<void>; }` · [type source](../../ui/src/shared/widgetPage.ts#L28)
+
+### WidgetPageProps
+
+`interface WidgetPageProps<T = unknown> extends BaseProps<T> { overrides?: Record<string, Component>; }` · [type source](../../ui/src/vue/widgetContext.ts#L15)
 
 ### WritePayload
 
@@ -1030,7 +1054,7 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useResourceList
 
-`useResourceList(): ResourceListController` · [value source](../../ui/src/vue/resourceList.ts#L51)
+`useResourceList(): ResourceListController` · [value source](../../ui/src/vue/resourceList.ts#L52)
 
 ### useSectionEditor
 
@@ -1039,6 +1063,10 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 ### useTusUpload
 
 `useTusUpload(options: UseTusUploadOptions): VueTusUploadResult` · [value source](../../ui/src/vue/useTusUpload.ts#L15)
+
+### useWidgetPage
+
+`useWidgetPage(): WidgetPageController` · [value source](../../ui/src/vue/widgetContext.ts#L6)
 
 ### useWriteState
 
@@ -1164,11 +1192,11 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.BatchEditorController
 
-`interface BatchEditorController { getState: () => BatchEditorState; subscribe: (fn: () => void) => () => void; sync: (descriptor: BatchEditDescriptor | null | undefined) => void; cellValue: (rowId: string, fieldKey: string) => FieldValue; baselineValue: (rowId: string, fieldKey: string) => FieldValue; isCellDirty: (rowId: string, fieldKey: string) => boolean; setCell: (rowId: string, fieldKey: string, value: FieldValue) => void; revertCell: (rowId: string, fieldKey: string) => void; fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number; discardAll: () => void; buildRecords: () => BatchEditRecordInput[]; requestPreview: () => Promise<boolean>; closePreview: () => void; applyPreview: () => Promise<boolean>; resolveConflictRow: (rowId: string, action: 'keep' | 'accept') => void; reloadAfterUnknown: () => Promise<void>; checkAgain: () => Promise<void>; dispose: () => void; }` · [type source](../../ui/src/shared/batchEditor.ts#L69)
+`interface BatchEditorController { getState: () => BatchEditorState; subscribe: (fn: () => void) => () => void; sync: (descriptor: BatchEditDescriptor | null | undefined) => void; cellValue: (rowId: string, fieldKey: string) => FieldValue; baselineValue: (rowId: string, fieldKey: string) => FieldValue; isCellDirty: (rowId: string, fieldKey: string) => boolean; setCell: (rowId: string, fieldKey: string, value: FieldValue) => void; revertCell: (rowId: string, fieldKey: string) => void; fillColumn: (fieldKey: string, value: FieldValue, rowIds?: string[]) => number; discardAll: () => void; buildRecords: () => BatchEditRecordInput[]; requestPreview: () => Promise<boolean>; closePreview: () => void; applyPreview: () => Promise<boolean>; resolveConflictRow: (rowId: string, action: 'keep' | 'accept') => void; reloadAfterUnknown: () => Promise<void>; checkAgain: () => Promise<void>; dispose: () => void; }` · [type source](../../ui/src/shared/batchEditor.ts#L70)
 
 ### controllers.BatchEditorOptions
 
-`interface BatchEditorOptions { collectionUrl?: string; request?: BatchEditorRequestFn; notifyOnOutcome?: boolean; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; }` · [type source](../../ui/src/shared/batchEditor.ts#L44)
+`interface BatchEditorOptions { collectionUrl?: string; request?: BatchEditorRequestFn; notifyOnOutcome?: boolean; onCommitted?: (key: string) => void; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; }` · [type source](../../ui/src/shared/batchEditor.ts#L44)
 
 ### controllers.BatchEditorRequestFn
 
@@ -1176,7 +1204,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.BatchEditorState
 
-`interface BatchEditorState { descriptor: BatchEditDescriptor | null; drafts: Record<string, Record<string, FieldValue>>; baselines: Record<string, BatchEditRow>; preview: BatchEditPreview | null; cellErrors: Record<string, Record<string, string>>; cellCodes: Record<string, Record<string, string>>; conflicts: BatchEditConflict[]; write: WriteState<BatchEditConflict[]>; dirtyRowIds: string[]; dirtyRowCount: number; dirtyCellCount: number; hasDraft: boolean; unavailable?: boolean; checking?: boolean; frozen: boolean; }` · [type source](../../ui/src/shared/batchEditor.ts#L51)
+`interface BatchEditorState { descriptor: BatchEditDescriptor | null; drafts: Record<string, Record<string, FieldValue>>; baselines: Record<string, BatchEditRow>; preview: BatchEditPreview | null; cellErrors: Record<string, Record<string, string>>; cellCodes: Record<string, Record<string, string>>; conflicts: BatchEditConflict[]; write: WriteState<BatchEditConflict[]>; dirtyRowIds: string[]; dirtyRowCount: number; dirtyCellCount: number; hasDraft: boolean; unavailable?: boolean; checking?: boolean; frozen: boolean; }` · [type source](../../ui/src/shared/batchEditor.ts#L52)
 
 ### controllers.ClassifiedWriteOutcome
 
@@ -1312,7 +1340,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.batchEditRowLabel
 
-`batchEditRowLabel(row: BatchEditRowMeta): string` · [value source](../../ui/src/shared/batchEditor.ts#L171)
+`batchEditRowLabel(row: BatchEditRowMeta): string` · [value source](../../ui/src/shared/batchEditor.ts#L173)
 
 ### controllers.buildVisibleTreeRows
 
@@ -1328,7 +1356,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.createBatchEditor
 
-`createBatchEditor(initial: BatchEditDescriptor | null | undefined, options: BatchEditorOptions = {}): BatchEditorController` · [value source](../../ui/src/shared/batchEditor.ts#L205)
+`createBatchEditor(initial: BatchEditDescriptor | null | undefined, options: BatchEditorOptions = {}): BatchEditorController` · [value source](../../ui/src/shared/batchEditor.ts#L207)
 
 ### controllers.createCommandEditorState
 
@@ -1368,7 +1396,7 @@ Focus the first invalid control inside container, or fallback to a summary/statu
 
 ### controllers.formatBatchValue
 
-`formatBatchValue(col: BatchEditColumn, value: FieldValue | undefined, language: Language): string` · [value source](../../ui/src/shared/batchEditor.ts#L193)
+`formatBatchValue(col: BatchEditColumn, value: FieldValue | undefined, language: Language): string` · [value source](../../ui/src/shared/batchEditor.ts#L195)
 
 ### controllers.formatProfileValue
 
@@ -1499,6 +1527,7 @@ Render only the control. The form keeps the label, descriptions and errors.
 - `Flint/Settings/Typed`
 - `Flint/StaffProfiles`
 - `Flint/UIGallery`
+- `Flint/Widgets`
 
 ## Slots
 

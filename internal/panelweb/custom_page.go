@@ -38,6 +38,11 @@ type PageOptions struct {
 	Order      int
 	Permission string
 	Authorize  func(*web.Request) error
+	// Widgets renders independent content on this page. Leave Component empty
+	// for Flint's built-in client or supply a custom page to override the layout.
+	Widgets []DashboardWidget
+	// HeaderActions places selection-free resource commands above the content.
+	HeaderActions []DashboardWidget
 	// Load supplies the data prop. Return only data the viewer may see.
 	// An absent loader supplies null and makes no application query.
 	Load func(*web.Request) (any, error)
@@ -66,6 +71,11 @@ func PageWith[T any](options PageOptions, load func(*web.Request) (T, error)) Mo
 // Use Module with Route.WithNavigation directly for custom response handling.
 func Page(options PageOptions) Module {
 	options.Titles = maps.Clone(options.Titles)
+	hasBlocks := len(options.Widgets)+len(options.HeaderActions) != 0
+	builtin := hasBlocks && options.Component == ""
+	if builtin {
+		options.Component = WidgetPageComponent
+	}
 	document := Route{
 		Method: http.MethodGet, Path: options.Path, Page: options.Component,
 		Permission: options.Permission, Authorize: options.Authorize, Handler: options.render,
@@ -88,10 +98,10 @@ func Page(options PageOptions) Module {
 		}
 		routes = append(routes, APIRoute(endpoint))
 	}
-	return Module{
+	module := Module{
 		ID: options.ID, Routes: routes,
 		Validate: func() error {
-			if strings.TrimSpace(options.Component) == "" || strings.HasPrefix(options.Component, "Flint/") {
+			if !builtin && (strings.TrimSpace(options.Component) == "" || strings.HasPrefix(options.Component, "Flint/")) {
 				return fmt.Errorf("invalid or reserved custom component %q", options.Component)
 			}
 			for _, endpoint := range routes[1:] {
@@ -103,6 +113,14 @@ func Page(options PageOptions) Module {
 			return nil
 		},
 	}
+	if hasBlocks {
+		module.Pages = []string{WidgetPageComponent}
+		SetModuleFeature(&module, WidgetPage{
+			Widgets:       cloneDashboardWidgets(options.Widgets),
+			HeaderActions: cloneDashboardWidgets(options.HeaderActions),
+		})
+	}
+	return module
 }
 
 func (options PageOptions) render(r *web.Request) *web.Response {

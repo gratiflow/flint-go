@@ -7,7 +7,7 @@ const props = defineProps<ListProps>()
 </script>
 
 <template>
-  <ResourceListView :key="gridScope(props)" v-bind="props">
+  <ResourceListView standalone :key="gridScope(props)" v-bind="props">
     <template v-if="$slots.default" #default><slot /></template>
   </ResourceListView>
 </template>

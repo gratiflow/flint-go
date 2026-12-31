@@ -52,6 +52,7 @@ func (o Options) share(r *web.Request, state *panelweb.PanelState, pageKeys []st
 		return nil
 	}
 	keys := []string{store.DisplayKey, store.NavigationKey}
+	keys = append(keys, panelweb.StateData(state).WidgetGridKeys...)
 	if state.Destination == panelweb.HomeDestination {
 		keys = append(keys, store.DashboardKey)
 	}
@@ -71,6 +72,12 @@ func (o Options) share(r *web.Request, state *panelweb.PanelState, pageKeys []st
 	entries, err := store.ReadMany(r, keys...)
 	if err != nil {
 		return err
+	}
+	for key, entry := range entries {
+		entries[key], err = store.ProjectGrid(r, key, entry)
+		if err != nil {
+			return err
+		}
 	}
 	props := map[string]any{
 		"url":     panelweb.MutationURL(r, panelweb.URL(panelweb.BasePath(r), path)),
@@ -112,7 +119,14 @@ func (o Options) save(r *web.Request) *web.Response {
 	if key, grid := strings.CutPrefix(input.Key, store.GridPrefix); grid && !store.GridAllowed(r, key) {
 		return web.Text("Workspace unavailable.").WithStatus(http.StatusForbidden)
 	}
+	entry, err := store.ProjectGrid(r, input.Key, entry)
+	if err != nil {
+		return web.Fail(err)
+	}
 	current, saved, err := store.Save(r, input.Key, entry)
+	if !saved && err == nil && len(current.Value) != 0 {
+		current, err = store.ProjectGrid(r, input.Key, current)
+	}
 	return saveResponse(current, saved, err)
 }
 

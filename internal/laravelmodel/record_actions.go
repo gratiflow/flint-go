@@ -168,7 +168,7 @@ func (s *store[T]) targetChoices(ctx context.Context, actionKey, fieldKey, term 
 }
 
 func (s *store[T]) authorizeChoiceTargets(ctx context.Context, a *boundAction[T], ids []string) error {
-	if !a.requiresTargets() {
+	if s.widget == nil && !a.requiresTargets() {
 		return s.actionGrant(ctx, a, nil)
 	}
 	if len(ids) == 0 || len(ids) > 1 && !a.info.Bulk {

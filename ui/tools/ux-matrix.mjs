@@ -205,6 +205,10 @@ async function spot(
         contentType: path.endsWith('.woff2') ? 'font/woff2' : path.endsWith('.css') ? 'text/css' : 'text/javascript',
         body: fs.readFileSync(join(root, path)),
       })
+    if (component === 'Flint/Widgets' && req.method() === 'GET') {
+      const queue = productQueues.find(({ node }) => node.url === '/' + path)
+      if (queue) return route.fulfill({ json: queue.list })
+    }
     if (path === 'admin/notices/list' && inboxState) {
       if (inboxState === 'pending') return // The page is closed after the loading state is inspected.
       if (inboxState === 'empty') return route.fulfill({ json: { unread: 0, readAllUrl: '/admin/all', items: [] } })
@@ -232,6 +236,13 @@ async function spot(
   })
   await p.goto('http://flint.test' + u)
   await p.waitForSelector('main, #app h1, body .auth-card', { timeout: 20000 })
+  if (component === 'Flint/Widgets') {
+    // Both independent reads must finish before measuring layout and running axe.
+    for (const { node, list } of productQueues) {
+      const region = p.getByRole('region', { name: node.title, exact: true })
+      await region.getByRole('table').getByText(list.rows[0].values.title, { exact: true }).waitFor()
+    }
+  }
   await p.evaluate(async () => {
     await document.fonts.ready
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
@@ -387,6 +398,23 @@ const list = {
   importPreviewUrl: '/admin/preview',
   importFormats: ['csv', 'xlsx'],
 }
+const productDesk = '/admin/product-desk'
+const productQueues = [
+  ['active', t('Active products', 'Активные товары'), t('Active', 'Активен')],
+  ['draft', t('Draft products', 'Черновики товаров'), t('Draft', 'Черновик')],
+].map(([key, title, status], index) => {
+  const url = productDesk + '/_widgets/' + key
+  const items = rows.slice(index * 2, index * 2 + 2).map(({ id, values }) => ({
+    id, values: { ...values, status },
+  }))
+  return {
+    node: { key, title, kind: 'resource-list', span: 6, url, workspaceKey: 'grid:product-desk.' + key },
+    list: {
+      resource: { ...resource, url, canCreate: false, fields: fields.slice(0, 4) },
+      requiredFilters: { status }, rows: items, page: 1, pageSize: 10, total: items.length,
+    },
+  }
+})
 const clientDemo = {
   canIssue: true,
   issueUrl: '/admin/issue',
@@ -511,6 +539,12 @@ const data = {
         },
       ],
     },
+  },
+  Widgets: {
+    activeUrl: productDesk,
+    page: { title: t('Product desk', 'Управление товарами') },
+    data: null,
+    widgetPage: { id: 'product-desk', scope: 'catalog', widgets: productQueues.map(({ node }) => node) },
   },
   Dashboard: {
     resources,

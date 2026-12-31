@@ -91,6 +91,37 @@ Flint отвечает за подтверждение, расчёт плана,
 и обновление. Если запись прошла, а чтение завершилось ошибкой, повторяйте
 только чтение.
 
+## Как расширить страницу с виджетами
+
+Сначала соберите [страницу заказов на Go](custom-pages.md). Для связи очередей
+задайте свой `Component` и передайте исходные свойства страницы в `WidgetPage`.
+Импортируйте компонент и типы из `@gratiflow/flint-react` или
+`@gratiflow/flint-vue`. Независимым спискам обработчик не нужен.
+
+```ts
+function afterCommit(event: WidgetCommit, page: WidgetPageController) {
+  if (event.widgetKey === 'confirmed') return page.refresh('processing')
+}
+```
+
+В React передайте `onCommitted={afterCommit}` и
+`overrides={{ processing: ProcessingCards }}`. В Vue используйте
+`:on-committed="afterCommit"` и `:overrides="{ processing: ProcessingCards }"`.
+Внутри замены доступны ближайший список через `useResourceList()` и блоки
+`ListSearch`, `ListResults`, `ListCell` и `ListPagination`. Встроенный
+`ResourceList` управляет этим списком без второй оболочки страницы.
+См. исполняемые примеры для [React](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.tsx)
+и [Vue](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.vue).
+
+Обработчик получает ключи виджета и действия один раз после подтверждённого
+изменения. В собственном обработчике Go указывайте `Committed: true` только
+после успешной записи. Предпросмотр, постановка в очередь, отсутствие изменений,
+ошибка или неизвестный исход не вызывают уведомления. Если чтение не удалось,
+можно повторить его без повторной команды. Вызов `useWidgetPage().refresh(key)`
+обновляет блок на текущей странице. Для неизвестного ключа он возвращает
+ошибку. Во время правки блок сохраняет черновик и объединяет запросы в одно
+чтение после сохранения или отмены.
+
 ## Точки входа пакетов компонентов
 
 Оба пакета `@gratiflow/flint-{react,vue}-components` предоставляют 4 subpath-точки

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 
@@ -128,6 +129,21 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 		widget.EmptyState = item.EmptyState
 	}
 	return widget, item.Kind != panelweb.ActionsWidget || len(widget.Items) > 0
+}
+
+// ReadWidget projects one widget using the same link policies, localization
+// and empty states as the home page.
+func ReadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]string,
+	resources map[string]laravelmodel.Compiled,
+) *web.Response {
+	widget, ok := loadWidget(r, item, links, resources)
+	if !ok {
+		return web.Abort(http.StatusNotFound)
+	}
+	if widget.Failed {
+		return web.Abort(http.StatusInternalServerError)
+	}
+	return web.JSON(widget).WithHeader("Cache-Control", "private, no-store")
 }
 
 func projectWidgetTable(src *panelweb.WidgetTable, links map[string]string) *panelweb.WidgetTable {

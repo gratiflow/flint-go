@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Contents, useWidget } from './widgetContext.ts'
 import { Link, router } from '@inertiajs/vue3'
 import { computed, onMounted, onScopeDispose, shallowRef, toRaw } from 'vue'
 
@@ -23,10 +24,11 @@ import RowActions from './RowActions.vue'
 import Shell from './Shell.vue'
 
 const props = defineProps<ShellProps & { grid: StandaloneGrid }>()
+const widget = useWidget()
 const { locale, t } = useLocale()
 const mode = shallowRef<GridNarrowMode>('summary')
 const state = shallowRef<GridState>({ busy: false })
-const actions = gridActions(router, next => { state.value = next })
+const actions = gridActions(router, next => { state.value = next }, widget)
 onScopeDispose(actions.dispose)
 const filtersOpen = shallowRef(false)
 const controls = computed(() => gridControls(props.grid, t))
@@ -34,6 +36,7 @@ const controls = computed(() => gridControls(props.grid, t))
 onMounted(() => restoreToolbarFocus(toRaw(props.grid)))
 
 function navigate(url: string, control?: ToolbarControl, index?: number) {
+  if (widget) return widget.navigate(url)
   if (!state.value.busy) visitGrid(router, url, control, index)
 }
 
@@ -49,7 +52,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
 </script>
 
 <template>
-  <Shell v-bind="pageShell(props)" :title="table.label">
+  <component :is="widget ? Contents : Shell" v-bind="pageShell(props)" :title="table.label">
     <PageHeader :tooltip="grid.tooltip && t(grid.tooltip)" :title="table.label" :hint="grid.description && t(grid.description)">
       <Link v-for="link in gridLinks(grid, t)" :key="link.key" :data-flint-tooltip="link.tooltip && t(link.tooltip)" :href="link.url" :class="link.style">
         <Icon v-if="link.icon" :name="link.icon" />{{ link.label }}
@@ -93,5 +96,5 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
         </template>
       </DataGrid>
     </section>
-  </Shell>
+  </component>
 </template>

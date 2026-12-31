@@ -22,7 +22,7 @@ const { props, snapshot, store, moreTools, list } = useListContext()
     class="flint-button flint-button-secondary"
     type="button"
     :disabled="snapshot.blocked || snapshot.navigating || snapshot.editingCells > 0"
-    data-batch-toggle="" :aria-label="t('Batch edit')" :title="t('Batch edit')"
+    data-batch-toggle="" :data-list-extra="store.widget ? '' : undefined" :aria-label="t('Batch edit')" :title="t('Batch edit')"
     @click="store.setBatchSelection(snapshot.selected.map(row => row.id))"
   >
     <Icon name="pencil" /><span class="flint-tool-text">{{ t('Batch edit') }}</span>

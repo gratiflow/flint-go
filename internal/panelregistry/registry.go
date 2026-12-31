@@ -68,6 +68,7 @@ type Registry struct {
 	Widgets          []panelweb.DashboardWidget
 	HeaderLinks      []panelweb.HeaderLink
 	WidgetComponents map[string]string
+	pageTables       bool
 	BadgeProviders   []panelweb.NavigationBadgeProvider
 	SearchProviders  []panelweb.SearchProvider
 	Permissions      []string
@@ -218,7 +219,7 @@ func (reg *Registry) add(module panelweb.Module) error {
 const sharedTypedSettingsMigration = "2026_12_26_000001_create_flint_typed_settings_table"
 
 func sharedPage(page string) bool {
-	return page == InfoPage || page == FormPage || page == GridPage ||
+	return page == InfoPage || page == FormPage || page == GridPage || page == panelweb.WidgetPageComponent ||
 		page == "Flint/Settings/Typed" || page == "Flint/Settings/APITokensAdmin"
 }
 
@@ -482,6 +483,9 @@ func (reg *Registry) addContributions(module panelweb.Module) error {
 		reg.BadgeProviders = append(reg.BadgeProviders, module.NavigationBadges)
 	}
 	reg.HeaderLinks = append(reg.HeaderLinks, module.HeaderLinks...)
+	if page, ok := panelweb.ModuleFeature(module).(panelweb.WidgetPage); ok {
+		reg.pageWidgets(module.ID, page.Widgets)
+	}
 	for _, widget := range module.Widgets {
 		if widget.Authorize == nil && widget.Permission == "" && widget.Destination == "" && module.DefaultAuthorize != nil {
 			widget.Authorize = module.DefaultAuthorize
@@ -494,6 +498,21 @@ func (reg *Registry) addContributions(module panelweb.Module) error {
 		}
 	}
 	return nil
+}
+
+func (reg *Registry) pageWidgets(owner string, items []panelweb.DashboardWidget) {
+	for _, w := range items {
+		switch w.Kind {
+		case panelweb.GroupWidget:
+			reg.pageWidgets(owner, panelweb.Block(w).Items)
+		case panelweb.CustomWidget:
+			reg.WidgetComponents[w.Component] = owner
+		case panelweb.TableWidget:
+			reg.pageTables = true
+		default:
+			// Other built-in blocks use the shared widget page.
+		}
+	}
 }
 
 func (reg *Registry) applyNavigationPatches(ordered []panelweb.Module) error {
@@ -655,7 +674,7 @@ func (reg *Registry) Requirements() clientbundle.Requirements {
 	})
 	return clientbundle.Requirements{
 		Pages: reg.Pages, Slots: reg.SlotOwners, Settings: reg.SettingSlots, Widgets: reg.WidgetComponents,
-		DashboardTables: hasTableWidget,
+		DashboardTables: hasTableWidget || reg.pageTables,
 	}
 }
 

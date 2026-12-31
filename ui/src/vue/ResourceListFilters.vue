@@ -17,8 +17,10 @@ function filter(event: Event) {
 <template>
   <nav v-if="result.filterLinks" class="flint-filter-links" :aria-label="result.filterLinks.label"
     :inert="snapshot.exportBusy || snapshot.editingCells > 0">
-    <Link v-for="item in result.filterLinks.items" :key="item.value" :href="item.url"
-      :aria-current="item.active ? 'page' : undefined">{{ item.label }}</Link>
+    <template v-for="item in result.filterLinks.items" :key="item.value">
+      <button v-if="store.widget" type="button" :aria-current="item.active ? 'page' : undefined" @click="store.navigate(item.url)">{{ item.label }}</button>
+      <Link v-else :href="item.url" :aria-current="item.active ? 'page' : undefined">{{ item.label }}</Link>
+    </template>
   </nav>
   <ActiveFilters v-if="result.showFilterStrip" :active-filters="result.activeFilters" :filters-open="open"
     :busy="snapshot.state.busy || snapshot.navigating || snapshot.layoutState.busy" @remove="store.removeFilter" @reset="list.clearFilters" />
