@@ -2,6 +2,8 @@ package flint_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,7 +16,9 @@ import (
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/dashboard"
 	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/form"
 	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/resource/fields"
 )
 
 const widgetComponent = "Flint/Widgets"
@@ -88,6 +92,16 @@ func TestWidgetPageValidation(t *testing.T) {
 		return flint.Page(flint.PageOptions{ID: "desk", Path: "/desk", Title: "Desk", Widgets: w})
 	}
 	assertStartupError(t, flint.New(panelConfig(), page(text)), widgetComponent)
+	assertStartupError(t, flint.New(widgetConfig(), flint.Page(flint.PageOptions{
+		ID: "desk", Title: "Desk", Path: "/desk/{team}", Widgets: []dashboard.Widget{text},
+	})), `widget page "desk" needs a static path`)
+	assertStartupError(t, flint.New(widgetConfig(), flint.Page(flint.PageOptions{
+		ID: "desk", Title: "Desk", Path: "/desk", HeaderActions: []dashboard.Widget{text},
+	})), `header widget "message" must be a resource command`)
+	assertStartupError(t, flint.New(widgetConfig(), flint.Page(flint.PageOptions{
+		ID: "desk", Title: "Desk", Path: "/desk", Widgets: []dashboard.Widget{dashboard.Group("group", "Group").Items(text)},
+		HeaderActions: []dashboard.Widget{dashboard.ResourceCommand("message", "orders", "print")},
+	})), `duplicate widget key "message"`)
 	for _, tc := range []struct {
 		name, want string
 		items      []dashboard.Widget
@@ -95,6 +109,14 @@ func TestWidgetPageValidation(t *testing.T) {
 		{"nested key", "duplicate widget key", []dashboard.Widget{text, dashboard.Group("group", "Group").Items(text)}},
 		{"columns", "columns", []dashboard.Widget{dashboard.Group("group", "Group").Columns(13).Items(text)}},
 		{"route", "widget key", []dashboard.Widget{dashboard.Text("../other", "X", "x")}},
+		{"missing metric source", "missing data source", []dashboard.Widget{dashboard.Metric("total", "Total").Count()}},
+		{"unregistered count target", `widget "total" resource "orders"`, []dashboard.Widget{
+			dashboard.Metric("total", "Total").CountFrom(flint.ResourceLink("orders")),
+		}},
+		{"unbound grid", "missing grid source", []dashboard.Widget{{Key: "grid", Kind: "grid", Title: "Orders", Span: 12}}},
+		{"unbound command", "inconsistent resource command", []dashboard.Widget{
+			{Key: "print", Kind: "command", Title: "Print", Span: 12},
+		}},
 		{"missing resource", "unknown resource", []dashboard.Widget{dashboard.ResourceList("queue", "Queue").From("missing")}},
 		{"empty allowlist", "invalid declaration", []dashboard.Widget{
 			dashboard.ResourceList("queue", "Queue").BulkActions().From("orders"),
@@ -104,4 +126,102 @@ func TestWidgetPageValidation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) { assertStartupError(t, flint.New(widgetConfig(), page(tc.items...)), tc.want) })
 	}
+}
+
+func TestWidgetResourceConfiguration(t *testing.T) {
+	type order struct {
+		ID       int64
+		Revision int64
+		Status   string
+	}
+	type input struct{ Status string }
+	orders := flint.Model(flint.Resource[order]{
+		Key: "orders", Title: "Orders", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{fields.Text("status", "Status")}, Scope: flint.AllRows[order],
+		Authorize: func(context.Context, resource.Operation, *order) error { return nil },
+	})
+	update := flint.FormAction[order, input]("set-status", "Set status").
+		Authorize(func(context.Context, order) error { return nil }).
+		Fields(fields.Text("status", "Status")).Writes("status").
+		Handle(func(_ context.Context, _ order, in input) (map[string]any, error) {
+			return map[string]any{"status": in.Status}, nil
+		})
+	resolve := flint.ActionFormResolver[order, input]{
+		Resolve: func(_ context.Context, in flint.ActionFormInput[order, input]) (flint.ActionFormState, error) {
+			return flint.ActionFormState{Values: map[string]any{"status": in.Record.Status}}, nil
+		},
+	}
+	list := dashboard.ResourceList("queue", "Queue")
+	// With the "widget:desk:" prefix, this placement fills the 255-byte workspace key.
+	maxKey := strings.Repeat("a", 243)
+	placed := dashboard.ResourceList(maxKey, "Queue").RowActions(flint.RowAction[order](update)).From("orders")
+	valid := flint.Page(flint.PageOptions{ID: "desk", Path: "/desk", Title: "Desk", Widgets: []dashboard.Widget{placed}})
+	c := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(widgetConfig(), flint.CRUD(orders), valid)}})
+	c.Get("/admin/desk").AssertOK().AssertProp("widgetPage.widgets.0.url", "/admin/desk/_widgets/"+maxKey)
+
+	for _, tc := range []struct {
+		name string
+		list dashboard.ResourceListSpec
+		want string
+	}{
+		{"unknown row action", list.RowActions(flint.RowActionRef("cancel")), `unknown row action "cancel"`},
+		{"unknown bulk action", list.BulkActions(flint.BulkActionRef("ship", flint.SelectedRows)), `unknown bulk action "ship"`},
+		{"list header", list.HeaderActions(dashboard.Text("note", "Note", "Hello")), `header widget "note" must be a resource command`},
+		{
+			"local permission", list.RowActions(flint.RowAction[order](update.Permission("orders.update"))),
+			`permission "orders.update" requires Access`,
+		},
+		{"local resolver", list.RowActions(flint.RowAction[order](update.ResolveForm(resolve))), "actionFormState"},
+		{"workspace overflow", dashboard.ResourceList(maxKey+"a", "Queue"), "workspace key exceeds 255 bytes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := flint.Page(flint.PageOptions{
+				ID: "desk", Path: "/desk", Title: "Desk", Widgets: []dashboard.Widget{tc.list.From("orders")},
+			})
+			assertStartupError(t, flint.New(widgetConfig(), flint.CRUD(orders), page), tc.want)
+		})
+	}
+}
+
+func TestGridWidgetSourceErrors(t *testing.T) {
+	grid := flint.Grid{
+		Title: "Orders", Columns: []flint.GridColumn{{Key: "status", Label: "Status"}},
+		Filters: []form.Field{form.Select("status", "Status", form.Choice{Value: "new", Label: "New"})},
+		Links:   []flint.GridAction{{Key: "help", Label: "Help", Path: "/help"}},
+	}
+	calls := 0
+	var sourceErr error
+	queue := flint.GridWidget("queue", grid, func(_ context.Context, query datagrid.Query) (datagrid.Page[flint.GridRow], error) {
+		calls++
+		if query.Filters["status"] != "new" {
+			t.Errorf("unexpected filters: %v", query.Filters)
+		}
+		rows := []flint.GridRow{{ID: "1", Values: map[string]any{"status": "private-order"}}}
+		return datagrid.Page[flint.GridRow]{Rows: rows}, sourceErr
+	})
+	// Reusing the host's grid for a different page must not change accepted inputs or links.
+	grid.Filters[0].Choices[0].Value = "archived"
+	grid.Links[0].Path = "/other"
+	page := flint.Page(flint.PageOptions{ID: "desk", Path: "/desk", Title: "Desk", Widgets: []dashboard.Widget{queue}})
+	c := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(widgetConfig(), page)}})
+	const path = "/admin/desk/_widgets/queue?filter.status="
+	c.GetJSON(path + "archived").AssertStatus(http.StatusBadRequest)
+	if calls != 0 {
+		t.Fatal("invalid filter reached the grid source")
+	}
+	for _, tc := range []struct {
+		err    error
+		status int
+	}{
+		{resource.ErrForbidden, http.StatusForbidden},
+		{resource.ErrNotFound, http.StatusNotFound},
+		{resource.ErrInvalidQuery, http.StatusBadRequest},
+		{errors.New("query failed"), http.StatusInternalServerError},
+	} {
+		sourceErr = fmt.Errorf("private-diagnostic: %w", tc.err)
+		c.GetJSON(path + "new").AssertStatus(tc.status).AssertDontSee("private-order").AssertDontSee("private-diagnostic")
+	}
+	sourceErr = nil
+	c.GetJSON(path+"new").AssertOK().AssertJSONPath("grid.rows.0.values.status", "private-order").
+		AssertJSONPath("grid.links.0.url", "/admin/help")
 }
