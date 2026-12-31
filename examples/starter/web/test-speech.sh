@@ -7,6 +7,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/flint-speech-consumer.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+cp "$root/ui/sdk/flint-speech.tgz" "$work/flint-speech.tgz"
 models="${FLINT_SPEECH_MODELS:-$root/../speech/demo/public/models}"
 engine="@gratiflow/speech@0.2.0"
 if [ -n "${FLINT_SPEECH_ARCHIVE:-}" ]; then
@@ -69,7 +70,6 @@ cp "$root/go.sum" "$fixture/main.go" "$fixture/sw.js" "$work/"
     test "$(go list -m github.com/gratiflow/flint-go)" = "github.com/gratiflow/flint-go v0.0.0-flint.speech"
 )
 
-(cd "$root/ui/speech" && npm pack --pack-destination "$work")
 for client in react vue; do
     cp -R "$root/ui/scaffold/$client" "$work/$client"
     cp "$root/ui/sdk/flint-$client.tgz" "$work/"
@@ -92,27 +92,8 @@ export default flintBuild('$client', {
 })
 EOF
         npm run build -- --logLevel warn --outDir tool
-        install_dependencies "$work"/gratiflow-flint-speech-*.tgz "$engine"
-        node --input-type=module - "$root/ui/speech/package-lock.json" "$client" "$work"/gratiflow-flint-speech-*.tgz <<'JS'
-import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
-import { readFileSync, realpathSync } from 'node:fs'
-
-const lock = path => JSON.parse(readFileSync(path)).packages
-const installed = lock('package-lock.json')
-const engine = 'node_modules/@gratiflow/speech'
-const sdk = 'node_modules/@gratiflow/flint-' + process.argv[3]
-const adapter = 'node_modules/@gratiflow/flint-speech'
-const integrity = path => 'sha512-' + createHash('sha512').update(readFileSync(path)).digest('base64')
-assert.equal(installed[engine].version, '0.2.0')
-assert.equal(installed[engine].integrity, lock(process.argv[2])[engine].integrity)
-assert.equal(installed[sdk].integrity, integrity('../flint-' + process.argv[3] + '.tgz'))
-assert.equal(installed[adapter].integrity, integrity(process.argv[4]))
-for (const key of [engine, sdk, adapter]) {
-  assert.deepEqual(Object.keys(installed).filter(path => path.endsWith(key)), [key])
-  assert.equal(realpathSync(key), process.cwd() + '/' + key)
-}
-JS
+        install_dependencies "$work/flint-speech.tgz" "$engine"
+        node "$root/ui/speech/test/package.mjs" --installed-client "$client"
         ./node_modules/.bin/gratiflow-speech-prepare "$work/models" "$models"
         cat >vite.config.ts <<EOF
 import { flintBuild } from '@gratiflow/flint-$client/build'
@@ -129,7 +110,7 @@ import type { SpeechDriver } from '@gratiflow/speech'
 declare global { interface Window { testDriver?: SpeechDriver } }
 export default createDictation({
   baseURL: '/static/speech',
-  cachePrefix: 'fixture-$client:',
+  cachePrefix: '-fixture-$client:',
   languages: ['en', 'ru'],
   loadDriver: window.testDriver && (async () => window.testDriver!),
 })

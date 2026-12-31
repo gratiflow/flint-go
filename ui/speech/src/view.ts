@@ -40,6 +40,7 @@ export function view(field: DictationField, state: State, props: TextToolProps, 
   }
   const status = notice ? text(notice)
     : stage === 'error' || stage === 'idle' ? ''
+    : stage === 'recording' && state.cue ? text(state.cue)
     : stage === 'ready' && !language ? text('choose')
     : text(stage, { size: (size / 1_000_000).toFixed(2), percent: String(percent) })
 

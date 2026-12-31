@@ -17,6 +17,20 @@ export async function loadEngine({ baseURL, cachePrefix, loadDriver }: Dictation
   const canRecord = !!globalThis.navigator?.mediaDevices?.getUserMedia &&
     typeof MediaRecorder !== 'undefined' && (!driver.streaming ||
       (typeof AudioContext !== 'undefined' && typeof AudioWorkletNode !== 'undefined'))
+  const path = baseURL.replace(/\/+$/, '') + '/' + driver.model.version + '/'
+  const cacheName = cachePrefix + driver.model.id + ':' + driver.model.version
 
-  return { speech, canRecord, startCapture: capture.startCapture }
+  // Check only the current version's /ready marker on open so starting capture
+  // hashes the model weights once instead of twice. Returns undefined when
+  // Cache Storage access itself fails.
+  async function hasReadyMarker(): Promise<boolean | undefined> {
+    try {
+      if (typeof caches === 'undefined') return false
+      return Boolean(await caches.match(path + 'ready', { cacheName }))
+    } catch {
+      return undefined
+    }
+  }
+
+  return { speech, canRecord, VoiceRecorder: capture.VoiceRecorder, hasReadyMarker }
 }

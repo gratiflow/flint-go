@@ -74,10 +74,14 @@ SDK экспортирует тип `TextToolProps` с `label`, `locale` и `beg
 
 ### Как включить диктовку на устройстве
 
-В RC.5 появился слот для инструментов текстового поля. Чтобы включить
-диктовку, [соберите отдельный архив `@gratiflow/flint-speech`](../../ui/speech/README.md#install-in-the-panel-client)
-и установите его в свой клиент. Адаптер не входит в набор npm-пакетов RC.5
-и в готовые клиенты.
+Установите [адаптер диктовки](../../ui/speech/README.md#install-in-the-panel-client)
+в свой клиент React или Vue с Flint SDK версии `1.0.0-rc.5` или новее.
+В готовые клиенты диктовка не входит.
+
+```sh
+npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.5
+```
+
 Для Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
 Сохраните существующие параметры поиска компонентов и другие расширения.
 
