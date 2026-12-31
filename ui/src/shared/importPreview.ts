@@ -3,6 +3,7 @@ import { confirmAction, readNotification } from './feedback.ts'
 import { currentLocale, localized, localizedError, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
 import { queueCommand, type Operation } from './operations.ts'
+import { expireCenterSession, expiredMessage, onCenterSessionExpired } from './panelSummary.ts'
 import { recordFileSize } from './recordDetail.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
@@ -174,6 +175,7 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
   let enqueue = queueCommand()
   let deadline: ReturnType<typeof setTimeout> | undefined
   let request: AbortController | undefined
+  let stopWatching: (() => void) | undefined
   let confirming = false
   let refresh = false
   let state = initial
@@ -184,6 +186,17 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
     for (const listener of listeners) listener()
   }
 
+  function clearPrivateData() {
+    clearTimeout(deadline)
+    request?.abort()
+    update({ ...initial, error: expiredMessage })
+  }
+
+  function unauthorized() {
+    if (typeof document === 'undefined') clearPrivateData()
+    else expireCenterSession()
+  }
+
   async function queue(target: string, body: FormData | object, applying = false) {
     request = new AbortController()
     const { signal } = request
@@ -191,6 +204,7 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
     try {
       const error = await enqueue(target, body, signal)
       if (signal.aborted) return
+      if (operation && error?.status === 401) return clearPrivateData()
       if (!error) {
         file = undefined
         update(initial)
@@ -211,11 +225,18 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
     request = new AbortController()
     const { signal } = request
     const isReport = operation.kind === 'import.apply'
+    // The inbox may be the first to observe expiry while a private report is open.
+    if (typeof document !== 'undefined') {
+      stopWatching?.()
+      stopWatching = onCenterSessionExpired(clearPrivateData)
+      if (signal.aborted) return
+    }
     update({ ...initial, busy: true })
     try {
       if (isReport) {
         const { response, data } = await requestJSON<Report>(url, 'GET', undefined, undefined, signal)
         if (signal.aborted) return
+        if (response.status === 401) return unauthorized()
         if (response.status === 410) {
           refresh = true
           update({ ...initial, error: 'The report is unavailable.' })
@@ -228,6 +249,7 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
       }
       const { response, data } = await requestJSON<Preview>(url, 'GET', undefined, undefined, signal)
       if (signal.aborted) return
+      if (response.status === 401) return unauthorized()
       if (!response.ok || data.confirmation !== undefined || !validPreview(data)) throw new Error('Invalid preview')
       const { headers, sample, fields, mapping } = data
       update({ ...initial, columns: { headers, sample, fields, mapping }, preview: data.ready ? data : undefined })
@@ -378,6 +400,7 @@ export function createImportPreview({ url, applyUrl, queueUrl, operation, queued
     },
     filter(issuesOnly: boolean) { update({ ...state, issuesOnly }) },
     dispose() {
+      stopWatching?.()
       clearTimeout(deadline)
       request?.abort()
       file = undefined

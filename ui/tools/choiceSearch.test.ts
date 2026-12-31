@@ -69,6 +69,13 @@ const first = { value: '007', label: 'Design' }
 const second = { value: '9007199254740993', label: 'Research' }
 const disabled = { value: '1', label: 'Retired', disabled: true }
 
+test('ordinary remote pickers keep unknown IDs private and do not clear non-nullable values', () => {
+  const { picker, view } = pickerFor({ id: 'user', source: '/staff', nullable: false })
+  picker.sync('private', [], undefined, '/staff')
+  assert.equal(view('private').label, '')
+  assert.deepEqual(view('private').options, [])
+})
+
 test('multiple choices keep exact string IDs and support replacement at the selection limit', () => {
   const { picker, view } = pickerFor({ id: 'subjects', choices: [first, second, disabled], multiple: true, minItems: 1, maxItems: 2 })
   picker.open()

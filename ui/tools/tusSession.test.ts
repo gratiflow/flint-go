@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test'
 import { defaultOptions, type HttpRequest } from 'tus-js-client'
 
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
+import { uploadTusWithStatus } from '../src/shared/tusUpload.ts'
 
 const origin = 'https://panel.test'
 const endpoint = '/admin/uploads'
@@ -12,8 +13,15 @@ const file = new File(['video'], 'clip.mp4', { type: 'video/mp4' })
 const created = { kind: 'created', uploadUrl: location, target }
 const resumed = { ...created, kind: 'resumed' }
 
-type Reply = { status: number, headers?: Record<string, string> }
+type Reply = { status: number, headers?: Record<string, string>, body?: string }
 type Respond = (method: string, url: string) => Reply | undefined | Promise<Reply | undefined>
+
+function assertUploadError(error: Error, message: string) {
+  assert.ok(error instanceof Error)
+  assert.equal(error.message, message)
+  assert.doesNotMatch(error.stack ?? '', /panel\.test|private-/)
+  for (const key of ['originalRequest', 'originalResponse', 'causingError', 'cause']) assert.equal(key in error, false)
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -65,7 +73,7 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
         const response = new Headers(reply.headers)
         return {
           getStatus: () => reply.status, getHeader: name => response.get(name) ?? undefined,
-          getBody: () => '', getUnderlyingObject() {},
+          getBody: () => reply.body ?? '', getUnderlyingObject() {},
         }
       },
     }
@@ -144,6 +152,7 @@ for (const mode of ['custom', 'client']) {
       storage.clear()
       assert.equal(await controller.start(file), null, JSON.stringify(first))
       assert.equal(controller.getState().status?.step, 'failed')
+      assert.equal(controller.getState().error, 'Invalid upload position.')
       assert.equal(controller.getState().receipt, null)
       assert.deepEqual(requests.splice(0), ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
       assert.deepEqual(chunks.splice(0).map(chunk => chunk.size), [2])
@@ -263,6 +272,57 @@ for (const mode of ['custom', 'client']) {
     controller.dispose()
   })
 
+  for (const status of [401, 403, 429, 503]) test(`TUS ${mode}: HEAD ${status} never replaces a saved session`, async t => {
+    let first = true
+    const { requests, storage, fetchStatus, chunks } = transport(t, method => {
+      if (method !== 'HEAD') return
+      if (first) {
+        first = false
+        return { status, body: 'private-response' }
+      }
+      return { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '3' } }
+    }, key => {
+      storage.set(key, location)
+      return location
+    })
+    const events: TusUploadSession[] = []
+    const errors: Error[] = []
+    const controller = createTusUploadController({
+      ...options(), onSession(session) { events.push(session) }, onError(error) { errors.push(error) },
+    })
+    if (status === 401 || status === 403) {
+      assert.equal(await controller.start(file), null)
+      assert.deepEqual(requests, ['HEAD /admin/uploads/one'])
+      assert.equal(controller.getState().status?.step, 'failed')
+      assert.equal(controller.getState().error, 'Could not resume the upload.')
+      assertUploadError(errors[0]!, 'Could not resume the upload.')
+      assert.deepEqual([...storage.values()], [location])
+      assert.deepEqual(events, [])
+      assert.equal(fetchStatus.mock.callCount(), 0)
+    }
+    assert.equal(await controller.start(file), result)
+    assert.deepEqual(requests, ['HEAD /admin/uploads/one', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one'])
+    assert.deepEqual(chunks.map(chunk => chunk.size), [2])
+    assert.deepEqual(events, [resumed])
+    assert.equal(errors.length, status === 401 || status === 403 ? 1 : 0)
+    controller.dispose()
+  })
+
+  for (const failed of ['POST', 'PATCH']) test(`TUS ${mode}: ${failed} errors keep request and response data private`, async t => {
+    const { requests } = transport(t, method => method === failed
+      ? { status: 400, headers: { 'X-Detail': 'private-header' }, body: 'private-response' } : undefined)
+    const errors: Error[] = []
+    const controller = createTusUploadController({
+      ...options(), headers: { 'X-Request-ID': 'private-id' }, onError(error) { errors.push(error) },
+    })
+    assert.equal(await controller.start(file), null)
+    assert.deepEqual(requests, failed === 'POST' ? ['POST /admin/uploads'] : ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    assert.equal(controller.getState().error, 'Upload failed.')
+    assert.equal(errors.length, 1)
+    assertUploadError(errors[0]!, 'Upload failed.')
+    controller.dispose()
+  })
+
   test(`TUS ${mode}: reject invalid HEAD positions before reporting, sending or completing the upload`, async t => {
     let headers: Record<string, string> = {}
     const { requests, fetchStatus } = transport(t, method => method === 'HEAD' ? { status: 200, headers } : undefined, () => location)
@@ -280,6 +340,7 @@ for (const mode of ['custom', 'client']) {
       if (length !== undefined) headers['Upload-Length'] = length
       assert.equal(await controller.start(file), null, `offset=${offset} length=${length}`)
       assert.equal(controller.getState().status?.step, 'failed')
+      assert.equal(controller.getState().error, 'Invalid upload position.')
       await controller.cancel()
       assert.deepEqual(requests.splice(0), ['HEAD /admin/uploads/one'])
     }
@@ -398,12 +459,34 @@ for (const mode of ['custom', 'client']) {
     for (unsafe of invalid) {
       assert.equal(await controller.start(new File([], 'empty')), null)
       assert.equal(controller.getState().status?.step, 'failed')
+      assert.equal(controller.getState().error, 'Invalid upload URL.')
     }
     assert.deepEqual(events, [])
     assert.deepEqual(requests, Array(invalid.length).fill('POST /admin/uploads'))
     controller.dispose()
   })
 }
+
+test('TUS client: direct uploads never expose transport or malformed JSON details', async t => {
+  let deny = true
+  const { fetchStatus } = transport(t, method => deny && method === 'POST'
+    ? { status: 400, body: 'private-response' } : undefined)
+  const upload = () => uploadTusWithStatus(file, target, { endpoint, statusUrl: '/status', chunkSize: 64 },
+    new AbortController().signal, () => {})
+  const safe = (error: Error) => {
+    assertUploadError(error, 'Upload failed.')
+    return true
+  }
+  await assert.rejects(upload(), safe)
+  deny = false
+  fetchStatus.mock.mockImplementation(async () => new Response('private-response'))
+  await assert.rejects(upload(), safe)
+  fetchStatus.mock.mockImplementation(async (url: string) => url.endsWith('/complete')
+    ? Response.json({ file: { id: 'receipt' } }) : new Response('private-status'))
+  await assert.rejects(upload(), safe)
+  fetchStatus.mock.mockImplementation(async (url: string) => { throw new Error('private-error ' + url) })
+  await assert.rejects(upload(), safe)
+})
 
 for (const { status, pause, fallback } of [
   { status: 200, pause: false }, { status: 200, pause: true },

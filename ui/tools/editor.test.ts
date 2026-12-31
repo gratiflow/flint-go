@@ -1,6 +1,6 @@
 import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 
 import type { Router } from '@inertiajs/core'
 import type { FormProps } from '../src/shared/contracts.ts'
@@ -13,7 +13,7 @@ const resource: FormProps['resource'] = {
 
 await ensureLocale('ru')
 
-function mockEditorTab(t: Parameters<Parameters<typeof test>[1]>[0]) {
+function mockEditorTab(t: TestContext) {
   const tab = new EventTarget()
   for (const [name, value] of [['window', tab], ['document', new EventTarget()]] as const) {
     const original = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -73,7 +73,7 @@ test('only a mounted draft guards reload and Inertia navigation, including files
   expectGuard(false)
 })
 
-function mockRequest(t: Parameters<Parameters<typeof test>[1]>[0], replies: Array<{ status: number, body: object }>, urls?: string[], methods?: string[]) {
+function mockRequest(t: TestContext, replies: Array<{ status: number, body: object }>, urls?: string[], methods?: string[]) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document')
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
   t.after(() => {
@@ -96,6 +96,7 @@ test('undo on a new HTML field preserves omitted, null and empty initial values'
   const requests = mockRequest(t, [{ status: 200, body: { location: resource.url } }], [])
   const fields = ['absent', 'nullable', 'empty'].map(key => ({
     key, label: key, kind: 'html', read: true, create: true, update: true, nullable: key === 'nullable',
+    required: false, filter: false,
   }))
   const initialValues = { nullable: null, empty: '' }
   const editor = createEditor({
@@ -776,4 +777,46 @@ test('write rejection preserves manual input but only validation allows a new te
     assert.equal(!!formTextTool(slots, name, props, editor.getState(), true), status === 422, String(status))
   }
   assert.equal(requests.length, statuses.length)
+})
+
+test('field policy denials outlive validation messages only in the current editor', async t => {
+  const slots = { 'flint.text-tool.note': () => {} }
+  const name = { key: 'name', kind: 'text', label: 'Name', read: true, create: true, update: true,
+    nullable: false, required: false, filter: false, precognitive: true, textTool: 'note' }
+  const bio = { ...name, key: 'bio', label: 'Bio' }
+  const props: FormProps = {
+    resource: { ...resource, fields: [name, bio] }, mode: 'edit', submitUrl: resource.url + '/1',
+    record: { id: '1', revision: '1', values: { name: 'Saved', bio: '' } },
+  }
+  const requests = mockRequest(t, [
+    { status: 422, body: { errors: { name: 'Read only' }, errorCodes: { name: 'field_readonly' } } },
+    { status: 422, body: { errors: { bio: 'Too long' }, errorCodes: { bio: 'field_too_long' } } },
+    { status: 422, body: { errors: { _form: 'Unknown field' }, errorCodes: { _form: 'unknown_field' } } },
+  ])
+  const editor = createEditor(props, () => {})
+  const enabled = (field: typeof name) => !!formTextTool(slots, field, props, editor.getState(), true)
+  editor.set('name', 'Keep')
+  assert.ok(enabled(name))
+  await editor.submit('save')
+  assert.equal(editor.getState().values.name, 'Keep')
+  assert.equal(enabled(name), false)
+  assert.ok(enabled(bio))
+
+  editor.set('name', 'Manual edit')
+  assert.deepEqual(editor.getState().errorCodes, {})
+  assert.equal(editor.getState().values.name, 'Manual edit')
+  assert.equal(enabled(name), false)
+  editor.set('name', 'Saved')
+  editor.set('bio', 'Long bio')
+  await editor.submit('save')
+  assert.equal(enabled(name), false)
+  assert.ok(enabled(bio))
+
+  editor.set('bio', 'Short')
+  await editor.submit('save')
+  assert.equal(enabled(bio), false)
+  assert.deepEqual(editor.getState().values, { name: 'Saved', bio: 'Short' })
+  assert.equal(requests.length, 3)
+  const reopened = createEditor(props, () => {})
+  assert.ok(formTextTool(slots, name, props, reopened.getState(), true))
 })

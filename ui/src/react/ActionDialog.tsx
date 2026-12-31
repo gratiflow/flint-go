@@ -79,8 +79,9 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
         </div>}
         {formError && <p role="alert" className="flint-field-error">{t(formError)}</p>}
         {draft.message && <p role="alert" data-validation-summary="" tabIndex={-1} className="flint-field-error">{t(draft.message)}</p>}
-        {actionFields(draft, language).map(({ field, value, error, choices, searchUrl }) =>
+        {actionFields(draft, language).map(({ field, value, error, choices, searchUrl, searchPicker }) =>
           <EditorField key={field.key} prefix={id + '-'} field={field} choices={choices} searchUrl={searchUrl} allowEmptySelection value={value}
+            searchPicker={searchPicker}
             textTool={actionTextTool(slots, field, draft, busy || !!collection)}
             previewAside={false} disabled={busy || !!field.inactive} error={error} readOnlyFile={false}
             onChange={value => change(field.key, value)} onFile={() => {}} onAdopt={() => {}} onRetry={() => {}} toggleRemoval={() => {}} />

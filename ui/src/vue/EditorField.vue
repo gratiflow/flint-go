@@ -8,7 +8,7 @@ import registeredFields from 'virtual:flint-fields'
 
 import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
-import type { ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
+import type { ChoicePickerProps, ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
@@ -51,6 +51,7 @@ const props = defineProps<{
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
+  searchPicker?: Pick<ChoicePickerProps, 'resolve' | 'nullable'>
   tagCreate?: TagCreation
   treeUrl?: TreeSource
   gallery?: GalleryState
@@ -306,12 +307,12 @@ function update(event: Event) {
                 :min-items="field.minItems" :max-items="field.maxItems"
                 :required="field.required" :nullable="field.nullable" :disabled="disabled" :error-id="errorID"
                 @update:model-value="emit('update:modelValue', $event)" />
-    <ChoicePicker v-else-if="searchUrl || multi" :id="id" :source="searchUrl" :choices="choices"
+    <ChoicePicker v-else-if="searchUrl || multi" :id="id" :source="searchUrl" :resolve="searchPicker?.resolve" :choices="choices"
                   :placeholder="attributes.placeholder" :tag-create="tagCreate"
                   :list-only="field.choiceMode === 'list' || (multi && !field.relationMany && !field.choiceMode && !searchUrl)"
                   :label="localized(locale.language, field.label, field.labels)" :search-disabled="searchDisabled"
                   :model-value="choiceValue(modelValue)" :multiple="multi" :min-items="field.minItems" :max-items="field.maxItems"
-                  :required="field.required" :nullable="field.nullable" :disabled="disabled" :error-id="errorID"
+                  :required="field.required" :nullable="searchPicker?.nullable ?? field.nullable" :disabled="disabled" :error-id="errorID"
                   @update:model-value="emit('update:modelValue', $event)" />
     <select v-else-if="options" v-bind="attributes" :value="modelValue === null ? emptyValue : String(scalarValue ?? '')" @change="update">
       <option value="" :disabled="!canClearSelection">

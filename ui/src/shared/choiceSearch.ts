@@ -14,6 +14,12 @@ export function emptyRelationValue(choices: FieldChoice[]) {
 export type ChoiceValue = string | string[] | null
 export type ChoiceSource = string | ((term: string, signal: AbortSignal) => Promise<FieldChoice[]>)
 
+// Action searches have no lookup endpoint. Display the ID supplied by the
+// action without adding it to the options returned by the search.
+export async function resolveActionSelection(ids: string[]): Promise<FieldChoice[]> {
+  return ids.map(value => ({ value, label: value }))
+}
+
 export interface ChoicePickerProps {
   id: string
   placeholder?: string
@@ -215,6 +221,9 @@ export function createChoicePicker(publish: (state: ChoicePickerState) => void) 
       const selected = changed ? [] : state.selected.filter(choice => missing.includes(choice.value))
       if (state.lookupFailed || selected.length !== state.selected.length) patch({ selected, lookupFailed: false })
       if (!missing.length || !resolve) return
+      // The fallback for a single action select must never replace a label
+      // the operator just picked from this source.
+      if (resolve === resolveActionSelection && selected.length) return
       const controller = resolving = new AbortController()
       async function load(lookup: NonNullable<ChoicePickerProps['resolve']>) {
         try {

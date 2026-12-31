@@ -166,7 +166,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### ChoicePickerProps
 
-`interface ChoicePickerProps { id: string; placeholder?: string; listOnly?: boolean; tagCreate?: TagCreation; label?: string; choices?: FieldChoice[]; source?: ChoiceSource; resolve?: (ids: string[], signal: AbortSignal) => Promise<FieldChoice[]>; multiple?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; searchDisabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/choiceSearch.ts#L17)
+`interface ChoicePickerProps { id: string; placeholder?: string; listOnly?: boolean; tagCreate?: TagCreation; label?: string; choices?: FieldChoice[]; source?: ChoiceSource; resolve?: (ids: string[], signal: AbortSignal) => Promise<FieldChoice[]>; multiple?: boolean; minItems?: number; maxItems?: number; required?: boolean; nullable?: boolean; disabled?: boolean; searchDisabled?: boolean; errorId?: string; }` · [type source](../../ui/src/shared/choiceSearch.ts#L23)
 
 ### ChoiceSource
 
@@ -328,7 +328,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L116)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L117)
 
 ### FileUpload
 
@@ -1028,7 +1028,7 @@ Request fresh, server-authorized badges without replacing the current form.
 
 ### refreshNotificationCenter
 
-`refreshNotificationCenter()` · [value source](../../ui/src/shared/inbox.ts#L51)
+`refreshNotificationCenter()` · [value source](../../ui/src/shared/inbox.ts#L54)
 
 Invalidate the current bell count after an application event. The server supplies the value.
 

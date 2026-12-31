@@ -1,7 +1,7 @@
 import { defaultOptions, type Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
-import { tusPath, tusSessionUploads, uploadFingerprint, uploadTusWithStatus, watchMediaProcessing, type UploadStatus } from './tusUpload.ts'
+import { tusPath, tusSessionUploads, UploadFailure, uploadFingerprint, uploadTusWithStatus, watchMediaProcessing, type UploadStatus } from './tusUpload.ts'
 
 export interface TusUploadSession {
   readonly kind: 'created' | 'resumed'
@@ -50,8 +50,6 @@ export interface TusUploadController {
   reset: () => void
   dispose: () => void
 }
-
-const defaultRetryDelays = [0, 500, 1_000, 2_000, 3_000, 4_000]
 
 // URL storage is shared by every controller. A DELETE may still be pending
 // when another controller looks up the same file, even after unmount.
@@ -117,7 +115,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     const { file, options } = run
     const { signal } = controller
     const endpointRaw = options.endpoint ?? options.client?.endpoint
-    if (!endpointRaw) throw new Error('TUS upload requires an endpoint or client configuration.')
+    if (!endpointRaw) throw new UploadFailure('TUS upload requires an endpoint or client configuration.')
     const endpoint = tusPath(base, endpointRaw, endpointRaw, true)
     const target = options.target || endpoint.pathname
     const digest = await uploadFingerprint(file, signal)
@@ -148,7 +146,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     const createUpload = tusSessionUploads(file, base, endpoint, target, signal, options.onSession)
     const upload = createUpload({
       chunkSize: options.chunkSize ?? options.client?.chunkSize,
-      retryDelays: defaultRetryDelays,
       metadata: { ...options.metadata, filename: file.name, filetype: file.type },
       fingerprint: async () => fp,
       onUploadUrlAvailable() {
@@ -171,10 +168,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
           for (const [k, v] of Object.entries(options.headers)) request.setHeader(k, v)
         }
         request.setHeader('X-Flint-Upload-Fingerprint', digest)
-      },
-      onShouldRetry(err) {
-        const code = err.originalResponse?.getStatus()
-        return !signal.aborted && (!code || code === 409 || code === 423 || code === 429 || code >= 500)
       },
     })
     if (isCurrent(controller)) activeUpload = upload
@@ -204,7 +197,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     })
 
     if (activeUpload === upload) activeUpload = null
-    if (!upload.url) throw new Error('Missing upload location.')
+    if (!upload.url) throw new UploadFailure('Missing upload location.')
     const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
     await Promise.all(stored.filter(item => item.uploadUrl === upload.url)
       .map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
@@ -294,7 +287,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
         emit({ uploading: false, paused: false })
         return null
       }
-      const error = err instanceof Error ? err : new Error('Upload failed.')
+      const error = UploadFailure.from(err)
       emit({
         uploading: false,
         paused: false,

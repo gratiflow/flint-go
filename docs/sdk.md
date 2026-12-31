@@ -136,6 +136,10 @@ appends if the field has not had focus. A result of `empty` or `limit`
 allows correction. Discard `stale` results. After `applied`, saving still
 requires the usual form submission. Only install trusted extensions.
 
+If the server reports a read-only field, the resource editor keeps the
+draft and hides the tool for that field. If the server can no longer name
+the field, the editor hides all text tools until the form is reopened.
+
 ### Enable on-device dictation
 
 Add the separate `@gratiflow/flint-speech` package to your client build.
@@ -326,6 +330,8 @@ in a computed ref, so use `.value` in script. A zero count is valid. The value
 is `null` outside the shell, when the module is unavailable or after access
 is denied. Keep your layout and click handling in the component. Use
 `refreshNotificationCenter()` to refresh the count after an application event.
+If either module receives HTTP 401, both summaries stay `null` until a full
+page reload. Going back in browser history cannot restore the old counts.
 
 ### Attach a resumable upload to a draft
 
@@ -349,6 +355,10 @@ An explicit resume can report it again and keeps the original target. Make
 `saveDraftUpload` idempotent and handle its errors in the app. The transfer
 continues without waiting for the handler. Use `onComplete` for the final
 result. Treat the upload URL as private.
+
+When checking a saved URL with HEAD, Flint treats only HTTP 404 and 410 as
+an expired session. A temporary failure such as 429 or 503 retries the same
+URL. A 401 or 403 stops the transfer and keeps the URL for a later attempt.
 
 For a custom endpoint, return the file size in `Upload-Length` and the number
 of bytes already stored in `Upload-Offset` on HEAD. Flint checks both values

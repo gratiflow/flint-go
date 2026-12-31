@@ -103,8 +103,10 @@ func (h *panelHandler) requireAccessInitialization(r *web.Request, next web.Next
 }
 
 type panelAccessState struct {
-	request    *web.Request
-	authorized bool
+	request         *web.Request
+	panelAuthorized bool
+	routeAuthorized bool
+	locale          string
 }
 
 func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
@@ -131,7 +133,10 @@ func (h *panelHandler) access(r *web.Request, next web.Next) *web.Response {
 	if ssoUnavailable {
 		res = h.ssoFailure(r)
 	} else if res.Status >= http.StatusInternalServerError {
-		res = h.serverFailure(r, res, state.authorized)
+		if state.locale != "" {
+			r = panelweb.WithNoticeLocale(r, state.locale)
+		}
+		res = h.serverFailure(r, res, state.routeAuthorized)
 	}
 	if res.Status >= http.StatusBadRequest && res.Status < http.StatusInternalServerError &&
 		r.Method != http.MethodGet && r.Method != http.MethodHead && panelweb.IsInertiaForm(r) {
@@ -177,24 +182,24 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 		}
 	}
 	state.request = r
-	panelAuthorized := err == nil
-	if accesscheck.AllowsMutation(r.Context()) && h.admin.FirstReturn(r) && panelAuthorized {
+	state.panelAuthorized = err == nil
+	if accesscheck.AllowsMutation(r.Context()) && h.admin.FirstReturn(r) && state.panelAuthorized {
 		defer func() {
 			if result.Status == http.StatusForbidden || result.Status == http.StatusNotFound {
 				result = modadminauth.Redirect(h.url("/"))
 			}
 		}()
 	}
-	if panelAuthorized {
-		if blocked := h.enforceHostTwoFactor(r, route); blocked != nil {
+	if state.panelAuthorized {
+		if blocked := h.enforceHostTwoFactor(state, route); blocked != nil {
 			return blocked
 		}
 		err = checkRouteFeatureAndAccess(r, route)
 	}
 	switch {
 	case err == nil:
-		state.authorized = true
-		return h.runAuthorizedRoute(r, route, next)
+		state.routeAuthorized = true
+		return h.runAuthorizedRoute(state, route, next)
 	case errors.Is(err, access.ErrUnavailable):
 		return web.Abort(http.StatusServiceUnavailable)
 	case errors.Is(err, auth.ErrUnauthenticated):
@@ -209,13 +214,14 @@ func (h *panelHandler) authorized(state *panelAccessState, next web.Next) (resul
 			return denied(r)
 		}
 
-		return h.render(r, denied, panelAuthorized)
+		return h.render(r, denied, state)
 	default:
 		return web.Fail(err)
 	}
 }
 
-func (h *panelHandler) enforceHostTwoFactor(r *web.Request, route registeredRoute) *web.Response {
+func (h *panelHandler) enforceHostTwoFactor(state *panelAccessState, route registeredRoute) *web.Response {
+	r := state.request
 	gate := h.operations.hostTwoFactorGate
 	if gate == nil {
 		return nil
@@ -226,7 +232,7 @@ func (h *panelHandler) enforceHostTwoFactor(r *web.Request, route registeredRout
 		return nil
 	}
 	if blocked.Status == http.StatusForbidden && !r.ExpectsJSON() && !panelweb.IsAPIRoute(route.Route) {
-		return h.render(r, func(*web.Request) *web.Response { return blocked }, true)
+		return h.render(r, func(*web.Request) *web.Response { return blocked }, state)
 	}
 	return blocked
 }
@@ -257,7 +263,8 @@ func (ops *panelOperations) withPartition(ctx context.Context, principal Princip
 	return ctx
 }
 
-func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute, next web.Next) *web.Response {
+func (h *panelHandler) runAuthorizedRoute(state *panelAccessState, route registeredRoute, next web.Next) *web.Response {
+	r := state.request
 	principal, _ := PrincipalFrom(r)
 	ctx := h.panel.withJournal(r.Context(), principal, true)
 	ctx = h.operations.withPartition(ctx, principal)
@@ -280,7 +287,7 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 			return next(req)
 		}
 
-		return h.render(req, next, true)
+		return h.render(req, next, state)
 	}
 	return applyRouteMiddleware(r, route.Middleware, final)
 }
@@ -339,10 +346,10 @@ func (h *panelHandler) inertiaMiddleware() inertia.Middleware {
 	}
 }
 
-func (h *panelHandler) render(r *web.Request, next web.Next, authorized bool) *web.Response {
+func (h *panelHandler) render(r *web.Request, next web.Next, access *panelAccessState) *web.Response {
 	var failure *web.Response
 	response := h.inertiaMiddleware().Handle(r, func(r *web.Request) *web.Response {
-		response := h.renderPage(r, next, authorized)
+		response := h.renderPage(r, next, access)
 		if response.Status >= http.StatusInternalServerError {
 			// Keep the reported cause for Flint's response before Inertia turns
 			// it into a page or passes it through in debug mode.
@@ -372,7 +379,8 @@ func inspectorResourceKey(route registeredRoute) string {
 	return key
 }
 
-func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool) *web.Response {
+func (h *panelHandler) renderPage(r *web.Request, next web.Next, access *panelAccessState) *web.Response {
+	authorized := access.panelAuthorized
 	inertia.WithoutSSR(r)
 	if panelweb.IsInertiaForm(r) && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		// The redirect's GET builds the page and its shared state.
@@ -392,7 +400,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 			r = observe.Begin(r, scope)
 		}
 	}
-	state, err := h.state(r, authorized)
+	state, err := h.state(r, access)
 	if err != nil {
 		// Report errors from building shared props through Laravel, just like
 		// errors returned by the panel's route handler.
@@ -425,7 +433,7 @@ func (h *panelHandler) renderPage(r *web.Request, next web.Next, authorized bool
 	return next(r)
 }
 
-func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, error) {
+func (h *panelHandler) state(r *web.Request, access *panelAccessState) (*PanelState, error) {
 	state := &PanelState{
 		Locale: "en", LocaleRevision: "0",
 		Props: inertia.Props{"homeUrl": h.config.HomeURL, "panelBasePath": h.config.BasePath}, ViewData: make(map[string]any),
@@ -436,7 +444,14 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 	runtime.Appearance = panelweb.AppearanceView{
 		Project: appearance.DefaultProject(), Preference: appearance.DefaultPreference(),
 	}
-	if authorized {
+	if access.panelAuthorized {
+		// A later module or the route can fail after Locale resolved the user
+		// preference. Keep only the language for the separate error response.
+		defer func() {
+			if state.Props["locales"] != nil {
+				access.locale = state.Locale
+			}
+		}()
 		if err := h.shareModules(r, state); err != nil {
 			return nil, err
 		}

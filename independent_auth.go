@@ -97,7 +97,9 @@ func (p *Panel) adminService() *modadminauth.Service {
 func (h *panelHandler) adminHandler() *modadminauth.Handler {
 	hooks := h.panel.adminHooks()
 	hooks.BindAdmission = h.bindIndependentAdmission
-	hooks.RenderPanel = h.render
+	hooks.RenderPanel = func(r *web.Request, next web.Next, authorized bool) *web.Response {
+		return h.render(r, next, &panelAccessState{request: r, panelAuthorized: authorized})
+	}
 	hooks.SSOFailure = h.ssoFailure
 	routes := make([]modadminauth.ReturnRoute, len(h.registry.Routes))
 	for j, r := range h.registry.Routes {

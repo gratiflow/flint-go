@@ -61,19 +61,27 @@ async function setup(t: TestContext, callback?: WidgetPageProps['onCommitted']) 
   assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + b.url])
   const stores = [left, right].map(source => {
     const store = createResourceList(source.getSnapshot().list!, {} as never, 'en', () => {}, source)
-    t.after(store.mount())
+    const unmount = store.mount()
     let previous = source.getSnapshot().list
-    t.after(source.subscribe(() => {
+    const unsubscribe = source.subscribe(() => {
       const current = source.getSnapshot().list
       if (current && previous !== current) {
         previous = current
         store.sync(current, 'en')
       }
-    }))
-    return store
+    })
+    let active = true
+    const stop = () => {
+      if (!active) return
+      active = false
+      unsubscribe()
+      unmount()
+    }
+    t.after(stop)
+    return { store, stop }
   })
   calls.length = 0
-  return { left, right, calls, response, runtime, visit, first: stores[0], second: stores[1] }
+  return { left, right, calls, response, runtime, visit, first: stores[0].store, second: stores[1].store, stopFirst: stores[0].stop }
 }
 
 test('same resource, independent query, workspace key, selection, exporter and revocation', async t => {
@@ -210,6 +218,63 @@ test('several refreshes while editing share one post-save read, disposal cancels
   stop()
   await assert.rejects(read, { name: 'AbortError' })
   assert.equal(calls.length, 2)
+})
+
+test('retry reads again after a denied batch refresh unmounts only the list', async t => {
+  const { calls, first, left, response, stopFirst } = await setup(t)
+  first.setBatchSelection(['1'])
+  response.read = async () => Response.json({}, { status: 403 })
+  await first.actions.refresh(left.getSnapshot().list!, false)
+  assert.equal(left.getSnapshot().list, undefined)
+  stopFirst()
+  response.read = async () => Response.json(list(a, ['3']))
+  left.retry()
+  await setImmediate()
+  assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + a.url])
+  assert.deepEqual(left.getSnapshot().list?.rows?.map(row => row.id), ['3'])
+})
+
+test('retry waits for the batch editor to close when the failed read retains the list', async t => {
+  const { calls, first, left, response } = await setup(t)
+  first.setBatchSelection(['1'])
+  response.read = async () => Response.json({}, { status: 500 })
+  await first.actions.refresh(left.getSnapshot().list!, false)
+  assert.ok(left.getSnapshot().list)
+  response.read = async () => Response.json(list(a))
+  left.retry()
+  await setImmediate()
+  assert.equal(left.getSnapshot().pendingRefresh, true)
+  assert.deepEqual(calls, ['GET ' + a.url])
+  first.setBatchSelection()
+  await setImmediate()
+  assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + a.url])
+  assert.equal(!!left.getSnapshot().error, false)
+})
+
+test('mount replay and stale cleanup keep refresh deferred until the live editor closes', async t => {
+  const { calls, first, left, stopFirst } = await setup(t)
+  first.setBatchSelection(['1'])
+  const pending = left.refresh()
+  stopFirst()
+  const stop = first.mount()
+  await setImmediate()
+  assert.deepEqual(calls, [])
+  first.setBatchSelection()
+  await pending
+  assert.deepEqual(calls, ['GET ' + a.url])
+
+  const closeOld = first.trackEditor()
+  stop()
+  const next = createResourceList(left.getSnapshot().list!, {} as never, 'en', () => {}, left)
+  t.after(next.mount())
+  const close = next.trackEditor()
+  const deferred = left.refresh()
+  closeOld()
+  await setImmediate()
+  assert.deepEqual(calls, ['GET ' + a.url])
+  close()
+  await deferred
+  assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + a.url])
 })
 
 test('only the opaque visit id reaches history, another scope or a new link starts fresh', () => {

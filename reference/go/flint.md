@@ -1890,7 +1890,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | --- | --- |
 | [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
 | [`Appearance`](../../operations.go#L169) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
-| [`Auth`](../../independent_auth.go#L223) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
+| [`Auth`](../../independent_auth.go#L225) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
 | [`FetchRoutes`](../../panel_fetch.go#L29) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
