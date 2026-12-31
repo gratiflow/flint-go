@@ -1,4 +1,4 @@
-import type { NavigationLink, ShellProps } from './contracts.ts'
+import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { localizedTitle, type Language } from './locale.ts'
 
 // Only the stock trail is guaranteed to link each authorized ancestor.
@@ -14,7 +14,7 @@ export function pageBack(shell: ShellProps, back: NavigationLink | undefined, la
 
 /** Inertia props of an application screen registered with flint.Page. */
 export interface PageProps<T = null> extends ShellProps {
-  page: { title: string, tooltip?: string, back?: NavigationLink }
+  page: { title: string, sourceTitle?: string, titles?: Localized, tooltip?: string, back?: NavigationLink }
   data: T
 }
 
@@ -31,9 +31,10 @@ const shellFields: Record<keyof ShellProps, true> = {
   settingsFormActions: true, settingsSection: true,
 }
 
-export function pageShell(props: Partial<PageProps<unknown>>): ShellProps & { title: string } {
+export function pageShell(props: Partial<PageProps<unknown>>, language?: Language): ShellProps & { title: string } {
   const common = Object.entries(props).filter(([name]) => Object.hasOwn(shellFields, name))
   // Low-level Route handlers can render an automatic page without PageOptions.
-  const title = props.page?.title ?? props.breadcrumbs?.at(-1)?.title ?? ''
+  const heading = props.page ?? props.breadcrumbs?.at(-1)
+  const title = heading && language ? localizedTitle(language, heading) : heading?.title ?? ''
   return { ...Object.fromEntries(common), title }
 }

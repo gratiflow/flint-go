@@ -1,7 +1,6 @@
-import type { Router } from '@inertiajs/core'
+import type { Page, Router } from '@inertiajs/core'
 import registry, { automaticPages, extensionMessages } from 'virtual:flint-pages'
 
-import type { ShellProps } from './contracts.ts'
 import type { FlintMountOptions } from './feedback.ts'
 import { initializeGuestDocument } from './guest.ts'
 
@@ -40,8 +39,8 @@ export function clientPages<T>(
       resolved.set(name, page)
       return page
     },
-    setup(props: ShellProps & Record<string, unknown>, notification: unknown) {
-      panel?.bootPanel(router, props, notification, options, extensionMessages)
+    setup(page: Page) {
+      panel?.bootPanel(router, page, options, extensionMessages)
     },
   }
 }

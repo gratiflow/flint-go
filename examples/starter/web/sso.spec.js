@@ -85,7 +85,12 @@ test('a real SSO renewal preserves drafts, checks current grants and never repla
     await expect(section(other)).toContainText('SSO verification is temporarily unavailable.');
     await expect(section(other).getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/panel/login');
     await section(other).getByRole('link', { name: 'Sign in again' }).click();
-    await other.getByRole('dialog', { name: 'Discard unsaved changes?' }).getByRole('button', { name: 'Cancel' }).click();
+    const prompt = other.getByRole('dialog', { name: 'Save changes before leaving?', exact: true });
+    await prompt.getByRole('button', { name: 'Stay', exact: true }).click();
+    await expect(prompt).toBeHidden();
+    await expect(field(other, 'Product')).toHaveValue('Private draft');
+    await expect(field(other, 'Price')).toHaveValue('289000');
+    expect(second.map(r => r.status())).toEqual([503]);
     await expect(section(page)).toContainText('Section saved.');
     expect(first.map(r => r.status())).toEqual([419, 200]);
     expect(first[0].headers()['x-flint-csrf-recovery']).toBe('same-session');
@@ -160,6 +165,8 @@ test('an interrupted refresh stays closed until an explicit new SSO login', asyn
   expect(await json.json()).toMatchObject({ loginUrl: '/panel/login', requestId: json.headers()['x-request-id'] });
   await page.goto(catalog + '?lang=ru');
   await expect(page.getByRole('heading', { name: 'Не удалось проверить вашу сессию SSO.' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.getByRole('link', { name: 'Войти снова' })).toBeVisible();
   await page.goto(catalog);
   await login.click();
   await page.getByRole('button', { name: 'Sign in with SSO', exact: true }).click();

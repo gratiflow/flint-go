@@ -140,18 +140,41 @@ func TestWidgetRequiredFilterLabels(t *testing.T) {
 			dashboard.ResourceList("queue", "Queue").RequiredFilters(
 				crud.Key[string]("title").Set("Draft"), crud.Key[int64]("minimum").Set(0),
 			).From("articles"),
+			dashboard.ResourceList("all", "All").From("articles"),
 		},
 	})
-	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(withOptions(def, opts))), page)
+	locale := flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
+		"ru": {"Awaiting review": "На проверке", "Status": "Общий статус", "Queue": "Очередь", "Desk": "Заказы"},
+	}})
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(withOptions(def, opts))), page, locale)
+	c.Command("migrate --force").AssertSuccessful()
 	seedActionArticles(t, c)
+	c.Get("/office/desk").AssertOK().AssertProp("page.title", "Desk").AssertProp("page.titles.ru", "Заказы").
+		AssertProp("widgetPage.widgets.0.title", "Queue").AssertProp("widgetPage.widgets.0.titles.ru", "Очередь")
+	c.PostJSON("/office/locale", map[string]string{"locale": "ru"}).AssertOK()
+	c.Get("/office/desk").AssertOK().AssertProp("page.title", "Заказы").AssertProp("page.sourceTitle", "Desk").
+		AssertPropMissing("page.titles.en").AssertProp("widgetPage.widgets.0.title", "Очередь").
+		AssertProp("widgetPage.widgets.0.sourceTitle", "Queue").AssertPropMissing("widgetPage.widgets.0.titles.en")
 	c.GetJSON("/office/desk/_widgets/queue").AssertOK().AssertJSONPath("total", 2).
 		AssertJSONPath("requiredFilters.title", "Draft").AssertJSONPath("requiredFilters.minimum", "0").
 		AssertJSONPath("requiredFilterLabels.title.label", "Status").
 		AssertJSONPath("requiredFilterLabels.title.labels.ru", "Статус").
 		AssertJSONPath("requiredFilterLabels.title.choice.label", "Awaiting review").
+		AssertJSONPath("requiredFilterLabels.title.choice.labels.ru", "На проверке").
 		AssertJSONMissingPath("requiredFilterLabels.title.choice.value").AssertJSONMissingPath("requiredFilterLabels.title.choices").
 		AssertJSONPath("requiredFilterLabels.minimum.label", "Minimum").
 		AssertJSONPath("requiredFilterLabels.minimum.labels.ru", "Минимум").
 		AssertJSONMissingPath("requiredFilterLabels.minimum.choice").AssertJSONMissingPath("requiredFilterLabels.active").
 		AssertJSONPath("resource.filters.0.key", "active").AssertJSONMissingPath("resource.filters.1")
+	c.WithHeader("X-Flint-Locale", "ru").GetJSON("/office/desk/_widgets/all").AssertOK().
+		AssertJSONPath("resource.filters.0.key", "title").
+		AssertJSONPath("resource.filters.0.labels.ru", "Статус").
+		AssertJSONPath("resource.filters.0.choices.0.label", "На проверке").
+		AssertJSONPath("resource.filters.0.choices.0.sourceLabel", "Awaiting review").
+		AssertJSONMissingPath("resource.filters.0.choices.0.labels.en").
+		AssertJSONPath("resource.filters.0.choices.0.value", "Draft")
+	c.WithHeader("X-Flint-Locale", "ru").GetJSON("/office/desk/_widgets/queue").AssertOK().
+		AssertJSONPath("requiredFilterLabels.title.choice.label", "На проверке").
+		AssertJSONPath("requiredFilterLabels.title.choice.sourceLabel", "Awaiting review").
+		AssertJSONMissingPath("requiredFilterLabels.title.choice.labels.en")
 }

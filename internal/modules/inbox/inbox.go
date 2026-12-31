@@ -51,6 +51,8 @@ type Host struct {
 	// AuthorizeContext applies the panel's admission and access policies to a
 	// recipient context and returns it bound to the panel's storage prefix.
 	AuthorizeContext func(ctx context.Context) (context.Context, error)
+	// Locale reads the admitted recipient's preference using this panel's options.
+	Locale func(ctx context.Context, principal panel.Principal) (string, error)
 	// IsVerifiedPanelRequest reports that ctx already carries this panel's
 	// verified request identity for principal.
 	IsVerifiedPanelRequest func(ctx context.Context, principal panel.Principal) bool
@@ -128,13 +130,22 @@ type Message struct {
 
 // Validate applies the same limits to synchronous and queued deliveries.
 func (m Message) Validate() error {
-	for _, v := range []string{m.IdempotencyKey, m.Kind, m.Title, m.Message, m.Destination, m.Reference} {
+	return m.validate(true)
+}
+
+func (m Message) validate(includeText bool) error {
+	fields := []string{m.IdempotencyKey, m.Kind, m.Destination, m.Reference, m.Title, m.Message}
+	if !includeText {
+		fields = fields[:4]
+	}
+	for _, v := range fields {
 		if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
 			return errors.New("flint: invalid inbox text")
 		}
 	}
 	if strings.TrimSpace(m.IdempotencyKey) == "" || len(m.IdempotencyKey) > 255 ||
-		!identifier.Notification(m.Kind) || strings.TrimSpace(m.Title) == "" || len(m.Title) > 255 || len(m.Message) > 16384 {
+		!identifier.Notification(m.Kind) ||
+		includeText && (strings.TrimSpace(m.Title) == "" || len(m.Title) > 255 || len(m.Message) > 16384) {
 		return errors.New("flint: invalid inbox message")
 	}
 	if m.Destination == "" && m.Reference != "" || m.Destination != "" && !identifier.Module.MatchString(m.Destination) ||
@@ -203,35 +214,23 @@ func (channelPackage) Register(app *laravel.Registrar) error {
 // Contact returns a native verified destination for notification preferences.
 // Bind the recipient, not the user who generated the event, to the application context.
 func (s *Service) Contact(ctx context.Context) (Contact, error) {
-	ctx, err := s.host.AuthorizeContext(ctx)
-	if err != nil {
-		return Contact{}, err
-	}
-	recipient, err := s.recipient(ctx)
+	_, recipient, err := s.authorizedRecipient(ctx)
 	if err != nil {
 		return Contact{}, err
 	}
 	return Contact{Name: ChannelName, Value: recipient}, nil
 }
 
-// Notify delivers to the verified recipient bound to ctx. On the same database
-// it participates in an existing transaction. No queue or external provider is needed.
-func (s *Service) Notify(ctx context.Context, msg Message) error {
-	contact, err := s.Contact(ctx)
+func (s *Service) authorizedRecipient(ctx context.Context) (context.Context, Recipient, error) {
+	ctx, err := s.host.AuthorizeContext(ctx)
 	if err != nil {
-		return err
+		return nil, Recipient{}, err
 	}
-	return notification.Send(ctx, msg, notification.Routes{contact.Name: contact.Value})
+	recipient, err := s.recipient(ctx)
+	return ctx, recipient, err
 }
 
-// QueueNotification enqueues a native Laravel notification. Workers must have a
-// transport-independent admission policy and the same NotificationCenter module.
-func (s *Service) QueueNotification(ctx context.Context, msg Message) error {
-	contact, err := s.Contact(ctx)
-	if err != nil {
-		return err
-	}
-	routes := notification.Routes{contact.Name: contact.Value}
+func (s *Service) queueMessage(ctx context.Context, msg Message, routes notification.Routes) error {
 	switch {
 	case s.connection != "" && s.queue != "":
 		return notification.OnConnection(s.connection).OnQueue(s.queue).Queue(ctx, msg, routes)
@@ -270,25 +269,29 @@ func (s *Service) deliver(ctx context.Context, recipient Recipient, msg Message)
 		return err
 	}
 	ctx = panelstore.WithPrefix(panelstore.OperationWriter(ctx), prefix)
-	// A queued delivery runs outside the recipient's web request. Rebuild its
-	// trusted context without accepting a browser-supplied address.
+	ctx, err = s.deliveryContext(ctx, recipient)
+	if err != nil {
+		return err
+	}
+	return storeInbox(ctx, recipient.key(), msg)
+}
+
+// deliveryContext rebuilds the recipient's trusted scope outside their own
+// panel request and checks that admission still resolves to the same inbox.
+func (s *Service) deliveryContext(ctx context.Context, recipient Recipient) (context.Context, error) {
 	if !s.host.IsVerifiedPanelRequest(ctx, recipient.Principal) {
 		restored, err := s.restore(ctx, recipient)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		ctx = restored
 	}
-	ctx, err = s.host.AuthorizeContext(ctx)
+	ctx, current, err := s.authorizedRecipient(ctx)
 	if err != nil {
-		return err
-	}
-	current, err := s.recipient(ctx)
-	if err != nil {
-		return err
+		return nil, err
 	}
 	if current != recipient {
-		return resource.ErrForbidden
+		return nil, resource.ErrForbidden
 	}
-	return storeInbox(ctx, current.key(), msg)
+	return ctx, nil
 }

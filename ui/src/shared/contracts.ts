@@ -95,7 +95,7 @@ export interface Filter {
   kind: string
   inputType?: string
   defaultChecked?: boolean
-  choices?: FieldChoice[]
+  choices?: (FieldChoice & { sourceLabel?: string })[]
 }
 
 export interface FormGroup {
@@ -556,7 +556,7 @@ export interface ListProps extends ShellProps {
   requiredFilterLabels?: Record<string, {
     label: string
     labels?: Localized
-    choice?: { label: string, labels?: Localized }
+    choice?: { label: string, sourceLabel?: string, labels?: Localized }
   }>
   widgetWorkspaceKey?: string
   widgetScope?: string

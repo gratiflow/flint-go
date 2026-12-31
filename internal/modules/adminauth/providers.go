@@ -227,6 +227,7 @@ type ssoHandler struct {
 const (
 	providerQuery    = "provider"
 	ssoProviderField = "SSOProvider"
+	ssoLabelField    = "SSOLabel"
 	ssoAttemptField  = "SSOAttempt"
 	linkSSOAction    = "link_sso"
 	unlinkSSOAction  = "unlink_sso"

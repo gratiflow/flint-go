@@ -259,7 +259,7 @@ func readAdministrators(r *web.Request) *web.Response {
 	projected := ProjectDirectory(accounts.Items(), access)
 	rows := directoryTableRows(projected, panelweb.NoticeLocale(r) == "ru")
 	hasRenameAction := attachAdminRowActions(ctx, view.URL, projected, rows, perms, trashed)
-	props := panelweb.ResourceListProps(view,
+	props := panelweb.ResourceListProps(r, view,
 		datagrid.Page[panelweb.ResourceListRow]{
 			Rows: rows, Page: accounts.CurrentPage(), PageSize: accounts.PerPage(), Total: accounts.Total(),
 		}, filters,

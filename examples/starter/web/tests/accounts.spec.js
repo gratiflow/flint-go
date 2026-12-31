@@ -5,6 +5,41 @@ import { checkAccessRoles } from './access-roles.js';
 
 const invitationsEnabled = process.env.FLINT_ADMIN_INVITATIONS === 'true';
 const customGuestLayout = process.env.FLINT_TEST_CUSTOM_GUEST_LAYOUT === '1';
+const signIn = customGuestLayout ? 'Sign in to the workspace' : 'Sign in to your account';
+const invalidLogin = customGuestLayout ? 'Check your workspace credentials.' : 'Email or password is incorrect.';
+
+async function checkGuestDocument(page, response, title, submitted = []) {
+  const html = await response.text();
+  const data = html.match(/<script type="application\/json" id="flint-document-data">([\s\S]*?)<\/script>/);
+  expect(Boolean(data)).toBe(true);
+  const doc = JSON.parse(data[1]);
+  expect(doc.view.title).toBe(title);
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.locator('#flint-document-data')).toHaveCount(0);
+  const payload = await page.locator('script[data-page="app"]').textContent();
+  const envelope = JSON.parse(payload);
+  expect(envelope.component).toBe('Flint/Guest');
+  expect(envelope.encryptHistory).not.toBe(true);
+  const shared = JSON.stringify([envelope, await page.evaluate(() => history.state), page.url()]);
+  expect(shared).not.toMatch(/localeMessages|feedbackMessages|flint-document-data|loginURL|csrf|navigation/);
+  for (const marker of ['Private workspace label', 'guest-private-catalog-probe']) {
+    expect(html.includes(marker) || shared.includes(marker), 'private catalog entry in guest response or history').toBe(false);
+  }
+  const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+  for (const value of [csrf, doc.view.key, doc.view.qr, ...doc.view.codes, ...submitted].filter(Boolean)) {
+    expect(shared.includes(value), 'guest data in Inertia, history or URL').toBe(false);
+  }
+  return doc;
+}
+
+async function submitGuestForm(page, button, status = 200) {
+  const [response] = await Promise.all([
+    page.waitForNavigation(),
+    page.getByRole('button', { name: button, exact: true }).click(),
+  ]);
+  expect(response.status()).toBe(status);
+  return response;
+}
 
 test('guest Inertia shell renders the login form without storing form data in history', async ({ page }) => {
   const scripts = [];
@@ -16,11 +51,10 @@ test('guest Inertia shell renders the login form without storing form data in hi
   const html = await response.text();
   expect(html).toContain('id="flint-document-data"');
   expect(html).not.toContain('<form');
-  const guest = await page.locator('script[data-page="app"]').textContent();
-  const envelope = JSON.parse(guest);
-  expect(envelope.component).toBe('Flint/Guest');
-  expect(envelope.encryptHistory).not.toBe(true);
-  expect(guest).not.toMatch(/guest-query|loginURL|csrf|navigation|flint-document-data/);
+  const login = await checkGuestDocument(page, response, signIn);
+  expect(login.view.forms[0].submit).toBe(signIn);
+  expect(await page.locator('script[data-page="app"]').textContent()).not.toContain('guest-query');
+  await expect(page.getByRole('button', { name: signIn, exact: true })).toBeVisible();
   await expect(page.locator('#app .flint-guest-outlet .auth-form')).toBeVisible();
   expect(scripts.some(path => /\/GuestPage-/.test(path))).toBe(true);
   expect(scripts.filter(path => /\/(?:IndexPage|ResourceIndex)-/.test(path))).toEqual([]);
@@ -30,7 +64,6 @@ test('guest Inertia shell renders the login form without storing form data in hi
   } else {
     await expect(layout).toHaveCount(0);
   }
-  await expect(page.locator('#flint-document-data')).toHaveCount(0);
   await expect(page.locator('#flint-sidebar')).toHaveCount(0);
 
   const partial = await page.request.get('/admin/login', { headers: { 'X-Inertia': 'true' } });
@@ -48,10 +81,10 @@ test('guest Inertia shell renders the login form without storing form data in hi
 
   await page.getByLabel('Email', { exact: true }).fill('unknown@example.test');
   await page.getByLabel('Password', { exact: true }).fill('invalid password');
-  const invalid = page.waitForNavigation();
-  await page.getByRole('button', { name: 'Sign in to your account', exact: true }).click();
-  expect((await invalid).status()).toBe(422);
-  await expect(page.getByRole('alert')).toBeVisible();
+  const invalid = await submitGuestForm(page, signIn, 422);
+  const failed = await checkGuestDocument(page, invalid, signIn, ['unknown@example.test', 'invalid password']);
+  expect(failed.view.message).toBe(invalidLogin);
+  await expect(page.getByRole('alert')).toHaveText(invalidLogin);
   if (customGuestLayout) {
     await expect(layout.getByRole('alert')).toBeVisible();
   }
@@ -61,7 +94,7 @@ test('guest Inertia shell adapts the branded login to narrow screens, landscape 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.goto('/admin/login?lang=en&theme=system');
   const shell = customGuestLayout ? page.getByTestId('custom-guest-layout') : page.locator('.flint-guest-outlet');
-  const frame = shell.getByRole('main', { name: 'Sign in to your account' });
+  const frame = shell.getByRole('main', { name: signIn });
   const brand = frame.locator('.auth-brand');
   await expect(brand.getByText('Flint', { exact: true })).toBeVisible();
   await expect(brand.locator('.auth-brand__mark')).toHaveText('F');
@@ -80,7 +113,7 @@ test('guest Inertia shell adapts the branded login to narrow screens, landscape 
 
   const email = frame.getByLabel('Email', { exact: true });
   const password = frame.getByLabel('Password', { exact: true });
-  const submit = frame.getByRole('button', { name: 'Sign in to your account' });
+  const submit = frame.getByRole('button', { name: signIn });
   for (const control of [language, shell.locator('.auth-utilities .flint-icon-button'), email, password, submit]) {
     const box = await control.boundingBox();
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -383,12 +416,22 @@ test('independent login, account settings and the public project brand', async (
   if (process.env.FLINT_MFA_MODE === 'optional') {
     await expect(page.getByRole('button', { name: 'Set up two-step verification' })).toBeVisible();
   }
+  const change = page.getByRole('region', { name: 'Change password' });
+  await change.getByLabel('Current password').fill('current-password-probe');
+  await change.getByLabel('New password').fill('new-password-probe');
+  await change.getByLabel('Confirm password').fill('mismatched-password');
+  await change.getByRole('button', { name: 'Change password' }).click();
+  const notice = page.locator('.security-message[role="status"]');
+  await expect(notice).toHaveText('Passwords do not match.');
+  await expect(change.getByLabel('New password')).toHaveValue('');
   await openLanguageMenu(page);
   await page.getByRole('button', { name: 'Русский' }).click();
   await expect(page.getByRole('heading', { name: 'Изменить пароль' })).toBeVisible();
+  await expect(notice).toHaveText('Пароли не совпадают.');
   await openLanguageMenu(page);
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible();
+  await expect(notice).toHaveText('Passwords do not match.');
   await openSettingsSections(page);
   await nav.getByRole('link', { name: 'Project appearance' }).click();
 
@@ -607,7 +650,19 @@ test('independent login, account settings and the public project brand', async (
 
 
 test('guest MFA renders and consumes enrollment without serializing secrets in Inertia', async ({ page }) => {
-  test.skip(process.env.FLINT_TEST_GUEST_MFA !== '1', 'required-MFA browser fixture');
+  if (customGuestLayout) {
+    expect(process.env.FLINT_TEST_GUEST_MFA).toBe('1');
+    expect(process.env.FLINT_MFA_MODE).toBe('required');
+  } else {
+    test.skip(process.env.FLINT_TEST_GUEST_MFA !== '1', 'required-MFA browser fixture');
+  }
+  const challenge = customGuestLayout ? 'Confirm your sign-in' : 'Two-step verification';
+  const method = customGuestLayout ? 'Choose a second factor' : 'Verification method';
+  const codeLabel = customGuestLayout ? 'Authenticator code' : 'Verification code';
+  const verify = customGuestLayout ? 'Confirm code' : 'Verify';
+  const recoveryTitle = customGuestLayout ? 'Save your backup codes' : 'Save your recovery codes';
+  const recoveryKey = 'Store these codes privately. Each works once.';
+  const recoveryHint = customGuestLayout ? 'Keep these backup codes safe.' : recoveryKey;
   const login = 'fixture-owner@example.test';
   const password = 'starter-local-mfa-password';
   await page.goto('/admin/auth/register?lang=en');
@@ -615,16 +670,21 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByLabel('Repeat password', { exact: true }).fill(password);
   await page.getByLabel('Setup token').fill(process.env.FLINT_TEST_SETUP_TOKEN);
-  await page.getByRole('button', { name: 'Create administrator' }).click();
+  const registered = await submitGuestForm(page, 'Create administrator');
   await expect(page).toHaveURL(/\/admin\/login/);
+  await checkGuestDocument(page, registered, signIn, [process.env.FLINT_TEST_SETUP_TOKEN, login, password]);
   await page.getByLabel('Email', { exact: true }).fill(login);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.getByLabel('Verification method').selectOption('totp');
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  const selection = await checkGuestDocument(page, await submitGuestForm(page, signIn), challenge, [login, password]);
+  expect(selection.view.forms[0].fields[0].label).toBe(method);
+  await page.getByLabel(method).selectOption('totp');
+  const setup = await checkGuestDocument(page, await submitGuestForm(page, 'Continue'), challenge);
+  expect(setup.view.forms[0].fields[0].label).toBe(codeLabel);
+  expect(setup.view.forms[0].submit).toBe(verify);
+  expect(setup.labels[recoveryKey]).toBeUndefined();
   await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
   if (customGuestLayout) {
-    await expect(page.getByTestId('custom-guest-layout').getByRole('button', { name: 'Verify' })).toBeVisible();
+    await expect(page.getByTestId('custom-guest-layout').getByRole('button', { name: verify })).toBeVisible();
   }
   const secret = await page.locator('.auth-key code').innerText();
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);
@@ -639,8 +699,10 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
   const digest = createHmac('sha1', key).update(counter).digest();
   const code = String((digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
-  await page.getByRole('button', { name: 'Verify' }).click();
+  await page.getByLabel(codeLabel, { exact: true }).fill(code);
+  const saved = await checkGuestDocument(page, await submitGuestForm(page, verify), recoveryTitle, [secret]);
+  expect(saved.labels[recoveryKey]).toBe(recoveryHint);
+  await expect(page.getByText(recoveryHint, { exact: true })).toBeVisible();
   const recovery = page.locator('.auth-codes code').first();
   await expect(recovery).toBeVisible();
   const recoveryCode = await recovery.innerText();

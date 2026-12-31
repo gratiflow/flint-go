@@ -88,8 +88,10 @@ func guestPreference(r *web.Request, name string) string {
 
 // GuestLanguage resolves a public language without loading a protected profile.
 func GuestLanguage(r *web.Request) string {
-	appearance, _ := r.Context().Value(authAppearanceKey{}).(authAppearance)
-	return guestLanguageFor(r, appearance.Locales)
+	if appearance, ok := r.Context().Value(authAppearanceKey{}).(authAppearance); ok {
+		return guestLanguageFor(r, appearance.Locales)
+	}
+	return guestLanguageFor(r, panelweb.LocaleOptions(r.Context()))
 }
 
 func guestLanguageFor(r *web.Request, opts locale.Options) string {
@@ -133,14 +135,19 @@ func guestPresentation(r *web.Request, projectAppearance bool, locales locale.Op
 		}
 	}
 	language, mode := guestLanguageFor(r, locales), guestMode(r)
+	ctx := adminauth.WithMailPresentation(r.Context(), language, brand.Name)
+	if len(locales.Messages) > 0 {
+		// Host challenges can run outside the panel route group.
+		ctx = panelweb.WithLocaleOptions(ctx, locales)
+		locales.Messages = nil
+	}
 	value := authAppearance{
 		PublicBrand: brand, FaviconURL: "/favicon.ico", Locale: language, Mode: mode,
 		Palette: theme.Palette, Style: appearance.AuthStyle(theme), Locales: locales,
 	}
-	ctx := adminauth.WithMailPresentation(r.Context(), language, brand.Name)
 	r = r.WithContext(context.WithValue(ctx, authAppearanceKey{}, value))
 	r = view.Share(r, "flintAppearance", value)
-	return view.Share(r, "flintTranslate", func(text string) string { return Text(language, text) })
+	return view.Share(r, "flintTranslate", NewTranslator(ctx, language))
 }
 
 func rememberGuestPreferences(r *web.Request, response *web.Response, locales locale.Options) *web.Response {

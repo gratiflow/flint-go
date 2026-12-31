@@ -3,7 +3,6 @@ package hosttwofactor
 import (
 	"context"
 	"errors"
-	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
@@ -26,11 +25,11 @@ const (
 	actionCancel           = "cancel"
 	actionContinue         = "continue"
 	actionConfirm          = "confirm"
+	codeField              = "code"
 	localeSwitchPath       = "/locale"
 	appearanceModePath     = panelweb.AppearancePath + "/mode"
 	invalidCodeMsg         = "The provided two-factor authentication code was invalid."
 	tooManyAttemptsMsg     = "Too many attempts. Please try again shortly."
-	tooManyAttemptsSecFmt  = "Too many attempts. Please try again in %d seconds."
 	localSignInRequiredMsg = "Set a local account password before managing two-factor authentication here."
 	requiredDisableMsg     = "Two-factor authentication is required for this panel and cannot be disabled."
 )
@@ -181,11 +180,19 @@ func (h *handler[U]) show(r *web.Request) *web.Response {
 }
 
 func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, status int) *web.Response {
-	lang := panelweb.NoticeLocale(r)
-	t := func(text string) string { return modadminauth.Text(lang, text) }
+	return h.settingsResponse(r, user, status, func(t modadminauth.Translator) string { return t(message) })
+}
+
+func (h *handler[U]) settingsResponse(
+	r *web.Request, user *U, status int, renderMessage func(modadminauth.Translator) string,
+) *web.Response {
+	t := modadminauth.NewTranslator(r.Context(), panelweb.NoticeLocale(r))
+	message := renderMessage(t)
 	if r.ExpectsJSON() && r.Header.Get("X-Inertia") == "" {
 		if status >= http.StatusBadRequest {
-			return panelweb.ResponseError(r, status, t(message))
+			notice := panelweb.Notice(r, "error", "")
+			notice.Message = message
+			return web.JSON(panelweb.MutationError{Message: message, Notification: notice}).WithStatus(status)
 		}
 		return web.JSON(map[string]any{"enabled": (*user).TwoFactorCredentials() != nil}).WithStatus(status)
 	}
@@ -198,10 +205,11 @@ func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, sta
 	hasPassword := (*user).AuthPassword() != ""
 
 	view := accountSecurityView{
-		Action:            settingsURL,
+		Action: settingsURL,
+		// SettingsFrame translates the page title. Section titles below are rendered verbatim.
 		Title:             settingsTitle,
 		ActiveSettingsURL: settingsURL,
-		Message:           t(message),
+		Message:           message,
 		Sections:          []securitySection{},
 	}
 
@@ -219,9 +227,9 @@ func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, sta
 			t("Two-factor authentication is enabled."),
 		}
 		if enabledAt := creds.EnabledAt(); !enabledAt.IsZero() {
-			statusLines = append(statusLines, fmt.Sprintf(t("Enabled on %s."), enabledAt.UTC().Format("2006-01-02")))
+			statusLines = append(statusLines, strings.Replace(t("Enabled on %s."), "%s", enabledAt.UTC().Format("2006-01-02"), 1))
 		}
-		statusLines = append(statusLines, fmt.Sprintf(t("Unused recovery codes remaining: %d."), remaining))
+		statusLines = append(statusLines, strings.Replace(t("Unused recovery codes remaining: %d."), "%d", strconv.Itoa(remaining), 1))
 
 		recoverySection := securitySection{
 			ID:    "host-two-factor-recovery-heading",
@@ -293,10 +301,14 @@ func (h *handler[U]) renderSettings(r *web.Request, user *U, message string, sta
 	}
 
 	items, _ := panelweb.RequestSettings(r)
-	return inertia.Render(modadminauth.AccountSecurityPage, inertia.Props{
+	props := inertia.Props{
 		"accountSecurity":          view,
 		panelweb.SettingsItemsProp: items,
-	}).WithStatus(status)
+	}
+	if message != "" {
+		props["accountSecurityMessages"] = modadminauth.SecurityMessages(r.Context(), renderMessage)
+	}
+	return inertia.Render(modadminauth.AccountSecurityPage, props).WithStatus(status)
 }
 
 func (h *handler[U]) submit(r *web.Request) *web.Response {
@@ -444,11 +456,9 @@ func (h *handler[U]) renderSettingsError(r *web.Request, user *U, err error) *we
 	if tfErr.status == http.StatusUnauthorized {
 		return web.Abort(http.StatusUnauthorized)
 	}
-	msg := tfErr.message
-	if msg == "" && tfErr.retryAfter > 0 {
-		msg = fmt.Sprintf(modadminauth.Text(panelweb.NoticeLocale(r), tooManyAttemptsSecFmt), tfErr.retryAfter)
-	}
-	return copyHeaders(h.renderSettings(r, user, msg, tfErr.status), tfErr.headers)
+	return copyHeaders(h.settingsResponse(r, user, tfErr.status, func(t modadminauth.Translator) string {
+		return t.TwoFactorMessage(tfErr.message, tfErr.retryAfter)
+	}), tfErr.headers)
 }
 
 func rejectNonDocumentPost(r *web.Request) *web.Response {
@@ -596,7 +606,7 @@ func (h *handler[U]) renderSetupDocument(
 				Submit:    "Confirm",
 				Operation: actionConfirm,
 				Fields: []modadminauth.GuestDocumentField{{
-					Name:  "code",
+					Name:  codeField,
 					Label: "Verification code",
 					Auto:  "one-time-code",
 					Max:   32,
@@ -695,7 +705,16 @@ func parseTwoFactorError(r *web.Request, err error) twoFactorErrorInfo {
 	if inputErr, ok := errors.AsType[*web.InputError](err); ok {
 		for _, field := range inputErr.Fields {
 			if len(field.Messages) > 0 && strings.TrimSpace(field.Messages[0]) != "" {
-				return twoFactorErrorInfo{status: http.StatusUnprocessableEntity, message: field.Messages[0]}
+				// Laravel may have translated the validation message before
+				// Flint selected the language for the challenge document.
+				message := field.Messages[0]
+				switch field.Field {
+				case codeField:
+					message = invalidCodeMsg
+				case "password":
+					message = "The provided password is incorrect."
+				}
+				return twoFactorErrorInfo{status: http.StatusUnprocessableEntity, message: message}
 			}
 		}
 		return twoFactorErrorInfo{status: http.StatusUnprocessableEntity, message: "Check your details and try again."}

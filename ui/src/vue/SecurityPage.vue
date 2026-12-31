@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { watchPostEffect } from 'vue'
+import { computed, watchPostEffect } from 'vue'
 
 import type { AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { ShellProps } from '../shared/contracts.ts'
+import type { Localized, ShellProps } from '../shared/contracts.ts'
 import { csrfToken } from '../shared/csrf.ts'
+import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
+import { useLocale } from './locale.ts'
 import SettingsFrame from './SettingsFrame.vue'
 
-const props = defineProps<ShellProps & { accountSecurity: AccountSecurityView, accountSection?: string }>()
+const props = defineProps<ShellProps & {
+  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
+}>()
+const { locale } = useLocale()
+const message = computed(() => localized(locale.value.language, props.accountSecurity.message ?? '', props.accountSecurityMessages))
 
 watchPostEffect(() => {
   if (props.accountSecurity && window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
@@ -20,7 +26,7 @@ watchPostEffect(() => {
                  :active-settings-url="accountSecurity.activeSettingsUrl">
     <section class="flint-security-content" aria-labelledby="flint-settings-section">
       <div class="security-account">
-        <p v-if="accountSecurity.message" class="security-message" role="status">{{ accountSecurity.message }}</p>
+        <p v-if="message" class="security-message" role="status">{{ message }}</p>
         <p v-if="accountSecurity.lockedMessage" class="security-message">{{ accountSecurity.lockedMessage }}
           <a :href="accountSecurity.loginUrl">{{ accountSecurity.loginLabel }}</a>
         </p>

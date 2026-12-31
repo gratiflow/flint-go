@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"testing/fstest"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -33,11 +34,15 @@ func TestOfficeFeedback(t *testing.T) {
 					func(*web.Request) error { return nil })
 				modules := flint.Shell(posts)
 				if enabled {
-					modules = append(modules, inbox.Module())
+					modules = append(modules, flint.Locale(), inbox.Module())
 				}
 				panel := flint.New(officeConfig(client), modules...)
 				app := laraveltest.New(t, laravel.Options{
 					Env: env, Packages: []laravel.Package{panel}, Drivers: []db.Driver{sqlite.Driver},
+					Translations: fstest.MapFS{"ru.json": &fstest.MapFile{Data: []byte(`{
+						"Order shipped": "Заказ отправлен",
+						"Order #:id is on its way.": "Заказ № :id в пути."
+					}`)}},
 				})
 				app.Command("migrate --force").AssertSuccessful()
 				return app, panel
@@ -59,9 +64,15 @@ func TestOfficeFeedback(t *testing.T) {
 			if err := office.ExportReady(offline.Context(), disabled, recipient, "43"); !errors.Is(err, flint.ErrOperationUnavailable) {
 				t.Fatalf("unexpected delivery result while disabled: %v", err)
 			}
-			restarted, _ := start(true)
+			restarted, delivery := start(true)
 			restarted.GetJSON(summary).AssertOK().AssertJSONPath("unread", 1)
 			restarted.GetJSON("/office/notifications/items").AssertOK().AssertJSONPath("items.0.title", "Post export ready")
+			restarted.PostJSON("/office/locale", map[string]string{"locale":"ru"}).AssertOK()
+			if err := office.ShipmentReady(restarted.Context(), delivery, recipient, "1024"); err != nil {
+				t.Fatal(err)
+			}
+			restarted.GetJSON("/office/notifications/items").AssertOK().
+				AssertJSONPath("items.0.title","Заказ отправлен").AssertJSONPath("items.0.message","Заказ № 1024 в пути.")
 		})
 	}
 }

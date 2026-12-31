@@ -248,8 +248,8 @@ func (h ssoHandler) ssoPage(r *web.Request) *web.Response {
 		}
 		return w.response(nil)
 	}
-	return w.preparedPage(authPage(r, providerText(GuestLanguage(r), "Sign in with {provider}", h.provider.Label), map[string]any{
-		ssoProviderField: h.provider.Key, "SSOLabel": h.provider.Label,
+	return w.preparedPage(authPage(r, "Sign in with {provider}", map[string]any{
+		ssoProviderField: h.provider.Key, ssoLabelField: h.provider.Label,
 		"SSO": true, ssoAttemptField: attempt.ID,
 		viewAction: h.ssoFormURL("", "", false), "SSOCSRF": csrf,
 		"SSOFresh":    query.Get(guestFreshParam) == "1" || setupIntent.ID != "" || inviteIntent.ID != "",
@@ -732,21 +732,22 @@ func (h ssoHandler) ssoGuestFailure(r *web.Request, w *ssoResponse, notice ssoGu
 
 func (h ssoHandler) renderSSOGuestNotice(r *web.Request, notice ssoGuestNotice) *web.Response {
 	if notice.Status == http.StatusServiceUnavailable {
-		title := providerText(GuestLanguage(r), "{provider} sign-in is unavailable", h.provider.Label)
-		return authPage(r, title, map[string]any{
-			viewMessage: "Try again later or choose another sign-in method.",
-			viewLogin:   true, ssoAttemptField: notice.Attempt,
+		return authPage(r, "{provider} sign-in is unavailable", map[string]any{
+			ssoLabelField: h.provider.Label,
+			viewMessage:   "Try again later or choose another sign-in method.",
+			viewLogin:     true, ssoAttemptField: notice.Attempt,
 		}, notice.Status)
 	}
 	if notice.Status == http.StatusUnauthorized {
-		return authPage(r, providerText(GuestLanguage(r), "{provider} MFA required", h.provider.Label), map[string]any{
-			"SSOLabel": h.provider.Label, ssoProviderField: h.provider.Key,
+		return authPage(r, "{provider} MFA required", map[string]any{
+			ssoLabelField: h.provider.Label, ssoProviderField: h.provider.Key,
 			"SSODenied": true, "SSOSettings": h.provider.Adapter.FactorSettingsURL(),
 			"SSORetryURL": h.ssoFormURL(notice.Attempt, notice.Link, true), viewLogin: true,
 		}, notice.Status)
 	}
-	return authPage(r, providerText(GuestLanguage(r), "{provider} access denied", h.provider.Label), map[string]any{
-		viewMessage: "Return to Flint to link an account or start a fresh sign-in.", viewLogin: true,
+	return authPage(r, "{provider} access denied", map[string]any{
+		ssoLabelField: h.provider.Label,
+		viewMessage:   "Return to Flint to link an account or start a fresh sign-in.", viewLogin: true,
 	}, notice.Status)
 }
 

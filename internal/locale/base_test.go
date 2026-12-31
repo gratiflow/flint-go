@@ -15,10 +15,11 @@ func TestRegionalPreferenceAndOverrides(t *testing.T) {
 		}
 	}
 	options := locale.Options{Messages: map[string]map[string]string{
-		"ru": {"Send": "Отправить", "Save": "Сохранить"}, "ru-kz": {"Save": "Записать"},
+		"ru":    {"Send": "Отправить", "Save": "Сохранить", "Settings": ""},
+		"ru-kz": {"Save": "Записать", "Send": ""},
 	}}
 	first := options.MessagesFor("ru-KZ")
-	if first["Save"] != "Записать" || first["Send"] != "Отправить" {
+	if first["Save"] != "Записать" || first["Send"] != "Отправить" || len(first) != 2 {
 		t.Fatal(first)
 	}
 	first["Save"] = "private"

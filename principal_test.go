@@ -162,3 +162,31 @@ func TestPanelPrincipalFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestPanelEarlyLocaleDoesNotNeedProfile(t *testing.T) {
+	cfg := panelConfig()
+	cfg.ResolvePrincipal = func(r *web.Request) (flint.Principal, bool, error) {
+		return flint.Principal{Namespace: "host", Subject: "42"}, r.Header.Get("X-Signed-In") != "", nil
+	}
+	cfg.Authorize = func(context.Context, flint.Principal) error { return resource.ErrForbidden }
+	module := flint.Locale(flint.LocaleOptions{Default: "ru", Messages: map[string]map[string]string{
+		"ru": {
+			"Error": "Сбой", "Sign in to continue.": "Нужен вход",
+			"Access denied.": "Доступ ограничен.", "Private": "NEVER-SHARE-ME",
+		},
+		"en": {"Error": "Problem", "Sign in to continue.": "Login required"},
+	}})
+	// Neither the profile nor the locale table is available before admission.
+	c := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{flint.New(cfg, module)}})
+	c.WithHeader("X-Flint-Locale", "fr").GetJSON("/admin").AssertStatus(http.StatusUnauthorized).
+		AssertJSONPath("message", "Sign in to continue.").AssertJSONPath("notification.title", "Сбой").
+		AssertJSONPath("notification.message", "Нужен вход")
+	c.WithHeader("X-Flint-Locale", "EN").GetJSON("/admin").AssertStatus(http.StatusUnauthorized).
+		AssertJSONPath("notification.title", "Problem").AssertJSONPath("notification.message", "Login required")
+	c.WithHeader("X-Signed-In", "yes").WithHeader("X-Flint-Locale", "ru").GetJSON("/admin").AssertStatus(http.StatusForbidden).
+		AssertJSONPath("message", "Forbidden").AssertJSONPath("notification.title", "Сбой").
+		AssertJSONPath("notification.message", "Доступ ограничен.")
+	c.WithHeader("X-Signed-In", "yes").WithHeader("X-Flint-Locale", "ru").Get("/admin").AssertStatus(http.StatusForbidden).
+		AssertProp("locale", "ru").AssertSee("Доступ ограничен.").
+		AssertPropMissing("localeMessages.Private").AssertDontSee("NEVER-SHARE-ME")
+}

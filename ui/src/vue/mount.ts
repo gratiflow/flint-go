@@ -17,7 +17,7 @@ export function mountFlint(options: FlintMountOptions = {}) {
     progress: false,
     resolve: pages.resolve,
     setup({ el, App, props, plugin }) {
-      pages.setup(props.initialPage.props, props.initialPage.flash?.notification)
+      pages.setup(props.initialPage)
       createApp({ render: () => h(App, props) }).use(plugin).mount(el)
     },
   })

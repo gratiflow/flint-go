@@ -36,9 +36,27 @@ func safeLangGet(ctx context.Context, text string) (translated string) {
 	return lang.Get(ctx, text)
 }
 
-// TranslateText resolves a localized label using explicit overrides first,
-// then Laravel Go's native lang JSON catalogs (checking structured keys before
-// the English default text), and finally falling back to fallback.
+type localeOptionsKey struct{}
+
+// WithLocaleOptions binds the panel's normalized options before admission.
+func WithLocaleOptions(ctx context.Context, options locale.Options) context.Context {
+	return context.WithValue(ctx, localeOptionsKey{}, options)
+}
+
+// LocaleOptions returns the read-only settings of the current panel.
+func LocaleOptions(ctx context.Context) locale.Options {
+	options, _ := ctx.Value(localeOptionsKey{}).(locale.Options)
+	return options
+}
+
+// TranslateMessage reports whether the panel or Laravel supplied a translation.
+// Callers own the built-in fallback for their particular screen.
+func TranslateMessage(ctx context.Context, language, text string) (string, bool) {
+	return lookupMessage(ctx, language, text)
+}
+
+// TranslateText prefers the element's own translation, then the panel dictionary,
+// then Laravel's structured keys and the English source text.
 func TranslateText(ctx context.Context, fallback string, explicit map[string]string, structuredKeys ...string) string {
 	return translateForLocale(ctx, ContextLocale(ctx), fallback, explicit, structuredKeys...)
 }
@@ -56,8 +74,24 @@ func translateForLocale(
 			}
 		}
 	}
+	if translated, found := lookupMessage(ctx, language, fallback, structuredKeys...); found {
+		return translated
+	}
+	return fallback
+}
+
+func lookupMessage(ctx context.Context, language, fallback string, structuredKeys ...string) (string, bool) {
 	if ctx == nil {
-		return fallback
+		return "", false
+	}
+	messages := LocaleOptions(ctx).Messages
+	if len(messages) > 0 && fallback != "" {
+		if translated := messages[strings.ToLower(language)][fallback]; translated != "" {
+			return translated, true
+		}
+		if translated := messages[locale.Base(language)][fallback]; translated != "" {
+			return translated, true
+		}
 	}
 	lookupCtx := ctx
 	if language != "" {
@@ -68,15 +102,15 @@ func translateForLocale(
 			continue
 		}
 		if translated := safeLangGet(lookupCtx, key); translated != "" && translated != key {
-			return translated
+			return translated, true
 		}
 	}
 	if fallback != "" {
 		if translated := safeLangGet(lookupCtx, fallback); translated != "" && translated != fallback {
-			return translated
+			return translated, true
 		}
 	}
-	return fallback
+	return "", false
 }
 
 // ResolveLabels returns explicit merged with native Laravel lang translations
@@ -91,8 +125,8 @@ func ResolveLabels(ctx context.Context, fallback string, explicit map[string]str
 		if hasExplicitTranslation(explicit, language) {
 			continue
 		}
-		translated := translateForLocale(ctx, language, fallback, explicit, structuredKeys...)
-		if translated == "" || translated == fallback {
+		translated, found := lookupMessage(ctx, language, fallback, structuredKeys...)
+		if !found {
 			continue
 		}
 		if out == nil {
@@ -112,6 +146,11 @@ func ResolveLabels(ctx context.Context, fallback string, explicit map[string]str
 func localizationTargets(ctx context.Context) []string {
 	active := ContextLocale(ctx)
 	supported := SupportedLocales(ctx)
+	if len(supported) == 0 && ctx != nil {
+		for _, spec := range LocaleOptions(ctx).Supported {
+			supported = append(supported, spec.Code)
+		}
+	}
 	if len(supported) == 0 {
 		if active == "" {
 			return nil
@@ -139,6 +178,19 @@ func hasExplicitTranslation(explicit map[string]string, language string) bool {
 	}
 	base := locale.Base(language)
 	return base != "" && explicit[base] != ""
+}
+
+// DisplayLabels keeps the translated scalar for older clients. A missing
+// translation must still allow the SDK to look up the original text.
+func DisplayLabels(
+	ctx context.Context, source string, explicit map[string]string, key string,
+) (string, map[string]string, string) {
+	labels := ResolveLabels(ctx, source, explicit, key)
+	current := TranslateText(ctx, source, labels, key)
+	if current == source {
+		return current, labels, ""
+	}
+	return current, labels, source
 }
 
 // LocalizeDescriptor enriches a compiled resource descriptor with native
@@ -172,6 +224,11 @@ func LocalizeDescriptor(ctx context.Context, desc resource.Descriptor) resource.
 				rep.Fields = LocalizeFields(ctx, fieldPrefix+".fields", rep.Fields)
 				f.JSONRepeater = &rep
 			}
+			if f.JSONObject != nil && len(f.JSONObject.Fields) > 0 {
+				obj := *f.JSONObject
+				obj.Fields = LocalizeFields(ctx, fieldPrefix+".fields", obj.Fields)
+				f.JSONObject = &obj
+			}
 			fields[i] = f
 		}
 		desc.Fields = fields
@@ -183,13 +240,7 @@ func LocalizeDescriptor(ctx context.Context, desc resource.Descriptor) resource.
 			fl := filters[i]
 			filterPrefix := prefix + ".filters." + fl.Key
 			fl.Labels = ResolveLabels(ctx, fl.Label, fl.Labels, filterPrefix, prefix+".fields."+fl.Key)
-			if len(fl.Choices) > 0 {
-				choices := slices.Clone(fl.Choices)
-				for j := range choices {
-					choices[j].Label = TranslateText(ctx, choices[j].Label, nil, filterPrefix+".choices."+choices[j].Value)
-				}
-				fl.Choices = choices
-			}
+			// Static choices are localized in the private list projection.
 			filters[i] = fl
 		}
 		desc.Filters = filters
@@ -257,18 +308,15 @@ func LocalizeFields(ctx context.Context, prefix string, in []resource.Field) []r
 	return out
 }
 
-// LocalizeNavigation enriches navigation items with native Laravel lang translations.
-func LocalizeNavigation(ctx context.Context, items []NavigationItem) []NavigationItem {
-	if ctx == nil || len(items) == 0 {
-		return items
-	}
-	out := slices.Clone(items)
-	for i := range out {
-		keys := []string{"flint.nav." + out[i].ID}
-		if resKey, ok := strings.CutPrefix(out[i].ID, "resource."); ok {
+// LocalizeNavigation enriches authorized destinations before the registry
+// copies them to the sidebar, search, groups, breadcrumbs and back links.
+func LocalizeNavigation(ctx context.Context, items map[string]NavigationItem) {
+	for id, item := range items {
+		keys := []string{"flint.nav." + id}
+		if resKey, ok := strings.CutPrefix(id, "resource."); ok {
 			keys = append(keys, "flint.resources."+resKey+".title")
 		}
-		out[i].Titles = ResolveLabels(ctx, out[i].Title, out[i].Titles, keys...)
+		item.Titles = ResolveLabels(ctx, item.Title, item.Titles, keys...)
+		items[id] = item
 	}
-	return out
 }

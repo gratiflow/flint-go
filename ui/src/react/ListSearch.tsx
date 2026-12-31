@@ -1,3 +1,4 @@
+import { localizedTitle } from '../shared/locale.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
@@ -11,9 +12,9 @@ interface Props {
 }
 
 export function ListSearch({ label, value, busy, onSearch }: Props) {
-  const { t } = useLocale()
+  const { language, t } = useLocale()
   const widget = useWidget()
-  return <form className="flint-list-search" role="search" aria-label={widget?.node.title} onKeyDown={preventRepeatedEnter}
+  return <form className="flint-list-search" role="search" aria-label={widget && localizedTitle(language, widget.node)} onKeyDown={preventRepeatedEnter}
     onSubmit={event => {
       event.preventDefault()
       if (!busy) onSearch(String(new FormData(event.currentTarget).get('search') ?? ''))

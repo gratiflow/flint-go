@@ -1,6 +1,7 @@
 package crud
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -152,7 +153,9 @@ func (h resourceHandler) widgetCommand(r *web.Request) *web.Response {
 }
 
 type requiredChoiceLabel struct {
-	Label string `json:"label"`
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	SourceLabel string            `json:"sourceLabel,omitempty"`
 }
 
 type requiredFilterLabel struct {
@@ -161,10 +164,10 @@ type requiredFilterLabel struct {
 	Choice *requiredChoiceLabel `json:"choice,omitempty"`
 }
 
-func requiredLabels(filters []resource.Filter, required map[string]string) map[string]requiredFilterLabel {
+func requiredLabels(ctx context.Context, def resource.Descriptor, required map[string]string) map[string]requiredFilterLabel {
 	// Use only the authorized filters, before removing them from the editable controls.
 	labels := make(map[string]requiredFilterLabel, len(required))
-	for _, f := range filters {
+	for _, f := range def.Filters {
 		raw, ok := required[f.Key]
 		if !ok {
 			continue
@@ -172,7 +175,8 @@ func requiredLabels(filters []resource.Filter, required map[string]string) map[s
 		label := requiredFilterLabel{Label: f.Label, Labels: f.Labels}
 		for _, choice := range f.Choices {
 			if choice.Value == raw {
-				label.Choice = &requiredChoiceLabel{Label: choice.Label}
+				label.Choice = &requiredChoiceLabel{}
+				label.Choice.Label, label.Choice.Labels, label.Choice.SourceLabel = panelweb.ChoiceLabels(ctx, def.Key, f.Key, choice)
 				break
 			}
 		}
@@ -181,9 +185,11 @@ func requiredLabels(filters []resource.Filter, required map[string]string) map[s
 	return labels
 }
 
-func (h resourceHandler) widgetDescriptor(def resource.Descriptor) (resource.Descriptor, map[string]requiredFilterLabel) {
+func (h resourceHandler) widgetDescriptor(
+	ctx context.Context, def resource.Descriptor,
+) (resource.Descriptor, map[string]requiredFilterLabel) {
 	required := h.widget.Required()
-	labels := requiredLabels(def.Filters, required)
+	labels := requiredLabels(ctx, def, required)
 	def.Filters = slices.DeleteFunc(def.Filters, func(f resource.Filter) bool {
 		_, locked := required[f.Key]
 		return locked || h.widget.DisabledFilter(f.Key)

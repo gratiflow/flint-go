@@ -38,6 +38,7 @@ function expectCatalog(data, language) {
   const keys = Object.entries(data.onceProps ?? {})
     .filter(([, value]) => value.prop === 'feedbackMessages');
   expect(keys).toHaveLength(1);
+  expect(keys[0][0]).toBe(`flint.feedbackMessages.${language}.${data.props.localeRevision}`);
   return keys[0][0];
 }
 
@@ -379,8 +380,10 @@ test('language switching translates validation and preserves the stale draft rev
   expect(rejected.request().headers()).toMatchObject({ 'x-inertia': 'true', 'x-flint-form': '1' });
   expect(rejected.status()).toBe(303);
   await expect(page.getByRole('heading', { name: 'Запись изменилась' })).toBeVisible();
+  await expect(field(page, 'Описание')).toHaveValue('Unsaved localized draft');
   await changeLanguage(page, 'en');
   await expect(page.getByRole('heading', { name: 'Record changed' })).toBeVisible();
+  await expect(field(page, 'Description')).toHaveValue('Unsaved localized draft');
 });
 
 test('two tabs write language and filter failures render through the panel', async ({ page, context }) => {

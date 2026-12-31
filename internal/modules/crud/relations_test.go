@@ -49,7 +49,7 @@ func (*relationAccess) Load(context.Context) (flintaccess.Snapshot, error) {
 	}, nil
 }
 
-func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
+func managedArticles(t *testing.T, access *relationAccess, extra ...flint.Module) *laraveltest.Client {
 	t.Helper()
 	version := flint.Concurrency{RevisionColumn: "revision"}
 	check := func(_ context.Context, _ articleTeam, item topic) error {
@@ -82,6 +82,7 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 	)
 	child := flint.Model(flint.Resource[article]{
 		Key: "articles", Title: "Articles", Concurrency: version,
+		Titles: map[string]string{"ru": "Публикации"},
 		Fields: []flint.Field{
 			fields.Integer("team_id", "Team", fields.Editable(), fields.Required()),
 			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.Searchable(), fields.Sortable()),
@@ -104,7 +105,8 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 		Authorize: func(context.Context, resource.Operation, *topic) error { return nil },
 	},
 	)
-	client := articlePanelClient(t, &flintaccess.Config{Source: access}, flint.CRUD(parent, child, topics), flint.RolePreview())
+	modules := append([]flint.Module{flint.CRUD(parent, child, topics), flint.RolePreview()}, extra...)
+	client := articlePanelClient(t, &flintaccess.Config{Source: access}, modules...)
 	panel := flint.From(client.Context())
 	if err := panel.Access().Start(client.Context()); err != nil {
 		t.Fatal(err)
@@ -129,6 +131,22 @@ func managedArticles(t *testing.T, access *relationAccess) *laraveltest.Client {
 		}
 	}
 	return client
+}
+
+func TestRelationTabLocale(t *testing.T) {
+	options := flint.LocaleOptions{
+		Supported: []flint.LocaleSpec{{Code: "en", Label: "English"}, {Code: "ru-KZ", Label: "Русский"}},
+		Messages:  map[string]map[string]string{"ru-KZ": {"Articles": "Статьи", "Topics": "Темы"}},
+	}
+	c := managedArticles(t, &relationAccess{}, flint.Locale(options))
+	c.Command("migrate --force").AssertSuccessful()
+	const tabs = "/office/teams/1/relations"
+	c.PostJSON("/office/locale", map[string]string{"locale": "ru-KZ"}).AssertOK()
+	c.WithHeader("X-Flint-Locale", "ru-KZ").GetJSON(tabs).AssertOK().
+		AssertJSONPath("relations.0.title", "Публикации").AssertJSONPath("relations.1.title", "Темы")
+	c.PostJSON("/office/locale", map[string]string{"locale": "en"}).AssertOK()
+	c.WithHeader("X-Flint-Locale", "en").GetJSON(tabs).AssertOK().
+		AssertJSONPath("relations.0.title", "Articles").AssertJSONPath("relations.1.title", "Topics")
 }
 
 func TestRelationTabsFollowRolePreview(t *testing.T) {

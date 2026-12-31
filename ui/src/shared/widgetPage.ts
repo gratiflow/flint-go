@@ -1,5 +1,5 @@
 import type { Position, Visit } from './widgetVisit.ts'
-import type { CollectionAction, ListProps, ShellProps } from './contracts.ts'
+import type { CollectionAction, ListProps, Localized, ShellProps } from './contracts.ts'
 import type { Widget } from './dashboard.ts'
 import type { PageProps } from './page.ts'
 import { requestJSON } from './request.ts'
@@ -8,6 +8,8 @@ import type { StandaloneGrid } from './standaloneGrid.ts'
 export interface WidgetNode {
   key: string
   title: string
+  sourceTitle?: string
+  titles?: Localized
   kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'
   span: number
   tooltip?: string

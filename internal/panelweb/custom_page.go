@@ -18,9 +18,11 @@ import (
 const customPageProp = "page"
 
 type pageMetadata struct {
-	Tooltip string          `json:"tooltip,omitempty"`
-	Title   string          `json:"title"`
-	Back    *NavigationItem `json:"back,omitempty"`
+	Titles      map[string]string `json:"titles,omitempty"`
+	Tooltip     string            `json:"tooltip,omitempty"`
+	Title       string            `json:"title"`
+	SourceTitle string            `json:"sourceTitle,omitempty"`
+	Back        *NavigationItem   `json:"back,omitempty"`
 }
 
 // PageOptions declares an application screen and its optional API. ID names
@@ -139,10 +141,8 @@ func (options PageOptions) render(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	meta := pageMetadata{
-		Tooltip: options.Tooltip,
-		Title:   TranslateText(r.Context(), options.Title, options.Titles, "flint.nav."+options.ID),
-	}
+	meta := pageMetadata{Tooltip: options.Tooltip}
+	meta.Title, meta.Titles, meta.SourceTitle = DisplayLabels(r.Context(), options.Title, options.Titles, "flint.nav."+options.ID)
 	if back := NavigationBack(r); back.URL != "" {
 		meta.Back = &back
 	}

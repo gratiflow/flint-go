@@ -11,13 +11,13 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Module
 
-`func Module(options ...Options) flint.Module` · [Source](../../inbox/inbox.go#L54)
+`func Module(options ...Options) flint.Module` · [Source](../../inbox/inbox.go#L56)
 
 Module adds the personal inbox, Laravel channel and migration. A disabled module leaves previously delivered messages intact.
 
 ### Preferences
 
-`func Preferences(cfg PreferencesConfig) flint.Module` · [Source](../../inbox/inbox.go#L62)
+`func Preferences(cfg PreferencesConfig) flint.Module` · [Source](../../inbox/inbox.go#L64)
 
 Preferences installs per-account delivery preferences for host-defined events. Install Settings alongside it unless Headless is set.
 
@@ -25,7 +25,7 @@ Preferences installs per-account delivery preferences for host-defined events. I
 
 ### Contact
 
-`type Contact struct` · [Source](../../inbox/inbox.go#L43)
+`type Contact struct` · [Source](../../inbox/inbox.go#L45)
 
 Contact is a server-resolved, currently verified destination.
 
@@ -36,7 +36,7 @@ Contact is a server-resolved, currently verified destination.
 
 ### Delivery
 
-`type Delivery struct` · [Source](../../inbox/inbox.go#L45)
+`type Delivery struct` · [Source](../../inbox/inbox.go#L47)
 
 Delivery is the outcome of a preference lookup, not a sent receipt.
 
@@ -48,7 +48,7 @@ Delivery is the outcome of a preference lookup, not a sent receipt.
 
 ### Kind
 
-`type Kind struct` · [Source](../../inbox/inbox.go#L47)
+`type Kind struct` · [Source](../../inbox/inbox.go#L49)
 
 Kind defines the host's policy for one ordinary business event.
 
@@ -69,17 +69,17 @@ Message is plain text intended for one verified recipient.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`IdempotencyKey`](../../internal/modules/inbox/inbox.go#L121) | `string` |
-| [`Kind`](../../internal/modules/inbox/inbox.go#L122) | `string` |
-| [`Title`](../../internal/modules/inbox/inbox.go#L123) | `string` |
-| [`Message`](../../internal/modules/inbox/inbox.go#L124) | `string` |
-| [`Destination`](../../internal/modules/inbox/inbox.go#L125) | `string` |
-| [`Reference`](../../internal/modules/inbox/inbox.go#L126) | `string` |
+| [`IdempotencyKey`](../../internal/modules/inbox/inbox.go#L123) | `string` |
+| [`Kind`](../../internal/modules/inbox/inbox.go#L124) | `string` |
+| [`Title`](../../internal/modules/inbox/inbox.go#L125) | `string` |
+| [`Message`](../../internal/modules/inbox/inbox.go#L126) | `string` |
+| [`Destination`](../../internal/modules/inbox/inbox.go#L127) | `string` |
+| [`Reference`](../../internal/modules/inbox/inbox.go#L128) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Messages`](../../internal/modules/inbox/inbox.go#L148) | `Messages(context.Context, notification.Routes) (notification.Messages, error)` Messages supplies this notification to the inbox channel only. |
-| [`Validate`](../../internal/modules/inbox/inbox.go#L130) | `Validate() error` Validate applies the same limits to synchronous and queued deliveries. |
+| [`Messages`](../../internal/modules/inbox/inbox.go#L159) | `Messages(context.Context, notification.Routes) (notification.Messages, error)` Messages supplies this notification to the inbox channel only. |
+| [`Validate`](../../internal/modules/inbox/inbox.go#L132) | `Validate() error` Validate applies the same limits to synchronous and queued deliveries. |
 
 ### Options
 
@@ -97,7 +97,7 @@ Options controls personal history independently of channel preferences.
 
 ### PreferencesConfig
 
-`type PreferencesConfig struct` · [Source](../../inbox/inbox.go#L41)
+`type PreferencesConfig struct` · [Source](../../inbox/inbox.go#L43)
 
 PreferencesConfig enables per-account delivery preferences.
 
@@ -116,19 +116,20 @@ Service exposes personal notification delivery and channel preference operations
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Contact`](../../internal/modules/inbox/facade.go#L48) | `Contact(ctx context.Context) (Contact, error)` Contact returns a native verified destination for notification preferences. Bind the recipient, not the user who generated the event, to the application context. |
-| [`Notify`](../../internal/modules/inbox/facade.go#L54) | `Notify(ctx context.Context, msg Message) error` Notify delivers to the verified recipient bound to ctx. On the same database it participates in an existing transaction. No queue or external provider is needed. |
-| [`NotifyAdmins`](../../internal/modules/inbox/facade.go#L78) | `NotifyAdmins(ctx context.Context, msg Message) error` NotifyAdmins delivers msg synchronously to all active panel administrators. |
-| [`NotifyRole`](../../internal/modules/inbox/facade.go#L67) | `NotifyRole(ctx context.Context, roleID string, msg Message, scopes ...access.ScopeRef) error` NotifyRole delivers msg synchronously to every active member holding roleID (optionally narrowed by scopes), deduplicating recipients and deriving deterministic per-recipient idempotency keys. |
-| [`Queue`](../../internal/modules/inbox/facade.go#L60) | `Queue(ctx context.Context, msg Message) error` Queue enqueues a native Laravel notification. Workers must have a transport-independent admission policy and the same inbox module. |
-| [`QueueAdmins`](../../internal/modules/inbox/facade.go#L83) | `QueueAdmins(ctx context.Context, msg Message) error` QueueAdmins enqueues msg for all active panel administrators. |
-| [`QueueRole`](../../internal/modules/inbox/facade.go#L73) | `QueueRole(ctx context.Context, roleID string, msg Message, scopes ...access.ScopeRef) error` QueueRole enqueues msg for every active member holding roleID (optionally narrowed by scopes), deduplicating recipients and deriving deterministic keys. |
-| [`ResolvePreference`](../../internal/modules/inbox/facade.go#L91) | `ResolvePreference(ctx context.Context, id string) (Delivery, error)` ResolvePreference looks up the current principal's policy before the host constructs its usual notification.Messages and calls notification.Send/Queue. Use the panel application's context and a verified recipient principal, with the same transport-independent admission policy required by other Go operations. |
-| [`SetPreference`](../../internal/modules/inbox/facade.go#L100) | `SetPreference(ctx context.Context, id string, choice string) error` SetPreference changes an event choice for the verified principal on the panel application's context. The host must authenticate the acting account before binding the principal and enforce CSRF on its own HTTP form. It does not send a message. Use inbox.Default or inbox.Off to restore the project default or turn off an optional event. |
+| [`Contact`](../../internal/modules/inbox/facade.go#L62) | `Contact(ctx context.Context) (Contact, error)` Contact returns a native verified destination for notification preferences. Bind the recipient, not the user who generated the event, to the application context. |
+| [`Notify`](../../internal/modules/inbox/facade.go#L68) | `Notify(ctx context.Context, msg Message) error` Notify delivers to the verified recipient bound to ctx. On the same database it participates in an existing transaction. No queue or external provider is needed. |
+| [`NotifyAdmins`](../../internal/modules/inbox/facade.go#L92) | `NotifyAdmins(ctx context.Context, msg Message) error` NotifyAdmins delivers msg synchronously to all active panel administrators. |
+| [`NotifyRole`](../../internal/modules/inbox/facade.go#L81) | `NotifyRole(ctx context.Context, roleID string, msg Message, scopes ...access.ScopeRef) error` NotifyRole delivers msg synchronously to every active member holding roleID (optionally narrowed by scopes), deduplicating recipients and deriving deterministic per-recipient idempotency keys. |
+| [`Queue`](../../internal/modules/inbox/facade.go#L74) | `Queue(ctx context.Context, msg Message) error` Queue enqueues a native Laravel notification. Workers must have a transport-independent admission policy and the same inbox module. |
+| [`QueueAdmins`](../../internal/modules/inbox/facade.go#L97) | `QueueAdmins(ctx context.Context, msg Message) error` QueueAdmins enqueues msg for all active panel administrators. |
+| [`QueueRole`](../../internal/modules/inbox/facade.go#L87) | `QueueRole(ctx context.Context, roleID string, msg Message, scopes ...access.ScopeRef) error` QueueRole enqueues msg for every active member holding roleID (optionally narrowed by scopes), deduplicating recipients and deriving deterministic keys. |
+| [`ResolvePreference`](../../internal/modules/inbox/facade.go#L105) | `ResolvePreference(ctx context.Context, id string) (Delivery, error)` ResolvePreference looks up the current principal's policy before the host constructs its usual notification.Messages and calls notification.Send/Queue. Use the panel application's context and a verified recipient principal, with the same transport-independent admission policy required by other Go operations. |
+| [`SetPreference`](../../internal/modules/inbox/facade.go#L114) | `SetPreference(ctx context.Context, id string, choice string) error` SetPreference changes an event choice for the verified principal on the panel application's context. The host must authenticate the acting account before binding the principal and enforce CSRF on its own HTTP form. It does not send a message. Use inbox.Default or inbox.Off to restore the project default or turn off an optional event. |
+| [`WithText`](../../internal/modules/inbox/facade.go#L51) | `WithText(build func(context.Context) (Text, error)) Service` WithText returns a copy that builds both text fields once per admitted recipient, before delivery or enqueueing. Use the supplied recipient context for authorization and translations. A new send runs build again, so avoid irreversible side effects. Passing nil restores ordinary message delivery. |
 
 ### TelegramSelfTest
 
-`type TelegramSelfTest interface` · [Source](../../inbox/inbox.go#L49)
+`type TelegramSelfTest interface` · [Source](../../inbox/inbox.go#L51)
 
 TelegramSelfTest is an optional trusted adapter for a single verified Telegram route.
 
@@ -136,6 +137,17 @@ TelegramSelfTest is an optional trusted adapter for a single verified Telegram r
 | --- | --- |
 | [`Ready`](../../internal/modules/notifprefs/config.go#L84) | `Ready(ctx context.Context, name string, route interface{}) bool` |
 | [`Send`](../../internal/modules/notifprefs/config.go#L85) | `Send(ctx context.Context, name string, route interface{}) error` |
+
+### Text
+
+`type Text struct` · [Source](../../inbox/inbox.go#L41)
+
+Text replaces the title and body for one recipient when using Service.WithText.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Title`](../../internal/modules/inbox/draft.go#L14) | `string` |
+| [`Message`](../../internal/modules/inbox/draft.go#L15) | `string` |
 
 ## Constants
 

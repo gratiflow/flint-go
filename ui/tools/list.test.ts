@@ -1,4 +1,4 @@
-import { ensureLocale } from '../src/shared/locale.ts'
+import { ensureLocale, registerMessages } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
@@ -57,6 +57,33 @@ test('an empty exact filter is meaningful on a local field but ignored for relat
   assert.equal(query({ name: '' }).filterCount, 1)
   assert.equal(query({ 'shops.name': '' }).empty.label, 'No products')
   assert.equal(query({ 'shops.name': '', deleted: 'true' }).empty.label, 'Trash is empty.')
+})
+
+test('a static choice and its filter chip follow the language without translating submitted values', () => {
+  const choice = { value: 'pending', label: 'В ожидании', labels: { ru: 'В ожидании', en: 'Waiting' } }
+  const filter = { key: 'status', label: 'Status', labels: { ru: 'Этап заказа' }, kind: 'select', choices: [choice] }
+  const page = { ...products, resource: { ...products.resource, filters: [filter] }, filters: { status: choice.value } }
+  for (const [language, label, value] of [['ru-KZ', 'Этап заказа', 'В ожидании'], ['en', 'Status', 'Waiting']]) {
+    const result = listResult(page, language, false, false)
+    assert.deepEqual(result.activeFilters, [{ key: 'status', label, value }])
+    assert.equal(result.filterFields[0].choices?.[0].label, value)
+    assert.equal(result.filterFields[0].choices?.[0].value, 'pending')
+  }
+  assert.equal(choice.label, 'В ожидании')
+  const unknown = listResult({ ...page, filters: { status: 'History' } }, 'ru', false, false)
+  assert.equal(unknown.activeFilters[0].value, 'History')
+})
+
+test('a translated static option and chip fall back to the SDK but an unknown saved value stays literal', () => {
+  registerMessages('en', { 'Awaiting invoice review': 'Pending verification' })
+  const choice = { value: 'draft', label: 'На проверке', sourceLabel: 'Awaiting invoice review', labels: { ru: 'На проверке' } }
+  const filter = { key: 'stage', label: 'Stage', kind: 'select', choices: [choice] }
+  const page = { ...products, resource: { ...products.resource, filters: [filter] }, filters: { stage: 'draft' } }
+  const result = listResult(page, 'en', false, false)
+  assert.equal(result.filterFields[0].choices?.[0].label, 'Pending verification')
+  assert.equal(result.activeFilters[0].value, 'Pending verification')
+  const unknown = listResult({ ...page, filters: { stage: 'Awaiting invoice review' } }, 'en', false, false)
+  assert.equal(unknown.activeFilters[0].value, 'Awaiting invoice review')
 })
 
 test('active filters follow descriptor order and translate public labels, badges, booleans and empty values', () => {
@@ -343,6 +370,21 @@ test('reset filters keeps the exact search applied by the host', () => {
     }
   }
   assert.deepEqual(appliedSearchFilters({ ...products, filters: { status: 'available' } }), {})
+})
+
+test('trash options and applied chips share built-in and application translations', () => {
+  const choices = [
+    { value: 'with', label: 'With deleted' },
+    { value: 'only', label: 'Deleted only', labels: { ru: 'В корзине' } },
+  ]
+  const resource = { ...products.resource, filters: [{ key: 'deleted', label: 'Deleted', kind: 'select', choices }] }
+  for (const [deleted, label] of [['with', 'Включая удалённые'], ['only', 'В корзине'], ['true', 'В корзине']]) {
+    const result = listResult({ ...products, resource, filters: { deleted } }, 'ru', false, false)
+    assert.deepEqual(result.filterFields[0].choices?.map(choice => choice.label), ['Включая удалённые', 'В корзине'])
+    assert.deepEqual(result.activeFilters, [{ key: 'deleted', label, value: '' }])
+  }
+  const plain = listFilters({ resource: { ...resource, softDelete: false } }, 'ru')
+  assert.equal(plain[0].choices?.[0].label, 'With deleted')
 })
 
 test('removing the store leaves the trash filter until it too is removed', () => {

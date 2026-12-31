@@ -275,11 +275,18 @@ func (o Options) MessagesFor(language string) map[string]string {
 	if len(o.Messages) == 0 {
 		return merged
 	}
+	merge := func(tag string) {
+		for text, value := range o.Messages[tag] {
+			if value != "" {
+				merged[text] = value
+			}
+		}
+	}
 	key := strings.ToLower(strings.TrimSpace(language))
 	if base, _, ok := strings.Cut(key, "-"); ok {
-		maps.Copy(merged, o.Messages[base])
+		merge(base)
 	}
-	maps.Copy(merged, o.Messages[key])
+	merge(key)
 	return merged
 }
 

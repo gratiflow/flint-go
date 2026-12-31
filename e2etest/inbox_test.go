@@ -111,6 +111,7 @@ type inboxPageResult struct {
 		ReadURL string `json:"readUrl"`
 		URL     string `json:"url"`
 		Title   string `json:"title"`
+		Message string `json:"message"`
 		ReadAt  string `json:"readAt"`
 	} `json:"items"`
 	Unread     int    `json:"unread"`

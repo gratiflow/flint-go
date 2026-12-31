@@ -1,6 +1,7 @@
 import { defineComponent, h, type DefineComponent } from 'vue'
 
 import { pageShell, type PageProps } from '../shared/page.ts'
+import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
 export function customPage(component: DefineComponent) {
@@ -11,7 +12,8 @@ export function customPage(component: DefineComponent) {
     name: 'FlintCustomPage',
     inheritAttrs: false,
     setup(_, { attrs }) {
-      return () => h(Shell, pageShell(attrs as unknown as PageProps<unknown>), {
+      const { locale } = useLocale()
+      return () => h(Shell, pageShell(attrs as unknown as PageProps<unknown>, locale.value.language), {
         default: () => h(content, { ...attrs }),
       })
     },

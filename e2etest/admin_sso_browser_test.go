@@ -354,10 +354,13 @@ func assertSSORecovery(t *testing.T, client *webtest.Client, cookie *http.Cookie
 	api := client.WithHeader("Accept", "application/json").WithHeader(web.RequestIDHeader, "sso-json-42")
 	rejected := sendAdminCookieRequest(t, api, http.MethodGet, profile+"?token=private-query", nil, cookie)
 	rejected.AssertStatus(http.StatusServiceUnavailable).AssertJSONPath("requestId", "sso-json-42").
+		AssertJSONPath("notification.title", "Identity check").
+		AssertJSONPath("notification.message", "Identity service unavailable").
 		AssertJSONPath("loginUrl", login).AssertJSONMissingPath("retryUrl").AssertJSONMissingPath("diagnostic")
 	html := client.WithHeader("Accept-Language", "ru").WithHeader(web.RequestIDHeader, "sso-document-42")
 	document := sendAdminCookieRequest(t, html, http.MethodGet, profile+"?token=private-query", nil, cookie)
 	document.AssertStatus(http.StatusServiceUnavailable).AssertInertia("Flint/Error").AssertProp("locale", "ru").
+		AssertProp("localeMessages.Request ID", "Номер обращения").AssertDontSee("unused-staff-copy").
 		AssertProp("error.loginUrl", login).AssertPropMissing("error.retryUrl")
 	for _, id := range []string{"sso-visit-42", "sso-json-42", "sso-document-42"} {
 		if strings.Count(logs.String(), `"requestId":"`+id+`"`) != 1 {
@@ -562,7 +565,10 @@ func newSSOBrowser(
 	p := flint.New(cfg, adminauth.Module(adminauth.Config{
 		Security:  adminauth.SecurityConfig{MFA: adminauth.MFARequired},
 		Providers: []adminauth.SSOProvider{{Key: "default", Label: "SSO", Adapter: stub}},
-	}))
+	}), flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
+		"en": {"Error": "Identity check", "SSO verification is temporarily unavailable.": "Identity service unavailable"},
+		"ru": {"Request ID": "Номер обращения", "Private": "unused-staff-copy"},
+	}}))
 	app := laraveltest.New(t, appearanceAppOptions(t, p, "test_sso_"), laraveltest.Env(map[string]string{
 		"APP_URL": recoveryOrigin, "BCRYPT_ROUNDS": "4",
 	}))

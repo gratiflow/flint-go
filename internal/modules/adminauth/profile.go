@@ -70,7 +70,7 @@ func independentProfile(r *web.Request) (profile.Identity, error) {
 	}
 	if decision, ok := accesscheck.From(r.Context()).(profileDecision); ok {
 		if decision.IsSuperuser() {
-			identity.Role = Text(panelweb.NoticeLocale(r), "Owner")
+			identity.Role = NewTranslator(r.Context(), panelweb.NoticeLocale(r))("Owner")
 		}
 		for _, role := range decision.ProfileRoles() {
 			entry := profile.Role{Name: role.Name}

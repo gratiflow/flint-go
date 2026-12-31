@@ -394,7 +394,9 @@ function flintRegistry(client, options) {
 
 // Only load the appearance and brand editors when their page or slot
 // is displayed. Lists and forms need just the shared shell and theme.
-const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|Badge|Brand|Breadcrumbs|Button|CustomPage|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|Tabs|ThemeControl|ThemeSetting|Version|locale|slots|uiPrimitives))\.(?:tsx?|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|^\0virtual:flint-slots$)/
+// Keep panelFetch with its callers. An import back into app.js would run
+// the host entry before the SDK has initialized its message catalogs.
+const coreChunkPattern = /(?:\/(?:src|flint-(?:react|vue))\/(?:shared\/(?:appearance|boot|contracts|display|feedback|feedbackView|icons|inbox|locale|monitor|navigation|navigationBadges|operations|page|panelFetch|panelRequest|recordNavigation|request|rolePreview|search|settings|settingsDraft|workspace|writeState)|(?:react|vue)\/(?:Account|Alert|Badge|Brand|Breadcrumbs|Button|CustomPage|DialogSurface|DisplaySetting|Drawer|FormField|Icon|LocaleControl|LocaleSetting|ModeSelect|Modal|Navigation|NotificationBell|NotificationBellSlot|NotificationList|OperationIndicator|PageHeader|Panel|Search|SettingsControls|Shell|ShellSlots|SlotOutlet|Tabs|ThemeControl|ThemeSetting|Version|locale|slots|uiPrimitives))\.(?:tsx?|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|^\0virtual:flint-slots$)/
 
 function flintOutput() {
   const layerHeader = '@layer theme,base,datagrid,flint.tokens,flint.base,flint.layout,flint.components,flint.utilities,components,utilities;'

@@ -37,6 +37,8 @@ type (
 	Options = inboxmod.Options
 	// Message is plain text intended for one verified recipient.
 	Message = inboxmod.Message
+	// Text replaces the title and body for one recipient when using Service.WithText.
+	Text = inboxmod.Text
 	// PreferencesConfig enables per-account delivery preferences.
 	PreferencesConfig = notifprefs.Config
 	// Contact is a server-resolved, currently verified destination.

@@ -132,7 +132,8 @@ func (b *pageWidget) read(r *web.Request) *web.Response {
 }
 
 type widgetNode struct {
-	titles        map[string]string
+	Titles        map[string]string   `json:"titles,omitempty"`
+	SourceTitle   string              `json:"sourceTitle,omitempty"`
 	Key           string              `json:"key"`
 	Title         string              `json:"title"`
 	Kind          panelweb.WidgetKind `json:"kind"`
@@ -168,7 +169,8 @@ func (s *widgetScreen) share(r *web.Request, state *PanelState) {
 func localizeWidgets(ctx context.Context, nodes []widgetNode) {
 	for i := range nodes {
 		item := &nodes[i]
-		item.Title = panelweb.TranslateText(ctx, item.Title, item.titles, "flint.widgets."+item.Key+".title")
+		key := "flint.widgets." + item.Key + ".title"
+		item.Title, item.Titles, item.SourceTitle = panelweb.DisplayLabels(ctx, item.Title, item.Titles, key)
 		localizeWidgets(ctx, item.Items)
 		localizeWidgets(ctx, item.HeaderActions)
 	}
@@ -184,7 +186,7 @@ func visibleWidgets(r *web.Request, state *PanelState, widgets []*pageWidget) []
 		spec := panelweb.Block(w)
 		node := widgetNode{
 			Key: w.Key, Kind: w.Kind, Span: w.Span, Component: w.Component, Tooltip: w.Tooltip, DisabledTools: spec.DisabledTools,
-			Title: w.Title, titles: w.Titles,
+			Title: w.Title, Titles: w.Titles,
 			Columns: spec.Columns, HeaderActions: visibleWidgets(r, state, b.headers),
 		}
 		if w.Kind == panelweb.GroupWidget {

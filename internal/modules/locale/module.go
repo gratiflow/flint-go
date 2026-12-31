@@ -65,8 +65,7 @@ func New(options ...Options) panelweb.Module {
 			state.LocaleRevision = preference.Revision
 			state.Props["localeUrl"] = panelweb.MutationURL(r.Context(), panelweb.URL(panelweb.BasePath(r.Context()), localePath))
 			state.Props["locales"] = normalized.Supported
-			if len(normalized.Messages) > 0 {
-				msgs := normalized.MessagesFor(preference.Locale)
+			if msgs := clientMessages(r.Context(), normalized, preference.Locale); msgs != nil {
 				panelweb.StateData(state).LocaleMessages = msgs
 				state.Props["localeMessages"] = inertia.Once(func(context.Context) (any, error) {
 					return msgs, nil
@@ -80,6 +79,39 @@ func New(options ...Options) panelweb.Module {
 		"user_locale": {"user_key", "locale", "revision"},
 	})
 	return module
+}
+
+// clientMessages never exports a Laravel catalog. A key translated only in
+// another supported language still needs an empty initial Once prop, so that
+// the browser requests its replacement when the user changes language.
+func clientMessages(ctx context.Context, options Options, language string) map[string]string {
+	keys := []string{
+		"Dashboard", "Language", "Search", "Save", "Cancel", "Edit", "Delete", "Create", "Close",
+		"Clear filters", "Return to dashboard", "Access denied.", "The requested page could not be shown.",
+		"Unable to load widget.", "Retry", "Health", "Service and background process checks.", "Two-factor authentication",
+		"Record changed", "Compare your changes with the current record.", "Review the current record before deleting it.",
+		"Field", "Current value", "Your change", "Reopen the record to edit the latest version.",
+		"Delete current record", "Apply my changes",
+	}
+	messages := options.MessagesFor(language)
+	for _, key := range keys {
+		if text, ok := panelweb.TranslateMessage(ctx, language, key); ok {
+			messages[key] = text
+		}
+	}
+	if len(options.Messages) > 0 || len(messages) > 0 {
+		return messages
+	}
+	for _, spec := range options.Supported {
+		if spec.Code != language {
+			for _, key := range keys {
+				if _, ok := panelweb.TranslateMessage(ctx, spec.Code, key); ok {
+					return messages
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func saveLocaleHandler(options store.Options) func(*web.Request) *web.Response {
@@ -118,7 +150,7 @@ func saveLocaleHandler(options store.Options) func(*web.Request) *web.Response {
 			}
 			response.SyncWarning = panelweb.Notice(r, "warning", message)
 		} else {
-			response.FeedbackMessages = panelweb.FeedbackMessagesWith(saved.Locale, options.MessagesFor(saved.Locale))
+			response.FeedbackMessages = panelweb.FeedbackMessagesInContext(r.Context(), saved.Locale, options.MessagesFor(saved.Locale))
 		}
 		return web.JSON(response)
 	}

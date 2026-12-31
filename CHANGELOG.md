@@ -2,6 +2,12 @@
 
 All notable changes to Flint are documented in this file.
 
+## Unreleased
+
+- `panel.Inbox().WithText` prepares a title and optional body for each admitted recipient before delivery or queueing. Existing calls keep literal text and the same job format.
+- Field and component labels now win over panel messages, including a base-language label competing with a regional dictionary. Panel messages win over Laravel translations on guest screens, early errors and resource pages. Review any overlapping keys when upgrading.
+- React and Vue preserve SDK registrations across language changes. Rebuild custom clients for live updates to widget titles and filter choices. No new migration or client capability is required.
+
 ## [v1.0.0-rc.4]
 
 Flint RC.4 adds [record selection and confirmation plans](docs/actions-and-data.md#select-records-and-calculate-the-effect-of-a-command) to `CollectionAction`. It keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`.

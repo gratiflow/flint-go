@@ -131,7 +131,7 @@ func (h *challengeHandler[U]) render(r *web.Request, notice, message string, ret
 			Action: r.URL.EscapedPath(),
 			Submit: "Verify",
 			Fields: []modadminauth.GuestDocumentField{{
-				Name:  "code",
+				Name:  codeField,
 				Label: "Verification or recovery code",
 				Auto:  "one-time-code",
 				Max:   32,

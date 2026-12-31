@@ -34,7 +34,7 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	scope := &inboxAccessScope{}
 	scope.current = "north"
 	panel := flint.New(flint.Config{},
-		adminauth.Module(), access.Module(), inbox.Module(inbox.Options{Scope: scope}))
+		adminauth.Module(), access.Module(), flint.Locale(), inbox.Module(inbox.Options{Scope: scope}))
 	scope.panel = panel
 	app := appearanceAppOptions(t, panel, bootstrapGuardPrefix)
 	app.Env = app.Env.With(map[string]string{"DATABASE_URL": "sqlite::memory:", "QUEUE_CONNECTION": "database"})
@@ -48,8 +48,22 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	// must work in the caller's transaction, even without the HTTP access runtime.
 	ctx, cancel := context.WithTimeout(flint.WithPrincipal(client.Context(), owner), 10*time.Second)
 	defer cancel()
+	built := 0
+	localized := panel.Inbox().WithText(func(to context.Context) (inbox.Text, error) {
+		built++
+		if !db.InTransaction(to) {
+			t.Error("text prepared outside the caller's transaction")
+		}
+		return inbox.Text{Title: "Transactional notice"}, panel.Access().Check(to, access.Manage)
+	})
 	deliver := func(tx context.Context) error {
 		if err := panel.Inbox().Notify(tx, inboxMessage("direct")); err != nil {
+			return err
+		}
+		if err := localized.Notify(tx, inboxMessage("personal")); err != nil {
+			return err
+		}
+		if err := localized.Queue(tx, inboxMessage("personal-queued")); err != nil {
 			return err
 		}
 		return panel.Inbox().Queue(tx, inboxMessage("queued"))
@@ -73,9 +87,12 @@ func TestInboxAccessInTransaction(t *testing.T) {
 	if err := db.Transaction(ctx, deliver); err != nil {
 		t.Fatal(err)
 	}
-	assertConnectionCount(t, ctx, bootstrapGuardPrefix+"inbox", 1)
-	client.Command("queue:work --stop-when-empty").AssertSuccessful()
 	assertConnectionCount(t, ctx, bootstrapGuardPrefix+"inbox", 2)
+	client.Command("queue:work --stop-when-empty").AssertSuccessful()
+	assertConnectionCount(t, ctx, bootstrapGuardPrefix+"inbox", 4)
+	if built != 4 {
+		t.Fatalf("built %d texts across rollback and commit", built)
+	}
 }
 
 func TestInboxAccessRejectsForeignTransaction(t *testing.T) {

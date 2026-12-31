@@ -1862,22 +1862,22 @@ PageOptions declares an application screen and its optional API. ID names both t
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/custom_page.go#L29) | `string` |
-| [`ID`](../../internal/panelweb/custom_page.go#L30) | `string` |
-| [`Path`](../../internal/panelweb/custom_page.go#L31) | `string` |
-| [`Title`](../../internal/panelweb/custom_page.go#L32) | `string` |
-| [`Titles`](../../internal/panelweb/custom_page.go#L33) | `map[string]string` |
-| [`Component`](../../internal/panelweb/custom_page.go#L34) | `string` |
-| [`Icon`](../../internal/panelweb/custom_page.go#L35) | `string` |
-| [`Parent`](../../internal/panelweb/custom_page.go#L36) | `string` |
-| [`Hidden`](../../internal/panelweb/custom_page.go#L37) | `bool` |
-| [`Order`](../../internal/panelweb/custom_page.go#L38) | `int` |
-| [`Permission`](../../internal/panelweb/custom_page.go#L39) | `string` |
-| [`Authorize`](../../internal/panelweb/custom_page.go#L40) | `func(*web.Request) error` |
-| [`Widgets`](../../internal/panelweb/custom_page.go#L43) | `[]dashboard.Widget` Widgets renders independent content on this page. Leave Component empty for Flint's built-in client or supply a custom page to override the layout. |
-| [`HeaderActions`](../../internal/panelweb/custom_page.go#L45) | `[]dashboard.Widget` HeaderActions places selection-free resource commands above the content. |
-| [`Load`](../../internal/panelweb/custom_page.go#L48) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
-| [`API`](../../internal/panelweb/custom_page.go#L51) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
+| [`Tooltip`](../../internal/panelweb/custom_page.go#L31) | `string` |
+| [`ID`](../../internal/panelweb/custom_page.go#L32) | `string` |
+| [`Path`](../../internal/panelweb/custom_page.go#L33) | `string` |
+| [`Title`](../../internal/panelweb/custom_page.go#L34) | `string` |
+| [`Titles`](../../internal/panelweb/custom_page.go#L35) | `map[string]string` |
+| [`Component`](../../internal/panelweb/custom_page.go#L36) | `string` |
+| [`Icon`](../../internal/panelweb/custom_page.go#L37) | `string` |
+| [`Parent`](../../internal/panelweb/custom_page.go#L38) | `string` |
+| [`Hidden`](../../internal/panelweb/custom_page.go#L39) | `bool` |
+| [`Order`](../../internal/panelweb/custom_page.go#L40) | `int` |
+| [`Permission`](../../internal/panelweb/custom_page.go#L41) | `string` |
+| [`Authorize`](../../internal/panelweb/custom_page.go#L42) | `func(*web.Request) error` |
+| [`Widgets`](../../internal/panelweb/custom_page.go#L45) | `[]dashboard.Widget` Widgets renders independent content on this page. Leave Component empty for Flint's built-in client or supply a custom page to override the layout. |
+| [`HeaderActions`](../../internal/panelweb/custom_page.go#L47) | `[]dashboard.Widget` HeaderActions places selection-free resource commands above the content. |
+| [`Load`](../../internal/panelweb/custom_page.go#L50) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
+| [`API`](../../internal/panelweb/custom_page.go#L53) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
 
 ### Panel
 

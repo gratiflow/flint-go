@@ -1,6 +1,7 @@
 import { Link, router } from '@inertiajs/react'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode } from 'react'
 import { pageBack, pageShell } from '../shared/page.ts'
+import { localizedTitle } from '../shared/locale.ts'
 import { widgetVisit, watchWidgetReturn } from '../shared/widgetVisit.ts'
 import { createWidgetPage, type WidgetNode, type WidgetPageProps as BaseProps, type WidgetRuntime } from '../shared/widgetPage.ts'
 import '../shared/widgetPage.css'
@@ -17,7 +18,8 @@ export interface WidgetPageProps<T = unknown> extends BaseProps<T> {
 }
 
 export function WidgetsScreen(props: WidgetPageProps) {
-  return <Shell {...pageShell(props)}><WidgetPage {...props} /></Shell>
+  const { language } = useLocale()
+  return <Shell {...pageShell(props, language)}><WidgetPage {...props} /></Shell>
 }
 
 export function WidgetPage(props: WidgetPageProps) {
@@ -39,7 +41,7 @@ function Content(props: WidgetPageProps) {
   if (!runtime) return null
   return <WidgetController.Provider value={runtime.controller}>
     <header className="flint-heading">
-      <h1 data-flint-tooltip={page.tooltip && t(page.tooltip)}>{page.title}</h1>
+      <h1 data-flint-tooltip={page.tooltip && t(page.tooltip)}>{localizedTitle(language, page)}</h1>
       <div className="flint-heading-actions">
         {back && <Link className="flint-button flint-button-secondary" href={back.url}>{back.label}</Link>}
         {widgetPage.headerActions?.map(node => <Block key={node.key} node={node} runtime={runtime} page={props} />)}
@@ -56,11 +58,12 @@ function Block({ node, runtime, page }: { node: WidgetNode, runtime: WidgetRunti
   const root = useRef<HTMLDivElement>(null)
   const state = useSyncExternalStore(source.subscribe, source.getSnapshot)
   useLayoutEffect(() => source.mount(root.current!), [source])
-  const { t } = useLocale()
+  const { language, t } = useLocale()
+  const title = localizedTitle(language, node)
   const Override = page.overrides && Object.hasOwn(page.overrides, node.key) ? page.overrides[node.key] : undefined
   const child = (item: WidgetNode) => <Block key={item.key} node={item} runtime={runtime} page={page} />
   const content = node.kind === 'group' ? <>
-    <h2 data-flint-tooltip={node.tooltip && t(node.tooltip)}>{node.title}</h2>
+    <h2 data-flint-tooltip={node.tooltip && t(node.tooltip)}>{title}</h2>
     <div className="flint-widget-group">{node.items?.map(child)}</div>
   </> : state.grid ? <StandaloneGridPage grid={state.grid} />
     : state.action ? <CollectionActionButton action={state.action} onRefresh={source.refresh} onCommitted={source.committed} />
@@ -69,7 +72,7 @@ function Block({ node, runtime, page }: { node: WidgetNode, runtime: WidgetRunti
   return <WidgetContext.Provider value={source}>
     <div className="flint-widget-block" ref={root} data-flint-widget={node.key} aria-busy={!!state.loading}
       style={{ '--span': node.span || 12, '--columns': node.columns || 1 } as CSSProperties}>
-      {state.error && <div role="alert" className="flint-widget-retry">{node.title} · {t('Unable to load widget.')}
+      {state.error && <div role="alert" className="flint-widget-retry">{title} · {t('Unable to load widget.')}
         <button type="button" className="flint-button flint-button-secondary" onClick={source.retry}>{t('Retry')}</button>
       </div>}
       {state.loading && !content && !state.list && <span role="status">{t('Loading…')}</span>}

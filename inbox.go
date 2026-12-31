@@ -14,11 +14,11 @@ import (
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	intadminauth "github.com/gratiflow/flint-go/internal/adminauth"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/locale"
 	inboxmod "github.com/gratiflow/flint-go/internal/modules/inbox"
 	"github.com/gratiflow/flint-go/internal/panel"
 	"github.com/gratiflow/flint-go/internal/panelstore"
 	"github.com/gratiflow/flint-go/internal/panelweb"
-	"github.com/gratiflow/flint-go/internal/rbac"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -57,15 +57,15 @@ func (p *Panel) inboxContact(ctx context.Context) (inbox.Contact, error) {
 	return inbox.Contact{Name: contact.Name, Value: contact.Value}, err
 }
 
-func (p *Panel) inboxNotify(ctx context.Context, msg inbox.Message) error {
+func (p *Panel) inboxNotify(ctx context.Context, draft inboxmod.Draft) error {
 	service, err := p.inboxService(ctx)
 	if err != nil {
 		return err
 	}
-	return service.Notify(ctx, msg)
+	return service.Send(ctx, draft, false)
 }
 
-func (p *Panel) inboxQueue(ctx context.Context, msg inbox.Message) error {
+func (p *Panel) inboxQueue(ctx context.Context, draft inboxmod.Draft) error {
 	if !p.transportIndependentAuth() {
 		return resource.ErrForbidden
 	}
@@ -73,18 +73,18 @@ func (p *Panel) inboxQueue(ctx context.Context, msg inbox.Message) error {
 	if err != nil {
 		return err
 	}
-	return service.QueueNotification(ctx, msg)
+	return service.Send(ctx, draft, true)
 }
 
-func (p *Panel) inboxNotifyRole(ctx context.Context, roleID string, msg inbox.Message, scopes ...access.ScopeRef) error {
+func (p *Panel) inboxNotifyRole(ctx context.Context, roleID string, draft inboxmod.Draft, scopes ...access.ScopeRef) error {
 	recipients, err := p.resolveRoleRecipients(ctx, roleID, scopes)
 	if err != nil {
 		return err
 	}
-	return p.deliverInboxBatch(ctx, recipients, msg, false)
+	return p.deliverInboxBatch(ctx, recipients, draft, false)
 }
 
-func (p *Panel) inboxQueueRole(ctx context.Context, roleID string, msg inbox.Message, scopes ...access.ScopeRef) error {
+func (p *Panel) inboxQueueRole(ctx context.Context, roleID string, draft inboxmod.Draft, scopes ...access.ScopeRef) error {
 	if !p.transportIndependentAuth() {
 		return resource.ErrForbidden
 	}
@@ -92,18 +92,18 @@ func (p *Panel) inboxQueueRole(ctx context.Context, roleID string, msg inbox.Mes
 	if err != nil {
 		return err
 	}
-	return p.deliverInboxBatch(ctx, recipients, msg, true)
+	return p.deliverInboxBatch(ctx, recipients, draft, true)
 }
 
-func (p *Panel) inboxNotifyAdmins(ctx context.Context, msg inbox.Message) error {
+func (p *Panel) inboxNotifyAdmins(ctx context.Context, draft inboxmod.Draft) error {
 	recipients, err := p.resolveAdminRecipients(ctx)
 	if err != nil {
 		return err
 	}
-	return p.deliverInboxBatch(ctx, recipients, msg, false)
+	return p.deliverInboxBatch(ctx, recipients, draft, false)
 }
 
-func (p *Panel) inboxQueueAdmins(ctx context.Context, msg inbox.Message) error {
+func (p *Panel) inboxQueueAdmins(ctx context.Context, draft inboxmod.Draft) error {
 	if !p.transportIndependentAuth() {
 		return resource.ErrForbidden
 	}
@@ -111,7 +111,7 @@ func (p *Panel) inboxQueueAdmins(ctx context.Context, msg inbox.Message) error {
 	if err != nil {
 		return err
 	}
-	return p.deliverInboxBatch(ctx, recipients, msg, true)
+	return p.deliverInboxBatch(ctx, recipients, draft, true)
 }
 
 func (p *Panel) resolveRoleRecipients(ctx context.Context, roleID string, scopes []access.ScopeRef) ([]Principal, error) {
@@ -212,8 +212,8 @@ func recipientMessageKey(baseKey string, recipient Principal) string {
 	return panel.OperationHash(baseKey, suffix)
 }
 
-func (p *Panel) deliverInboxBatch(ctx context.Context, recipients []Principal, msg inbox.Message, queued bool) error {
-	if err := msg.Validate(); err != nil {
+func (p *Panel) deliverInboxBatch(ctx context.Context, recipients []Principal, draft inboxmod.Draft, queued bool) error {
+	if err := draft.Validate(); err != nil {
 		return err
 	}
 	if len(recipients) == 0 {
@@ -221,16 +221,20 @@ func (p *Panel) deliverInboxBatch(ctx context.Context, recipients []Principal, m
 	}
 	var errs []error
 	for _, recipient := range recipients {
-		perMsg := msg
-		perMsg.IdempotencyKey = recipientMessageKey(msg.IdempotencyKey, recipient)
+		if draft.BuildText != nil && ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
+		perRecipient := draft
+		perRecipient.Message.IdempotencyKey = recipientMessageKey(draft.Message.IdempotencyKey, recipient)
 		targetCtx := WithPrincipal(ctx, recipient)
 		var err error
 		if queued {
-			err = p.inboxQueue(targetCtx, perMsg)
+			err = p.inboxQueue(targetCtx, perRecipient)
 		} else {
-			err = p.inboxNotify(targetCtx, perMsg)
+			err = p.inboxNotify(targetCtx, perRecipient)
 		}
-		if err != nil && !errors.Is(err, resource.ErrForbidden) && !errors.Is(err, rbac.ErrDenied) {
+		if err != nil && (inboxmod.IsPreparationError(err) || !accesscheck.IsPolicyDenial(err)) {
 			errs = append(errs, err)
 		}
 	}
@@ -279,6 +283,14 @@ func (p *Panel) inboxService(ctx context.Context) (*inboxmod.Service, error) {
 func (p *Panel) inboxHost() inboxmod.Host {
 	return inboxmod.Host{
 		AuthorizeContext: p.inboxContext,
+		Locale: func(ctx context.Context, principal Principal) (string, error) {
+			options := p.config.locales
+			if len(options.Supported) == 0 {
+				return "en", nil
+			}
+			pref, err := locale.ReadWithOptions(ctx, panel.PreferenceKey(principal), options)
+			return pref.Locale, err
+		},
 		IsVerifiedPanelRequest: func(ctx context.Context, principal Principal) bool {
 			identity, _ := ctx.Value(verifiedPanelRequest{}).(accessIdentity)
 			return identity == accessIdentity{p, principal}
@@ -309,8 +321,13 @@ func (p *Panel) inboxContext(ctx context.Context) (context.Context, error) {
 		return nil, err
 	}
 	ctx = panelstore.WithPrefix(ctx, ops.prefix)
-	if identity, ok := ctx.Value(verifiedPanelRequest{}).(accessIdentity); ok && identity == (accessIdentity{p, principal}) {
-		return ctx, nil
+	if identity, ok := ctx.Value(verifiedPanelRequest{}).(accessIdentity); ok {
+		if identity == (accessIdentity{p, principal}) {
+			return ctx, nil
+		}
+		// After switching actors, a nested delivery back to the original
+		// actor must restore their partition instead of reusing this one.
+		ctx = context.WithValue(ctx, verifiedPanelRequest{}, accessIdentity{})
 	}
 	if err = p.directHostPolicy(ctx, principal); err != nil {
 		return nil, err

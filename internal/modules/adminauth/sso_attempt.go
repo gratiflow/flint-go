@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -131,8 +130,4 @@ func (h ssoHandler) loginOption(r *web.Request, attempt string, cookies *ssoResp
 		}
 	}
 	return item
-}
-
-func providerText(locale, message, label string) string {
-	return strings.ReplaceAll(Text(locale, message), "{provider}", label)
 }
