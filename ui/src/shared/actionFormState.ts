@@ -81,7 +81,7 @@ export function createActionFormState(
   denied: (response: Response) => void,
 ) {
   let active: AbortController | undefined
-  let href: string
+  let href: string | undefined
   let owner: string | undefined
   const pending: FormRead[] = []
   const edited = new Set<string>()
@@ -92,23 +92,25 @@ export function createActionFormState(
     pending.length = 0
   }
 
+  function track(control?: ActionControl) {
+    owner = undefined
+    if (!control?.row || control.disabled) return
+    // A single-row dialog or host confirmation belongs to the grant at open.
+    // The host can replace or mutate descriptors while it is visible.
+    href = globalThis.window?.location?.href
+    owner = actionIdentity(control)
+  }
+
   function open(draft?: ActionDraft) {
     abort()
-    owner = undefined
-    if (!draft?.control.row || draft.control.disabled) return publish(draft)
-    const form = draft.control.action.form
-    if (!form?.resolveUrl && !form?.fields.some(field => field.textTool)) return publish(draft)
-    // Host frameworks may reuse or mutate a form descriptor on refresh.
-    // Bind asynchronous work to its identity at open, never to a live alias.
-    href = window.location.href
-    owner = actionIdentity(draft.control)
-    if (!form.resolveUrl) return publish(draft)
+    track(draft?.control)
+    if (!owner || !draft?.control.action.form?.resolveUrl) return publish(draft)
     pending.push({ newer: new Set() })
     void resolve(draft)
   }
 
   function matches(control?: ActionControl) {
-    return !!control?.row && !control.disabled && href === window.location.href && actionIdentity(control) === owner
+    return !!control?.row && !control.disabled && href === globalThis.window?.location?.href && actionIdentity(control) === owner
   }
 
   function change(draft: ActionDraft, key: string, value: EditorValue) {
@@ -186,5 +188,5 @@ export function createActionFormState(
     publish({ ...current, resolution: { retry, errors } })
   }
 
-  return { open, change, abort, matches, tracking: () => owner !== undefined }
+  return { open, change, abort, track, matches, tracking: () => owner !== undefined }
 }

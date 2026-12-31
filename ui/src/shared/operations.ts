@@ -1,7 +1,10 @@
 import { beginProgress, dismissOperationNotice, notify, readNotification } from './feedback.ts'
 import type { Localized } from './contracts.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
-import { operationSnapshot, requireReload, requiresReload, type OperationSummary, type SummarySource } from './panelSummary.ts'
+import {
+  expireCenterSession, expiredMessage, onCenterSessionExpired, operationSnapshot, reloadReason, requireReload,
+  type OperationSummary, type SummarySource,
+} from './panelSummary.ts'
 import { monitorTime } from './monitor.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
@@ -124,11 +127,13 @@ export function queueCommand() {
     }
     const { response, data } = await requestJSON<Operation>(url, 'POST', body, { 'Idempotency-Key': previous.key }, signal)
     if (signal.aborted) return
+    if (response.status === 401) expireCenterSession()
     const { language } = currentLocale.getState()
     if (response.status !== 202 || response.redirected || !accepted(data)) {
       const fallback = response.status === 413 ? 'The import exceeds the configured limits.'
         : rejectionNotice(response.status, response.headers)?.message ?? 'Could not queue the operation. Retry the request.'
       return {
+        status: response.status,
         code: data.code,
         message: readNotification(data.notification)?.message ?? translate(language, errors.get(data.code ?? '') ?? fallback),
         uncertain: response.ok || response.redirected || response.status >= 500 || [408, 429].includes(response.status),
@@ -161,8 +166,9 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   const headers = scope === undefined ? undefined : { 'X-Flint-Operation-Scope': scope }
   const empty = { url: center.url, items: [], unread: 0, active: 0 }
   const mismatch = initial !== undefined && initial.scope !== scope
-  let state: State = mismatch || requiresReload(center.url)
-    ? { page: empty, denied: true, previous: false, error: scopeChanged }
+  const stale = reloadReason(center.url, scopeChanged) ?? (mismatch ? scopeChanged : undefined)
+  let state: State = stale
+    ? { page: empty, denied: true, previous: false, error: stale }
     : { page: { ...center, ...initial, items: initial?.items ?? [] }, previous: false }
   let summary = state.denied ? null : operationSnapshot(state.page)
   let request: AbortController | undefined
@@ -171,6 +177,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   const pages = [center.url + '?list=1']
   let index = 0
   let lifetime: AbortController | undefined
+  let stopWatching: (() => void) | undefined
   let clockOffset = 0
   let lastDue = -Infinity
   let rechecks = 0
@@ -215,13 +222,21 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     }
   }
 
-  function deny(response: Response, changed: boolean) {
-    requireReload(center.url)
+  function clear(error: string) {
     disconnect()
     index = 0
     pages.length = 1
-    const error = changed ? scopeChanged : rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.'
     update({ page: empty, previous: false, denied: true, error })
+  }
+
+  function deny(response: Response, changed: boolean) {
+    if (response.status === 401) {
+      expireCenterSession()
+      return
+    }
+    requireReload(center.url)
+    const error = changed ? scopeChanged : rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.'
+    clear(error)
     if (changed && !initial) notify({ type: 'error', message: translate(currentLocale.getState().language, error) })
   }
 
@@ -312,6 +327,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   }
 
   function disconnect() {
+    stopWatching?.()
     lifetime?.abort()
     lifetime = undefined
     queued.delete(first)
@@ -333,6 +349,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
         reconcile(state.page)
         queued.add(first)
         document.addEventListener('visibilitychange', refresh)
+        stopWatching = onCenterSessionExpired(() => clear(expiredMessage))
         schedule()
       }
       return () => {
@@ -351,8 +368,11 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
 // On My operations the page already owns the poll and publishes its snapshot.
 export function operationSource(center?: OperationCenter, current?: OperationCenter): SummarySource<OperationSummary> | null {
   if (!current) return center ? createOperations(center) : null
-  const snapshot = requiresReload(current.url) ? null : operationSnapshot(current)
-  return { getSummary: () => snapshot, subscribe: () => () => {} }
+  const snapshot = operationSnapshot(current)
+  return {
+    getSummary: () => reloadReason(current.url, scopeChanged) ? null : snapshot,
+    subscribe: onCenterSessionExpired,
+  }
 }
 
 export function operationSummary(center: OperationCenter, language: Language) {

@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import test, { type TestContext } from 'node:test'
 
 import { createInbox, refreshNotificationCenter } from '../src/shared/inbox.ts'
+import { createImportPreview } from '../src/shared/importPreview.ts'
 import { createOperations, operationSource } from '../src/shared/operations.ts'
 
 const inbox = {
@@ -18,6 +19,15 @@ const failed = {
   readUrl: ops.url + '/one/read', dismissUrl: ops.url + '/one/dismiss',
 } as const
 const idle = { ...ops, active: 0, unread: 1, items: [failed] }
+const preview = {
+  ...failed, kind: 'import.preview', status: 'ready', previewUrl: ops.url + '/one/preview',
+  applyUrl: ops.url + '/one/apply', remapUrl: ops.url + '/one/remap',
+} as const
+const sample = {
+  ready: true, headers: ['Name'], fields: [{ key: 'name', label: 'Name' }], sample: ['Private'],
+  mapping: { name: 1 }, total: 1, create: 1, update: 0, conflicts: 0, invalid: 0, errorCount: 0, errors: [],
+  rows: [{ number: 2, status: 'create', values: { name: 'Private' } }], canApply: true,
+}
 
 function mount(t: TestContext) {
   const tab = Object.assign(new EventTarget(), {
@@ -104,6 +114,172 @@ test('inbox history loads once without a bell and a stale page cannot revive den
   refreshNotificationCenter()
   assert.equal(requests.length, 1)
 })
+
+test('a 401 from the bell clears idle operations and blocks stale Inertia history', async t => {
+  const { requests, stops, wake } = mount(t)
+  const jobs = createOperations(idle, idle)
+  const notifications = createInbox(inbox)
+  const indicator = operationSource(ops, jobs.getSummary()!)!
+  const before = createOperations(idle, idle)
+  let visible = indicator.getSummary()
+  stops.push(jobs.subscribe(() => {}), notifications.subscribe(() => {}),
+    indicator.subscribe(() => { visible = indicator.getSummary() }))
+  refreshNotificationCenter()
+  assert.deepEqual(requests.map(r => r.path), [inbox.summaryUrl])
+  await requests[0].reply({}, 401)
+  assert.equal(notifications.getSummary(), null)
+  assert.equal(jobs.getSummary(), null)
+  assert.deepEqual(jobs.getState().page.items, [])
+  assert.equal(visible, null)
+  stops.push(before.subscribe(() => {}))
+  assert.deepEqual(before.getState().page.items, [])
+  assert.equal(createOperations(idle, idle).getSummary(), null)
+  assert.equal(operationSource(ops, idle)?.getSummary(), null)
+  wake()
+  t.mock.timers.tick(60_000)
+  assert.equal(requests.length, 1)
+})
+
+test('a 401 from an operation command cancels inbox reads and clears both feeds', async t => {
+  const { requests, stops, wake } = mount(t)
+  const history = createInbox(inbox, true)
+  const jobs = createOperations(idle, idle)
+  stops.push(history.subscribe(() => {}), jobs.subscribe(() => {}))
+  const feed = { unread: 2, items: [], readAllUrl: '/office/read' }
+  await requests[0].reply(feed)
+  history.toggle(true)
+  await requests[1].reply(feed)
+  assert.ok(history.getState().history.page && history.getState().preview.page)
+  refreshNotificationCenter()
+  const command = jobs.markRead(failed)
+  await requests[3].reply({}, 401)
+  await command
+  assert.equal(requests[2].signal.aborted, true)
+  await requests[2].reply({ unread: 8 })
+  assert.equal(history.getState().history.page, undefined)
+  assert.equal(history.getState().preview.page, undefined)
+  assert.equal(history.getSummary(), null)
+  const back = createInbox(inbox, true)
+  stops.push(back.subscribe(() => {}))
+  assert.equal(back.getSummary(), null)
+  wake()
+  t.mock.timers.tick(60_000)
+  assert.equal(requests.length, 4)
+})
+
+function importDialog(t: TestContext, report = false) {
+  const { requests, stops } = mount(t)
+  const operation = report ? { ...failed, kind: 'import.apply' as const, status: 'ready' as const, reportUrl: ops.url + '/one/report' } : preview
+  const jobs = createOperations(idle, { ...idle, items: [operation] })
+  const notifications = createInbox(inbox)
+  const dialog = createImportPreview({
+    operation, url: 'reportUrl' in operation ? operation.reportUrl : operation.previewUrl, formats: [],
+    applyUrl: 'applyUrl' in operation ? operation.applyUrl : undefined,
+  }, async () => true)
+  stops.push(jobs.subscribe(() => {}), notifications.subscribe(() => {}), dialog.dispose)
+  return { requests, jobs, notifications, dialog }
+}
+
+for (const action of ['preview', 'report', 'remap', 'apply']) test(`an active import ${action} 401 clears both centers and private rows`, async t => {
+  const { requests, jobs, notifications, dialog } = importDialog(t, action === 'report')
+  let pending = dialog.open()
+  if (action === 'remap' || action === 'apply') {
+    await requests[0].reply(sample)
+    await pending
+    assert.ok(dialog.getState().preview)
+    if (action === 'remap') dialog.assign('name', 1)
+    const submit = action === 'remap' ? dialog.preview : dialog.apply
+    const first = submit()
+    await setImmediate()
+    await requests[1].reply({}, 503)
+    await first
+    assert.ok(dialog.getState().columns)
+    pending = submit()
+    await setImmediate()
+  }
+  assert.equal(requests.at(-1)?.path, ops.url + '/one/' + action)
+  await requests.at(-1)!.reply({}, 401)
+  await pending
+  assert.equal(jobs.getSummary(), null)
+  assert.deepEqual(jobs.getState().page.items, [])
+  assert.equal(notifications.getSummary(), null)
+  assert.equal(dialog.getState().columns, undefined)
+  assert.equal(dialog.getState().preview, undefined)
+  assert.equal(dialog.getState().report, undefined)
+  assert.equal(dialog.getState().busy, false)
+  assert.match(dialog.getState().error!, /session expired/i)
+  const count = requests.length
+  await dialog.open()
+  assert.equal(requests.length, count)
+})
+
+test('an inbox 401 clears the open report even before the dialog unmounts', async t => {
+  const { requests, dialog } = importDialog(t, true)
+  const pending = dialog.open()
+  await requests[0].reply({ total: 1, created: 1, updated: 0, unchanged: 0, rows: [{ number: 2, status: 'created' }], errors: [] })
+  await pending
+  assert.ok(dialog.getState().report)
+  refreshNotificationCenter()
+  await requests[1].reply({}, 401)
+  assert.equal(dialog.getState().report, undefined)
+  assert.match(dialog.getState().error!, /session expired/i)
+})
+
+for (const action of ['preview', 'apply']) test(`a late 401 after disposing import ${action} cannot revoke a session`, async t => {
+  const { requests, jobs, notifications, dialog } = importDialog(t)
+  let pending = dialog.open()
+  if (action === 'apply') {
+    await requests[0].reply(sample)
+    await pending
+    pending = dialog.apply()
+    await setImmediate()
+  }
+  dialog.dispose()
+  assert.equal(requests.at(-1)?.signal.aborted, true)
+  await requests.at(-1)!.reply({}, 401)
+  await pending
+  assert.equal(jobs.getSummary()?.unread, idle.unread)
+  assert.equal(notifications.getSummary()?.unread, inbox.unread)
+})
+
+for (const status of [403, 404, 419]) {
+  test(`a ${status} import rejection does not revoke the personal centers`, async t => {
+    const { requests, jobs, notifications, dialog } = importDialog(t)
+    const pending = dialog.open()
+    await requests[0].reply({}, status)
+    await pending
+    assert.ok(dialog.getState().error)
+    const retry = dialog.open()
+    await requests[1].reply(sample)
+    await retry
+    const applying = dialog.apply()
+    await setImmediate()
+    await requests[2].reply({}, status)
+    await applying
+    assert.ok(dialog.getState().error)
+    assert.equal(jobs.getSummary()?.unread, idle.unread)
+    assert.equal(notifications.getSummary()?.unread, inbox.unread)
+  })
+
+  for (const target of ['operations', 'inbox']) test(`a ${status} from ${target} is local to that module`, async t => {
+    const { requests, stops } = mount(t)
+    const jobs = createOperations(idle, idle)
+    const notifications = createInbox(inbox)
+    stops.push(jobs.subscribe(() => {}), notifications.subscribe(() => {}))
+    if (target === 'operations') jobs.refresh()
+    else refreshNotificationCenter()
+    await requests[0].reply({}, status)
+    if (target === 'operations') {
+      assert.equal(jobs.getSummary(), null)
+      assert.equal(notifications.getSummary()?.unread, inbox.unread)
+      assert.equal(createInbox(inbox).getSummary()?.unread, inbox.unread)
+    } else {
+      assert.equal(notifications.getSummary(), null)
+      assert.deepEqual(jobs.getState().page.items, [failed])
+      assert.equal(createOperations(idle, idle).getSummary()?.unread, idle.unread)
+    }
+  })
+}
 
 for (const status of [401, 403, 404, 419]) test(`a ${status} center refusal blocks stale Inertia props on remount`, async t => {
   const { requests, wake, stops } = mount(t)

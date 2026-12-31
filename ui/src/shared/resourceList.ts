@@ -155,9 +155,13 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
   let eligible = selectableRows(props)
   let current = snapshot()
 
+  function syncEditing() {
+    if (active) widget?.setEditing(!!(editingCells || batchSelection || importTrigger || current.state.actionForm || current.collectionState.draft))
+  }
+
   function publish() {
     current = snapshot()
-    widget?.setEditing(!!(editingCells || batchSelection || importTrigger || current.state.actionForm || current.collectionState.draft))
+    syncEditing()
     for (const listener of listeners) listener()
   }
 
@@ -443,6 +447,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     },
     mount() {
       active = true
+      syncEditing()
       const stop = [
         grid.subscribe(publish), actions.subscribe(publish), exporter.subscribe(publish), collection.subscribe(publish),
         widget ? widget.subscribe(() => { navigating = !!widget.getSnapshot().loading; publish() }) : watchListNavigation(router, pending => {
@@ -459,6 +464,8 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
       grid.sync(gridProps())
       return () => {
         active = false
+        // A denied read removes the list while its widget and Retry button stay mounted.
+        widget?.setEditing(false)
         for (const off of stop) off()
         exporter.cancel()
         grid.dispose()

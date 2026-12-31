@@ -80,14 +80,18 @@ function fixture(value = 'A', options = {}, tagName = 'INPUT') {
   const element = Object.assign(new EventTarget(), {
     value, tagName, form: new EventTarget(), ownerDocument: doc, isConnected: true, focused: false, disabled: false,
     selectionStart: 0, selectionEnd: 0, closest: () => null, matches: () => element.disabled,
-    focus() { doc.activeElement = this; this.focused = true; this.dispatchEvent(new Event('focus')) },
+    focus() { doc.activeElement = element; element.focused = true; element.dispatchEvent(new Event('focus')) },
     setSelectionRange(start: number, end: number) { this.selectionStart = start; this.selectionEnd = end },
   })
   const edits: string[] = []
   const controller = createTextTool()
   const attach = () => controller.attach(element as unknown as TextInput, options, value => {
     edits.push(value)
-    element.value = value
+    // Applying a different value to a native field places its caret at the end.
+    if (element.value !== value) {
+      element.value = value
+      element.setSelectionRange(value.length, value.length)
+    }
   })
   const detach = attach()
   const select = (start: number, end = start) => {
@@ -116,6 +120,22 @@ test('insert uses the original UTF-16 range and returns focus after the fragment
     const { begin, edits } = fixture('A', {}, tag)
     assert.equal(begin().insert(' a\r\nb\rc\nd '), 'applied')
     assert.deepEqual(edits, [expected])
+  }
+})
+
+test('a selection or caret moved before the next frame wins over the previous insertion', () => {
+  for (const tag of ['INPUT', 'TEXTAREA']) {
+    for (const [at, start, end, expected] of [[4, 0, 5, 'A😀C'], [1, 0, 0, 'A😀CAX😀C']] as const) {
+      const { view, element, select, begin } = fixture('A😀C', {}, tag)
+      const frames: (() => void)[] = []
+      view.requestAnimationFrame = callback => { frames.push(callback) }
+      select(at)
+      assert.equal(begin().insert('X'), 'applied')
+      element.setSelectionRange(start, end)
+      for (const frame of frames) frame()
+      const typed = element.value.slice(0, element.selectionStart) + 'A😀C' + element.value.slice(element.selectionEnd)
+      assert.equal(typed, expected, tag)
+    }
   }
 })
 
@@ -213,6 +233,9 @@ test('temporary inactivity preserves the selection only for the same native fiel
   element.ownerDocument.activeElement = null
   assert.equal(first.insert('late'), 'stale')
   assert.equal(apply(''), 'abXef')
+  // The host reuses this input for another record with its own original value.
+  element.value = 'abcdef'
+  element.setSelectionRange(2, 4)
   element.ownerDocument.activeElement = null
   assert.equal(apply('other'), 'abcdefX')
 })

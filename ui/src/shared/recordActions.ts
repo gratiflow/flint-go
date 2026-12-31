@@ -1,3 +1,4 @@
+import { resolveActionSelection } from './choiceSearch.ts'
 import type { ActionEffect, CollectionAction, EditorValue, Field, FieldChoice, FieldValue, ListProps, ListRecord, RecordAction, Values } from './contracts.ts'
 import { confirmAction, hasConfirmationOverride, notify } from './feedback.ts'
 import { applyRules, fieldEntry, type FormField } from './formRules.ts'
@@ -273,9 +274,10 @@ export function actionFields(draft: ActionDraft, language: Language) {
     }
     const error = fieldEntry(draft.resolution?.errors, key) ?? actionChoiceError(draft, field)
     const submitted = fieldEntry(draft.errors, key)
+    const searchUrl = dynamic ? undefined : actionChoiceSource(draft, key)
     return {
-      field, value, choices,
-      searchUrl: dynamic ? undefined : actionChoiceSource(draft, key),
+      field, value, choices, searchUrl,
+      searchPicker: searchUrl && field.kind === 'select' ? { resolve: resolveActionSelection, nullable: !field.required } : undefined,
       error: error ? translate(language, error) : submitted && validationMessage(draft, language, key, submitted),
     }
   })

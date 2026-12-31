@@ -38,6 +38,7 @@ function component(slots: Slots, field: FormField) {
 export function formTextTool(slots: Slots, field: FormField, props: FormProps, state: EditorState,
   active: boolean, contentLocale?: string): TextToolBinding | undefined {
   if (!field.textTool || !active || !props.submitUrl || !(props.mode === 'create' ? field.create : field.update) ||
+      state.deniedTextTools?.has(field.key) || state.deniedTextTools?.has('_form') ||
       field.translationInput && field.translationInput.locale !== contentLocale ||
       wholeFormBlocked(state) || state.committed || state.conflict || state.draft?.pending || state.draft?.failed ||
       state.wizard?.pending || state.wizard?.stopped || state.leaveBlocked) return
@@ -135,12 +136,12 @@ export function createTextTool(key = '') {
           // Keep the focus transition inside the field while the tool's
           // confirmation button still exists (including Vue's focusout).
           input.focus()
-          change(next)
+          // Set the value and caret together, as for a native edit. Waiting for
+          // a frame after rendering can overwrite the user's next selection.
+          input.value = next
           const cursor = start + fragment.length
-          doc.defaultView?.requestAnimationFrame(() => {
-            if (active || doc.activeElement !== input || !editable(input) || input.value !== next) return
-            input.setSelectionRange(cursor, cursor)
-          })
+          input.setSelectionRange(cursor, cursor)
+          change(next)
           return 'applied'
         },
       }

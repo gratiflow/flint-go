@@ -280,6 +280,40 @@ test('one delayed progress bar tracks overlapping Inertia and JSON requests', t 
   dispose()
 })
 
+test('a pending host confirmation retires when the same button switches records', async t => {
+  const { router, document } = browser(t)
+  let approval = Promise.withResolvers<boolean>()
+  const dispose = installFeedback(router, text => text, { confirm: () => approval.promise, notify: false })
+  const button = createActionButton()
+  t.after(button.subscribe(() => {}))
+  const collectionUrl = '/admin/categories'
+  const action = {
+    action: { key: 'approve', label: 'Approve', danger: true }, collectionUrl,
+    rows: ['1', '2'].map(id => ({ id, revision: '1', url: collectionUrl + '/' + id + '/actions/approve' })),
+  }
+  const props = { action, recordId: '1', onRefresh: async () => action }
+  const trigger = document.activeElement as HTMLElement
+  const writes = t.mock.method(globalThis, 'fetch', async () => Response.json({ location: collectionUrl }))
+  try {
+    const first = button.begin(props, trigger)
+    button.sync({ ...props, recordId: '2' })
+    button.sync(props)
+    approval.resolve(true)
+    await first
+    assert.equal(writes.mock.callCount(), 0)
+    assert.equal(button.getState().busy, false)
+
+    approval = Promise.withResolvers<boolean>()
+    const next = button.begin(props, trigger)
+    button.sync({ ...props, action: structuredClone(action) })
+    approval.resolve(true)
+    await next
+    assert.equal(writes.mock.callCount(), 1)
+  } finally {
+    dispose()
+  }
+})
+
 test('a disabled or rejecting confirmation provider vetoes single and bulk actions without fields in both clients', async t => {
   const { router, document } = browser(t)
   const trigger = document.activeElement as HTMLElement

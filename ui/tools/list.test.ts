@@ -43,7 +43,8 @@ test('resource results describe the applied query, regardless of creation rights
     assert.equal(state.filterCount, count)
   }
   const plain = { ...products.resource, softDelete: false, canCreate: true }
-  for (const filters of [{ deleted: 'true' }, { search: 'Office' }]) {
+  const activeFilters: Record<string, string>[] = [{ deleted: 'true' }, { search: 'Office' }]
+  for (const filters of activeFilters) {
     const result = listResult({ ...products, resource: plain, filters }, 'en', false, false)
     assert.equal(result.empty.label, 'No records match these filters.')
     assert.equal(result.empty.hint, 'Try changing or resetting the filters.')
@@ -684,6 +685,19 @@ test('form-level action failures remain visible in the open dialog', async t => 
   assert.equal(actions.getState().actionForm?.message, message)
 })
 
+test('a replaced static action form cannot submit its old fields on the same row', async t => {
+  const requests = mockBrowser(t, 200, { location: props.resource.url })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reviewPage.recordActions, reviewable, 'en')
+  await actions.beginAction(reviewPage, control)
+  actions.changeActionField('note', 'Private')
+  const next = { ...review, form: { fields: [review.form!.fields[0]] } }
+  await actions.submitAction({ ...reviewPage, recordActions: [next] })
+  assert.equal(actions.getState().actionForm, undefined)
+  assert.deepEqual(requests, [])
+})
+
 test('action fields can use object prototype names without inheriting values or errors', async t => {
   const requests = mockBrowser(t, 422, {
     errors: { constructor: 'Required.' }, errorCodes: { constructor: 'field_required' },
@@ -695,15 +709,16 @@ test('action fields can use object prototype names without inheriting values or 
     fields: [{ ...text, key: 'constructor' }, { ...text, key: 'toString' }, review.form!.fields[0], text],
     rules: { note: { visibleWhen: { field: 'constructor', equals: '' } } },
   } }
-  const [control] = recordActionControls([action], reviewable, 'en')
-  await actions.beginAction(reviewPage, control)
+  const page = { ...reviewPage, recordActions: [action] }
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  await actions.beginAction(page, control)
   const visible = () => actionFields(actions.getState().actionForm!, 'ru')
   assert.deepEqual(visible().map(({ field, value }) => [field.key, value]),
     [['constructor', undefined], ['toString', undefined], ['reason', 'custom'], ['note', undefined]])
   assert.equal(visible()[0].choices, undefined)
   assert.equal(visible()[2].choices?.[0].label, 'Свой вариант')
   actions.changeActionField('note', 'Draft')
-  await actions.submitAction(reviewPage)
+  await actions.submitAction(page)
   assert.deepEqual(requests, [{ revision: '3', values: { reason: 'custom', note: 'Draft' } }])
   assert.equal(visible()[0].error, 'Это поле обязательно.')
   assert.equal(visible()[1].error, undefined)
@@ -726,8 +741,9 @@ test('clearing action integers and selections restores unset values while nullab
     choices: { reason: choices, option: choices },
     rules: { note: { visibleWhen: { field: 'quantity', equals: '0' }, requiredWhen: { field: 'reason', equals: 'stock' } } },
   } }
-  const [control] = recordActionControls([action], reviewable, 'en')
-  await actions.beginAction(reviewPage, control)
+  const page = { ...reviewPage, recordActions: [action] }
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  await actions.beginAction(page, control)
   const note = () => actionFields(actions.getState().actionForm!, 'en').find(({ field }) => field.key === 'note')?.field
   const number = (value: string) => entryValue('integer', { value } as HTMLInputElement)
   assert.equal(note()?.required, false)
@@ -739,7 +755,7 @@ test('clearing action integers and selections restores unset values while nullab
   for (const key of ['reason', 'option']) actions.changeActionField(key, null)
   assert.equal(note()?.required, false)
   assert.deepEqual(actions.getState().actionForm?.values, { limit: null, option: null })
-  await actions.submitAction(reviewPage)
+  await actions.submitAction(page)
   assert.deepEqual(requests, [{ revision: '3', values: { limit: null, option: null } }])
 })
 
@@ -751,13 +767,14 @@ test('clearing a required integer leaves validation to create rules without supp
     fields: [{ ...text, key: 'quantity', kind: 'integer', required: true }, { ...text, key: 'limit', kind: 'integer' }],
     rules: { limit: { requiredWhen: { field: 'quantity', equals: '0' } } },
   } }
-  const [control] = recordActionControls([action], reviewable, 'en')
-  await actions.beginAction(reviewPage, control)
+  const page = { ...reviewPage, recordActions: [action] }
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  await actions.beginAction(page, control)
   for (const key of ['quantity', 'limit']) {
     actions.changeActionField(key, '5')
     actions.changeActionField(key, null)
   }
-  await actions.submitAction(reviewPage)
+  await actions.submitAction(page)
   assert.deepEqual(requests, [{ revision: '3', values: {} }])
   assert.deepEqual(actionFields(actions.getState().actionForm!, 'en').map(({ field, error }) => [field.required, error]),
     [[true, 'Required.'], [true, 'Required.']])
@@ -1000,20 +1017,20 @@ test('row action placement keeps legacy defaults and never exposes missing row a
 test('the stock single confirmation reopens with the new revision after a conflict', async t => {
   const requests = mockBrowser(t, 409, {})
   const plain = { ...review, form: undefined, danger: true }
-  const { router } = mockRouter(41, false, {
-    recordActions: [plain], rows: [{ ...reviewable, revision: '7' }],
-  })
+  const page = { ...reviewPage, recordActions: [plain] }
+  const refreshed = { ...page, rows: [{ ...reviewable, revision: '7' }] }
+  const { router } = mockRouter(41, false, refreshed)
   const actions = createListActions(router)
   t.after(actions.subscribe(() => {}))
   const [control] = recordActionControls([plain], reviewable, 'en')
-  await actions.beginAction(reviewPage, control)
+  await actions.beginAction(page, control)
   assert.equal(requests.length, 0)
-  await actions.submitAction(reviewPage)
+  await actions.submitAction(page)
   assert.deepEqual(requests, [{ revision: '3', confirmed: true }])
   const draft = actions.getState().actionForm!
   assert.equal(draft.previousCount, 1)
   assert.deepEqual(draft.control.records, [{ id: row.id, revision: '7' }])
-  await actions.submitAction(reviewPage)
+  await actions.submitAction(refreshed)
   assert.deepEqual(requests[1], { revision: '7', confirmed: true })
 })
 

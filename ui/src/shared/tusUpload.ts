@@ -1,5 +1,5 @@
 import { fetchCommand } from './panelFetch.ts'
-import { defaultOptions, Upload } from 'tus-js-client'
+import { defaultOptions, DetailedError, Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import type { TusUploadSession, UseTusUploadOptions } from './tusController.ts'
 import { csrfOperation } from './csrf.ts'
@@ -15,11 +15,20 @@ const waits = [0, 500, 1_000, 2_000, 3_000, 4_000]
 const statusDelays = [1_000, 1_000, 1_000, 1_000, 2_000, 4_000, 8_000, 10_000]
 const prefixHeader = 'X-Flint-Upload-Prefix'
 
+// Only Flint's own messages can leave the transfer. DetailedError includes the
+// private URL, response body and request headers, even for validation failures.
+export class UploadFailure extends Error {
+  static from(error: unknown) {
+    const cause = error instanceof DetailedError ? error.causingError : error
+    return new UploadFailure(cause instanceof UploadFailure ? cause.message : 'Upload failed.')
+  }
+}
+
 // Hash every byte without allocating a second copy of a video. Block boundaries
 // are fixed and independent of TUS chunk size, which may vary by deployment.
 export async function uploadFingerprint(file: Blob, signal: AbortSignal) {
   const crypto = globalThis.crypto?.subtle
-  if (!crypto) throw new Error('Resumable uploads require a secure browser context.')
+  if (!crypto) throw new UploadFailure('Resumable uploads require a secure browser context.')
   const blockSize = 1 << 20
   const blockHashes = new Uint8Array(32 * Math.ceil(file.size / blockSize))
   for (let offset = 0; offset < file.size; offset += blockSize) {
@@ -40,7 +49,7 @@ export function tusPath(base: URL, value: string, collection: string, allowColle
   if (endpoint.origin !== base.origin || target.origin !== base.origin ||
       target.username || target.password || target.search || target.hash ||
       (isCollection ? !allowCollection : !target.pathname.startsWith(path + '/'))) {
-    throw new Error('Invalid upload URL.')
+    throw new UploadFailure('Invalid upload URL.')
   }
   return target
 }
@@ -53,6 +62,10 @@ function validUploadPosition(file: Blob, offset?: string, length?: string) {
     bytes <= file.size && length === String(file.size)
 }
 
+function retryable(status?: number) {
+  return !status || status === 409 || status === 423 || status === 429 || status >= 500
+}
+
 // All fallback candidates and transport retries for one start share this set.
 // The URL is available only after tus-js-client has accepted the POST or HEAD.
 export function tusSessionUploads(
@@ -62,7 +75,7 @@ export function tusSessionUploads(
   return (options: Upload['options']) => {
     const chunkSize = options.chunkSize ?? defaultOptions.chunkSize ?? Infinity
     if (chunkSize !== Infinity && (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)) {
-      throw new Error('Invalid upload chunk size.')
+      throw new UploadFailure('Invalid upload chunk size.')
     }
     let offset = 0
     let kind: TusUploadSession['kind'] | undefined
@@ -70,12 +83,17 @@ export function tusSessionUploads(
       // Never retry or terminate an untrusted Location or a different file.
       upload.url = null
       upload.options.retryDelays = null
-      throw new Error(message)
+      throw new UploadFailure(message)
     }
     const upload = new Upload(file, {
       ...options,
       endpoint: endpoint.href,
       chunkSize,
+      retryDelays: waits,
+      onShouldRetry(error, attempt, config) {
+        return !signal.aborted && retryable(error.originalResponse?.getStatus()) &&
+          (options.onShouldRetry?.(error, attempt, config) ?? true)
+      },
       async onAfterResponse(request, response) {
         const method = request.getMethod()
         if (method === 'DELETE') return
@@ -84,7 +102,14 @@ export function tusSessionUploads(
         // Let legacy prefix checks and expired candidates select a fallback first.
         await options.onAfterResponse?.(request, response)
         signal.throwIfAborted()
-        if (response.getStatus() < 200 || response.getStatus() >= 300) return
+        const status = response.getStatus()
+        if (status < 200 || status >= 300) {
+          // tus-js-client can replace a saved upload on a failed HEAD. Only
+          // a missing or expired session may fall back to a new POST.
+          if (method !== 'HEAD' || status === 404 || status === 410) return
+          if (!retryable(status)) rejectSession('Could not resume the upload.')
+          throw new UploadFailure('Could not resume the upload.')
+        }
         if (method === 'POST') {
           offset = 0
           kind = 'created'
@@ -99,11 +124,11 @@ export function tusSessionUploads(
           // A successful chunk acknowledges exactly the bytes sent from the
           // last confirmed position. A short final chunk ends at file.size.
           const next = Math.min(file.size, offset + chunkSize)
-          if (response.getStatus() !== 204 || next <= offset || request.getHeader('Upload-Offset') !== String(offset) ||
+          if (status !== 204 || next <= offset || request.getHeader('Upload-Offset') !== String(offset) ||
               response.getHeader('Upload-Offset') !== String(next)) {
             // Stop automatic retries. The confirmed URL remains available for cancellation.
             upload.options.retryDelays = null
-            throw new Error('Invalid upload position.')
+            throw new UploadFailure('Invalid upload position.')
           }
           offset = next
         }
@@ -153,7 +178,7 @@ export async function waitForTusReceipt(
       signal.throwIfAborted()
       if (payload.ready === true) return payload
     }
-    if (response.status !== 202) throw new Error('The upload is not available.')
+    if (response.status !== 202) throw new UploadFailure('The upload is not available.')
     await pause(signal, statusDelays[delayIndex]!)
     delayIndex = Math.min(delayIndex + 1, statusDelays.length - 1)
   }
@@ -170,7 +195,7 @@ async function post(url: string, signal: AbortSignal, body?: unknown, fingerprin
 
 function receiptID(value: unknown) {
   const receipt = typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : value
-  if (typeof receipt !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(receipt)) throw new Error('Invalid upload receipt.')
+  if (typeof receipt !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(receipt)) throw new UploadFailure('Invalid upload receipt.')
   return receipt
 }
 
@@ -214,7 +239,17 @@ export async function uploadTus(...args: Parameters<typeof uploadTusWithStatus>)
 
 // A gallery returns its signed staging receipt in the same authorized status
 // response. A regular file field only needs the transport receipt.
-export async function uploadTusWithStatus(
+export async function uploadTusWithStatus(...args: Parameters<typeof transferTus>) {
+  try {
+    return await transferTus(...args)
+  } catch (error) {
+    const [, , , signal] = args
+    signal.throwIfAborted()
+    throw UploadFailure.from(error)
+  }
+}
+
+async function transferTus(
   file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
   onSession?: UseTusUploadOptions['onSession'],
 ) {
@@ -222,7 +257,7 @@ export async function uploadTusWithStatus(
   const base = new URL(window.location.href)
   const endpoint = tusPath(base, config.endpoint, config.endpoint, true)
   const statusURL = new URL(config.statusUrl, base)
-  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new Error('Invalid upload status URL.')
+  if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) throw new UploadFailure('Invalid upload status URL.')
   const choice = tusUploadChoice(config, processing)
   const digest = await uploadFingerprint(file, signal)
   const identities = [choice.identity]
@@ -254,7 +289,6 @@ export async function uploadTusWithStatus(
   const createClient = (fallbackFrom?: (typeof previous)[number]) => createUpload({
     metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
-    retryDelays: waits,
     fingerprint: async () => fingerprints[0]!,
     onProgress(bytes, total) {
       if (!signal.aborted) show({ name: file.name, step: 'uploading', percent: Math.floor(100 * bytes / total) })
@@ -284,10 +318,7 @@ export async function uploadTusWithStatus(
       tryNext = true
       throw new Error('The selected file does not match the saved upload.')
     },
-    onShouldRetry(error) {
-      const status = error.originalResponse?.getStatus()
-      return !tryNext && !signal.aborted && (!status || status === 409 || status === 423 || status === 429 || status >= 500)
-    },
+    onShouldRetry: () => !tryNext,
   })
 
   async function send() {
@@ -310,11 +341,11 @@ export async function uploadTusWithStatus(
 
   const client = await send()
   signal.throwIfAborted()
-  if (!client.url) throw new Error('Missing upload location.')
+  if (!client.url) throw new UploadFailure('Missing upload location.')
   show({ name: file.name, step: 'finalizing', percent: 100 })
   const completeURL = tusPath(base, client.url, config.endpoint).pathname.replace(/\/$/, '') + '/complete'
   const result = await post(completeURL, signal, undefined, digest)
-  if (!result.ok) throw new Error('The upload could not be finalized.')
+  if (!result.ok) throw new UploadFailure('The upload could not be finalized.')
   const data = await result.json() as { file?: { id?: unknown } }
   const receipt = receiptID(data.file?.id)
   const wake = receiptWake(wait)

@@ -5,6 +5,7 @@ import test, { type TestContext } from 'node:test'
 import {
   actionButtonView, createActionButton, type ActionDescriptor, type RecordActionButtonProps,
 } from '../src/shared/actionButton.ts'
+import { createChoicePicker, initialChoicePicker, pickerView } from '../src/shared/choiceSearch.ts'
 import { actionFields, actionFormBlocked, actionPayload, actionSummary, changeActionValue, newActionDraft, reviewActionDraft } from '../src/shared/recordActions.ts'
 
 const collectionUrl = '/admin/tickets'
@@ -124,6 +125,55 @@ test('single action validation retains input and reports the server error on the
   assert.equal(actionFields(button.getState().draft!, 'en')[0].error, undefined)
   button.cancel()
   assert.equal(button.getState().draft, undefined)
+})
+
+test('a single-record confirmation cannot submit the previous record after the button is reused', async t => {
+  const { button, requests } = setup(t, Response.json({ location: collectionUrl }))
+  const plain = { ...descriptor, action: { ...descriptor.action, form: undefined } }
+  const props = { action: plain, recordId: '1', onRefresh: async () => plain }
+  const next = { ...props, recordId: '2' }
+  await button.begin(props, trigger)
+  await button.submit(next)
+  assert.deepEqual(requests, [])
+  assert.equal(button.getState().draft, undefined)
+  await button.begin(next, trigger)
+  await button.submit(next)
+  assert.deepEqual(requests, [{ url: 'https://app.test' + grant('2').url, body: { revision: '1', confirmed: true } }])
+})
+
+test('a static single-record form survives equivalent refreshes but retires with its target or grant', async t => {
+  const { button, requests } = setup(t)
+  const props = { action: descriptor, recordId: '1', onRefresh: async () => assert.fail() }
+  for (const next of [
+    { ...props, recordId: '2' },
+    { ...props, action: { ...descriptor, rows: [grant('2')] } },
+    { ...props, action: { ...descriptor, rows: [{ ...grant('1'), disabled: 'Closed.' }] } },
+    { ...props, action: { ...descriptor, rows: [grant('1', '2')] } },
+  ]) {
+    await button.begin(props, trigger)
+    button.change('queue', 'billing')
+    button.sync({ ...props, action: structuredClone(descriptor) })
+    assert.equal(button.getState().draft?.values.queue, 'billing')
+    button.sync(next)
+    assert.equal(button.getState().draft, undefined)
+    await button.submit(next)
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('a static single-record form reopens on the reviewed revision after a conflict', async t => {
+  const { button, requests } = setup(t, Response.json({}, { status: 409 }), Response.json({ location: collectionUrl }))
+  const fresh = { ...descriptor, rows: [grant('1', '2')] }
+  const props = { action: descriptor, recordId: '1', onRefresh: async () => fresh }
+  await button.begin(props, trigger)
+  button.change('queue', 'billing')
+  await button.submit(props)
+  assert.equal(requests.length, 1)
+  const reviewed = { ...props, action: fresh }
+  button.sync(reviewed)
+  assert.equal(button.getState().draft?.values.queue, 'billing')
+  await button.submit(reviewed)
+  assert.deepEqual(requests[1].body, { revision: '2', confirmed: true, values: { queue: 'billing' } })
 })
 
 for (const status of [403, 404]) test(status + ' discards the unavailable action even when a refresh fails', async t => {
@@ -332,6 +382,52 @@ const choices = { queue: [{ value: 'private', label: 'Previously visible' }], ta
 const opening = { choices, values: { queue: 'private', note: 'Default', tags: ['a'] } }
 const initial = { flag: false, department: '', count: 0 }
 const settled = () => new Promise(resolve => setImmediate(resolve))
+
+test('a search action shows the prefilled ID, prefers picked labels and can clear an optional non-nullable select', async t => {
+  const form = {
+    resolveUrl, choiceSearch: ['queue'], choicesUrl: collectionUrl + '/actions/move/choices', authorizeTargets: true,
+    fields: [{ ...queue, required: false }, { ...queue, key: 'show', kind: 'boolean' as const, required: false }],
+    initialValues: { show: true }, rules: { queue: { visibleWhen: { field: 'show', equals: 'true' } } },
+  }
+  const props = { ...target, action: { ...dynamic, action: { ...dynamic.action, form } } }
+  const { button, requests } = setup(t, Response.json({ values: { queue: 'billing' } }), Response.json({ location: collectionUrl }))
+  await button.begin(props, trigger)
+  await settled()
+
+  const fields = () => actionFields(button.getState().draft!, 'en')
+  function mount() {
+    let state = initialChoicePicker()
+    const picker = createChoicePicker(next => { state = next })
+    async function view() {
+      const { field, choices, searchUrl, value, searchPicker } = fields()[0]
+      assert.equal(searchUrl, form.choicesUrl + '?field=queue&id=1')
+      assert.ok(typeof value === 'string' || value == null)
+      picker.sync(value, choices, searchPicker?.resolve, searchUrl)
+      await settled()
+      return pickerView(state, { id: field.key, source: searchUrl, choices, required: field.required, ...searchPicker }, value, 'en')
+    }
+    return { picker, view }
+  }
+  const { picker, view } = mount()
+  const opened = await view()
+  assert.equal(opened.label, 'billing')
+  assert.deepEqual(opened.options.map(item => item.value), [''])
+  const result = { value: '007', label: 'Customer support' }
+  picker.select(result)
+  button.change('queue', opened.add(result))
+  assert.equal((await view()).label, result.label)
+  button.change('show', false)
+  assert.equal(fields().some(item => item.field.key === 'queue'), false)
+  picker.dispose()
+  button.change('show', true)
+  const reopened = await mount().view()
+  assert.equal(reopened.label, result.value)
+  assert.deepEqual(reopened.options, [{ value: '', label: 'No selection' }])
+  button.change('queue', reopened.add(reopened.options[0]))
+  await button.submit(props)
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[1].body, { revision: '1', values: { show: true } })
+})
 
 test('editing a dependency during opening keeps untouched defaults and sends the latest input', async t => {
   const first = Promise.withResolvers<Response>()
@@ -569,6 +665,41 @@ test('closing or changing grant, revision or resolver cancels reads, even if the
   await settled()
   assert.deepEqual(signals.map(signal => signal?.aborted), [true, true, true, true, true])
   assert.equal(button.getState().draft?.values.note, undefined)
+})
+
+for (const stage of ['write', 'refresh', 'retry', 'prop mutation', 'same row']) test('a conflict only reopens the current row during ' + stage, async t => {
+  const write = Promise.withResolvers<Response>()
+  const read = Promise.withResolvers<ActionDescriptor>()
+  const { button, requests } = setup(t, Response.json(opening), write.promise, Response.json(opening))
+  const fresh = { ...dynamic, rows: [grant('1', '2'), grant('2')] }
+  const props = { ...target, onRefresh: () => read.promise }
+  const next = { ...props, recordId: '2' }
+  await button.begin(props, trigger)
+  await settled()
+  button.change('queue', 'private')
+  const pending = button.submit(props)
+  if (stage === 'write') button.sync(next)
+  write.resolve(Response.json({}, { status: 409 }))
+  await settled()
+  if (stage === 'refresh') button.sync(next)
+  if (stage === 'prop mutation') props.recordId = '2'
+  if (stage === 'same row') button.sync({ ...props, action: fresh })
+  if (stage === 'retry') {
+    read.reject(new Error('offline'))
+    await pending
+    assert.equal(button.getState().retry?.reason, 'conflict')
+    await button.refresh({ ...next, onRefresh: async () => fresh })
+  } else {
+    read.resolve(fresh)
+    await pending
+  }
+  await settled()
+  assert.equal(button.getState().pending.length, 0)
+  assert.equal(requests.length, stage === 'same row' ? 3 : 2)
+  if (stage === 'same row') {
+    assert.equal(button.getState().draft?.control.row?.revision, '2')
+    assert.deepEqual(requests[2].body, { id: '1', revision: '2', values: { ...initial, queue: 'private', tags: ['a'] } })
+  } else assert.equal(button.getState().draft, undefined)
 })
 
 test('a write conflict rechecks the new revision without applying opening defaults or resubmitting', async t => {

@@ -9,18 +9,39 @@ export interface OperationSummary {
   readonly unread: number
 }
 
-// An Inertia visit can restore the original props after a scope rejection.
-// Remember only which centers require a document reload, never their contents.
-const stale = new WeakMap<Document, Set<string>>()
+// Inertia can restore old props. Scope rejections affect one center, but a
+// 401 ends access to both personal centers for the lifetime of the document.
+const access = new WeakMap<Document, { stale: Set<string>, session: AbortController }>()
+export const expiredMessage = 'Your session expired. Sign in again before retrying.'
 
-export function requiresReload(url: string) {
-  return typeof document !== 'undefined' && !!stale.get(document)?.has(url)
+function documentAccess() {
+  let state = access.get(document)
+  if (!state) {
+    state = { stale: new Set(), session: new AbortController() }
+    access.set(document, state)
+  }
+  return state
+}
+
+export function reloadReason(url: string, scopeChanged: string) {
+  const state = typeof document === 'undefined' ? undefined : access.get(document)
+  if (state?.session.signal.aborted) return expiredMessage
+  if (state?.stale.has(url)) return scopeChanged
 }
 
 export function requireReload(url: string) {
-  const paths = stale.get(document) ?? new Set<string>()
-  paths.add(url)
-  stale.set(document, paths)
+  documentAccess().stale.add(url)
+}
+
+export function expireCenterSession() {
+  if (typeof document !== 'undefined') documentAccess().session.abort()
+}
+
+export function onCenterSessionExpired(listener: () => void) {
+  const { signal } = documentAccess().session
+  if (signal.aborted) listener()
+  else signal.addEventListener('abort', listener, { once: true })
+  return () => signal.removeEventListener('abort', listener)
 }
 
 export interface SummarySource<T> {

@@ -79,7 +79,6 @@ export function actionButtonView(target: ActionTarget, language: Language, write
 
 interface Reload {
   reason: ActionRefreshReason
-  review?: ActionDraft
 }
 
 interface ButtonState {
@@ -95,6 +94,8 @@ export function createActionButton() {
   const listeners = new Set<() => void>()
   let state: ButtonState = { busy: false }
   let active: AbortController | undefined
+  let confirming = false
+  let awaitingReview: ActionDraft | undefined
   let owner: { key: string, collectionUrl: string, href: string } | undefined
   let releasePending: (() => void) | undefined
   let snapshot = { ...state, pending: pendingWritesSnapshot() }
@@ -104,6 +105,7 @@ export function createActionButton() {
   }
 
   function release() {
+    awaitingReview = undefined
     releasePending?.()
     releasePending = undefined
   }
@@ -124,13 +126,21 @@ export function createActionButton() {
   )
 
   function sync(props: ActionTarget) {
-    if (!state.draft || !formState.tracking()) return
+    if ((!state.draft && !confirming && !awaitingReview) || !formState.tracking()) return
     // Do not mistake this button's own pending write for a revoked grant.
-    const view = state.busy ? projectAction : actionButtonView
+    const view = (state.busy && !confirming) || awaitingReview ? projectAction : actionButtonView
     const control = props.action?.collectionUrl === owner?.collectionUrl
       ? view(props, currentLocale.getState().language)?.control : undefined
+    // A conflict refresh can change the revision, but must never send a
+    // resolver the old draft after this button moved to a different row.
+    if (awaitingReview && (!control?.row || control.disabled || control.row.id !== awaitingReview.control.row?.id ||
+      control.url !== awaitingReview.control.url || control.action.key !== awaitingReview.control.action.key)) {
+      awaitingReview = undefined
+    }
+    if (!state.draft && !confirming) return
     if (!formState.matches(control)) {
-      if (state.busy) update({ ...state, draft: undefined })
+      if (confirming) confirming = false
+      else if (state.busy) update({ ...state, draft: undefined })
       else formState.open()
     }
   }
@@ -147,10 +157,15 @@ export function createActionButton() {
     const draft = newActionDraft(control, trigger)
     const approval = confirmWithHost(control, currentLocale.getState().language, trigger)
     if (!approval) return formState.open(draft)
+    formState.track(control)
+    confirming = true
     update({ busy: true })
     const approved = await approval
+    sync(props)
+    const current = confirming
+    confirming = false
     update({ busy: false })
-    if (approved && listeners.size) await submit(props, draft)
+    if (approved && current && listeners.size) await submit(props, draft)
   }
 
   function change(key: string, value: EditorValue) {
@@ -162,8 +177,9 @@ export function createActionButton() {
     try {
       const fresh = await props.onRefresh(task.reason)
       if (signal.aborted) return
-      const previous = task.review
       if (source !== window.location.href || releasePending && source !== owner?.href) return update({ busy: false })
+      if (awaitingReview) sync(props)
+      const previous = awaitingReview
       if (fresh && releasePending && (fresh.collectionUrl !== owner?.collectionUrl || fresh.action.key !== owner.key)) {
         throw new Error('Unexpected action descriptor')
       }
@@ -187,6 +203,7 @@ export function createActionButton() {
 
   async function refresh(props: RecordActionButtonProps) {
     if (state.busy || state.draft) return
+    sync(props)
     const task = state.retry ?? { reason: 'stale' }
     active = new AbortController()
     update({ ...state, busy: true })
@@ -223,7 +240,8 @@ export function createActionButton() {
       update(approved ? { busy: false, message } : { busy: false, draft: invalidActionDraft(draft, data, message) })
     } else if (status === 409) {
       if (approved) notifyServer(data.notification)
-      await reload(props, { reason: 'conflict', review: approved ? undefined : draft }, signal)
+      awaitingReview = state.draft
+      await reload(props, { reason: 'conflict' }, signal)
     } else if ([401, 403, 404, 419].includes(status)) {
       const ids = rejected.get(source) ?? new Set<string>()
       for (const row of draft.control.records) ids.add(row.id)
@@ -267,6 +285,7 @@ export function createActionButton() {
         listeners.delete(fn)
         unsubscribePending()
         if (!listeners.size) {
+          confirming = false
           formState.abort()
           active?.abort()
           release()

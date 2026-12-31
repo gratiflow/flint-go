@@ -76,7 +76,8 @@ watch(() => props.collection?.summary, summary => {
         </div>
         <p v-if="formError" role="alert" class="flint-field-error">{{ t(formError) }}</p>
         <p v-if="draft.message" role="alert" data-validation-summary tabindex="-1" class="flint-field-error">{{ t(draft.message) }}</p>
-        <EditorField v-for="{ field, value, error, choices, searchUrl } in actionFields(draft, locale.language)" :key="field.key"
+        <EditorField v-for="{ field, value, error, choices, searchUrl, searchPicker } in actionFields(draft, locale.language)" :key="field.key"
+          :search-picker="searchPicker"
           :text-tool="actionTextTool(slots, field, draft, busy || !!collection)"
           :prefix="id + '-'" :field="field" :choices="choices" :search-url="searchUrl" allow-empty-selection :model-value="value" :error="error"
           :disabled="busy || !!field.inactive" :read-only-file="false" @update:model-value="emit('change', field.key, $event)" />

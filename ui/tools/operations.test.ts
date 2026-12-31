@@ -268,6 +268,18 @@ test('queued application requires server eligibility, a current preview and expl
   assert.ok(new Headers(requests[0].headers).get('Idempotency-Key'))
 })
 
+test('a queued apply 401 discards a private preview even without a document', async t => {
+  const controller = createImportPreview(options, async () => true)
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) =>
+    init.method === 'GET' ? Response.json(data) : new Response(null, { status: 401 }))
+  await controller.open()
+  assert.ok(controller.getState().preview)
+  await controller.apply()
+  assert.equal(controller.getState().preview, undefined)
+  assert.equal(controller.getState().columns, undefined)
+  assert.match(controller.getState().error!, /session expired/i)
+})
+
 test('queued report accepts a committed result and rejects malformed row totals', async t => {
   const report = { ...operation, kind: 'import.apply' as const, status: 'ready' as const, reportUrl: '/report' }
   const controller = createImportPreview({ url: report.reportUrl, operation: report, formats: [] })

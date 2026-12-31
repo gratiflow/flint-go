@@ -15,7 +15,7 @@ import { currencyDecimals, formatMinorDecimal, parseDecimalToMinor, resolveField
 import '../shared/fieldFeedback.css'
 import { localized } from '../shared/locale.ts'
 import { formatJSONDraft, parseJSONDraft, rfc3339ToLocalInput } from '../shared/temporal.ts'
-import type { ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
+import type { ChoicePickerProps, ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import { useLocale } from './locale.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
@@ -41,7 +41,7 @@ const customFields = registeredFields as Record<string, ComponentType<ReactField
 
 const TranslationDraft = lazy(() => import('./TranslationDraft.tsx'))
 
-export function EditorField({ prefix, field, textTool, record, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
+export function EditorField({ prefix, field, textTool, record, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, searchPicker, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
   prefix: string
   field: Field
   textTool?: TextToolBinding
@@ -52,6 +52,7 @@ export function EditorField({ prefix, field, textTool, record, slug, translation
   choices?: FieldChoice[]
   allowEmptySelection?: boolean
   searchUrl?: ChoiceSource
+  searchPicker?: Pick<ChoicePickerProps, 'resolve' | 'nullable'>
   tagCreate?: TagCreation
   treeUrl?: TreeSource
   gallery?: GalleryState
@@ -259,11 +260,11 @@ export function EditorField({ prefix, field, textTool, record, slug, translation
         : field.tree ? <TreePicker id={id} label={label} source={treeUrl} choices={choices} value={choiceValue(value)}
               multiple={field.relationMany} leafOnly={field.tree.leafOnly} minItems={field.minItems} maxItems={field.maxItems}
               required={field.required} nullable={field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
-        : searchUrl || multi ? <ChoicePicker id={id} label={label} source={searchUrl} choices={choices} value={choiceValue(value)}
+        : searchUrl || multi ? <ChoicePicker id={id} label={label} source={searchUrl} resolve={searchPicker?.resolve} choices={choices} value={choiceValue(value)}
               searchDisabled={searchDisabled} placeholder={attributes.placeholder} tagCreate={tagCreate}
               listOnly={field.choiceMode === 'list' || (multi && !field.relationMany && !field.choiceMode && !searchUrl)}
               multiple={multi} minItems={field.minItems} maxItems={field.maxItems}
-              required={field.required} nullable={field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
+              required={field.required} nullable={searchPicker?.nullable ?? field.nullable} disabled={disabled} errorId={errorID} onChange={onChange} />
         : options
           ? <select {...attributes} value={value === null ? emptyValue : String(value ?? '')}
               onChange={({ currentTarget: input }) => onChange(input.value === emptyValue ? null : input.value)}>

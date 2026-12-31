@@ -50,6 +50,7 @@ export interface EditorState {
   busy: boolean
   committed?: boolean
   leaveBlocked?: boolean
+  deniedTextTools?: ReadonlySet<string>
   conflict?: Conflict
   validation: number
   validationSection?: string
@@ -430,6 +431,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function show(patch: Partial<EditorState>, keepEdits?: Set<string>) {
+    // Editing clears validation messages, but cannot restore a revoked field grant.
+    // The server reports hidden keys as an anonymous unknown_field on the form.
+    if (patch.errorCodes) {
+      const denied = Object.entries(patch.errorCodes).filter(([key, code]) =>
+        code === 'field_readonly' || key === '_form' && code === 'unknown_field')
+      if (denied.length) {
+        const deniedTextTools = new Set(state.deniedTextTools)
+        for (const [key] of denied) deniedTextTools.add(key)
+        patch = { ...patch, deniedTextTools }
+      }
+    }
     if (wizard && patch.wizardChoices) {
       for (const [key, choices] of Object.entries(patch.wizardChoices)) {
         // Refresh revoked labels even when the reply predates a local edit.

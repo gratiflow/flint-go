@@ -14,6 +14,7 @@ import (
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestLocaleOptionsCustomLanguagesAndMessages(t *testing.T) {
@@ -250,4 +251,37 @@ func TestPanelNativeClientCatalog(t *testing.T) {
 		AssertSee("Сверьте изменения перед записью").AssertSee("Проверьте запись перед удалением")
 	c.PostJSON("/admin/locale", map[string]string{"locale": "en"}).AssertOK()
 	c.Get("/admin").AssertOK().AssertProp("localeMessages", map[string]any{}).AssertDontSee("Записать")
+}
+
+func TestFailurePageUsesResolvedLocale(t *testing.T) {
+	fail := flint.Module{
+		ID: "host.failures",
+		Share: func(r *web.Request, state *flint.PanelState) error {
+			state.Props["hostOnly"] = "private shared value"
+			if r.Header.Get("X-Test-Fail-Share") != "" {
+				return resource.ErrInvalidQuery
+			}
+			return nil
+		},
+		Routes: []flint.Route{{
+			Method: http.MethodGet, Path: "/fail",
+			Handler: func(*web.Request) *web.Response { return web.Abort(http.StatusInternalServerError) },
+		}},
+	}
+	locale := flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
+		"ru": {"Return to dashboard": "Назад на главную", "Save": "Закрытое сообщение"},
+	}})
+	c := newSettingsClient(t, flint.Dashboard(), locale, fail)
+	c.Command("migrate --force").AssertSuccessful()
+	c.PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertOK()
+	c.Get("/admin").AssertOK().AssertProp("locale", "ru").AssertProp("hostOnly", "private shared value")
+	version := c.WithHeader("X-Inertia", "true").Get("/admin").AssertStatus(http.StatusConflict).Header.Get("X-Inertia-Version")
+	visit := c.WithHeader("X-Inertia", "true").WithHeader("X-Inertia-Version", version)
+	for _, client := range []*laraveltest.Client{c, visit, c.WithHeader("X-Test-Fail-Share", "yes")} {
+		client.Get("/admin/fail").AssertStatus(http.StatusInternalServerError).AssertInertia("Flint/Error").
+			AssertProp("locale", "ru").AssertProp("localeMessages.Return to dashboard", "Назад на главную").
+			AssertPropMissing("hostOnly").AssertPropMissing("localeMessages.Save")
+	}
+	c.PostJSON("/admin/locale", map[string]string{"locale": "en"}).AssertOK()
+	c.Get("/admin/fail").AssertStatus(http.StatusInternalServerError).AssertProp("locale", "en").AssertDontSee("Назад на главную")
 }
