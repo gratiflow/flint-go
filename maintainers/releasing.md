@@ -24,17 +24,17 @@ ancestor, an omitted preceding stable release, a downgrade or a different
 major fails before the matrix. An empty list is reserved for the first
 release, which has no stable predecessor.
 
-## Version set for `v1.0.0-rc.4` (and `v1.0.0` promotion target)
+## Version set for `v1.0.0-rc.5` (and `v1.0.0` promotion target)
 
 | Component | Version or selection |
 | --- | --- |
 | Go and Laravel Go | Go 1.27.5, `go.laravel.com v0.7.0` and `laravel/go v0.7.0` at `18fecaf` |
-| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.4` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.4` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
+| Embedded UI and custom clients | React and Vue SDK `1.0.0-rc.5` for RC testing (`1.0.0` on stable promotion), client contract `9`, `github.com/gratiflow/flint-go-assets@v1.0.0-rc.5` (`v1.0.0` on stable promotion). Compare the fingerprint and bytes, even if the version is unchanged. |
 | Builder | Node 24, npm, TypeScript and Vite from the lockfiles. Use Python 3.12+ and GNU Make. |
 | Browser tests | Chromium from the Starter Playwright installation |
 | Local stores | SQLite, PostgreSQL 17, MySQL 8.4, Redis 7 |
-| Core (`github.com/gratiflow/flint-go`) | `v1.0.0-rc.4` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
-| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.4` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
+| Core (`github.com/gratiflow/flint-go`) | `v1.0.0-rc.5` for RC testing / `v1.0.0` on stable promotion (the checkout commit in local mode, the exact core tag in published mode) |
+| All 8 optional adapters (`integrations/*`) | `v0.1.0-rc.5` for RC testing / `v0.1.0` on stable promotion across `analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`, `notifyhub`, and `oidc` (matching `testdata/release/versions.json` and `scripts/release_modules.py`) |
 
 For each candidate, record the actual selected module graph in
 `test-integrations.json`. See [optional integrations](../docs/integrations.md).
@@ -51,14 +51,14 @@ Uncommitted edits are excluded. To run just the proposed installation matrix,
 choose a fresh directory outside the checkout.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.4
-export FLINT_CANDIDATE_RC=4
+export FLINT_SDK_VERSION=1.0.0-rc.5
+export FLINT_CANDIDATE_RC=5
 export FLINT_REPORT_DIR="$(mktemp -d "$TMPDIR/flint-rc.XXXXXXXX")"
 make ui-build
 make rehearse-rc
 ```
 
-This example proposes `v1.0.0-rc.4` for core and `v0.1.0-rc.4` for all eight
+This example proposes `v1.0.0-rc.5` for core and `v0.1.0-rc.5` for all eight
 adapters (`analytics`, `authhub`, `gouploads`, `locks`, `mcp`, `mediaresizer`,
 `notifyhub`, `oidc`). By default `next_candidate` proposes one number above the
 highest known RC across these nine series. For a future candidate, set
@@ -107,7 +107,7 @@ a trusted local image, as described in the [fixture guide](../examples/starter/V
 
 ```sh
 export FLINT_REPORT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/flint-reports.XXXXXXXX")"
-make verify-release VERSION=1.0.0-rc.4
+make verify-release VERSION=1.0.0-rc.5
 ```
 
 Without a version override, local RC verification selects the next number
@@ -234,22 +234,22 @@ Publication is a separate maintainer action. Publish core (and standalone
 `locks`) first, then the six core-dependent adapters (`analytics`, `authhub`,
 `gouploads`, `mcp`, `notifyhub`, `oidc`), then `mediaresizer` in dependency
 order and fetch all nine tags. Start on the exact tagged core commit.
-After RC.4 is published, verify all nine modules together.
+After RC.5 is published, verify all nine modules together.
 
 ```sh
 unset FLINT_CANDIDATE_RC FLINT_RC_REPORT
-export FLINT_SDK_VERSION=1.0.0-rc.4
+export FLINT_SDK_VERSION=1.0.0-rc.5
 make ui-build
 make release-check FLINT_RELEASE_MODE=published \
-  FLINT_RELEASE=v1.0.0-rc.4 \
-  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.4 \
-  FLINT_ANALYTICS_VERSION=v0.1.0-rc.4 \
-  FLINT_MCP_VERSION=v0.1.0-rc.4 \
-  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.4 \
-  FLINT_AUTHHUB_VERSION=v0.1.0-rc.4 \
-  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.4 \
-  FLINT_OIDC_VERSION=v0.1.0-rc.4 \
-  FLINT_LOCKS_VERSION=v0.1.0-rc.4
+  FLINT_RELEASE=v1.0.0-rc.5 \
+  FLINT_GOUPLOADS_VERSION=v0.1.0-rc.5 \
+  FLINT_ANALYTICS_VERSION=v0.1.0-rc.5 \
+  FLINT_MCP_VERSION=v0.1.0-rc.5 \
+  FLINT_MEDIARESIZER_VERSION=v0.1.0-rc.5 \
+  FLINT_AUTHHUB_VERSION=v0.1.0-rc.5 \
+  FLINT_NOTIFYHUB_VERSION=v0.1.0-rc.5 \
+  FLINT_OIDC_VERSION=v0.1.0-rc.5 \
+  FLINT_LOCKS_VERSION=v0.1.0-rc.5
 ```
 
 Before tagging, `make verify-release` performs the local rehearsal once.
@@ -313,7 +313,7 @@ On mismatch keep traffic closed and follow the [recovery procedure](consumer-upg
 
 ## Local `flint-assets` and npm release
 
-Use `make release-build VERSION=1.0.0-rc.4` for a preview in a fresh directory.
+Use `make release-build VERSION=1.0.0-rc.5` for a preview in a fresh directory.
 The previous `release-assets-local` command requires an empty staging directory.
 The manual GitHub Actions workflow builds and tests the release artifacts. See
 [local publication from macOS](local-release.md) for one-time GitHub SSH

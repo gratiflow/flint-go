@@ -1,7 +1,7 @@
 # API compatibility
 
 Before changing a public type, compare the working tree to a trusted local
-commit or tag. For RC.4, use the RC.1 baseline `129df100` for Go, the panel
+commit or tag. For RC.5, use the RC.1 baseline `129df100` for Go, the panel
 SDKs, Catalog and all four archives, including `/form` and `/controllers`.
 Once there is a stable predecessor, use the latest supported stable tag
 in [versions.json](../testdata/release/versions.json). Stable
@@ -21,8 +21,8 @@ Git history first. The browser checks execute code from the older revision,
 including its application fixtures and workspace reader.
 
 ```sh
-export FLINT_SDK_VERSION=1.0.0-rc.4
-export FLINT_CANDIDATE_RC=4
+export FLINT_SDK_VERSION=1.0.0-rc.5
+export FLINT_CANDIDATE_RC=5
 export FLINT_REPORT_DIR="$(mktemp -d)"
 make ui-build
 make check-api FLINT_API_BASE=129df100
