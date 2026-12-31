@@ -142,7 +142,10 @@ the field, the editor hides all text tools until the form is reopened.
 
 ### Enable on-device dictation
 
-Add the separate `@gratiflow/flint-speech` package to your client build.
+RC.5 ships the text tool slot. To enable dictation, [build the separate
+`@gratiflow/flint-speech` archive](../ui/speech/README.md#install-in-the-panel-client)
+and install it in your custom client. This adapter is outside the RC.5
+npm release and the prebuilt clients.
 For Vue, use `/vue`, `@gratiflow/flint-vue/build` and `flintBuild('vue', …)`.
 Keep existing discovery options and extensions in your configuration.
 
@@ -447,8 +450,8 @@ With independent login, unlisted URLs receive no cookies or panel tokens.
 Conflicting route rules still block the request. Use `panelFetch` for new
 application endpoints and [connect them explicitly](routing.md#connect-application-routes-to-panelfetch).
 Collection commands still require the
-[explicit retry rules](actions-and-data.md). Rebuild both server and custom
-client together when adopting these additions to RC.4.
+[explicit retry rules](actions-and-data.md). When upgrading from RC.4,
+rebuild the server and custom client together to use these features.
 
 ## Check compatibility
 

@@ -74,8 +74,11 @@ SDK экспортирует тип `TextToolProps` с `label`, `locale` и `beg
 
 ### Как включить диктовку на устройстве
 
-Добавьте в сборку клиента отдельный пакет `@gratiflow/flint-speech`. Для
-Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
+В RC.5 появился слот для инструментов текстового поля. Чтобы включить
+диктовку, [соберите отдельный архив `@gratiflow/flint-speech`](../../ui/speech/README.md#install-in-the-panel-client)
+и установите его в свой клиент. Адаптер не входит в набор npm-пакетов RC.5
+и в готовые клиенты.
+Для Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
 Сохраните существующие параметры поиска компонентов и другие расширения.
 
 ```ts
@@ -397,18 +400,18 @@ RC.4 для новых возможностей соберите согласо�
 
 ## Обновление SDK
 
-Для Flint `v1.0.0-rc.4` зафиксируйте версию npm-пакета `1.0.0-rc.4`.
+Для Flint `v1.0.0-rc.5` зафиксируйте версию npm-пакета `1.0.0-rc.5`.
 Предрелизные версии выходят в канале `next`.
 
 ```sh
-go run . flint:upgrade --apply
+go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.4
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.5
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.4`.
+Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.5`.
 
 Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
