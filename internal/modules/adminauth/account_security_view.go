@@ -1,8 +1,9 @@
 package adminauth
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/gratiflow/flint-go/internal/adminauth"
 )
@@ -18,11 +19,18 @@ const (
 	lengthRequirementHintFmt = "Use at least 12 characters and at most %d bytes."
 )
 
-func passwordLengthHint(locale string, maxBytes int) string {
+func (t Translator) passwordLengthHint(maxBytes int) string {
 	if maxBytes <= 0 || maxBytes == 72 {
-		return Text(locale, lengthRequirementHint)
+		return t(lengthRequirementHint)
 	}
-	return fmt.Sprintf(Text(locale, lengthRequirementHintFmt), maxBytes)
+	return strings.Replace(t(lengthRequirementHintFmt), "%d", strconv.Itoa(maxBytes), 1)
+}
+
+func (t Translator) securityMessage(key string, maxBytes int) string {
+	if key == lengthRequirementHintFmt {
+		return t.passwordLengthHint(maxBytes)
+	}
+	return t(key)
 }
 
 type securityInput struct {
@@ -70,13 +78,14 @@ type accountSecurityState struct {
 	MaxPasswordBytes                                        int
 }
 
-func securityAccountView(state accountSecurityState, locale string) accountSecurityView {
-	t := func(text string) string { return Text(locale, text) }
+func securityAccountView(state accountSecurityState, t Translator) accountSecurityView {
 	if state.SSOOnly {
-		return ssoOnlySecurityAccountView(state, locale)
+		return ssoOnlySecurityAccountView(state, t)
 	}
 	factor := state.Factor
-	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
+	v := accountSecurityView{
+		Action: state.Action, Message: t.securityMessage(state.Message, state.MaxPasswordBytes), Sections: []securitySection{},
+	}
 	current := securityInput{
 		Name: "current", Label: t("Current password"), Type: accountPasswordField, Autocomplete: "current-password",
 	}
@@ -107,13 +116,13 @@ func securityAccountView(state accountSecurityState, locale string) accountSecur
 			button("send_reauth", "Send a verification code to the current address", true))
 	}
 	if state.Section != securitySectionName {
-		appendSSOProviderSections(&v, state, locale, reauth, !factor.Locked)
+		appendSSOProviderSections(&v, state, t, reauth, !factor.Locked)
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
 		hints := []string{t("Sign in again after changing your password.")}
 		add("security-password-heading", "Change password", hints, extendSecurityInputs(reauth,
 			securityInput{
-				Name: accountPasswordField, Label: t("New password"), Hint: passwordLengthHint(locale, state.MaxPasswordBytes),
+				Name: accountPasswordField, Label: t("New password"), Hint: t.passwordLengthHint(state.MaxPasswordBytes),
 				Type: accountPasswordField, Autocomplete: securityNewPassword, Min: 12,
 			},
 			securityInput{
@@ -162,8 +171,7 @@ func (factor accountFactorView) buttons(t func(string) string) []securityButton 
 	return controls
 }
 
-func ssoOnlySecurityAccountView(state accountSecurityState, locale string) accountSecurityView {
-	t := func(text string) string { return Text(locale, text) }
+func ssoOnlySecurityAccountView(state accountSecurityState, t Translator) accountSecurityView {
 	v := accountSecurityView{Action: state.Action, Message: t(state.Message), Sections: []securitySection{}}
 	if !state.SSOFresh && state.SSOReauthURL != "" {
 		v.LockedMessage = t("Confirm your identity with SSO before changing linked providers.")
@@ -176,14 +184,13 @@ func ssoOnlySecurityAccountView(state accountSecurityState, locale string) accou
 	v.Sections = append(v.Sections, securitySection{
 		ID: "security-email-heading", Title: t("Sign-in email"), Text: []string{state.Email},
 	})
-	appendSSOProviderSections(&v, state, locale, nil, state.SSOFresh)
+	appendSSOProviderSections(&v, state, t, nil, state.SSOFresh)
 	return v
 }
 
 func appendSSOProviderSections(
-	v *accountSecurityView, state accountSecurityState, locale string, inputs []securityInput, allowActions bool,
+	v *accountSecurityView, state accountSecurityState, t Translator, inputs []securityInput, allowActions bool,
 ) {
-	t := func(text string) string { return Text(locale, text) }
 	for _, p := range state.Providers {
 		status, action, label := "Link your account to sign in with SSO.", linkSSOAction, "Link {provider}"
 		linked := slices.Contains(state.Linked, p.Key)
@@ -197,7 +204,7 @@ func appendSSOProviderSections(
 		canAct := allowActions && (!state.SSOOnly || !linked || len(state.Linked) > 1)
 		if canAct {
 			controls = append(controls, securityButton{
-				Action: action, Label: providerText(locale, label, p.Label), Secondary: linked,
+				Action: action, Label: t.provider(label, p.Label), Secondary: linked,
 			})
 		}
 		v.Sections = append(v.Sections, securitySection{

@@ -1,12 +1,18 @@
 import { Fragment, useEffect } from 'react'
 
 import type { AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { ShellProps } from '../shared/contracts.ts'
+import type { Localized, ShellProps } from '../shared/contracts.ts'
 import { csrfToken } from '../shared/csrf.ts'
+import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
+import { useLocale } from './locale.ts'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
-export function SecurityPage({ accountSecurity, accountSection, ...props }: ShellProps & { accountSecurity: AccountSecurityView, accountSection?: string }) {
+export function SecurityPage({ accountSecurity, accountSecurityMessages, accountSection, ...props }: ShellProps & {
+  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
+}) {
+  const { language } = useLocale()
+  const message = localized(language, accountSecurity.message ?? '', accountSecurityMessages)
   useEffect(() => {
     if (window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
   }, [accountSecurity])
@@ -20,7 +26,7 @@ export function SecurityPage({ accountSecurity, accountSection, ...props }: Shel
     >
       <section className="flint-security-content" aria-labelledby="flint-settings-section">
         <div className="security-account">
-          {accountSecurity.message && <p className="security-message" role="status">{accountSecurity.message}</p>}
+          {message && <p className="security-message" role="status">{message}</p>}
           {accountSecurity.lockedMessage && <p className="security-message">{accountSecurity.lockedMessage} <a href={accountSecurity.loginUrl}>{accountSecurity.loginLabel}</a></p>}
           {accountSecurity.sections.map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
             <h2 id={section.id}>{section.title}</h2>

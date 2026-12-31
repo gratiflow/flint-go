@@ -5,7 +5,7 @@ import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import type { ListProps } from '../src/shared/contracts.ts'
 import { bridgeWidgetReturn, restoreWidgetReturn } from '../src/shared/widgetReturn.ts'
-import { ensureLocale, translate } from '../src/shared/locale.ts'
+import { ensureLocale, registerMessages, translate } from '../src/shared/locale.ts'
 import { gridActions, type GridState } from '../src/shared/standaloneGrid.ts'
 import { createResourceList } from '../src/shared/resourceList.ts'
 import { widgetVisit, watchWidgetReturn } from '../src/shared/widgetVisit.ts'
@@ -626,7 +626,7 @@ test('fixed filters localize field, badge and choice labels and preserve unlabel
   const { first } = await setup(t)
   await ensureLocale('ru')
   const props = list(a)
-  props.resource.fields = [{ key: 'status', kind: 'text', label: 'Status', read: true, create: false, update: false,
+  props.resource.fields = [{ key: 'status', kind: 'text', label: 'Status', labels: { ru: 'Статус' }, read: true, create: false, update: false,
     nullable: false, required: false, filter: false, badges: { confirmed: {
       tone: 'info', label: 'Confirmed', labels: { ru: 'Подтверждён' },
     } } }]
@@ -643,4 +643,53 @@ test('fixed filters localize field, badge and choice labels and preserve unlabel
   ])
   first.sync({ ...props, requiredFilters: {} }, 'en')
   assert.deepEqual(first.getSnapshot().requiredFilters, [])
+})
+
+test('fixed filter choices can switch languages while a record name is always literal', async t => {
+  const { first } = await setup(t)
+  await ensureLocale('ru')
+  const props = list(a)
+  props.locale = 'en'
+  props.resource.presentation = { grid: { views: [{ id: 'todo', name: 'Queue', names: { ru: 'Очередь' } }] } }
+  props.requiredFilters = { stage: '1', author: '2' }
+  props.requiredFilterLabels = { author: { label: 'Search' }, stage: { label: 'Stage', labels: { ru: 'Этап' },
+    choice: { label: 'Проверка', labels: { ru: 'Проверка', en: 'Review' } } } }
+  props.inlineChoices = { author: [{ value: '2', label: 'History' }] }
+  first.sync(props, 'en')
+  first.getSnapshot().list.selection.selectLoaded()
+  for (const [language, label, value, view] of [['ru-KZ', 'Этап', 'Проверка', 'Очередь'], ['en', 'Stage', 'Review', 'Queue']]) {
+    first.sync(props, language)
+    assert.equal(first.getSnapshot().list.views.items[0].name, view)
+    assert.equal(first.getSnapshot().list.selection.count, 2)
+    assert.deepEqual(first.getSnapshot().requiredFilters, [
+      { key: 'stage', label, value },
+      { key: 'author', label: 'Search', value: 'History' },
+    ])
+  }
+  assert.equal(props.locale, 'en')
+})
+
+test('a fixed choice retains the SDK fallback after opening a translated widget', async t => {
+  const { first } = await setup(t)
+  registerMessages('en', { 'Awaiting warehouse review': 'Pending verification' })
+  const props = list(a)
+  props.requiredFilters = { stage: 'draft', author: '2' }
+  props.requiredFilterLabels = { stage: { label: 'Stage',
+    choice: { label: 'На проверке', sourceLabel: 'Awaiting warehouse review', labels: { ru: 'На проверке' } } } }
+  props.inlineChoices = { author: [{ value: '2', label: 'Awaiting warehouse review' }] }
+  first.sync(props, 'ru')
+  assert.equal(first.getSnapshot().requiredFilters[0].value, 'На проверке')
+  first.sync(props, 'en')
+  assert.deepEqual(first.getSnapshot().requiredFilters.map(item => item.value), ['Pending verification', 'Awaiting warehouse review'])
+})
+
+test('fixed trash choices can use the built-in dictionary', async t => {
+  const { first } = await setup(t)
+  await ensureLocale('ru')
+  const props = list(a)
+  props.resource.softDelete = true
+  props.requiredFilters = { deleted: 'only' }
+  props.requiredFilterLabels = { deleted: { label: 'Deleted', choice: { label: 'Deleted only' } } }
+  first.sync(props, 'ru')
+  assert.equal(first.getSnapshot().requiredFilters[0].value, 'Только удалённые')
 })

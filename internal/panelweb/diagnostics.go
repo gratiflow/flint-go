@@ -138,11 +138,22 @@ func (h FailureHandler) failureResponse(r *web.Request, data failureResponse) *w
 		data.Diagnostic = nil
 		rendered := false
 		page := web.Handler(func(r *web.Request) *web.Response {
-			props := inertia.Props{"error": data, "homeUrl": h.HomeURL}
+			props := inertia.Props{"error": data, "homeUrl": h.HomeURL, "locale": NoticeLocale(r)}
+			keys := []string{"The requested page could not be shown.", "Request ID", "Return to dashboard"}
+			if hasDiagnostic {
+				keys = append(keys, "Technical details", "Operation", "Error code")
+			}
 			if data.LoginURL != "" {
-				props["locale"] = NoticeLocale(r)
+				keys = []string{
+					"We could not verify your SSO session.",
+					"Try again in a moment. If this continues, sign in again.", "Sign in again", "Request ID",
+				}
+				if data.RetryURL != "" {
+					keys = append(keys, "Retry")
+				}
 				props["feedbackMessages"] = FeedbackMessages(NoticeLocale(r))
 			}
+			ShareErrorMessages(r, props, keys...)
 			if presentation := CurrentPresentation(r.Context()); presentation.Props != nil {
 				presentation.Props(NoticeLocale(r), props)
 			}
@@ -165,4 +176,17 @@ func (h FailureHandler) failureResponse(r *web.Request, data failureResponse) *w
 
 		return page
 	})
+}
+
+// ShareErrorMessages projects only the public strings used by this screen.
+func ShareErrorMessages(r *web.Request, props inertia.Props, keys ...string) {
+	messages := make(map[string]string)
+	for _, key := range keys {
+		if text, ok := TranslateMessage(r.Context(), NoticeLocale(r), key); ok {
+			messages[key] = text
+		}
+	}
+	if len(messages) > 0 {
+		props["localeMessages"] = messages
+	}
 }

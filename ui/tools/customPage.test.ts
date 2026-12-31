@@ -145,3 +145,12 @@ test('page layout shares shell props with slots and keeps screen data local', ()
   assert.deepEqual(pageShell(props), { title: 'Reports', navigation, slotProps })
   assert.equal(pageShell({ breadcrumbs: [{ title: 'Host page' }] }).title, 'Host page')
 })
+
+test('a page rendered in Russian can restore its original browser title without reloading', () => {
+  const page = { title: 'Заказы', titles: { ru: 'Заказы', 'ru-KZ': 'Мои заказы', en: 'Orders' } }
+  assert.equal(pageShell({ page }, 'ru-KZ').title, 'Мои заказы')
+  assert.equal(pageShell({ page }, 'en').title, 'Orders')
+  assert.equal(pageShell({ page }, 'ru').title, 'Заказы')
+  assert.equal(pageShell({ page: { title: 'Legacy' } }, 'ru').title, 'Legacy')
+  assert.equal(page.title, 'Заказы')
+})

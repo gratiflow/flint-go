@@ -109,6 +109,29 @@ Keep shared business rules and permission checks in Go. Use the
 for protected interactions. Call `notify` for temporary feedback, and
 use the [inbox](background-operations.md) for events that need durable history.
 
+## Translate client extensions
+
+Import `registerMessages` from the package root. Vue uses
+`@gratiflow/flint-vue` with the same arguments.
+
+```ts
+import { registerMessages } from '@gratiflow/flint-react'
+
+registerMessages('ru', { 'Review queue': 'Очередь проверки' })
+```
+
+For a given language, registrations at startup are applied before the
+server dictionary. An explicit registration after startup can override
+a shared message. A component's own labels still take priority. Switching
+language replaces the server dictionary for that language and revision,
+including an empty dictionary. SDK registrations remain available.
+
+For [server labels and guest forms](fields-and-files.md#translate-interface-labels),
+use the Go configuration or Laravel catalogs. Only known client keys are
+projected from Laravel. Rebuild custom clients to pick up live switching
+of widget titles and filter choices. Existing clients can still use their
+original scalar labels.
+
 ## Compose a resource list
 
 For ordinary CRUD, register the Go model, fields and policy. The prebuilt client

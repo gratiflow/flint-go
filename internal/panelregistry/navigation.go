@@ -127,6 +127,7 @@ func (reg *Registry) ResolveNavigation(r *web.Request, state *panelweb.PanelStat
 	byID := reg.AvailableDestinations(r)
 	runtime.Destinations = byID
 	reg.resolveSettings(r, state, byID)
+	panelweb.LocalizeNavigation(r.Context(), byID)
 	groupsWithLinks := reg.navigationGroups(byID)
 
 	state.Navigation = make([]panelweb.NavigationItem, 0, len(byID))

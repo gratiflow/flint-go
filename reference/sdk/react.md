@@ -432,7 +432,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### Language
 
-`type Language = string;` · [type source](../../ui/src/shared/locale.ts#L20)
+`type Language = string;` · [type source](../../ui/src/shared/locale.ts#L39)
 
 ### LayoutGap
 
@@ -492,7 +492,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### LocaleSpec
 
-`interface LocaleSpec { code: string; label: string; shortLabel?: string; dir?: 'ltr' | 'rtl'; }` · [type source](../../ui/src/shared/locale.ts#L23)
+`interface LocaleSpec { code: string; label: string; shortLabel?: string; dir?: 'ltr' | 'rtl'; }` · [type source](../../ui/src/shared/locale.ts#L42)
 
 ### Localized
 
@@ -556,7 +556,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### PageProps
 
-`interface PageProps<T = null> extends ShellProps { page: { title: string; tooltip?: string; back?: NavigationLink; }; data: T; }` · [type source](../../ui/src/shared/page.ts#L16)
+`interface PageProps<T = null> extends ShellProps { page: { title: string; sourceTitle?: string; titles?: Localized; tooltip?: string; back?: NavigationLink; }; data: T; }` · [type source](../../ui/src/shared/page.ts#L16)
 
 Inertia props of an application screen registered with flint.Page.
 
@@ -682,7 +682,7 @@ Only the row's readable values reach a host detail component.
 
 ### ResourceListFilters
 
-`type ResourceListFilters = Readonly<Record<string, string | number | boolean | readonly string[] | { from?: string | number; to?: string | number; } | null | undefined>>;` · [type source](../../ui/src/shared/list.ts#L275)
+`type ResourceListFilters = Readonly<Record<string, string | number | boolean | readonly string[] | { from?: string | number; to?: string | number; } | null | undefined>>;` · [type source](../../ui/src/shared/list.ts#L284)
 
 ### ResourceListPage
 
@@ -694,7 +694,7 @@ Only the row's readable values reach a host detail component.
 
 ### ResourceListProps
 
-`interface ListProps extends ShellProps { requiredFilters?: Record<string, string>; requiredFilterLabels?: Record<string, { label: string; labels?: Localized; choice?: { label: string; labels?: Localized; }; }>; widgetWorkspaceKey?: string; widgetScope?: string; widgetQuery?: string; openRecord?: ListRecord; batchEdit?: BatchEditDescriptor; inlineChoices?: Record<string, FieldChoice[]>; formQuery?: string; detailAttachments?: boolean; titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized; }; resource: Resource; rows?: ListRecord[]; filters?: Record<string, string>; sort?: GridSort; page: number; pageSize: number; total: number; gridPager?: GridPagerData; exportUrl?: string; exportQueueUrl?: string; exportFormats?: string[]; exportFields?: string[]; exportMaxSelected?: number; exportContext?: string; importPreviewUrl?: string; importQueueUrl?: string; importApplyUrl?: string; importFormats?: string[]; importMaxBytes?: number; bulkTrashUrl?: string; bulkRestoreUrl?: string; bulkForceDeleteUrl?: string; bulkUpdates?: BulkUpdateAction[]; recordActions?: RecordAction[]; collectionActions?: CollectionAction[]; summaries?: Record<string, GridSummaryItem[]>; gridAutoLoad?: boolean; gridScroll?: { data: ListRecord[]; }; }` · [type source](../../ui/src/shared/contracts.ts#L554)
+`interface ListProps extends ShellProps { requiredFilters?: Record<string, string>; requiredFilterLabels?: Record<string, { label: string; labels?: Localized; choice?: { label: string; sourceLabel?: string; labels?: Localized; }; }>; widgetWorkspaceKey?: string; widgetScope?: string; widgetQuery?: string; openRecord?: ListRecord; batchEdit?: BatchEditDescriptor; inlineChoices?: Record<string, FieldChoice[]>; formQuery?: string; detailAttachments?: boolean; titleAction?: { tooltip?: string; url?: string; label: string; labels?: Localized; }; resource: Resource; rows?: ListRecord[]; filters?: Record<string, string>; sort?: GridSort; page: number; pageSize: number; total: number; gridPager?: GridPagerData; exportUrl?: string; exportQueueUrl?: string; exportFormats?: string[]; exportFields?: string[]; exportMaxSelected?: number; exportContext?: string; importPreviewUrl?: string; importQueueUrl?: string; importApplyUrl?: string; importFormats?: string[]; importMaxBytes?: number; bulkTrashUrl?: string; bulkRestoreUrl?: string; bulkForceDeleteUrl?: string; bulkUpdates?: BulkUpdateAction[]; recordActions?: RecordAction[]; collectionActions?: CollectionAction[]; summaries?: Record<string, GridSummaryItem[]>; gridAutoLoad?: boolean; gridScroll?: { data: ListRecord[]; }; }` · [type source](../../ui/src/shared/contracts.ts#L554)
 
 ### ResourceListQuery
 
@@ -914,23 +914,23 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### WidgetCommit
 
-`interface WidgetCommit { widgetKey: string; actionKey: string; }` · [type source](../../ui/src/shared/widgetPage.ts#L23)
+`interface WidgetCommit { widgetKey: string; actionKey: string; }` · [type source](../../ui/src/shared/widgetPage.ts#L25)
 
 ### WidgetNode
 
-`interface WidgetNode { key: string; title: string; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L8)
+`interface WidgetNode { key: string; title: string; sourceTitle?: string; titles?: Localized; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L8)
 
 ### WidgetPage
 
-`WidgetPage(props: WidgetPageProps)` · [value source](../../ui/src/react/WidgetPage.tsx#L23)
+`WidgetPage(props: WidgetPageProps)` · [value source](../../ui/src/react/WidgetPage.tsx#L25)
 
 ### WidgetPageController
 
-`interface WidgetPageController { refresh(key: string): Promise<void>; }` · [type source](../../ui/src/shared/widgetPage.ts#L28)
+`interface WidgetPageController { refresh(key: string): Promise<void>; }` · [type source](../../ui/src/shared/widgetPage.ts#L30)
 
 ### WidgetPageProps
 
-`interface WidgetPageProps<T = unknown> extends BaseProps<T> { overrides?: Record<string, ComponentType<{ widget: WidgetNode; children?: ReactNode; }>>; }` · [type source](../../ui/src/react/WidgetPage.tsx#L15)
+`interface WidgetPageProps<T = unknown> extends BaseProps<T> { overrides?: Record<string, ComponentType<{ widget: WidgetNode; children?: ReactNode; }>>; }` · [type source](../../ui/src/react/WidgetPage.tsx#L16)
 
 ### WritePayload
 
@@ -966,11 +966,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### defaultLocales
 
-`defaultLocales` · [value source](../../ui/src/shared/locale.ts#L30)
+`defaultLocales` · [value source](../../ui/src/shared/locale.ts#L49)
 
 ### ensureLocale
 
-`ensureLocale(language: Language): Promise<void>` · [value source](../../ui/src/shared/locale.ts#L60)
+`ensureLocale(language: Language): Promise<void>` · [value source](../../ui/src/shared/locale.ts#L79)
 
 ### mountFlint
 
@@ -978,7 +978,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### normalizeLocaleTag
 
-`normalizeLocaleTag(value: unknown): string | undefined` · [value source](../../ui/src/shared/locale.ts#L37)
+`normalizeLocaleTag(value: unknown): string | undefined` · [value source](../../ui/src/shared/locale.ts#L56)
 
 ### notify
 
@@ -1022,7 +1022,7 @@ Register custom SVG path icons usable anywhere &#60;Icon name="..." /&#62; or me
 
 ### registerMessages
 
-`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L83)
+`registerMessages(locale: Language, messages: Record<string, string>)` · [value source](../../ui/src/shared/locale.ts#L103)
 
 ### registerSearchCommands
 

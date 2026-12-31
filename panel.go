@@ -274,6 +274,9 @@ func (h *panelHandler) runAuthorizedRoute(r *web.Request, route registeredRoute,
 		}
 		if panelweb.IsFileRoute(route.Route) || panelweb.IsAPIRoute(route.Route) || isPanelMutation(req) ||
 			(h.isAccessRoute(route) && req.Method == http.MethodPost) {
+			if len(h.config.locales.Supported) > 0 {
+				req = panelweb.WithNoticeLocale(req, panelweb.NoticeLocale(req))
+			}
 			return next(req)
 		}
 
@@ -437,15 +440,17 @@ func (h *panelHandler) state(r *web.Request, authorized bool) (*PanelState, erro
 		if err := h.shareModules(r, state); err != nil {
 			return nil, err
 		}
-	}
-	if authorized {
 		state.ViewData["flintFetch"] = func() string { return h.fetchManifest(r, runtime.Destinations) }
+		state.Props["feedbackMessages"] = panelweb.FeedbackMessagesPropWith(
+			state.Locale, state.LocaleRevision, runtime.LocaleMessages,
+		)
+	} else {
+		state.Locale = panelweb.NoticeLocale(r)
+		state.Props["feedbackMessages"] = panelweb.FeedbackMessages(state.Locale)
+		panelweb.ShareErrorMessages(r, state.Props, "Access denied.", "Return to dashboard")
 	}
 	state.Props["locale"] = state.Locale
 	state.Props["localeRevision"] = state.LocaleRevision
-	state.Props["feedbackMessages"] = panelweb.FeedbackMessagesPropWith(
-		state.Locale, state.LocaleRevision, runtime.LocaleMessages,
-	)
 	state.Props["nativeForms"] = accesscheck.AllowsMutation(r.Context()) && panelweb.SupportsInertiaForms(r)
 	state.Props["appearance"] = runtime.Appearance
 	if len(h.config.Icons) > 0 {
@@ -500,7 +505,6 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 			}
 		}
 	}
-	state.Navigation = panelweb.LocalizeNavigation(localizedReq.Context(), state.Navigation)
 	state.Props["navigation"] = state.Navigation
 	state.Props["activeUrl"] = state.ActiveURL
 	slots, allowedSlots := panelregistry.FilterRequestSlots(r, h.registry.Slots, presentation.Slot, state.Destination)

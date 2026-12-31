@@ -6,13 +6,13 @@ import type { BulkUpdateAction, Field, ListProps, ListRecord } from './contracts
 import { columnMinimum, confirmBatch } from './gridControls.ts'
 import { createGridViews, gridQueryHint, gridScope, resourceListPager, type GridViewsState } from './gridViews.ts'
 import {
-  appliedSearchFilters, canBulkUpdate, createListActions, formQuerySuffix, listFilterURL, listResult, listSearchFilters,
+  appliedSearchFilters, canBulkUpdate, createListActions, filterChoiceLabel, formQuerySuffix, listFilterURL, listResult, listSearchFilters,
   listSelectionScope, pageURL, rowActionGroups, rowClickHandler, selectableRows, watchListNavigation,
   withoutListFilter, type ResourceListFilters,
 } from './list.ts'
 import type { WidgetSource } from './widgetPage.ts'
 import { createListExport, exportChecks, exportScope, keepListExport, resumeListExport } from './listExport.ts'
-import { localized, translate, type Language } from './locale.ts'
+import { hostLabel, localized, translate, type Language } from './locale.ts'
 import { afterListReset, visitResourceForm } from './presentation.ts'
 import { actionCatalog, collectionActionControl, recordActionControls, type ActionControl } from './recordActions.ts'
 
@@ -102,11 +102,14 @@ function requiredFilterLabels({ requiredFilters, requiredFilterLabels: labels, r
     const field = resource.fields.find(item => item.key === key)
     const filter = labels && Object.hasOwn(labels, key) ? labels[key] : undefined
     const source = filter ?? field
-    const label = source && localized(language, translate(language, source.label), source.labels)
+    const label = source && hostLabel(language, source.label, source.labels)
     const badge = field?.badges && Object.hasOwn(field.badges, raw) ? field.badges[raw] : undefined
     const choices = inlineChoices && Object.hasOwn(inlineChoices, key) ? inlineChoices[key] : undefined
-    const match = filter?.choice ?? badge ?? choices?.find(item => item.value === raw)
-    const value = match && localized(language, translate(language, match.label), match.labels)
+    const declared = filter?.choice ?? badge
+    // Keep an inline relation's person or record name literal.
+    const record = choices?.find(item => item.value === raw)
+    const value = declared ? filterChoiceLabel(resource, key, declared, language)
+      : record && localized(language, record.label, record.labels)
     return { key, label: label || key, value: value || (raw === '' ? translate(language, 'Empty string') : raw) }
   })
 }
@@ -132,7 +135,9 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     if (widget) widget.navigate(String(url))
     else router.get(url, data, options)
   }
-  const grid = createGridViews(props, url => query(url))
+  // Widget props can outlive the language in which they were fetched.
+  const gridProps = () => props.locale === language ? props : { ...props, locale: language }
+  const grid = createGridViews(gridProps(), url => query(url))
   const collection = createCollectionActionButton()
   let collectionKey: string | undefined
   let exportKey = exportScope(props)
@@ -425,7 +430,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
     }
     actions.syncAction(next)
     collection.sync(collectionProps())
-    grid.sync(next)
+    grid.sync(gridProps())
     publish()
   }
 
@@ -451,7 +456,7 @@ export function createResourceList(initial: ListProps, router: ListRouter, local
         }),
       ]
       if (!widget) keepListExport(router, exportKey, exporter)
-      grid.sync(props)
+      grid.sync(gridProps())
       return () => {
         active = false
         for (const off of stop) off()

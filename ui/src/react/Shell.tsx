@@ -8,7 +8,7 @@ import { receiveDisplay } from '../shared/display.ts'
 import { currentAppearance } from '../shared/appearance.ts'
 import type { Brand as ProjectBrand, DiagnosticDetails, ErrorProps, ShellProps } from '../shared/contracts.ts'
 import { registerIcons } from '../shared/icons.ts'
-import { currentLocale, localizedError } from '../shared/locale.ts'
+import { errorPageText, localizedError } from '../shared/locale.ts'
 import {
   closeDisclosure, closeNavigation, handleDisclosure, keyboardModifiesClick, localizedHeaderLinks, manageNavigation, headerGroups, observeShell, saveSidebar, sidebarClosed, sidebarStorageKey,
 } from '../shared/navigation.ts'
@@ -47,7 +47,6 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
 
   useLayoutEffect(() => receiveDisplay(props), [props.workspace])
   useLayoutEffect(() => currentAppearance.receive(props.appearance), [props.appearance])
-  useLayoutEffect(() => currentLocale.receive(props), [props.locale, props.localeRevision, props.feedbackMessages])
   useLayoutEffect(() => {
     const menu = dialog.current
     const button = trigger.current
@@ -195,8 +194,10 @@ function Brand({ brand, href, expanded, onToggle, onClose }: { brand?: ProjectBr
   )
 }
 
-export function ErrorPage({ status: directStatus, error, code, errorCode, resetUrl, ...shell }: ErrorProps) {
-  const { language, t } = useLocale()
+export function ErrorPage(props: ErrorProps) {
+  const { status: directStatus, error, code, errorCode, resetUrl, ...shell } = props
+  const { language } = useLocale()
+  const t = (text: string) => errorPageText(props, language, text)
   const diagnostic = usePage().flash.flintDiagnostic as DiagnosticDetails | undefined
   const status = error?.status ?? directStatus ?? 500
   const login = status === 503 && error?.loginUrl

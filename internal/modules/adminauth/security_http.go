@@ -3,7 +3,6 @@ package adminauth
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -285,10 +284,16 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)
-		return inertia.Render(AccountSecurityPage, inertia.Props{
-			"accountSecurity": securityAccountView(state, panelweb.NoticeLocale(pageRequest)),
+		props := inertia.Props{
+			"accountSecurity": securityAccountView(state, NewTranslator(pageRequest.Context(), panelweb.NoticeLocale(pageRequest))),
 			"accountSection":  section, panelweb.SettingsItemsProp: items,
-		}).WithStatus(status)
+		}
+		if message != "" {
+			props["accountSecurityMessages"] = SecurityMessages(pageRequest.Context(), func(t Translator) string {
+				return t.securityMessage(message, state.MaxPasswordBytes)
+			})
+		}
+		return inertia.Render(AccountSecurityPage, props).WithStatus(status)
 	})
 	return h.host.RenderPanel(r, page.Respond, true)
 }
@@ -450,8 +455,8 @@ func passwordIssueFor(ctx context.Context, password, confirm string) string {
 		return "Passwords do not match."
 	}
 	if !adminauth.ValidPasswordFor(ctx, password) {
-		if maxBytes := adminauth.PasswordHasherFrom(ctx).MaxPasswordBytes(); maxBytes != 72 {
-			return fmt.Sprintf("Use at least 12 characters and at most %d bytes.", maxBytes)
+		if adminauth.PasswordHasherFrom(ctx).MaxPasswordBytes() != 72 {
+			return lengthRequirementHintFmt
 		}
 		return lengthRequirementHint
 	}

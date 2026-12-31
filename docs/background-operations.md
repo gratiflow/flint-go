@@ -455,6 +455,48 @@ err := panel.Inbox().NotifyRole(ctx, "operators", inbox.Message{
 recipients across multiple role assignments and derive a per-recipient
 idempotency key from `msg.IdempotencyKey` so retries stay idempotent.
 
+### Write in the recipient's language
+
+A plain `inbox.Message` keeps its text and skips preference reads. When each
+recipient needs different wording, import `go.laravel.com/lang` and use
+`WithText` on a copy of the service. In this example the host has verified
+that every operator may see this order. Otherwise use `flint.PrincipalFrom(to)`
+to check record access before including private details.
+
+```go
+delivery := panel.Inbox().WithText(func(to context.Context) (inbox.Text, error) {
+    return inbox.Text{
+        Title:   lang.Get(to, "Order shipped"),
+        Message: lang.Get(to, "Order #:id is on its way.", "id", orderID),
+    }, nil
+})
+return delivery.QueueRole(ctx, "operators", inbox.Message{
+    IdempotencyKey: eventKey,
+    Kind:           "orders.shipped",
+})
+```
+
+The [working example](../testdata/docs/office/notifications.go) uses the same
+callback with `Notify`. It also works with `Queue`, `NotifyRole`, `NotifyAdmins`
+and `QueueAdmins`. Call `WithText(nil)` to return to literal text. The callback
+supplies both fields, including a required title and an optional body. The
+limits are 255 and 16,384 UTF-8 bytes respectively.
+
+Flint checks admission and partition first. Outside the recipient's own panel
+request, Flint calls the configured scope's `Restore` before preparing text
+and rechecks admission and the partition in that context. The callback receives the
+recipient's language or the panel default, and English when Locale is off.
+`lang.Get` reads Laravel catalogs. Add the English keys above to `lang/ru.json`
+and keep the `:id` placeholder. Flint stores the resulting text unchanged.
+
+Flint calls the function once per eligible recipient **before queueing**.
+A worker rechecks access and partition and reuses the saved text on retry.
+A new application call runs the callback again, so avoid side effects.
+Broadcasts can succeed for some recipients and return joined errors for
+others. Reuse an event key only for identical content. Different text for
+a stored key produces `inbox.ErrConflict` at storage time, possibly in the
+worker.
+
 ### Link to authorized content
 
 Omit both `Destination` and `Reference` for an informational entry. Use a

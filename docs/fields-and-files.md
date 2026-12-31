@@ -328,13 +328,38 @@ to the same module. Use the exact strings as keys in `Messages`. For a
 regional code, Flint merges the base language messages first and then
 applies any regional overrides.
 
-On [Laravel Go v0.7.0](../go.mod), Flint integrates with the native
-`go.laravel.com/lang` package so application JSON catalogs (`lang/ru.json`,
-`lang/en.json`, and other locales) resolve resource titles, field labels,
-tabs, sections, and navigation items automatically. Explicit keys in
-`flint.LocaleOptions.Messages` take precedence over both `lang/*.json` and the
-built-in English/Russian catalogs, and neither requires an external translation
-provider.
+For each label Flint checks the element's `Labels` or `Titles` first, then
+`LocaleOptions.Messages`. Each source uses the exact tag before its base.
+For example, field-specific `Labels["ru"]` wins over a panel-wide
+`Messages["ru-KZ"]["Status"]`. A nonempty override equal to the original
+text also stops the lookup.
+
+Next, Flint asks Laravel Go for a structured key when available (for example
+`flint.resources.orders.fields.status`), then for the English text. Laravel
+applies its own fallback language. Flint supplies built-in translations for
+its own UI and keeps unmatched application labels as written.
+
+This works for resource titles, fields, static filter choices, tabs, sections,
+navigation and widgets. To customize sign-in, invitation and error text,
+configure the same module once. Guests receive only the text needed by
+their screen. Signed-in clients can read the configured messages for their
+language, so keep secrets out of the dictionaries.
+
+```go
+flint.Locale(flint.LocaleOptions{
+    Default: "ru",
+    Messages: map[string]map[string]string{
+        "ru": {
+            "Sign in to your account": "Войти в кабинет",
+            "Set password":            "Придумайте пароль",
+            "Access denied.":          "Доступ ограничен.",
+        },
+    },
+})
+```
+
+Keep the original placeholders, such as `{provider}`. For custom client
+components see [SDK messages](sdk.md#translate-client-extensions).
 
 ### Store a second product name
 

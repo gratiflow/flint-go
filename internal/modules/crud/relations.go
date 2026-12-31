@@ -91,16 +91,16 @@ func (h resourceHandler) relationTabs(r *web.Request) *web.Response {
 		return h.resourceError(r, err)
 	}
 	tabs := make([]relationTab, 0, len(available))
+	ctx := panelweb.WithNoticeLocale(r, panelweb.NoticeLocale(r))
 	for _, manager := range mgrs.Managers() {
 		info, ok := available[manager.Key()]
 		if !ok {
 			continue
 		}
 		target := h.relationsURL(r, parent) + "/" + url.PathEscape(manager.Key())
-		tab := relationTab{Key: manager.Key(), Title: info.Title, URL: target, Count: info.Count}
-		if localized := info.Titles[panelweb.NoticeLocale(r)]; localized != "" {
-			tab.Title = localized
-		}
+		prefix := "flint.resources." + h.resource.Definition().Key + ".relations." + manager.Key()
+		title := panelweb.TranslateText(ctx, info.Title, info.Titles, prefix+".title")
+		tab := relationTab{Key: manager.Key(), Title: title, URL: target, Count: info.Count}
 		if info.CanCreate {
 			tab.CreateURL = panelweb.MutationURL(r.Context(), target+"/create")
 		}
@@ -109,8 +109,7 @@ func (h resourceHandler) relationTabs(r *web.Request) *web.Response {
 			tab.AttachURL = panelweb.MutationURL(r.Context(), target+"/attach")
 		}
 		if len(info.PivotFields) > 0 {
-			prefix := "flint.resources." + h.resource.Definition().Key + ".relations." + manager.Key() + ".pivot"
-			tab.PivotFields = panelweb.LocalizeFields(r, prefix, info.PivotFields)
+			tab.PivotFields = panelweb.LocalizeFields(ctx, prefix+".pivot", info.PivotFields)
 			tab.PivotChoices = info.PivotChoices
 		}
 		tabs = append(tabs, tab)
@@ -216,7 +215,7 @@ func (h relationHandler) grid(r *web.Request, collection string, candidates bool
 		rows = append(rows, row)
 	}
 	props := panelweb.ResourceListProps(
-		panelweb.ResourcePage{Descriptor: definition, URL: collection},
+		r, panelweb.ResourcePage{Descriptor: definition, URL: collection},
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page.Page, PageSize: page.PageSize, Total: page.Total},
 		query.Filters,
 	)

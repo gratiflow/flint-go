@@ -165,8 +165,11 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 		}
 		return nil
 	}
+	locale := flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
+		"en": {"Two-factor authentication": "Security", "Security": "General settings"},
+	}})
 	modules := append(
-		flint.Shell(flint.Settings(), flint.Locale(), flint.TwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: required})),
+		flint.Shell(flint.Settings(), locale, flint.TwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: required})),
 		extraModules...,
 	)
 	panel := flint.New(flint.Config{
@@ -330,6 +333,8 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	settingsPage := client.Get("/admin/settings/two-factor").AssertOK()
 	settingsPage.AssertInertia("Flint/Settings/Security")
 	settingsPage.AssertProp("accountSecurity.title", "Two-factor authentication")
+	settingsPage.AssertProp("localeMessages.Two-factor authentication", "Security")
+	settingsPage.AssertProp("accountSecurity.sections.0.title", "Security")
 	settingsPage.AssertProp("accountSecurity.activeSettingsUrl", "/admin/settings/two-factor")
 	csrf = settingsPage.Request.Session().Token()
 
@@ -339,6 +344,7 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	})
 	wrongPwd.AssertStatus(http.StatusUnprocessableEntity)
 	wrongPwd.AssertProp("accountSecurity.message", "The provided password is incorrect.")
+	wrongPwd.AssertProp("accountSecurityMessages.ru", "Указан неверный пароль.")
 
 	// 3. Correct password starts setup and redirects to document-boundary setup page.
 	client.Post("/admin/settings/two-factor", url.Values{

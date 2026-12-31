@@ -4,12 +4,13 @@ import { Link, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue'
 
 import type { DiagnosticDetails, ErrorProps } from '../shared/contracts.ts'
-import { localizedError } from '../shared/locale.ts'
+import { errorPageText, localizedError } from '../shared/locale.ts'
 import { useLocale } from './locale.ts'
 import Shell from './Shell.vue'
 
 const props = defineProps<ErrorProps>()
-const { locale, t } = useLocale()
+const { locale } = useLocale()
+const t = (text: string) => errorPageText(props, locale.value.language, text)
 const page = usePage()
 const diagnostic = computed(() => page.flash.flintDiagnostic as DiagnosticDetails | undefined)
 const status = computed(() => props.error?.status ?? props.status ?? 500)

@@ -90,6 +90,7 @@ func TestRolePreviewRequiresGlobalGrantWithoutCatalogueManagement(t *testing.T) 
 							if _, err := panel.Access().Read(r.Context()); !errors.Is(err, resource.ErrForbidden) {
 								t.Errorf("host callback bypassed the preview catalogue restriction: %v", err)
 							}
+							assertInboxPreviewDenied(t, r.Context(), panel)
 							who, _ := flint.PrincipalFrom(r.Context())
 							canExport := panel.Access().Check(r.Context(), "reports.export") == nil
 							return inertia.Render("Flint/Dashboard", inertia.Props{

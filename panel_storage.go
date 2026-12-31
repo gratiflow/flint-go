@@ -26,6 +26,7 @@ func (h *panelHandler) withTablePrefix(r *web.Request, next web.Next) *web.Respo
 	registered := h.registry.RoutesByName[r.Route().Name]
 	route := registered.Route
 	ctx := panelstore.WithPrefix(r.Context(), h.config.TablePrefix)
+	ctx = panelweb.WithLocaleOptions(ctx, h.config.locales)
 	widgetWrite := h.operations.widgetPages[registered.Module] != nil && route.Method != http.MethodGet
 	if widgetWrite || registered.Module == operations.ModuleID || registered.Module == inbox.ModuleID ||
 		panelweb.IsUploadRoute(route) ||

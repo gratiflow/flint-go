@@ -32,6 +32,14 @@ func TestInboxRejectsResourceConnection(t *testing.T) {
 		AfterWrite: func(ctx context.Context, _ resource.Operation, _ connectionRecord) error {
 			sent = panel.Inbox().Notify(ctx, inboxMessage("1"))
 			queued = panel.Inbox().Queue(ctx, inboxMessage("2"))
+			localized := panel.Inbox().WithText(func(context.Context) (inbox.Text, error) {
+				t.Error("prepared text on a separate resource connection")
+				return inbox.Text{Title: "Unexpected"}, nil
+			})
+			if !errors.Is(localized.Notify(ctx, inboxMessage("3")), resource.ErrForbidden) ||
+				!errors.Is(localized.Queue(ctx, inboxMessage("4")), resource.ErrForbidden) {
+				t.Error("personalized delivery accepted the separate connection")
+			}
 			return nil
 		},
 	}))

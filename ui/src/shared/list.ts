@@ -6,7 +6,7 @@ import type { ActionEffect, BulkUpdateAction, DiagnosticDetails, EditorValue, Fa
 import { confirmAction, notifyServer, readNotification, type Notification } from './feedback.ts'
 import { csrfToken } from './csrf.ts'
 import type { IconName } from './icons.ts'
-import { currentLocale, feedbackMessage, localized, translate, type Language } from './locale.ts'
+import { currentLocale, feedbackMessage, hostLabel, localized, translate, type Language } from './locale.ts'
 import {
   actionCatalog, actionError, actionFormBlocked, actionPayload, applyActionEffect, collectionActionControl, confirmWithHost, fieldBadge, invalidActionDraft, newActionDraft,
   recordActionControls, reviewActionDraft, type ActionControl, type ActionDraft, type ActionValidation,
@@ -46,6 +46,14 @@ export function resourceFilters(resource: Resource) {
 
 export type ListFilter = Filter & { choices?: FieldChoice[] }
 
+export function filterChoiceLabel(resource: Resource, key: string, choice: Pick<FieldChoice, 'label' | 'labels'> & { sourceLabel?: string }, language: Language) {
+  const source = choice.sourceLabel ?? choice.label
+  // Only Flint's built-in trash filter owns panel copy.
+  return resource.softDelete && key === 'deleted'
+    ? localized(language, translate(language, source), choice.labels)
+    : hostLabel(language, source, choice.labels)
+}
+
 export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 'filters'>, language: Language): ListFilter[] {
   return resourceFilters(resource).filter(filter => filter.kind !== 'search').map(filter => {
     if (filter.kind === 'boolean') {
@@ -65,7 +73,7 @@ export function listFilters({ resource, filters }: Pick<ListProps, 'resource' | 
     if ('choices' in filter && filter.choices?.length) {
       const choices = filter.choices.map(choice => ({
         ...choice,
-        label: localized(language, choice.label, choice.labels),
+        label: filterChoiceLabel(resource, filter.key, choice, language),
       }))
       const rawCurrent = filters?.[filter.key]
       const current = resource.softDelete && filter.key === 'deleted' ? trashMode(rawCurrent) : rawCurrent
@@ -173,8 +181,9 @@ export function listResult(props: ListProps, language: Language, pending: boolea
   // Display only public filter descriptors, in the order the host declared.
   const activeFilters = filterFields.filter(field => applied.has(field.key)).map(field => {
     if (resource.softDelete && field.key === 'deleted' && field.kind !== 'toggle') {
-      const chip = deletedMode === 'only' ? 'Deleted only' : 'With deleted'
-      return { key: field.key, label: translate(language, chip), value: '' }
+      const option = field.choices?.find(choice => choice.value === deletedMode)
+      const label = option?.label ?? translate(language, deletedMode === 'only' ? 'Deleted only' : 'With deleted')
+      return { key: field.key, label, value: '' }
     }
     return {
       key: field.key, label: localized(language, field.label, field.labels),

@@ -5,11 +5,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/fstest"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
@@ -174,4 +177,77 @@ func TestNoticeLocaleAcceptsBCP47Header(t *testing.T) {
 	if got := panelweb.NoticeLocale(badReq); got != "en" {
 		t.Fatalf("NoticeLocale(invalid) = %q, want %q", got, "en")
 	}
+}
+
+func TestLocalizedConflictPreservesCode(t *testing.T) {
+	const text = "Record changed"
+	cfg, err := locale.NormalizeOptions(locale.Options{Default: "ru", Messages: map[string]map[string]string{
+		"ru": {"Error": "Ошибка изменения", text: "Заказ уже изменён"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := web.NewRequest(httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/admin/orders/1", nil))
+	r = r.WithContext(panelweb.WithLocaleOptions(r.Context(), cfg))
+	res := panelweb.CodedResponseError(r, http.StatusConflict, "revision_conflict", text)
+	var body panelweb.MutationError
+	if err := json.Unmarshal(res.Body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != http.StatusConflict || body.Code != "revision_conflict" || body.Message != text ||
+		body.Notification == nil || body.Notification.Title != "Ошибка изменения" || body.Notification.Message != "Заказ уже изменён" {
+		t.Fatalf("unexpected conflict %d: %+v", res.Status, body)
+	}
+}
+
+func TestNavigationCopiesUseNativeTitles(t *testing.T) {
+	menu, report := protectedNavigation()
+	detail := flint.Page(flint.PageOptions{
+		ID: "detail", Title: "Receipt", Path: "/receipt", Parent: "host.report", Component: "Host/Dashboard",
+	})
+	p := flint.New(panelConfig(), menu, report, detail, flint.Search(), flint.Breadcrumbs(), flint.Locale())
+	options := appearanceAppOptions(t, p, "native_")
+	options.Translations = fstest.MapFS{"ru.json": &fstest.MapFile{
+		Data: []byte(`{"flint.nav.host.report":"Отчёт","flint.nav.host.private":"Скрытый раздел"}`),
+	}}
+	c := laraveltest.New(t, options)
+	c.Command("migrate --force").AssertSuccessful()
+	page := c.Get("/admin/receipt").AssertOK().AssertInertia("Host/Dashboard")
+	page.AssertProp("breadcrumbs.1.titles.ru", "Отчёт").AssertProp("page.back.titles.ru", "Отчёт")
+	for _, prop := range []string{"navigation", "searchItems"} {
+		found := false
+		for _, item := range page.Prop[[]flint.NavigationItem](prop) {
+			if item.ID == "host.private" {
+				t.Fatalf("private destination in %s", prop)
+			}
+			if item.ID == "host.report" {
+				found = item.Titles["ru"] == "Отчёт"
+			}
+		}
+		if !found {
+			t.Errorf("missing report translation in %s", prop)
+		}
+	}
+}
+
+func TestPanelNativeClientCatalog(t *testing.T) {
+	p := flint.New(panelConfig(), flint.Dashboard(), flint.Locale())
+	options := appearanceAppOptions(t, p, "native_")
+	options.Translations = fstest.MapFS{"ru.json": &fstest.MapFile{
+		Data: []byte(`{
+			"Save":"Записать", "Could not refresh the list.":"Обновите список", "Internal":"private-laravel-key",
+			"Record changed":"Запись уже обновлена",
+			"Compare your changes with the current record.":"Сверьте изменения перед записью",
+			"Review the current record before deleting it.":"Проверьте запись перед удалением"
+		}`),
+	}}
+	c := laraveltest.New(t, options)
+	c.Command("migrate --force").AssertSuccessful()
+	c.Get("/admin").AssertOK().AssertProp("localeMessages", map[string]any{}).AssertDontSee("private-laravel-key")
+	c.PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertOK().AssertSee("Обновите список")
+	c.Get("/admin").AssertOK().AssertProp("localeMessages.Save", "Записать").AssertDontSee("private-laravel-key").
+		AssertProp("localeMessages.Record changed", "Запись уже обновлена").
+		AssertSee("Сверьте изменения перед записью").AssertSee("Проверьте запись перед удалением")
+	c.PostJSON("/admin/locale", map[string]string{"locale": "en"}).AssertOK()
+	c.Get("/admin").AssertOK().AssertProp("localeMessages", map[string]any{}).AssertDontSee("Записать")
 }

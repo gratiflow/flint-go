@@ -56,11 +56,20 @@ func HasServerSession(r *web.Request) bool {
 }
 
 func WithNoticeLocale(r *web.Request, language string) *web.Request {
-	ctx := context.WithValue(r.Context(), noticeLocaleKey{}, language)
+	return r.WithContext(WithNoticeLocaleContext(r.Context(), language))
+}
+
+// WithNoticeLocaleContext selects the same language for Flint and Laravel.
+// A snapshot for the previous user must not follow a change of recipient.
+func WithNoticeLocaleContext(ctx context.Context, language string) context.Context {
+	if noticeMessages(ctx) != nil {
+		ctx = context.WithValue(ctx, noticeMessagesKey{}, map[string]string(nil))
+	}
+	ctx = context.WithValue(ctx, noticeLocaleKey{}, language)
 	if language != "" {
 		ctx = lang.WithLocale(ctx, language)
 	}
-	return r.WithContext(ctx)
+	return ctx
 }
 
 // WithSupportedLocalesContext attaches the panel's configured locale codes to ctx.
@@ -104,6 +113,9 @@ func noticeMessages(ctx context.Context) map[string]string {
 
 // ContextLocale reads the presentation language carried into a transaction.
 func ContextLocale(ctx context.Context) string {
+	if ctx == nil {
+		return "en"
+	}
 	if language, ok := ctx.Value(noticeLocaleKey{}).(string); ok && language != "" {
 		return language
 	}
@@ -117,7 +129,16 @@ func NoticeLocale(r *web.Request) string {
 	if language, ok := r.Context().Value(noticeLocaleKey{}).(string); ok && language != "" {
 		return language
 	}
-	if candidate := strings.TrimSpace(r.Header.Get(panelLocaleHeader)); isValidLocaleHeader(candidate) {
+	candidate := strings.TrimSpace(r.Header.Get(panelLocaleHeader))
+	if options := LocaleOptions(r.Context()); len(options.Supported) > 0 {
+		for _, spec := range options.Supported {
+			if strings.EqualFold(candidate, spec.Code) {
+				return spec.Code
+			}
+		}
+		return options.Default
+	}
+	if isValidLocaleHeader(candidate) {
 		return candidate
 	}
 	return "en"
@@ -194,17 +215,11 @@ func localizedNoticeInContext(
 }
 
 func translateNoticeTextInContext(ctx context.Context, language string, custom map[string]string, text string) string {
-	if translated, ok := custom[text]; ok {
+	if translated := custom[text]; translated != "" {
 		return translated
 	}
-	if ctx != nil && text != "" {
-		lookupCtx := ctx
-		if language != "" {
-			lookupCtx = lang.WithLocale(ctx, language)
-		}
-		if translated := safeLangGet(lookupCtx, text); translated != "" && translated != text {
-			return translated
-		}
+	if translated, ok := TranslateMessage(ctx, language, text); ok {
+		return translated
 	}
 	if locale.Base(language) == "ru" {
 		return translatedNotice(text)
@@ -219,7 +234,7 @@ func FeedbackMessagesProp(language, revision string) *inertia.Prop {
 // FeedbackMessagesPropWith builds the once-prop feedback catalog with optional custom translations.
 func FeedbackMessagesPropWith(language, revision string, custom map[string]string) *inertia.Prop {
 	return inertia.Once(func(ctx context.Context) (any, error) {
-		return feedbackMessagesInContext(ctx, language, custom), nil
+		return FeedbackMessagesInContext(ctx, language, custom), nil
 	}).As("flint.feedbackMessages." + language + "." + revision)
 }
 
@@ -231,10 +246,11 @@ func FeedbackMessages(language string) map[string]*Notification {
 
 // FeedbackMessagesWith builds fallback client notifications with optional custom translations.
 func FeedbackMessagesWith(language string, custom map[string]string) map[string]*Notification {
-	return feedbackMessagesInContext(context.Background(), language, custom)
+	return FeedbackMessagesInContext(context.Background(), language, custom)
 }
 
-func feedbackMessagesInContext(ctx context.Context, language string, custom map[string]string) map[string]*Notification {
+// FeedbackMessagesInContext includes the active Laravel application's translations.
+func FeedbackMessagesInContext(ctx context.Context, language string, custom map[string]string) map[string]*Notification {
 	messages := make(map[string]*Notification)
 	for _, message := range []string{
 		unknownMutation, RefreshFailed, unknownAppearance, unknownLanguage, unknownMode,

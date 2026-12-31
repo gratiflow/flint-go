@@ -65,7 +65,7 @@ const contentLocale = computed({
 const inspection = computed(() =>
   resourceInspection(page.flash?.flintInspector as Inspection | undefined, props.resource.key, locale.value.language, t))
 provide(inlineInspection, inspection)
-const title = computed(() => widget?.node.title || localizedTitle(locale.value.language, props.resource))
+const title = computed(() => localizedTitle(locale.value.language, widget?.node.title ? widget.node : props.resource))
 const filtersOpen = ref(false)
 const moreTools = ref(false)
 const viewedID = ref<string>()

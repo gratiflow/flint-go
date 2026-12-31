@@ -178,11 +178,11 @@ func (h resourceHandler) renderList(r *web.Request, query resource.Query) *web.R
 
 	var labels map[string]requiredFilterLabel
 	if h.widget != nil {
-		definition, labels = h.widgetDescriptor(definition)
+		definition, labels = h.widgetDescriptor(r, definition)
 	}
 	document := h.page(r, definition, page.CanCreate)
 	props := panelweb.ResourceListProps(
-		document,
+		r, document,
 		datagrid.Page[panelweb.ResourceListRow]{Rows: rows, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
 		listFilterProps(definition.Fields, query.Filters),
 	)

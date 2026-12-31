@@ -84,7 +84,7 @@ type guestScreenBuilder struct {
 	guestScreenView
 	data             map[string]any
 	base             string
-	lang             string
+	text             Translator
 	mode             string
 	locales          locale.Options
 	maxPasswordBytes int
@@ -95,7 +95,7 @@ type guestScreenParams struct {
 	title            string
 	notice           string
 	base             string
-	lang             string
+	text             Translator
 	mode             string
 	locales          locale.Options
 	maxPasswordBytes int
@@ -104,9 +104,12 @@ type guestScreenParams struct {
 
 func makeGuestScreen(p guestScreenParams) guestScreenView {
 	b := guestScreenBuilder{
-		data: p.data, base: p.base, lang: p.lang, mode: p.mode, locales: p.locales, maxPasswordBytes: p.maxPasswordBytes,
+		data: p.data, base: p.base, text: p.text, mode: p.mode, locales: p.locales, maxPasswordBytes: p.maxPasswordBytes,
 	}
 	b.Title, b.Notice = b.text(p.title), b.text(p.notice)
+	if strings.Contains(p.title, "{provider}") {
+		b.Title = strings.Replace(b.Title, "{provider}", b.read(ssoLabelField), 1)
+	}
 	b.Forms, b.Links, b.Codes = []guestForm{}, []guestLink{}, []string{}
 	switch p.screen {
 	case guestLogin:
@@ -121,7 +124,6 @@ func makeGuestScreen(p guestScreenParams) guestScreenView {
 	return b.guestScreenView
 }
 
-func (b guestScreenBuilder) text(s string) string { return Text(b.lang, s) }
 func (b guestScreenBuilder) read(key string) string {
 	switch v := b.data[key].(type) {
 	case string:
@@ -139,7 +141,7 @@ func (b guestScreenBuilder) link(target, label string) guestLink {
 }
 
 func (b *guestScreenBuilder) add(action, submit string, fields ...guestField) *guestForm {
-	b.Forms = append(b.Forms, guestForm{Action: action, Submit: b.text(submit), Fields: fields, Hidden: map[string]string{}})
+	b.Forms = append(b.Forms, guestForm{Action: action, Submit: submit, Fields: fields, Hidden: map[string]string{}})
 	f := &b.Forms[len(b.Forms)-1]
 	if f.Fields == nil {
 		f.Fields = []guestField{}
@@ -154,7 +156,7 @@ func (b guestScreenBuilder) email(label string) guestField {
 func (b guestScreenBuilder) password(name, label string) guestField {
 	field := guestField{Name: name, Label: b.text(label), Type: accountPasswordField, Auto: securityNewPassword, Min: 12}
 	if name == accountPasswordField {
-		field.Hint = passwordLengthHint(b.lang, b.maxPasswordBytes)
+		field.Hint = b.text.passwordLengthHint(b.maxPasswordBytes)
 	}
 	return field
 }
@@ -220,13 +222,13 @@ func (b *guestScreenBuilder) login() {
 	b.Summary, b.Message = b.text("Sign in to the administration panel."), b.text(b.read("message"))
 	options, _ := b.data["providers"].([]ssoLoginOption)
 	for _, option := range options {
-		label := providerText(b.lang, "Sign in with {provider}", option.Label)
+		label := b.text.provider("Sign in with {provider}", option.Label)
 		if option.CSRF != "" {
 			f := b.add(option.Action, label)
 			f.Variant = guestSSOVariant
 			f.Hidden = map[string]string{ssoCSRFField: option.CSRF, "flow": ssoSignInFlow, attemptQuery: b.read(attemptQuery)}
 		} else {
-			l := b.link(option.URL, label)
+			l := guestLink{URL: option.URL, Label: label}
 			if len(options) == 1 {
 				b.Provider = &l
 			} else {
@@ -238,7 +240,7 @@ func (b *guestScreenBuilder) login() {
 	if !b.flag(guestSSOOnlyKey) {
 		email := b.email("Email")
 		email.Placeholder = "admin@example.com"
-		f := b.add(b.read("loginURL"), "Sign in to your account", email, guestField{
+		f := b.add(b.read("loginURL"), b.text("Sign in to your account"), email, guestField{
 			Name: accountPasswordField, Label: b.text("Password"), Type: accountPasswordField, Auto: "current-password",
 			Placeholder: b.text("Enter your password"),
 		})
@@ -269,12 +271,12 @@ func (b *guestScreenBuilder) setup() {
 		if choices, ok := b.data["ssoChoices"].([]guestChoice); ok && len(choices) > 1 {
 			fields = append(fields, guestField{Name: providerQuery, Label: b.text("SSO provider"), Choices: choices})
 		}
-		f := b.add(b.read("setupURL"), "Continue with SSO", fields...)
+		f := b.add(b.read("setupURL"), b.text("Continue with SSO"), fields...)
 		f.Variant = guestSSOVariant
 		b.Links = append(b.Links, b.link(b.read("loginURL"), "Return to sign in"))
 		return
 	}
-	b.add(b.read("setupURL"), "Create administrator", b.email("Email"), b.password(accountPasswordField, "Password"),
+	b.add(b.read("setupURL"), b.text("Create administrator"), b.email("Email"), b.password(accountPasswordField, "Password"),
 		b.password("confirmation", "Repeat password"), guestField{
 			Name: guestTokenField, Label: b.text("Setup token"), Type: accountPasswordField, Auto: guestAutocompleteOff, Min: 64, Max: 64,
 		})
@@ -293,31 +295,35 @@ func (b *guestScreenBuilder) invitation() {
 		if choices, ok := b.data["ssoChoices"].([]guestChoice); ok && len(choices) > 1 {
 			fields = append(fields, guestField{Name: providerQuery, Label: b.text("SSO provider"), Choices: choices})
 		}
-		f := b.add(b.read("action"), "Continue with SSO", fields...)
+		f := b.add(b.read("action"), b.text("Continue with SSO"), fields...)
 		f.Variant = guestSSOVariant
 		b.Links = append(b.Links, b.link(b.read("back"), "Return to sign in"))
 		return
 	}
 	b.add(
-		b.read("action"), "Set password", proofField,
+		b.read("action"), b.text("Set password"), proofField,
 		b.password(accountPasswordField, "Password"), b.password("confirmation", "Repeat password"),
 	)
 	b.Links = append(b.Links, b.link(b.read("back"), "Return to sign in"))
 }
 
 func (b *guestScreenBuilder) security() {
-	b.Message = b.text(b.read(viewMessage))
+	b.Message = b.text.securityMessage(b.read(viewMessage), b.maxPasswordBytes)
 	action := b.read(viewAction)
 	if b.flag("Forgot") || b.flag("Recover") || b.flag("SSO") {
 		b.enableUtilities()
 	}
 	if b.flag("SSODenied") {
-		provider := b.read("SSOLabel")
-		b.Info = providerText(b.lang, "{provider} needs to verify a second factor before you can sign in to Flint.", provider)
+		provider := b.read(ssoLabelField)
+		b.Info = b.text.provider("{provider} needs to verify a second factor before you can sign in to Flint.", provider)
 		if settings := b.read("SSOSettings"); settings != "" {
-			b.Links = append(b.Links, b.link(settings, providerText(b.lang, "Set up two-step verification in {provider}", provider)))
+			b.Links = append(b.Links, guestLink{
+				URL: settings, Label: b.text.provider("Set up two-step verification in {provider}", provider),
+			})
 		}
-		b.Links = append(b.Links, b.link(b.read("SSORetryURL"), providerText(b.lang, "Start a fresh {provider} sign-in", provider)))
+		b.Links = append(b.Links, guestLink{
+			URL: b.read("SSORetryURL"), Label: b.text.provider("Start a fresh {provider} sign-in", provider),
+		})
 	}
 	if b.flag("SSO") {
 		b.sso(action)
@@ -329,11 +335,11 @@ func (b *guestScreenBuilder) security() {
 		b.Codes = codes
 	}
 	if b.flag("Forgot") {
-		b.add(action, "Send reset link", b.email("Email"))
+		b.add(action, b.text("Send reset link"), b.email("Email"))
 	}
 	b.reset(action)
 	if b.flag("Recover") {
-		b.add(action, "Set up a replacement factor", b.email("Administrator email"), guestField{
+		b.add(action, b.text("Set up a replacement factor"), b.email("Administrator email"), guestField{
 			Name: guestTokenField, Label: b.text("Owner recovery token"), Type: accountPasswordField, Auto: guestAutocompleteOff, Max: 64,
 		})
 	}
@@ -363,7 +369,7 @@ func (b *guestScreenBuilder) sso(action string) {
 	case b.read("SSOLinkIntent") != "":
 		label = "Link {provider} account"
 	}
-	f := b.add(action, providerText(b.lang, label, b.read("SSOLabel")))
+	f := b.add(action, b.text.provider(label, b.read(ssoLabelField)))
 	f.Variant = "sso"
 	f.Hidden = map[string]string{
 		ssoCSRFField:   b.read("SSOCSRF"),
@@ -384,7 +390,7 @@ func (b *guestScreenBuilder) factor(action string) {
 			choices = append(choices, guestChoice{Value: accountEmailField, Label: b.text("Email")})
 		}
 		field := guestField{Name: "kind", Label: b.text("Verification method"), Choices: choices}
-		b.add(action, "Continue", field).Operation = factorSetupAction
+		b.add(action, b.text("Continue"), field).Operation = factorSetupAction
 		return
 	}
 	b.QR, b.Key = b.read("SetupQR"), b.read("Secret")
@@ -392,7 +398,7 @@ func (b *guestScreenBuilder) factor(action string) {
 		b.Info = b.text("Email verification is unavailable. Use a saved recovery code to sign in.")
 	}
 	if b.flag("EmailCode") {
-		f := b.add(action, "Send a new email code")
+		f := b.add(action, b.text("Send a new email code"))
 		f.Operation, f.Variant = sendCodeAction, "secondary"
 	}
 	label := "Verification code"
@@ -402,7 +408,7 @@ func (b *guestScreenBuilder) factor(action string) {
 		label = "Verification or recovery code"
 	}
 	field := guestField{Name: securityCodeField, Label: b.text(label), Auto: securityOTPAutocomplete, Max: 32}
-	b.add(action, "Verify", field).Operation = factorConfirmAction
+	b.add(action, b.text("Verify"), field).Operation = factorConfirmAction
 }
 
 func (b *guestScreenBuilder) reset(action string) {
@@ -413,7 +419,7 @@ func (b *guestScreenBuilder) reset(action string) {
 		}
 		return
 	}
-	b.add(action, "Save new password", guestField{
+	b.add(action, b.text("Save new password"), guestField{
 		Name: guestTokenField, Label: b.text("Reset code"), Auto: securityOTPAutocomplete, Max: 52, Concealed: b.flag("HasResetToken"),
 	}, b.password(accountPasswordField, "New password"), b.password(securityConfirmField, "Confirm password"))
 	if manual != "" {

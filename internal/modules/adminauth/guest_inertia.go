@@ -2,7 +2,6 @@ package adminauth
 
 import (
 	"encoding/json"
-	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -83,14 +82,24 @@ type GuestDocumentOptions struct {
 	ViteTags          template.HTML
 }
 
-func guestDocumentLabels(language string) map[string]string {
+func guestDocumentLabels(t Translator, screen guestScreenView) map[string]string {
 	labels := make(map[string]string, 6)
-	for _, key := range []string{
-		"Interface", "Language", "Scan this QR code with your authenticator app.",
-		"QR code for your authenticator app", "Enter this setup key in your authenticator and choose a time-based code.",
-		"Store these codes privately. Each works once.",
-	} {
-		labels[key] = Text(language, key)
+	add := func(key string) { labels[key] = t(key) }
+	if screen.Utilities != nil {
+		add("Interface")
+		if len(screen.Utilities.Locales) > 1 {
+			add("Language")
+		}
+	}
+	if screen.QR != "" {
+		add("Scan this QR code with your authenticator app.")
+		add("QR code for your authenticator app")
+	}
+	if screen.Key != "" {
+		add("Enter this setup key in your authenticator and choose a time-based code.")
+	}
+	if len(screen.Codes) != 0 {
+		add("Store these codes privately. Each works once.")
 	}
 	return labels
 }
@@ -151,11 +160,12 @@ func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web
 		defer guest.SetSession(session)
 	}
 
-	screen := buildGuestDocumentScreen(language, basePath, appearance, opts)
+	t := NewTranslator(presented.Context(), language)
+	screen := buildGuestDocumentScreen(t, basePath, appearance, opts)
 	doc := guestDocument{
 		Screen: guestSecurity, Language: language, Mode: appearance.Mode, Brand: appearance.Name,
 		Logo: appearance.LogoURL, LogoLight: appearance.LogoLightURL, LogoDark: appearance.LogoDarkURL,
-		Labels: guestDocumentLabels(language),
+		Labels: guestDocumentLabels(t, screen),
 		View:   screen,
 	}
 	encoded, err := json.Marshal(doc)
@@ -172,7 +182,7 @@ func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web
 		inertia.ViewData(req, "locale", language)
 		inertia.ViewData(req, "palette", appearance.Palette)
 		inertia.ViewData(req, "mode", appearance.Mode)
-		inertia.ViewData(req, "brandName", Text(language, opts.Title)+" · "+appearance.Name)
+		inertia.ViewData(req, "brandName", screen.Title+" · "+appearance.Name)
 		inertia.ViewData(req, "documentURL", canonicalURL)
 		inertia.ViewData(req, "documentCSRF", csrf)
 		inertia.ViewData(req, "documentStyle", appearance.Style)
@@ -192,23 +202,13 @@ func RenderGuestSecurityDocument(r *web.Request, opts GuestDocumentOptions) *web
 }
 
 func buildGuestDocumentScreen(
-	language, basePath string, appearance authAppearance, opts GuestDocumentOptions,
+	t Translator, basePath string, appearance authAppearance, opts GuestDocumentOptions,
 ) guestScreenView {
-	t := func(s string) string {
-		if s == "" {
-			return ""
-		}
-		return Text(language, s)
-	}
-	message := t(opts.Message)
-	if message == "" && opts.RetryAfterSeconds > 0 {
-		message = fmt.Sprintf(Text(language, "Too many attempts. Please try again in %d seconds."), opts.RetryAfterSeconds)
-	}
 	view := guestScreenView{
 		Title:   t(opts.Title),
 		Summary: t(opts.Summary),
-		Notice:  t(opts.Notice),
-		Message: message,
+		Notice:  t.TwoFactorMessage(opts.Notice, 0),
+		Message: t.TwoFactorMessage(opts.Message, opts.RetryAfterSeconds),
 		Info:    t(opts.Info),
 		QR:      string(opts.QR),
 		Key:     opts.Key,
@@ -258,7 +258,7 @@ func buildGuestDocumentScreen(
 	if opts.Utilities {
 		b := guestScreenBuilder{
 			base:    basePath,
-			lang:    language,
+			text:    t,
 			mode:    appearance.Mode,
 			locales: appearance.Locales,
 			data:    map[string]any{},
@@ -293,10 +293,10 @@ func guestAuthPage(
 	request.RequestURI = canonicalURL
 	guest := r.WithHTTP(request)
 	language := GuestLanguage(r)
+	t := NewTranslator(r.Context(), language)
 	doc := guestDocument{
 		Screen: screen, Language: language, Mode: appearance.Mode, Brand: appearance.Name,
 		Logo: appearance.LogoURL, LogoLight: appearance.LogoLightURL, LogoDark: appearance.LogoDarkURL,
-		Labels: guestDocumentLabels(language),
 	}
 	var notice string
 	binding := adminauth.DocumentSessionBinding(guest)
@@ -316,12 +316,13 @@ func guestAuthPage(
 		title:            title,
 		notice:           notice,
 		base:             panelweb.BasePath(r.Context()),
-		lang:             language,
+		text:             t,
 		mode:             appearance.Mode,
 		locales:          appearance.Locales,
 		maxPasswordBytes: adminauth.PasswordHasherFrom(r.Context()).MaxPasswordBytes(),
 		data:             data,
 	})
+	doc.Labels = guestDocumentLabels(t, doc.View)
 	encoded, err := json.Marshal(doc)
 	if err != nil {
 		return web.Fail(err)
@@ -336,7 +337,7 @@ func guestAuthPage(
 		inertia.ViewData(r, "locale", language)
 		inertia.ViewData(r, "palette", appearance.Palette)
 		inertia.ViewData(r, "mode", appearance.Mode)
-		inertia.ViewData(r, "brandName", Text(language, title)+" · "+appearance.Name)
+		inertia.ViewData(r, "brandName", doc.View.Title+" · "+appearance.Name)
 		inertia.ViewData(r, "documentURL", canonicalURL)
 		inertia.ViewData(r, "documentCSRF", csrf)
 		inertia.ViewData(r, "documentBinding", binding)

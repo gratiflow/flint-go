@@ -249,14 +249,13 @@ func TestTypedSettingsPageAndPanelActionsEndToEnd(t *testing.T) {
 	}
 }
 
-func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
-	t.Parallel()
-
-	// 1. Access-backed NotifyRole / QueueRole / NotifyAdmins / QueueAdmins (global + scoped + dedup + long key).
+func broadcastInbox(t *testing.T, options inbox.Options) (*flint.Panel, *laraveltest.Client) {
+	t.Helper()
 	dsn := "sqlite:" + filepath.Join(t.TempDir(), "inbox-broadcast.sqlite")
 	owner := flint.Principal{Namespace: "host", Subject: "owner"}
 	alice := flint.Principal{Namespace: "host", Subject: "alice"}
 	bob := flint.Principal{Namespace: "host", Subject: "bob"}
+	disabled := flint.Principal{Namespace: "host", Subject: "disabled"}
 
 	cfg := flint.Config{
 		BasePath: "/office",
@@ -268,8 +267,9 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 	accessMod := access.Module(access.Config{
 		Permissions: []string{"reports.view"},
 		Policies: &access.Policies{
-			Admission: func(_ context.Context, req access.AdmissionRequest, _ access.SnapshotView) (access.AdmissionDecision, error) {
-				return access.AdmissionDecision{Allowed: req.Principal.Subject != "disabled"}, nil
+			Admission: func(_ context.Context, req access.AdmissionRequest, view access.SnapshotView) (access.AdmissionDecision, error) {
+				member, err := view.Member()
+				return access.AdmissionDecision{Allowed: member && req.Principal != disabled}, err
 			},
 		},
 		VerifyBootstrapTarget: func(_ context.Context, pr flint.Principal) error {
@@ -279,7 +279,7 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 			return resource.ErrForbidden
 		},
 	})
-	p := flint.New(cfg, flint.Sidebar(), flint.Breadcrumbs(), accessMod, inbox.Module())
+	p := flint.New(cfg, flint.Sidebar(), flint.Breadcrumbs(), accessMod, flint.Locale(), inbox.Module(options))
 	opts := appearanceAppOptions(t, p, "bcast_")
 	opts.Env = opts.Env.With(map[string]string{"DATABASE_URL": dsn, "QUEUE_CONNECTION": "database"})
 	opts.Migrations = []db.Migration{{Name: "2026_12_01_000000_queue", Run: queue.CreateTables}}
@@ -290,7 +290,7 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 	if err := p.Access().Start(c.Context()); err != nil {
 		t.Fatal(err)
 	}
-	defer p.Access().Stop()
+	t.Cleanup(p.Access().Stop)
 	if err := p.Access().WaitReady(c.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -306,13 +306,17 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, member := range []flint.Principal{alice, bob} {
+	for _, member := range []flint.Principal{alice, bob, disabled} {
 		gen, err = p.Access().Change(ownerCtx, access.Change{
 			ExpectedGeneration: gen, Operation: access.AddMember, Principal: member,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	gen, err = p.Access().AssignRole(ownerCtx, gen, access.Assignment{Principal: disabled, RoleID: "editors"})
+	if err != nil {
+		t.Fatal(err)
 	}
 	// Assign alice globally + in team/1 (dedup check), bob only in team/2.
 	gen, err = p.Access().AssignRole(ownerCtx, gen, access.Assignment{Principal: alice, RoleID: "editors"})
@@ -325,13 +329,19 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = p.Access().AssignRole(ownerCtx, gen, access.Assignment{
+	gen, err = p.Access().AssignRole(ownerCtx, gen, access.Assignment{
 		Principal: bob, RoleID: "editors", Scope: access.ScopeRef{Kind: "team", ID: "2"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	waitAccessGeneration(t, p, gen)
+	return p, c
+}
 
+func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
+	t.Parallel()
+	p, c := broadcastInbox(t, inbox.Options{})
 	// NotifyRole scoped to team/1 delivers to alice (global + team/1, deduped to 1), skips bob (team/2).
 	longKey := strings.Repeat("k", 250)
 	if err := p.Inbox().NotifyRole(c.Context(), "editors", inbox.Message{
@@ -378,6 +388,9 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 	if err := p.Inbox().NotifyAdmins(c.Context(), inbox.Message{}); err == nil {
 		t.Fatal("expected invalid inbox message to fail")
 	}
+	assertConnectionCount(t, c.Context(), "jobs", 5)
+	c.Command("queue:work --stop-when-empty").AssertSuccessful()
+	assertConnectionCount(t, c.Context(), "bcast_inbox", 9)
 
 	// 2. IndependentAuth without Access resolves active accounts for NotifyAdmins.
 	indDSN := "sqlite:" + filepath.Join(t.TempDir(), "inbox-indep.sqlite")

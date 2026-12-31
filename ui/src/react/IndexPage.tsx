@@ -97,7 +97,7 @@ function ResourceListView({ page: props, children, embedded, header, override: O
   const [contentLocale, selectLocale] = useState('')
   const content = useMemo(() => recordLanguagesView(resource.fields, contentLocale, language), [resource.fields, contentLocale, language])
   const inspection = resourceInspection(usePage().flash?.flintInspector as Inspection | undefined, resource.key, language, t)
-  const title = widget?.node.title || localizedTitle(language, resource)
+  const title = localizedTitle(language, widget?.node.title ? widget.node : resource)
   const latestView = useRef(view)
   useLayoutEffect(() => { latestView.current = view })
   const [store] = useState(() => createResourceList(props, router, language, row => latestView.current(row), widget))

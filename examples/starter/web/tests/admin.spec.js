@@ -388,8 +388,15 @@ test('creates, edits, and deletes with validation and revision recovery', async 
 test('external SDK renders custom sidebar, field, and appearance setting', async ({ page }, info) => {
   test.skip(!info.project.name.startsWith('custom-'), 'requires a consumer bundle');
   await signIn(page);
+  // A chunk importing the bare entry would run the host's registerMessages twice.
+  const entries = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/vendor/flint/app.js')) entries.push(url.search);
+  });
   await page.goto(categoriesURL);
   await expect(page.locator('#flint-sidebar').getByTestId('consumer-sidebar')).toHaveText('Consumer navigation');
+  expect(entries).toEqual([expect.stringMatching(/^\?.+/)]);
   await page.getByRole('button', { name: 'View', exact: true }).first().click();
   const detail = page.getByRole('dialog', { name: 'View record' });
   const customDetail = detail.getByTestId('consumer-category-detail');

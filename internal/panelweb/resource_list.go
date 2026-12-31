@@ -1,7 +1,9 @@
 package panelweb
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"go.laravel.com/inertia"
@@ -80,12 +82,47 @@ type BulkUpdateAction struct {
 
 // ResourceListProps is shared by built-in CRUD and application-owned lists.
 func ResourceListProps(
-	view ResourcePage, page datagrid.Page[ResourceListRow], filters map[string]string,
+	ctx context.Context, view ResourcePage, page datagrid.Page[ResourceListRow], filters map[string]string,
 ) inertia.Props {
 	return inertia.Props{
-		"resource": view, "rows": page.Rows, "filters": filters,
+		"resource": listResource(ctx, view), "rows": page.Rows, "filters": filters,
 		"page": page.Page, "pageSize": page.PageSize, "total": page.Total,
 	}
+}
+
+type staticChoice struct {
+	resource.Choice
+	Labels      map[string]string `json:"labels,omitempty"`
+	SourceLabel string            `json:"sourceLabel,omitempty"`
+}
+
+type staticFilter struct {
+	resource.Filter
+	Choices []staticChoice `json:"choices,omitempty"`
+}
+
+func listResource(ctx context.Context, view ResourcePage) any {
+	if !slices.ContainsFunc(view.Filters, func(f resource.Filter) bool { return len(f.Choices) > 0 }) {
+		return view
+	}
+	filters := make([]staticFilter, len(view.Filters))
+	for i, filter := range view.Filters {
+		filters[i].Filter = filter
+		for _, choice := range filter.Choices {
+			c := staticChoice{Choice: choice}
+			c.Label, c.Labels, c.SourceLabel = ChoiceLabels(ctx, view.Key, filter.Key, choice)
+			filters[i].Choices = append(filters[i].Choices, c)
+		}
+	}
+	return struct {
+		ResourcePage
+		Filters []staticFilter `json:"filters"`
+	}{view, filters}
+}
+
+// ChoiceLabels localizes declared options only, never values from records.
+func ChoiceLabels(ctx context.Context, key, filter string, choice resource.Choice) (string, map[string]string, string) {
+	return DisplayLabels(ctx, choice.Label, nil, "flint.resources."+key+".filters."+filter+".choices."+choice.Value)
 }
 
 // ListPageURL carries only validated list parameters on panel-relative links.

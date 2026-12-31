@@ -240,6 +240,30 @@ func main() {
 original = f"{module}/examples/starter"
 for path in consumer.rglob("*.go"):
     path.write_text(path.read_text(encoding="utf-8").replace(original, "example.test/flint-consumer"), encoding="utf-8")
+# Apply guest translations only to the external application's independent login.
+bootstrap = consumer / "bootstrap" / "app.go"
+app = bootstrap.read_text(encoding="utf-8")
+anchor = "modules := append(flint.StandardModules(), adminauth.Module(independentCfg), flint.Locale(locale),"
+if app.count(anchor) != 1:
+    raise SystemExit("Expected one independent Locale configuration in the starter")
+guest_messages = '''if env.String("FLINT_TEST_CUSTOM_GUEST_LAYOUT", "") == "1" {
+        if locale.Messages == nil {
+            locale.Messages = make(map[string]map[string]string)
+        }
+        locale.Messages["en"] = map[string]string{
+            "Sign in to your account": "Sign in to the workspace",
+            "Email or password is incorrect.": "Check your workspace credentials.",
+            "Two-step verification": "Confirm your sign-in",
+            "Verification method": "Choose a second factor",
+            "Verification code": "Authenticator code",
+            "Verify": "Confirm code",
+            "Save your recovery codes": "Save your backup codes",
+            "Store these codes privately. Each works once.": "Keep these backup codes safe.",
+            "Private workspace label": "guest-private-catalog-probe",
+        }
+    }
+    '''
+bootstrap.write_text(app.replace(anchor, guest_messages + anchor), encoding="utf-8")
 # GoWebSocket belongs to the starter. Pin the same version in this host,
 # including when the Flint root module has no dependency on it.
 starter_mod = (example / "go.mod").read_text(encoding="utf-8").splitlines()
@@ -365,7 +389,7 @@ if [ "$serial" = 1 ]; then
     if [ "${1:-}" = ui-features ]; then
         go test -buildvcs=false -c -o "$FLINT_TEST_FIXTURE_BIN" .
     else
-        go test -buildvcs=false -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
+        go test -buildvcs=false -count=1 -v -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' .
     fi
     go build -buildvcs=false -o "$temporary/starter" .
     if [ -d catalog-hosts ]; then
@@ -382,7 +406,7 @@ else
     if [ "${1:-}" = ui-features ]; then
         go test -buildvcs=false -c -o "$FLINT_TEST_FIXTURE_BIN" . >"$temporary/go-fixture.log" 2>&1 &
     else
-        go test -buildvcs=false -count=1 -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' . >"$temporary/go-fixture.log" 2>&1 &
+        go test -buildvcs=false -count=1 -v -o "$FLINT_TEST_FIXTURE_BIN" -run '^TestConsumer' . >"$temporary/go-fixture.log" 2>&1 &
     fi
     pid_fixture=$!
     go build -buildvcs=false -o "$temporary/starter" . >"$temporary/go-starter.log" 2>&1 &
@@ -1022,6 +1046,8 @@ JS
     cmp "web/custom/CategoryDetail.$extension" "$output/CategoryDetail.$extension"
     cat >>"$output/app.ts" <<GRID
 import { DataGrid } from '@gratiflow/flint-$client/datagrid'
+import { registerMessages } from '@gratiflow/flint-$client'
+registerMessages('ru', { 'Consumer only': 'Подпись приложения' })
 if (!DataGrid) throw new Error('Grid SDK subpath failed to load')
 GRID
     npm --prefix "$output" run build

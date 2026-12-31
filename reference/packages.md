@@ -28,7 +28,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/ext`](go/ext.md) | 4 | 11 | 0 |
 | [`flint/form`](go/form.md) | 20 | 11 | 27 |
 | [`flint/history`](go/history.md) | 18 | 23 | 73 |
-| [`flint/inbox`](go/inbox.md) | 19 | 13 | 26 |
+| [`flint/inbox`](go/inbox.md) | 20 | 14 | 28 |
 | [`flint/inspector`](go/inspector.md) | 12 | 6 | 19 |
 | [`flint/mcp`](go/mcp.md) | 44 | 29 | 190 |
 | [`flint/monitor`](go/monitor.md) | 31 | 0 | 58 |
