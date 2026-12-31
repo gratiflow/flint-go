@@ -39,7 +39,8 @@ func TestActionFormResolution(t *testing.T) {
 		}
 		return ""
 	}).
-		Fields(fields.ForAction(res.Fields[0]), fields.DynamicSelect("decision", "Decision", fields.Required())).
+		Fields(fields.ForAction(res.Fields[0], fields.TextTool("dictation")),
+			fields.DynamicSelect("decision", "Decision", fields.Required())).
 		ResolveForm(flint.ActionFormResolver[article, approvalInput]{
 			Dependencies: []string{"title"}, ChoiceFields: []string{"decision"},
 			Resolve: func(_ context.Context, in flint.ActionFormInput[article, approvalInput]) (flint.ActionFormState, error) {
@@ -69,6 +70,7 @@ func TestActionFormResolution(t *testing.T) {
 	c := articleClient(t, flint.Model(res))
 	seedActionArticles(t, c)
 	c.Get("/office/work").AssertOK().AssertProp("recordActions.0.form.resolveUrl", resolve).
+		AssertProp("recordActions.0.form.fields.0.textTool", "dictation").AssertPropMissing("resource.fields.0.textTool").
 		AssertProp("recordActions.0.form.dependencies.0", "title").AssertProp("recordActions.0.form.choiceFields.0", "decision").
 		AssertPropMissing("recordActions.0.form.choices")
 	if reads != 0 {

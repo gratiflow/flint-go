@@ -596,3 +596,64 @@ test('a visibility toggle cannot discard an explicit resolver refusal', async t 
   await button.submit(props)
   assert.equal(requests.length, 1)
 })
+
+test('a static row form with a text tool releases its target when the host withdraws or changes the grant', async t => {
+  const { button, requests } = setup(t)
+  const note = { ...descriptor.action.form!.fields[0], kind: 'textarea', key: 'note', textTool: 'note' }
+  const action = { ...descriptor, action: { ...descriptor.action, form: { fields: [note] } } }
+  const props = { action, recordId: '1', onRefresh: async () => action }
+  for (const rows of [[], [grant('1', '2')], [{ ...grant('1'), disabled: 'Closed' }]]) {
+    await button.begin(props, trigger)
+    button.sync(props)
+    assert.ok(button.getState().draft)
+    button.sync({ ...props, action: { ...action, rows } })
+    assert.equal(button.getState().draft, undefined)
+  }
+  assert.deepEqual(requests, [])
+})
+
+test('a row button cannot revive a withdrawn text tool when validation finishes', async t => {
+  const invalid = () => Response.json({ errors: { note: 'Required.' } }, { status: 422 })
+  const { button, requests } = setup(t, invalid(), invalid())
+  const note = { ...descriptor.action.form!.fields[0], kind: 'text', key: 'note', textTool: 'note' }
+  const action = { ...descriptor, action: { ...descriptor.action, form: { fields: [note] } } }
+  const props = { action, recordId: '1', onRefresh: async () => action }
+  for (const live of [true, false]) {
+    await button.begin(props, trigger)
+    button.change('note', 'Keep')
+    const sending = button.submit(props)
+    assert.ok(button.getState().busy)
+    button.sync(live ? props : { ...props, action: null })
+    await sending
+    if (live) assert.equal(button.getState().draft?.values.note, 'Keep')
+    else assert.equal(button.getState().draft, undefined)
+    button.cancel()
+  }
+  assert.equal(requests.length, 2)
+})
+
+test('mutating a shared form descriptor in place retires the original resolver before a late response', async t => {
+  const request = Promise.withResolvers<Response>()
+  const { button, signals } = setup(t, request.promise)
+  const action = structuredClone(dynamic)
+  await button.begin({ ...target, action }, trigger)
+  action.action.form!.resolveUrl += '/new'
+  button.sync({ ...target, action: { ...action } })
+  assert.equal(signals[0]?.aborted, true)
+  request.resolve(Response.json(opening))
+  await settled()
+  assert.equal(button.getState().draft, undefined)
+})
+
+test('in-place removal of a text tool during a write cannot revive the old dialog on 422', async t => {
+  const { button } = setup(t, Response.json({ errors: { note: 'Required.' } }, { status: 422 }))
+  const note = { ...queue, kind: 'text', key: 'note', textTool: 'note' }
+  const action = { ...descriptor, action: { ...descriptor.action, form: { fields: [note] } } }
+  const props = { action, recordId: '1', onRefresh: async () => action }
+  await button.begin(props, trigger)
+  const sending = button.submit(props)
+  note.textTool = ''
+  button.sync({ ...props })
+  await sending
+  assert.equal(button.getState().draft, undefined)
+})

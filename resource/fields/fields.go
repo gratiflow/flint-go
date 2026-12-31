@@ -380,6 +380,15 @@ func Component(name string) Option {
 	return func(field *resource.Field) { field.Component = name }
 }
 
+// TextTool adds an optional flint.text-tool.<id> slot beside a built-in Text
+// or Textarea input in a resource form or single-record form action. The ID
+// starts with a lowercase ASCII letter and contains up to 64 lowercase letters,
+// digits or hyphens. An empty ID clears the option. ForAction requires its own
+// explicit TextTool option. The tool grants no access to the field.
+func TextTool(id string) Option {
+	return func(field *resource.Field) { field.TextTool = id }
+}
+
 // DisplayComponent selects a registered client component used to render this
 // field in both CRUD list table cells and the record detail view.
 func DisplayComponent(name string) Option {

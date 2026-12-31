@@ -168,21 +168,26 @@ func (h resourceHandler) putQuickCreate(
 }
 
 func selectQuickCreateFields(all []resource.Field, requested []string) []resource.Field {
+	var out []resource.Field
+	add := func(f resource.Field) {
+		if isQuickCreateField(f) {
+			f.TextTool = ""
+			out = append(out, f)
+		}
+	}
 	if len(requested) > 0 {
-		out := make([]resource.Field, 0, len(requested))
+		out = make([]resource.Field, 0, len(requested))
 		for _, key := range requested {
 			idx := slices.IndexFunc(all, func(f resource.Field) bool { return f.Key == key })
-			if idx >= 0 && isQuickCreateField(all[idx]) {
-				out = append(out, all[idx])
+			if idx >= 0 {
+				add(all[idx])
 			}
 		}
 		return out
 	}
-	out := make([]resource.Field, 0, len(all))
+	out = make([]resource.Field, 0, len(all))
 	for _, f := range all {
-		if isQuickCreateField(f) {
-			out = append(out, f)
-		}
+		add(f)
 	}
 	return out
 }

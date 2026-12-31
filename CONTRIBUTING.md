@@ -61,6 +61,23 @@ Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/
 - **Realtime & telemetry:** `make test-telemetry`, `make test-realtime`, `make test-echo`.
 - **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (2–6 stages); override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` to save `check-all-timings.json`.
 
+#### Test dictation
+
+Run `make test-speech` after the browser setup above. This separate check
+builds the SDKs and [optional adapter](ui/speech/README.md), installs the
+archives in disposable applications and runs Chromium with a virtual microphone.
+It needs the prepared TinyASR model tree in `FLINT_SPEECH_MODELS` (defaults
+to `../speech/demo/public/models`). On macOS, `say` with the Milena voice
+supplies the virtual microphone. Alternatively, set `FLINT_SPEECH_WAV` to a
+synthetic 16 kHz, 16-bit mono PCM WAV longer than 2 seconds and shorter than
+15 seconds. The recognition check expects the beginning and end of this sentence.
+
+> Завтра утром позвонить Анне в десять часов и подтвердить время встречи.
+
+Set `FLINT_SPEECH_ARCHIVE` to test an existing Speech 0.2.0 tarball.
+The installed package must match the integrity recorded in the adapter lockfile.
+The ordinary checks do not download speech models or need audio hardware.
+
 ## Submit a change
 
 Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.

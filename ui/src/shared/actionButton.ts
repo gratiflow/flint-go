@@ -124,9 +124,15 @@ export function createActionButton() {
   )
 
   function sync(props: ActionTarget) {
-    if (state.busy || !state.draft?.resolution) return
-    formState.sync(props.action?.collectionUrl === owner?.collectionUrl
-      ? actionButtonView(props, currentLocale.getState().language)?.control : undefined)
+    if (!state.draft || !formState.tracking()) return
+    // Do not mistake this button's own pending write for a revoked grant.
+    const view = state.busy ? projectAction : actionButtonView
+    const control = props.action?.collectionUrl === owner?.collectionUrl
+      ? view(props, currentLocale.getState().language)?.control : undefined
+    if (!formState.matches(control)) {
+      if (state.busy) update({ ...state, draft: undefined })
+      else formState.open()
+    }
   }
 
   function cancel() {
@@ -213,6 +219,7 @@ export function createActionButton() {
     if (status === 422) {
       const summary = actionError(data, currentLocale.getState().language, draft)
       const message = summary || data.message || 'Check the submitted fields.'
+      if (!approved && (!state.draft || formState.tracking() && !formState.matches(draft.control))) return update({ busy: false })
       update(approved ? { busy: false, message } : { busy: false, draft: invalidActionDraft(draft, data, message) })
     } else if (status === 409) {
       if (approved) notifyServer(data.notification)

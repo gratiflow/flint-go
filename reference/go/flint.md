@@ -1096,11 +1096,11 @@ BatchEdited is dispatched via go.laravel.com/event after an atomic batch edit tr
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/resource.go#L460) | `string` |
-| [`Key`](../../resource/resource.go#L461) | `string` |
-| [`Label`](../../resource/resource.go#L462) | `string` |
-| [`Labels`](../../resource/resource.go#L463) | `map[string]string` |
-| [`Values`](../../resource/resource.go#L464) | `map[string]any` |
+| [`Tooltip`](../../resource/resource.go#L461) | `string` |
+| [`Key`](../../resource/resource.go#L462) | `string` |
+| [`Label`](../../resource/resource.go#L463) | `string` |
+| [`Labels`](../../resource/resource.go#L464) | `map[string]string` |
+| [`Values`](../../resource/resource.go#L465) | `map[string]any` |
 
 ### Calculation
 
@@ -1119,8 +1119,8 @@ Calculation is a server-owned derived value, virtual unless Persist is set.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Value`](../../resource/resource.go#L525) | `string` |
-| [`Label`](../../resource/resource.go#L526) | `string` |
+| [`Value`](../../resource/resource.go#L526) | `string` |
+| [`Label`](../../resource/resource.go#L527) | `string` |
 
 ### Client
 
@@ -1231,9 +1231,9 @@ Concurrency configures how a resource handles concurrent edits.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Snapshot`](../../resource/resource.go#L360) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
-| [`RevisionColumn`](../../resource/resource.go#L361) | `string` |
-| [`LastWriteWins`](../../resource/resource.go#L362) | `bool` |
+| [`Snapshot`](../../resource/resource.go#L361) | `bool` Snapshot compares editable columns and related IDs without a revision column. |
+| [`RevisionColumn`](../../resource/resource.go#L362) | `string` |
+| [`LastWriteWins`](../../resource/resource.go#L363) | `bool` |
 
 ### Config
 
@@ -1417,52 +1417,53 @@ Field declares a model field exposed to the panel.
 | [`Label`](../../resource/resource.go#L261) | `string` |
 | [`Kind`](../../resource/resource.go#L262) | `string` |
 | [`Component`](../../resource/resource.go#L263) | `string` |
-| [`DisplayComponent`](../../resource/resource.go#L264) | `string` |
-| [`IndexComponent`](../../resource/resource.go#L265) | `string` |
-| [`Display`](../../resource/resource.go#L266) | `string` |
-| [`Format`](../../resource/resource.go#L267) | `string` |
-| [`Currency`](../../resource/resource.go#L268) | `string` |
-| [`CurrencyColumn`](../../resource/resource.go#L269) | `string` |
-| [`MoneyInput`](../../resource/resource.go#L270) | `bool` |
-| [`ScaleDecimals`](../../resource/resource.go#L271) | `int` |
-| [`Badges`](../../resource/resource.go#L272) | `map[string]resource.Badge` |
-| [`Read`](../../resource/resource.go#L273) | `bool` |
-| [`HideOnIndex`](../../resource/resource.go#L275) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
-| [`HideOnDetail`](../../resource/resource.go#L276) | `bool` |
-| [`ColSpan`](../../resource/resource.go#L277) | `int` |
-| [`Summaries`](../../resource/resource.go#L278) | `[]resource.SummaryKind` |
-| [`Create`](../../resource/resource.go#L279) | `bool` |
-| [`Update`](../../resource/resource.go#L280) | `bool` |
-| [`Filter`](../../resource/resource.go#L281) | `bool` |
-| [`Sortable`](../../resource/resource.go#L282) | `bool` |
-| [`Required`](../../resource/resource.go#L283) | `bool` |
-| [`Nullable`](../../resource/resource.go#L284) | `bool` |
-| [`Column`](../../resource/resource.go#L285) | `string` |
-| [`Precognitive`](../../resource/resource.go#L288) | `bool` Precognitive fields share native validation rules between live checks and writes. |
-| [`LiveRules`](../../resource/resource.go#L289) | `[]validation.Rule` |
-| [`RichTextUpload`](../../resource/resource.go#L292) | `*resource.RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
-| [`UploadProfile`](../../resource/resource.go#L294) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
-| [`ConfigureUpload`](../../resource/resource.go#L295) | `func(*resource.Upload)` |
-| [`Searchable`](../../resource/resource.go#L297) | `bool` Searchable opts a mapped text value into server-side list search. |
-| [`ChoiceSearchColumn`](../../resource/resource.go#L299) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
-| [`Tree`](../../resource/resource.go#L301) | `*resource.Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
-| [`Gallery`](../../resource/resource.go#L303) | `*resource.GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
-| [`KeyValue`](../../resource/resource.go#L305) | `*resource.KeyValueConfig` KeyValue configures a KeyValue field backed by db.JSON&#91;map&#91;string&#93;string&#93;. |
-| [`Code`](../../resource/resource.go#L307) | `*resource.CodeConfig` Code configures a lazy-loaded Code editor field. |
-| [`JSONRepeater`](../../resource/resource.go#L309) | `*resource.JSONRepeaterConfig` JSONRepeater configures a JSONRepeater field backed by db.JSON&#91;&#91;&#93;Item&#93;. |
-| [`JSONObject`](../../resource/resource.go#L311) | `*resource.JSONObjectConfig` JSONObject configures a JSONObject field backed by db.JSON&#91;Obj&#93;. |
-| [`Tags`](../../resource/resource.go#L313) | `*resource.TagsConfig` Tags configures a free-form Tags field backed by db.JSON&#91;&#91;&#93;string&#93;. |
-| [`ActionFile`](../../resource/resource.go#L315) | `*resource.ActionFileConfig` ActionFile configures an inline file upload inside a FormAction modal. |
-| [`MorphTargets`](../../resource/resource.go#L317) | `[]resource.MorphTargetOption` MorphTargets lists allowed polymorphic target types for an editable MorphToSelect field. |
-| [`FilterMulti`](../../resource/resource.go#L319) | `bool` FilterMulti enables multi-value WHERE col IN (...) filtering for this field. |
-| [`ListText`](../../resource/resource.go#L321) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
-| [`ListLink`](../../resource/resource.go#L324) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
-| [`ExternalLink`](../../resource/resource.go#L326) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
-| [`Options`](../../resource/resource.go#L328) | `[]resource.Choice` Options are the static choices for Select and MultiSelect. |
-| [`Labels`](../../resource/resource.go#L329) | `map[string]string` |
-| [`ToggleFilter`](../../resource/resource.go#L332) | `resource.Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
-| [`MaxJSONBytes`](../../resource/resource.go#L334) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
-| [`MaxJSONDepth`](../../resource/resource.go#L336) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
+| [`TextTool`](../../resource/resource.go#L264) | `string` |
+| [`DisplayComponent`](../../resource/resource.go#L265) | `string` |
+| [`IndexComponent`](../../resource/resource.go#L266) | `string` |
+| [`Display`](../../resource/resource.go#L267) | `string` |
+| [`Format`](../../resource/resource.go#L268) | `string` |
+| [`Currency`](../../resource/resource.go#L269) | `string` |
+| [`CurrencyColumn`](../../resource/resource.go#L270) | `string` |
+| [`MoneyInput`](../../resource/resource.go#L271) | `bool` |
+| [`ScaleDecimals`](../../resource/resource.go#L272) | `int` |
+| [`Badges`](../../resource/resource.go#L273) | `map[string]resource.Badge` |
+| [`Read`](../../resource/resource.go#L274) | `bool` |
+| [`HideOnIndex`](../../resource/resource.go#L276) | `bool` HideOnIndex and HideOnDetail change presentation only. Read controls disclosure. |
+| [`HideOnDetail`](../../resource/resource.go#L277) | `bool` |
+| [`ColSpan`](../../resource/resource.go#L278) | `int` |
+| [`Summaries`](../../resource/resource.go#L279) | `[]resource.SummaryKind` |
+| [`Create`](../../resource/resource.go#L280) | `bool` |
+| [`Update`](../../resource/resource.go#L281) | `bool` |
+| [`Filter`](../../resource/resource.go#L282) | `bool` |
+| [`Sortable`](../../resource/resource.go#L283) | `bool` |
+| [`Required`](../../resource/resource.go#L284) | `bool` |
+| [`Nullable`](../../resource/resource.go#L285) | `bool` |
+| [`Column`](../../resource/resource.go#L286) | `string` |
+| [`Precognitive`](../../resource/resource.go#L289) | `bool` Precognitive fields share native validation rules between live checks and writes. |
+| [`LiveRules`](../../resource/resource.go#L290) | `[]validation.Rule` |
+| [`RichTextUpload`](../../resource/resource.go#L293) | `*resource.RichTextAttachmentUpload` RichTextUpload reuses an attachment resource; only the authorized form receives its actions. |
+| [`UploadProfile`](../../resource/resource.go#L295) | `*string` UploadProfile and ConfigureUpload are host-only declarations resolved during panel startup. |
+| [`ConfigureUpload`](../../resource/resource.go#L296) | `func(*resource.Upload)` |
+| [`Searchable`](../../resource/resource.go#L298) | `bool` Searchable opts a mapped text value into server-side list search. |
+| [`ChoiceSearchColumn`](../../resource/resource.go#L300) | `string` ChoiceSearchColumn opts an editable relation's existing choices into search. |
+| [`Tree`](../../resource/resource.go#L302) | `*resource.Tree` Tree configures an editable BelongsTo or BelongsToMany relation as a hierarchical picker. |
+| [`Gallery`](../../resource/resource.go#L304) | `*resource.GalleryUpload` Gallery binds this virtual field to an ordered attachment resource. |
+| [`KeyValue`](../../resource/resource.go#L306) | `*resource.KeyValueConfig` KeyValue configures a KeyValue field backed by db.JSON&#91;map&#91;string&#93;string&#93;. |
+| [`Code`](../../resource/resource.go#L308) | `*resource.CodeConfig` Code configures a lazy-loaded Code editor field. |
+| [`JSONRepeater`](../../resource/resource.go#L310) | `*resource.JSONRepeaterConfig` JSONRepeater configures a JSONRepeater field backed by db.JSON&#91;&#91;&#93;Item&#93;. |
+| [`JSONObject`](../../resource/resource.go#L312) | `*resource.JSONObjectConfig` JSONObject configures a JSONObject field backed by db.JSON&#91;Obj&#93;. |
+| [`Tags`](../../resource/resource.go#L314) | `*resource.TagsConfig` Tags configures a free-form Tags field backed by db.JSON&#91;&#91;&#93;string&#93;. |
+| [`ActionFile`](../../resource/resource.go#L316) | `*resource.ActionFileConfig` ActionFile configures an inline file upload inside a FormAction modal. |
+| [`MorphTargets`](../../resource/resource.go#L318) | `[]resource.MorphTargetOption` MorphTargets lists allowed polymorphic target types for an editable MorphToSelect field. |
+| [`FilterMulti`](../../resource/resource.go#L320) | `bool` FilterMulti enables multi-value WHERE col IN (...) filtering for this field. |
+| [`ListText`](../../resource/resource.go#L322) | `any` ListText is the typed server formatter set by fields.DisplayUsing. |
+| [`ListLink`](../../resource/resource.go#L325) | `any` ListLink is the typed, context-aware link configured by fields.LinkUsing or fields.ExternalLinkUsing. |
+| [`ExternalLink`](../../resource/resource.go#L327) | `bool` ExternalLink opts this field into absolute HTTPS links instead of panel paths. |
+| [`Options`](../../resource/resource.go#L329) | `[]resource.Choice` Options are the static choices for Select and MultiSelect. |
+| [`Labels`](../../resource/resource.go#L330) | `map[string]string` |
+| [`ToggleFilter`](../../resource/resource.go#L333) | `resource.Filter` ToggleFilter optionally projects this readable boolean field as a named checkbox. Only the compiled filter descriptor is sent to clients. |
+| [`MaxJSONBytes`](../../resource/resource.go#L335) | `int` MaxJSONBytes limits the encoded byte size of a JSON field (default 64 KiB). |
+| [`MaxJSONDepth`](../../resource/resource.go#L337) | `int` MaxJSONDepth limits the container nesting depth of a JSON field (default 16). |
 
 ### FieldAccess
 

@@ -109,6 +109,72 @@ Keep shared business rules and permission checks in Go. Use the
 for protected interactions. Call `notify` for temporary feedback, and
 use the [inbox](background-operations.md) for events that need durable history.
 
+## Add a tool to a text field
+
+Keep the native input, validation, history and export behavior. Mark each
+readable, writable `Text` or `Textarea` on a resource form or single-record
+`FormAction`. A reused field needs a separate opt-in for the action.
+
+```go
+description := fields.Textarea("description", "Description",
+    fields.Editable(), fields.TextTool("dictation"),
+)
+comment := fields.ForAction(description, fields.TextTool("dictation"))
+```
+
+Use a short identifier matching `^[a-z][a-z0-9-]{0,63}$`. Register the
+component in `FlintExtension.slots` as `flint.text-tool.<id>`. A missing slot
+or older client leaves the input usable. Passwords, uploads, slugs, choice
+fields and custom editors cannot host a tool. Bulk, guest, repeater and
+standalone forms do not render these slots.
+
+The SDK exports `TextToolProps` with `label`, `locale` and `begin()`. Call
+`begin()` on a user gesture. It returns `null` if unavailable. Otherwise,
+stop work on `signal.abort`, call `cancel()` to discard, and call
+`insert(text)` only after review. It replaces the original selection or
+appends if the field has not had focus. A result of `empty` or `limit`
+allows correction. Discard `stale` results. After `applied`, saving still
+requires the usual form submission. Only install trusted extensions.
+
+### Enable on-device dictation
+
+Add the separate `@gratiflow/flint-speech` package to your client build.
+For Vue, use `/vue`, `@gratiflow/flint-vue/build` and `flintBuild('vue', …)`.
+Keep existing discovery options and extensions in your configuration.
+
+```ts
+// Dictation.ts
+import { createDictation } from '@gratiflow/flint-speech/react'
+
+export default createDictation({
+  baseURL: '/static/speech',
+  cachePrefix: 'office-speech:',
+  languages: ['en', 'ru', 'uk'],
+})
+```
+
+```ts
+// vite.config.ts
+import { fileURLToPath } from 'node:url'
+import { flintBuild } from '@gratiflow/flint-react/build'
+import { speechExtension, withSpeech } from '@gratiflow/flint-speech/build'
+
+const component = fileURLToPath(new URL('./Dictation.ts', import.meta.url))
+export default flintBuild('react', {
+  extensions: [speechExtension(component)],
+}).then(withSpeech)
+```
+
+Run `npx --no-install gratiflow-speech-prepare ./static/speech` with the
+installed Speech dependency. Serve the prepared files and license notices at
+`/static/speech`, independently of the panel prefix. Serve `.gz` assets as
+files without applying HTTP gzip encoding. Use a unique cache prefix per
+application and a secure origin for microphone access. Rebuild the client.
+`withSpeech` keeps the engine out of the initial vendor bundle. TinyASR
+downloads about 36 MB after explicit confirmation. Starting capture requires
+a separate click. Audio and preview stay on the device. Confirmed text
+follows normal form validation and may trigger dependency requests.
+
 ## Translate client extensions
 
 Import `registerMessages` from the package root. Vue uses

@@ -91,6 +91,7 @@ export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.t
 export type { PageProps } from '../shared/page.ts'
 export type { CustomWidgetProps, Widget } from '../shared/dashboard.ts'
 export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'
+export type { TextToolProps } from '../shared/textTool.ts'
 export type { Field, FieldValue, ReactFieldProps, SettingComponentProps, SettingItem, SettingsSection, ShellProps, SlotProps } from '../shared/contracts.ts'
 export { beginProgress, confirmAction, notify } from '../shared/feedback.ts'
 export type { RecordDetailProps } from '../shared/recordDetail.ts'

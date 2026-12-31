@@ -261,6 +261,7 @@ type Field struct {
 	Label            string              `json:"label"`
 	Kind             string              `json:"kind"`
 	Component        string              `json:"component,omitempty"`
+	TextTool         string              `json:"textTool,omitempty"`
 	DisplayComponent string              `json:"displayComponent,omitempty"`
 	IndexComponent   string              `json:"indexComponent,omitempty"`
 	Display          string              `json:"display,omitempty"`

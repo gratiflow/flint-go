@@ -409,7 +409,7 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 		Title:       "Categories",
 		Concurrency: flint.Revision("revision"),
 		Fields: []flint.Field{
-			fields.Text("name", "Name", fields.Editable(), fields.Required()),
+			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.TextTool("dictation")),
 			fields.Text("slug", "Slug", fields.Editable()),
 		},
 		Scope:     func(_ context.Context, q *model.Builder[s5Category]) *model.Builder[s5Category] { return q },
@@ -432,7 +432,7 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 		Title:       "Projects",
 		Concurrency: flint.Revision("revision"),
 		Fields: []flint.Field{
-			fields.Text("name", "Name", fields.Editable(), fields.Required()),
+			fields.Text("name", "Name", fields.Editable(), fields.Required(), fields.TextTool("dictation")),
 		},
 		Scope:     func(_ context.Context, q *model.Builder[s5Project]) *model.Builder[s5Project] { return q },
 		Authorize: flint.AuthorizeRBAC[s5Project]("projects"),
@@ -489,8 +489,11 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 	viewerClient := app.WithHeader("X-Test-Subject", "viewer")
 
 	// 1. Owner sees quickCreateForms.owner on createForm; viewer (lacking categories.create) does NOT.
+	ownerClient.Get("/panel/categories/create").AssertOK().AssertProp("resource.fields.0.textTool", "dictation")
 	ownerClient.Get("/panel/projects/create").AssertOK().
+		AssertProp("resource.fields.0.textTool", "dictation").
 		AssertProp("quickCreateForms.owner.resource", "categories").
+		AssertProp("quickCreateForms.owner.fields.0.key", "name").AssertPropMissing("quickCreateForms.owner.fields.0.textTool").
 		AssertProp("quickCreateForms.owner.submitUrl", "/panel/projects/quick-create/owner")
 
 	viewerClient.Get("/panel/projects/create").AssertOK().
@@ -576,6 +579,7 @@ func TestStage5RelationManagerPivotAndBelongsToQuickCreate(t *testing.T) {
 	previewRoot := "/panel/access/preview/view/viewer/" + base64.RawURLEncoding.EncodeToString([]byte("/panel/projects"))
 
 	ownerClient.Get(previewRoot + "/projects/create").AssertOK().
+		AssertPropMissing("resource.fields.0.textTool").
 		AssertPropMissing("quickCreateForms")
 
 	ownerClient.

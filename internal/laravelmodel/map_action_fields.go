@@ -22,6 +22,9 @@ type MapActionFields struct {
 // CompileMapActionFields binds supported controls to the same types and choice
 // checks as typed action inputs. Legacy collection multiselects take one key.
 func CompileMapActionFields(fields []resource.Field, collection bool) (MapActionFields, error) {
+	if err := validateTextTools(fields, false); err != nil {
+		return MapActionFields{}, err
+	}
 	m := MapActionFields{fields: make([]binding, len(fields)), collection: collection}
 	seen := make(map[string]bool, len(fields))
 	for i, f := range fields {

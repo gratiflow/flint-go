@@ -25,7 +25,8 @@ func TestTranslationBindings(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			def := resource.Definition[struct{}]{Fields: []resource.Field{
-				fields.Text("title", "Title", fields.Editable(), fields.MaxLength(3, fields.SoftLimit), fields.Translatable(), tt.mode),
+				fields.Text("title", "Title", fields.Editable(), fields.MaxLength(3, fields.SoftLimit),
+					fields.TextTool("dictation"), fields.Translatable(), tt.mode),
 				fields.Integer("price", "Price", fields.Editable()),
 			}}
 			unchanged, err := translationFields(def.Fields, def.Presentation.Rules, nil)
@@ -39,7 +40,7 @@ func TestTranslationBindings(t *testing.T) {
 			en := got[1]
 			if en.Key != "title_en" || en.Column != "title_en" || en.Required != tt.required ||
 				en.TranslationInput.Source != "title" || en.TranslationInput.SourceLocale != "ru" ||
-				en.TranslationInput.Fallback != tt.fallback ||
+				en.TranslationInput.Fallback != tt.fallback || en.TextTool != "dictation" || got[0].TextTool != en.TextTool ||
 				en.MaxLength != 3 || en.Initial != nil || !en.HideOnIndex || !en.HideOnDetail || got[2].Key != "price" {
 				t.Fatalf("wrong binding: %#v", en)
 			}

@@ -49,6 +49,7 @@ export interface EditorState {
   errorParams: Record<string, Parameters>
   busy: boolean
   committed?: boolean
+  leaveBlocked?: boolean
   conflict?: Conflict
   validation: number
   validationSection?: string
@@ -373,7 +374,6 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   let committed = false
   let releaseGuard: DraftGuardRegistration | undefined
   let editRevision = 0
-  let leaveBlocked = false
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
@@ -388,7 +388,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function leaveSave() {
-    if (committed || leaveBlocked || wizard || !props.submitUrl || wholeFormBlocked(state) || state.conflict ||
+    if (committed || state.leaveBlocked || wizard || !props.submitUrl || wholeFormBlocked(state) || state.conflict ||
         !editorUploadsReady(state) || !editorHasChanges(props.mode, state)) return
     // Saving only the visible subset would silently discard inactive controls.
     const keys = Object.keys(changedValues(initial, edited))
@@ -993,7 +993,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         return
       }
       resultKnown = true
-      if ([401, 403, 404, 419].includes(status) || (status === 409 && !data.record)) leaveBlocked = true
+      if ([401, 403, 404, 419].includes(status) || (status === 409 && !data.record)) show({ leaveBlocked: true })
       if (state.wizard && (status === 409 || status === 403)) {
         show({ message: data.message ?? 'Access denied.', wizard: { ...state.wizard, stopped: true, notice: undefined } })
         return

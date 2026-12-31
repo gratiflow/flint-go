@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/resource"
 )
 
@@ -234,9 +235,6 @@ func (fp resolvedFieldPolicy) canReadKey(fields []binding, key string) bool {
 // DescriptorFor returns the resource descriptor narrowed by dynamic field policies
 // for the current caller and, when id is non-empty, the specified record.
 func (s *store[T]) DescriptorFor(ctx context.Context, id string, op resource.Operation) (resource.Descriptor, error) {
-	if !s.HasFieldPolicy() {
-		return s.Definition(), nil
-	}
 	var row *T
 	if id != "" && op != resource.Create && s.hasRecordFieldPolicy() {
 		found, err := s.find(ctx, id, false)
@@ -249,7 +247,14 @@ func (s *store[T]) DescriptorFor(ctx context.Context, id string, op resource.Ope
 	if err != nil {
 		return resource.Descriptor{}, err
 	}
-	return s.descriptorFor(fp, op, row), nil
+	desc := s.descriptorFor(fp, op, row)
+	for i := range desc.Fields {
+		f := &desc.Fields[i]
+		if f.TextTool != "" && (!f.Read || !fp.canWrite(*f, op) || !accesscheck.AllowsMutation(ctx)) {
+			f.TextTool = ""
+		}
+	}
+	return desc, nil
 }
 
 // AuthorizeFieldAccess checks whether the current caller may perform op on fieldKey

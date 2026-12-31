@@ -426,6 +426,9 @@ func compileModel[T any](def resource.Definition[T], options Options[T]) (*store
 	if err != nil {
 		return nil, err
 	}
+	if err := validateTextTools(descriptor.Fields, true); err != nil {
+		return nil, err
+	}
 	if err := checkMorphRevisionCollisions(morphs, revision.field.Column); err != nil {
 		return nil, err
 	}

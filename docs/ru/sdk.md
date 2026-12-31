@@ -37,6 +37,77 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 - `@gratiflow/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
 - `@gratiflow/flint-react/build` (или `vue`): Vite-плагин `flintBuild`.
 
+## Как добавить инструмент к текстовому полю
+
+Штатное поле сохраняет валидацию, историю и экспорт. Отметьте доступное
+для чтения и записи поле `Text` или `Textarea` в форме ресурса или в
+`FormAction` одной записи. При переносе поля в действие укажите инструмент
+повторно.
+
+```go
+description := fields.Textarea("description", "Описание",
+    fields.Editable(), fields.TextTool("dictation"),
+)
+comment := fields.ForAction(description, fields.TextTool("dictation"))
+```
+
+Имя должно соответствовать выражению `^[a-z][a-z0-9-]{0,63}$`. Зарегистрируйте
+компонент в `FlintExtension.slots` под ключом `flint.text-tool.<id>`. Если
+слота нет или клиент старой версии, останется ручной ввод. Инструмент
+несовместим с паролями, загрузками, slug, полями выбора и собственными
+редакторами. Массовые операции, гостевые страницы, повторители и отдельные
+компоненты форм такие слоты не показывают.
+
+SDK экспортирует тип `TextToolProps` с `label`, `locale` и `begin()`. Вызовите
+`begin()` по действию пользователя. Если поле недоступно, метод вернёт
+`null`. В остальных случаях остановите работу по событию `abort` у `signal`.
+Для отмены вызовите `cancel()`, а после подтверждения — `insert(text)`.
+Текст заменит исходное выделение или попадёт в конец, если поле ещё не
+получало фокус. При `empty` или `limit` результат можно исправить. При
+`stale` его нужно отбросить. После `applied` пользователь сохраняет форму
+как обычно. Подключайте только доверенные расширения.
+
+### Как включить диктовку на устройстве
+
+Добавьте в сборку клиента отдельный пакет `@gratiflow/flint-speech`. Для
+Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
+Сохраните существующие параметры поиска компонентов и другие расширения.
+
+```ts
+// Dictation.ts
+import { createDictation } from '@gratiflow/flint-speech/react'
+
+export default createDictation({
+  baseURL: '/static/speech',
+  cachePrefix: 'office-speech:',
+  languages: ['en', 'ru', 'uk'],
+})
+```
+
+```ts
+// vite.config.ts
+import { fileURLToPath } from 'node:url'
+import { flintBuild } from '@gratiflow/flint-react/build'
+import { speechExtension, withSpeech } from '@gratiflow/flint-speech/build'
+
+const component = fileURLToPath(new URL('./Dictation.ts', import.meta.url))
+export default flintBuild('react', {
+  extensions: [speechExtension(component)],
+}).then(withSpeech)
+```
+
+После установки зависимости Speech выполните
+`npx --no-install gratiflow-speech-prepare ./static/speech`. Раздавайте
+подготовленные файлы и лицензии по адресу `/static/speech` независимо от
+префикса панели. Для файлов `.gz` отключите HTTP-кодирование gzip.
+Задайте уникальный префикс кеша для каждого приложения и используйте
+защищённое соединение для доступа к микрофону. Пересоберите клиент.
+Благодаря `withSpeech` движок загружается отдельно при первом обращении.
+Установка TinyASR занимает около 36 МБ и требует подтверждения. Запись
+запускается отдельной кнопкой. Аудио и предварительный текст остаются
+на устройстве. После вставки обычные правила формы могут запустить
+валидацию и запросы для пересчёта зависимых полей.
+
 ## Перевод клиентских расширений
 
 Импортируйте `registerMessages` из основного пакета. Для Vue укажите

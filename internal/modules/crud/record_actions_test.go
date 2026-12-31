@@ -79,7 +79,7 @@ func (a *articleActions) options() modelOptions[article] {
 			flint.FormAction[article, archiveInput]("archive", "Archive").Danger().
 				Fields(fields.Select("reason", "Reason", []resource.Choice{
 					{Value: "other", Label: "Other"}, {Value: "expired", Label: "Expired"},
-				}, fields.Required()), fields.Textarea("comment", "Comment")).
+				}, fields.Required()), fields.Textarea("comment", "Comment", fields.TextTool("dictation"))).
 				Rules(map[string]resource.FieldRules{"comment": {VisibleWhen: other, RequiredWhen: other}}).
 				Authorize(a.policy).Writes("active").Handle(a.archive),
 		},
@@ -137,6 +137,7 @@ func TestRecordActionHTTP(t *testing.T) {
 	seedActionArticles(t, c)
 	c.Get(articlesPath).AssertOK().AssertProp("rows.0.recordActions.0.url", activatePath).
 		AssertProp("recordActions.0.bulkUrl", massActivate).AssertProp("recordActions.1.form.fields.0.key", "reason").
+		AssertProp("recordActions.1.form.fields.1.textTool", "dictation").AssertPropMissing("recordActions.1.form.fields.0.textTool").
 		AssertPropMissing("recordActions.0.writes").AssertPropMissing("recordActions.1.bulkUrl").
 		AssertPropMissing("rows.0.recordActions.2").AssertPropMissing("recordActions.2")
 	request := map[string]any{"revision": "1", "confirmed": true}

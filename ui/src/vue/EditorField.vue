@@ -12,6 +12,7 @@ import type { ChoiceSource, TagCreation } from '../shared/choiceSearch.ts'
 import type { TreeSource } from '../shared/treePicker.ts'
 import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
+import { createTextTool, type TextInput, type TextToolBinding } from '../shared/textTool.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
 import { currencyDecimals, formatMinorDecimal, parseDecimalToMinor, resolveFieldCurrency } from '../shared/money.ts'
@@ -43,6 +44,7 @@ import { useLocale } from './locale.ts'
 const props = defineProps<{
   prefix?: string
   field: Field
+  textTool?: TextToolBinding
   record?: import('../shared/contracts.ts').Values
   slug?: SlugControl
   previewAside?: boolean
@@ -222,6 +224,14 @@ function updateJSON(event: Event) {
   emit('update:modelValue', parseJSONDraft(input.value).value)
 }
 
+const native = ref<TextInput>()
+const tool = computed(() => !props.disabled && !props.choices && !props.searchUrl ? props.textTool : undefined)
+const toolKey = computed(() => tool.value && tool.value.key + locale.value.language)
+const session = computed(() => toolKey.value ? createTextTool(toolKey.value) : undefined)
+watch([native, session, () => tool.value?.version], ([input, current], _, cleanup) => {
+  if (input && current) cleanup(current.attach(input, props.field, next => emit('update:modelValue', next)))
+}, { flush: 'post' })
+
 function update(event: Event) {
   const input = event.currentTarget
   if (input instanceof HTMLSelectElement) {
@@ -346,12 +356,15 @@ function update(event: Event) {
     <TagsField v-else-if="field.kind === 'tags'" :id="id" :field="field" :model-value="modelValue"
                :disabled="disabled" :error-id="errorID" :placeholder="attributes.placeholder"
                @update:model-value="emit('update:modelValue', $event)" />
-    <textarea v-else-if="field.kind === 'textarea'" v-bind="attributes" :value="String(modelValue ?? '')"
+    <textarea v-else-if="field.kind === 'textarea'" ref="native" v-bind="attributes" :value="String(modelValue ?? '')"
               @input="update" />
     <input v-else-if="useDecimalInt" v-bind="attributes" type="text" inputmode="decimal"
            :value="decimalDraft" @input="updateDecimalInt">
-    <input v-else v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
+    <input v-else ref="native" v-bind="attributes" type="text" :value="modelValue == null ? '' : String(modelValue)"
            :inputmode="field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined" @input="update">
+    <component v-if="tool && session" :is="tool.component as Component" :key="toolKey"
+               :label="localized(locale.language, field.label, field.labels)" :locale="field.translationInput?.locale ?? locale.language"
+               :begin="session.begin" />
     <p v-if="slug?.preview" class="flint-field-hint" :id="id + '-slug'">{{ slug.preview }}</p>
     <div v-if="slug" class="flint-slug-actions">
       <button v-for="choice in slug.choices" :key="choice.key" class="flint-button flint-button-secondary"

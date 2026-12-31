@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import slots from 'virtual:flint-slots'
+import { formTextTool } from '../shared/textTool.ts'
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, onMounted, onScopeDispose, provide, shallowRef, toRaw, watch } from 'vue'
 
@@ -207,7 +209,7 @@ function apply(event: MouseEvent) {
                 <div class="flint-section-fields" :data-columns="group.columns">
                   <div v-for="field in group.fields" :key="field.key" :hidden="field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale" class="flint-form-control"
                        :data-col-span="field.colSpan === -1 || (field.colSpan && field.colSpan >= 4) ? 'full' : field.colSpan && field.colSpan > 1 ? String(field.colSpan) : undefined"
-                       @focusout="field.precognitive && editor.validateField(field.key)">
+                       @focusout="field.precognitive && (!field.textTool || !($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null)) && editor.validateField(field.key)">
                     <Repeater v-if="field.repeater" :prefix="prefix" :view="editableRows(field.repeater, locale.language, state, editor)"
                               v-slot="{ cell, uid }">
                       <EditorField :prefix="prefix + field.key + '-' + uid + '-'" :field="cell.field" :model-value="cell.value"
@@ -218,6 +220,7 @@ function apply(event: MouseEvent) {
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
                     <EditorField v-else :prefix="prefix" :preview-aside="field === photo && !!src && !file"
                                :field="field.kind === 'password' && props.record?.hasSavedValues?.[field.key] && !field.placeholder ? { ...field, placeholder: '••••••••' } : field"
+                               :text-tool="formTextTool(slots, field, props, state, !relation && !wizardPage?.summary && section === active, contentLocale)"
                                :record="state.values"
                                v-bind="fieldControls(field)"
                                :pivot-values="state.pivotValues[field.key]"
@@ -247,7 +250,9 @@ function apply(event: MouseEvent) {
           <dl v-if="wizardPage?.summary" class="flint-wizard-review">
             <div v-for="row in wizardPage.summary" :key="row.key"><dt>{{ row.label }}</dt><dd>{{ row.text }}</dd></div>
           </dl>
-          <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" editable :refresh="refresh" />
+          <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" :refresh="refresh">
+            <template #editor="{ form: related, nested: callbacks }"><FormEditor v-bind="related" :nested="callbacks" /></template>
+          </RelationPanel>
           <p v-if="hasRelations && !nested" class="flint-relation-note">{{ t('Save this record first to manage related records.') }}</p>
           <ConflictNotice :fields="resource.fields" :state="state" @apply="apply" />
           <div class="flint-editor-tools">

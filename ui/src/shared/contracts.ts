@@ -54,6 +54,7 @@ export interface Field extends TextOptions {
   maxItems?: number
   sortable?: boolean
   component?: string
+  textTool?: string
   displayComponent?: string
   indexComponent?: string
   tree?: { leafOnly?: boolean }

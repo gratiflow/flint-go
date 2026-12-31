@@ -83,11 +83,15 @@ func prepareActionControls(
 	var dynamicKeys []string
 	for i, f := range controls {
 		loader := choiceLoaders[f.Key]
+		hasChoices := loader != nil || slices.Contains(resolved, f.Key)
+		if f.TextTool != "" && hasChoices {
+			return nil, fmt.Errorf("action input %q: TextTool cannot be combined with a choice source", f.Key)
+		}
 		control := f
 		// Form inputs can use a registered editor. Keep the restrictions on
 		// model writes and map-based commands independent of this form.
 		control.Component = ""
-		if !actionControlFor(control, loader != nil || slices.Contains(resolved, f.Key)) ||
+		if !actionControlFor(control, hasChoices) ||
 			f.ChoiceSearchColumn != "" || f.Filter || f.Searchable || f.Sortable ||
 			f.ToggleFilter.Key != "" || len(f.Badges) != 0 || f.ListText != nil || f.Currency != "" {
 			return nil, fmt.Errorf("unsupported action input %q", f.Key)

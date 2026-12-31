@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import slots from 'virtual:flint-slots'
+import { actionTextTool } from '../shared/textTool.ts'
 import { computed, onMounted, onScopeDispose, ref, useId, watch } from 'vue'
 
 import type { CollectionDialog } from '../shared/collectionActionButton.ts'
@@ -75,6 +77,7 @@ watch(() => props.collection?.summary, summary => {
         <p v-if="formError" role="alert" class="flint-field-error">{{ t(formError) }}</p>
         <p v-if="draft.message" role="alert" data-validation-summary tabindex="-1" class="flint-field-error">{{ t(draft.message) }}</p>
         <EditorField v-for="{ field, value, error, choices, searchUrl } in actionFields(draft, locale.language)" :key="field.key"
+          :text-tool="actionTextTool(slots, field, draft, busy || !!collection)"
           :prefix="id + '-'" :field="field" :choices="choices" :search-url="searchUrl" allow-empty-selection :model-value="value" :error="error"
           :disabled="busy || !!field.inactive" :read-only-file="false" @update:model-value="emit('change', field.key, $event)" />
         <p v-if="collection?.summary" class="flint-action-selection" role="status" tabindex="-1" data-collection-summary>{{ collection.summary }}</p>
