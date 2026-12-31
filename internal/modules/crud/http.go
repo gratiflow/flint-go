@@ -594,7 +594,7 @@ func (h resourceHandler) createForm(r *web.Request) *web.Response {
 	if err := h.putQuickCreate(r, props, definition, resource.Create, ""); err != nil {
 		return h.resourceError(r, err)
 	}
-	if managers, ok := h.managers(); ok && managers.HasManagers() && props["submitUrl"] != nil {
+	if managers, ok := h.managers(); ok && managers.HasManagers() && !h.noEdit && props["submitUrl"] != nil {
 		props["hasRelations"] = true
 	}
 	if h.widget != nil {
@@ -756,11 +756,26 @@ func (h resourceHandler) create(r *web.Request) *web.Response {
 	}
 
 	location := h.writeLocation(r, record)
-	if managers, ok := h.managers(); ok && managers.HasManagers() &&
-		!h.noEdit && record.CanUpdate && record.Values != nil && r.URL.Query().Get("continue") == "edit" {
+	if h.continueEditing(r, record) {
 		location = panelweb.ListLocation(panelweb.ResourceURL(r, h.targets.EditForm, record.ID), h.formSelection(r))
 	}
 	return h.mutationSuccess(r, location, "Record created.", record)
+}
+
+func (h resourceHandler) continueEditing(r *web.Request, record resource.Record) bool {
+	if h.noEdit || !record.CanUpdate || record.Values == nil || r.URL.Query().Get("continue") != "edit" {
+		return false
+	}
+	if managers, ok := h.managers(); !ok || !managers.HasManagers() {
+		return false
+	}
+	if h.widget == nil || len(h.widget.Required()) == 0 {
+		return true
+	}
+	// Create may legitimately write outside the widget. If the new row is
+	// unavailable, keep the successful save and return to the owning page.
+	row, err := h.resource.FocusedRecord(db.Writer(r), record.ID)
+	return err == nil && row.CanUpdate
 }
 
 func (h resourceHandler) update(r *web.Request) *web.Response {

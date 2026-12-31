@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './support.js';
+import { fulfillOperations, signIn } from './support.js';
 
 const panel = '/office';
 const review = panel + '/change-approvals';
@@ -360,7 +360,7 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       });
       await page.route(panel + '/operations?list=1', route => {
         calls.jobs++;
-        return route.fulfill({ json: { items: [], active: 3, unread: 5 } });
+        return fulfillOperations(route, { items: [], active: 3, unread: 5 });
       });
       await page.goto(panel);
       const header = page.getByRole('banner');

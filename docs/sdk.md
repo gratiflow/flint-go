@@ -350,6 +350,13 @@ An explicit resume can report it again and keeps the original target. Make
 continues without waiting for the handler. Use `onComplete` for the final
 result. Treat the upload URL as private.
 
+For a custom endpoint, return the file size in `Upload-Length` and the number
+of bytes already stored in `Upload-Offset` on HEAD. Flint checks both values
+before reporting a resumed session. Each successful PATCH must return
+`204 No Content` with `Upload-Offset` equal to the previous offset plus the
+number of bytes in that chunk. If the acknowledgement is invalid, Flint
+stops the upload and skips `onComplete`.
+
 ### Customize a resource record preview
 
 Register a slot named `flint.resource.<resource key>.detail` in the same

@@ -29,7 +29,7 @@ function mount(t: TestContext, { intervalSeconds = 30, history = false, scope = 
     requests.push({
       path: target.pathname + target.search, method: init.method!, signal: init.signal!,
       async answer(data, status = 200) {
-        resolve(Response.json(data, { status }))
+        resolve(data instanceof Response ? data : Response.json(data, { status }))
         await setImmediate()
       },
     })
@@ -129,6 +129,42 @@ test('history preserves filters across cursor pagination and refreshes both list
   assert.equal(controller.getState().unread, 0)
   assert.deepEqual(controller.getState().history.page?.items, [])
   assert.ok(controller.getState().unreadOnly)
+})
+
+for (const changed of [false, true]) test(`missing read target rechecks the inbox with changed owner = ${changed}`, async t => {
+  const { controller, requests } = mount(t, { history: true, scope: 'original' })
+  await requests[0].answer(list)
+  void controller.mark('history', changed ? undefined : controller.getState().history.page!.items[0])
+  await requests[1].answer({}, 404)
+  assert.equal(controller.getState().history.page, undefined)
+  assert.equal(requests[2]?.path, itemsUrl + '?scope=original')
+  assert.equal(requests[2].method, 'GET')
+  if (changed) {
+    await requests[2].answer({ code: 'inbox_scope_changed' }, 403)
+    assert.equal(controller.getSummary(), null)
+    assert.equal(createInbox(center).getSummary(), null)
+  } else {
+    await requests[2].answer({ ...list, unread: 0, items: [] })
+    assert.equal(controller.getSummary()?.unread, 0)
+    assert.deepEqual(controller.getState().history.page?.items, [])
+    assert.ok(!controller.getState().denied)
+  }
+  assert.equal(requests.length, 3)
+})
+
+for (const method of ['GET', 'POST']) test(`${method} clears the inbox on denial even when the JSON body is empty`, async t => {
+  const { controller, requests } = mount(t, { history: true })
+  await requests[0].answer(list)
+  if (method === 'POST') void controller.mark('history')
+  else refreshNotificationCenter()
+  assert.equal(requests[1].method, method)
+  await requests[1].answer(new Response('', {
+    status: method === 'POST' ? 419 : 403, headers: { 'Content-Type': 'application/json' },
+  }))
+  assert.ok(controller.getState().denied)
+  assert.equal(controller.getState().history.page, undefined)
+  assert.equal(controller.getSummary(), null)
+  assert.equal(createInbox(center).getSummary(), null)
 })
 
 test('a failed read remains actionable and a subsequent denial clears private history and preview', async t => {

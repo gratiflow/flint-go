@@ -1,7 +1,8 @@
 import { notify } from './feedback.ts'
 import { currentLocale, translate } from './locale.ts'
 import { requireReload, requiresReload, type NotificationSummary } from './panelSummary.ts'
-import { panelRequest } from './panelRequest.ts'
+import { panelTarget } from './panelFetch.ts'
+import { requestJSON } from './request.ts'
 
 export interface NotificationCenter {
   url: string
@@ -61,12 +62,12 @@ export function focusInbox(event: { currentTarget: EventTarget | null, target: E
   target.focus({ preventScroll: true })
 }
 
-function validSummary(summary?: Summary) {
-  return summary && Number.isSafeInteger(summary.unread) && summary.unread >= 0
+function validSummary(summary: Partial<Summary>): summary is Summary {
+  return typeof summary.unread === 'number' && Number.isSafeInteger(summary.unread) && summary.unread >= 0
 }
 
-function validPage(page: Page) {
-  return validSummary(page) && typeof page.readAllUrl === 'string' &&
+function validPage(page: Partial<Page> & Summary): page is Page {
+  return typeof page.readAllUrl === 'string' &&
     (page.next === undefined || typeof page.next === 'string') && Array.isArray(page.items) &&
     page.items.every(item => item && typeof item.id === 'string' && typeof item.title === 'string' &&
       typeof item.message === 'string' && typeof item.createdAt === 'string' && typeof item.readUrl === 'string')
@@ -111,10 +112,8 @@ export function createInbox(center?: NotificationCenter, history = false) {
     cursors = ['']
     let message = 'Access denied.'
     if ([401, 419].includes(response.status)) message = 'Your session expired. Sign in again before retrying.'
-    if (center && response.status === 403 && code === 'inbox_scope_changed') {
-      message = scopeChanged
-      requireReload(center.url)
-    }
+    if (response.status === 403 && code === 'inbox_scope_changed') message = scopeChanged
+    if (center) requireReload(center.url)
     update({ unread: 0, preview: {}, history: {}, previous: false, unreadOnly: false, saving: false, denied: message })
     if (!history && message === scopeChanged) notify({ type: 'error', message: translate(currentLocale.getState().language, message) })
     return true
@@ -148,15 +147,19 @@ export function createInbox(center?: NotificationCenter, history = false) {
         url = center.itemsUrl
         if (query.size) url += (url.includes('?') ? '&' : '?') + query
       }
-      const { response, data } = await panelRequest<Page>(url, { signal })
+      // Check access before validating the payload, even on an empty JSON denial.
+      const { response, data } = await requestJSON<Page>(panelTarget(url).href, 'GET', undefined, undefined, signal)
       if (signal.aborted || denied(response, data?.code)) return
-      if (!response.ok || !(view === 'summary' ? validSummary(data) : validPage(data))) throw new Error('Invalid notification response')
+      if (!response.ok || !validSummary(data)) throw new Error('Invalid notification response')
       const changes: Partial<State> = {}
+      if (view !== 'summary') {
+        if (!validPage(data)) throw new Error('Invalid notification response')
+        changes[view] = { page: data }
+      }
       if (order > latest) {
         latest = order
         changes.unread = data.unread
       }
-      if (view !== 'summary') changes[view] = { page: data }
       if (view === 'history') {
         cursors = pages
         changes.previous = pages.length > 1
@@ -201,10 +204,19 @@ export function createInbox(center?: NotificationCenter, history = false) {
     requests.set('save', request)
     update({ saving: true })
     try {
-      const { response, data } = await panelRequest<Summary>(url, { method: 'POST', signal: request.signal })
-      if (request.signal.aborted || denied(response, data?.code)) return
-      if (!response.ok || !validSummary(data)) throw new Error('Invalid read acknowledgement')
-      update({ unread: data.unread, saving: false })
+      const { response, data } = await requestJSON<Summary>(panelTarget(url).href, 'POST', undefined, undefined, request.signal)
+      if (request.signal.aborted) return
+      if (response.status === 404 && !response.redirected) {
+        // The item or read-all boundary may have disappeared. Recheck the
+        // original recipient's feed instead of repeating the write.
+        cursors = ['']
+        update({ saving: false, previous: false, history: {}, preview: {} })
+        if (!preview && !history) void load('summary')
+      } else {
+        if (denied(response, data?.code)) return
+        if (!response.ok || !validSummary(data)) throw new Error('Invalid read acknowledgement')
+        update({ unread: data.unread, saving: false })
+      }
       if (preview) void load('preview')
       if (history) void load('history', !item || (state.unreadOnly && state.history.page?.items.length === 1) ? [''] : cursors)
     } catch {

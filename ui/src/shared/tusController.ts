@@ -57,7 +57,7 @@ const defaultRetryDelays = [0, 500, 1_000, 2_000, 3_000, 4_000]
 // when another controller looks up the same file, even after unmount.
 const terminatingUploads = new Set<Upload>()
 
-type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, base?: URL }
+type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, base?: URL, confirmedUrl?: string }
 
 // A component may switch drafts while a file is being hashed or paused.
 function snapshotOptions(source: UseTusUploadOptions): UseTusUploadOptions {
@@ -113,7 +113,8 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     current.abort(new DOMException(reason, 'AbortError'))
   }
 
-  async function runCustomEndpoint({ file, options }: UploadRun, controller: AbortController, base: URL): Promise<string> {
+  async function runCustomEndpoint(run: UploadRun, controller: AbortController, base: URL): Promise<string> {
+    const { file, options } = run
     const { signal } = controller
     const endpointRaw = options.endpoint ?? options.client?.endpoint
     if (!endpointRaw) throw new Error('TUS upload requires an endpoint or client configuration.')
@@ -150,6 +151,9 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       retryDelays: defaultRetryDelays,
       metadata: { ...options.metadata, filename: file.name, filetype: file.type },
       fingerprint: async () => fp,
+      onUploadUrlAvailable() {
+        run.confirmedUrl = upload.url ?? undefined
+      },
       onProgress(bytesUploaded, bytesTotal) {
         if (!signal.aborted && isCurrent(controller)) {
           const percent = bytesTotal > 0 ? Math.floor((100 * bytesUploaded) / bytesTotal) : 0
@@ -317,7 +321,10 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
 
   async function cancel() {
-    const uploadToAbort = activeUpload
+    // resumeFromPreviousUpload sets url before HEAD. Only a verified session
+    // from this start (including an explicit pause/resume) can be terminated.
+    const uploadToAbort = activeUpload?.url && activeUpload.url === currentRun?.confirmedUrl ? activeUpload : null
+    const targetUrl = uploadToAbort?.url
     const abortToCancel = activeAbort
     const fingerprintToClear = lastFingerprint
     if (uploadToAbort) terminatingUploads.add(uploadToAbort)
@@ -337,7 +344,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
       await termination
       // The fingerprint can have multiple entries. Only remove this upload.
-      const targetUrl = uploadToAbort?.url
       if (!fingerprintToClear || !targetUrl) return
       const urlStorage = defaultOptions.urlStorage
       const stored = await urlStorage.findUploadsByFingerprint(fingerprintToClear).catch(() => [])

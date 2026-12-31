@@ -12,6 +12,12 @@ const inbox = {
 const ops = { url: '/office/operations', scope: 'owner', active: 1, unread: 3 }
 const list = ops.url + '?list=1'
 const page = { ...ops, items: [], next: list + '&after=cursor' }
+const failed = {
+  id: 'one', kind: 'export', status: 'failed', resource: 'orders', format: 'csv', processed: 1,
+  rows: 1, skipped: 0, attempt: 1, createdAt: '2026-12-13T12:00:00Z', unread: true,
+  readUrl: ops.url + '/one/read', dismissUrl: ops.url + '/one/dismiss',
+} as const
+const idle = { ...ops, active: 0, unread: 1, items: [failed] }
 
 function mount(t: TestContext) {
   const tab = Object.assign(new EventTarget(), {
@@ -25,11 +31,14 @@ function mount(t: TestContext) {
     Reflect.deleteProperty(globalThis, 'window')
   })
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const requests: { path: string, scope: string | null, signal: AbortSignal, reply(data: unknown, status?: number): Promise<void> }[] = []
-  t.mock.method(globalThis, 'fetch', (input: string, init: RequestInit) => new Promise<Response>(resolve => {
+  const requests: {
+    path: string, scope: string | null, signal: AbortSignal, reply(data: unknown, status?: number): Promise<void>, fail(): void
+  }[] = []
+  t.mock.method(globalThis, 'fetch', (input: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     const url = new URL(input, window.location.href)
     requests.push({
       path: url.pathname + url.search, scope: new Headers(init.headers).get('X-Flint-Operation-Scope'), signal: init.signal!,
+      fail() { reject(new Error('offline')) },
       async reply(data, status = 200) {
         // Intentionally deliver stale responses after cancellation.
         resolve(Response.json(data, { status }))
@@ -96,6 +105,28 @@ test('inbox history loads once without a bell and a stale page cannot revive den
   assert.equal(requests.length, 1)
 })
 
+for (const status of [401, 403, 404, 419]) test(`a ${status} center refusal blocks stale Inertia props on remount`, async t => {
+  const { requests, wake, stops } = mount(t)
+  const history = createInbox(inbox, true)
+  const controller = createOperations(idle, idle)
+  const stopInbox = history.subscribe(() => {})
+  const stopOps = controller.subscribe(() => {})
+  controller.refresh()
+  await requests[0].reply({}, status)
+  await requests[1].reply({}, status)
+  stopInbox()
+  stopOps()
+  const backInbox = createInbox(inbox, true)
+  const backOps = createOperations(idle, idle)
+  stops.push(backInbox.subscribe(() => {}), backOps.subscribe(() => {}))
+  assert.equal(backInbox.getSummary(), null)
+  assert.equal(backOps.getSummary(), null)
+  assert.deepEqual(backOps.getState().page.items, [])
+  assert.equal(operationSource(ops, idle)?.getSummary(), null)
+  wake()
+  assert.equal(requests.length, 2)
+})
+
 test('operation pagination stays bound and a scope change clears the page, blocks late reads and survives remount', async t => {
   const { stops, requests, wake } = mount(t)
   const operations = createOperations(ops, page)
@@ -142,11 +173,12 @@ test('a page contributes only public counts without an extra poll, missing modul
   assert.equal(requests.length, 0)
 })
 
-test('a mounted page with mixed Inertia props also blocks recovery of the previous scope on back navigation', t => {
+for (const scope of ['different', undefined]) test(`mixed Inertia props with page scope ${scope} block stale history`, t => {
   const { requests, wake, stops } = mount(t)
-  const mixed = createOperations({ ...ops, scope: 'different' }, page)
+  const mixed = createOperations(ops, { ...idle, scope })
   assert.equal(mixed.getSummary(), null)
   assert.ok(mixed.getState().denied)
+  assert.deepEqual(mixed.getState().page.items, [])
   const stop = mixed.subscribe(() => {})
   stop()
   const back = createOperations(ops, page)
@@ -157,9 +189,9 @@ test('a mounted page with mixed Inertia props also blocks recovery of the previo
   assert.equal(requests.length, 0)
 })
 
-test('an inconsistent scope never supplies operation rows or counts, even with a successful response', async t => {
+for (const scope of ['different', undefined]) test(`a successful list with scope ${scope} cannot replace scoped operations`, async t => {
   const { requests, wake, stops } = mount(t)
-  const other = { ...page, scope: 'different', unread: 42 }
+  const other = { ...page, scope, unread: 42, items: [failed] }
   const controller = createOperations(ops, page)
   stops.push(controller.subscribe(() => {}))
   wake()
@@ -167,9 +199,79 @@ test('an inconsistent scope never supplies operation rows or counts, even with a
   assert.equal(controller.getSummary(), null)
   assert.ok(controller.getState().denied)
   assert.equal(controller.getState().page.unread, 0)
+  assert.deepEqual(controller.getState().page.items, [])
   assert.equal(operationSource(ops, page)?.getSummary(), null)
   wake()
   assert.equal(requests.length, 1)
+})
+
+for (const status of [401, 419]) test(`a ${status} command refusal clears idle operations and blocks an older poll`, async t => {
+  const { requests, wake, stops } = mount(t)
+  const controller = createOperations(idle, idle)
+  stops.push(controller.subscribe(() => {}))
+  wake()
+  const read = controller.markRead(failed)
+  await requests[1].reply({}, status)
+  await read
+  assert.equal(requests[0].signal.aborted, true)
+  await requests[0].reply(idle)
+  assert.equal(controller.getSummary(), null)
+  assert.deepEqual(controller.getState().page.items, [])
+  assert.ok(controller.getState().denied)
+  wake()
+  await controller.dismiss(failed)
+  const restored = createOperations(idle, idle)
+  stops.push(restored.subscribe(() => {}))
+  assert.deepEqual(restored.getState().page.items, [])
+  assert.equal(restored.getSummary(), null)
+  assert.equal(requests.length, 2)
+})
+
+for (const status of [403, 404]) test(`a ${status} row refusal rechecks the list and keeps the action error`, async t => {
+  const { requests, stops } = mount(t)
+  const controller = createOperations(idle, idle)
+  stops.push(controller.subscribe(() => {}))
+  const dismissal = controller.dismiss(failed)
+  await requests[0].reply({}, status)
+  assert.deepEqual(requests.map(r => r.path), [failed.dismissUrl, list])
+  assert.equal(requests[1].scope, ops.scope)
+  await requests[1].reply({ ...idle, unread: 0, items: [] })
+  await dismissal
+  assert.deepEqual(controller.getSummary(), { url: ops.url, active: 0, unread: 0 })
+  assert.deepEqual(controller.getState().page.items, [])
+  assert.equal(controller.getState().error, 'Could not remove the operation from history.')
+})
+
+test('a row refusal followed by an owner change clears the page even with no poll scheduled', async t => {
+  const { requests, stops } = mount(t)
+  const controller = createOperations(idle, idle)
+  stops.push(controller.subscribe(() => {}))
+  const read = controller.markRead(failed)
+  await requests[0].reply({}, 404)
+  assert.equal(requests[1]?.scope, ops.scope)
+  await requests[1].reply({ code: 'operation_scope_changed' }, 403)
+  await read
+  assert.equal(controller.getSummary(), null)
+  assert.deepEqual(controller.getState().page.items, [])
+  assert.match(controller.getState().error!, /Reload the page/)
+  assert.equal(createOperations(idle, idle).getSummary(), null)
+})
+
+test('a network failure while checking a refused stop remains visible and allows a fresh read', async t => {
+  const { requests, stops, wake } = mount(t)
+  const running = { ...failed, kind: 'mcp.update', status: 'running', stopUrl: ops.url + '/one/stop' } as const
+  const controller = createOperations(ops, { ...ops, items: [running] })
+  stops.push(controller.subscribe(() => {}))
+  const stop = controller.stop(running)
+  await requests[0].reply({}, 403)
+  requests[1].fail()
+  await stop
+  assert.equal(controller.getState().error, 'Could not refresh operations.')
+  assert.ok(!controller.getState().denied)
+  wake()
+  await requests[2].reply(idle)
+  assert.deepEqual(controller.getSummary(), { url: ops.url, active: 0, unread: 1 })
+  assert.equal(controller.getState().error, undefined)
 })
 
 test('old servers need no scope header and temporary errors leave counts available for retry', async t => {

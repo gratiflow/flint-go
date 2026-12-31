@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { grantOrderReports, importWorkbook, previewOrderReports, readRows, signInDirectory } from './support.js';
+import { fulfillOperations, grantOrderReports, importWorkbook, previewOrderReports, readRows, signInDirectory } from './support.js';
 
 const orders = '/panel/demo-orders';
 const products = '/panel/demo-products';
@@ -255,11 +255,11 @@ test('queued imports distinguish processing, reconciliation and expired reports 
     { ...committed, id: 'expired', status: 'expired', code: 'applied_report_expired',
       createdAt: '2026-12-15T14:00:00Z', expiresAt: undefined, processed: 1200, total: 1200, rows: 1200 },
   ];
-  await page.route('**/panel/operations?list=1', route => route.fulfill({ json: {
+  await page.route('**/panel/operations?list=1', route => fulfillOperations(route, {
     unread: 0, active: published ? 1 : 2, items: [published ? {
       ...committed, id: 'checking', code: lost ? 'applied_report_unavailable' : undefined,
     } : checking, ...rows],
-  } }));
+  }));
   await button(page, 'Refresh').click();
   const row = id => page.locator(`li[data-operation-id="${id}"]`);
   await expect(row('checking').getByRole('status')).toHaveText('Checking import result');

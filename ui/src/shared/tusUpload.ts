@@ -45,6 +45,14 @@ export function tusPath(base: URL, value: string, collection: string, allowColle
   return target
 }
 
+// tus-js-client accepts a numeric prefix and considers offset == length a
+// completed upload. Both headers must describe the selected file first.
+function validUploadPosition(file: Blob, offset?: string, length?: string) {
+  const bytes = Number(offset)
+  return offset !== undefined && /^\d+$/.test(offset) && Number.isSafeInteger(bytes) &&
+    bytes <= file.size && length === String(file.size)
+}
+
 // All fallback candidates and transport retries for one start share this set.
 // The URL is available only after tus-js-client has accepted the POST or HEAD.
 export function tusSessionUploads(
@@ -52,18 +60,52 @@ export function tusSessionUploads(
 ) {
   const reported = new Set<string>()
   return (options: Upload['options']) => {
+    const chunkSize = options.chunkSize ?? defaultOptions.chunkSize ?? Infinity
+    if (chunkSize !== Infinity && (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)) {
+      throw new Error('Invalid upload chunk size.')
+    }
+    let offset = 0
     let kind: TusUploadSession['kind'] | undefined
+    function rejectSession(message: string): never {
+      // Never retry or terminate an untrusted Location or a different file.
+      upload.url = null
+      upload.options.retryDelays = null
+      throw new Error(message)
+    }
     const upload = new Upload(file, {
       ...options,
       endpoint: endpoint.href,
-      // An explicit undefined would replace the client's default with NaN.
-      chunkSize: options.chunkSize ?? defaultOptions.chunkSize,
+      chunkSize,
       async onAfterResponse(request, response) {
-        await options.onAfterResponse?.(request, response)
         const method = request.getMethod()
-        if (response.getStatus() >= 200 && response.getStatus() < 300) {
-          if (method === 'POST') kind = 'created'
-          if (method === 'HEAD') kind = 'resumed'
+        if (method === 'DELETE') return
+        // A late HEAD must not evict a stored candidate after pause or cancel.
+        signal.throwIfAborted()
+        // Let legacy prefix checks and expired candidates select a fallback first.
+        await options.onAfterResponse?.(request, response)
+        signal.throwIfAborted()
+        if (response.getStatus() < 200 || response.getStatus() >= 300) return
+        if (method === 'POST') {
+          offset = 0
+          kind = 'created'
+        } else if (method === 'HEAD') {
+          const position = response.getHeader('Upload-Offset')
+          if (!validUploadPosition(file, position, response.getHeader('Upload-Length'))) {
+            rejectSession('Invalid upload position.')
+          }
+          offset = Number(position)
+          kind = 'resumed'
+        } else if (method === 'PATCH') {
+          // A successful chunk acknowledges exactly the bytes sent from the
+          // last confirmed position. A short final chunk ends at file.size.
+          const next = Math.min(file.size, offset + chunkSize)
+          if (response.getStatus() !== 204 || next <= offset || request.getHeader('Upload-Offset') !== String(offset) ||
+              response.getHeader('Upload-Offset') !== String(next)) {
+            // Stop automatic retries. The confirmed URL remains available for cancellation.
+            upload.options.retryDelays = null
+            throw new Error('Invalid upload position.')
+          }
+          offset = next
         }
       },
       onUploadUrlAvailable() {
@@ -72,13 +114,12 @@ export function tusSessionUploads(
           if (!upload.url) throw new Error('Missing upload location.')
           uploadUrl = tusPath(base, upload.url, endpoint.href).href
         } catch {
-          // Never store, retry, or terminate an untrusted Location, even on an empty upload.
-          upload.url = null
-          upload.options.retryDelays = null
-          throw new Error('Invalid upload URL.')
+          rejectSession('Invalid upload URL.')
         }
         signal.throwIfAborted()
-        if (!kind || !onSession || reported.has(uploadUrl)) return
+        if (!kind) return
+        options.onUploadUrlAvailable?.()
+        if (!onSession || reported.has(uploadUrl)) return
         reported.add(uploadUrl)
         const failed = () => console.error('Flint upload session handler failed.')
         try {
@@ -147,10 +188,8 @@ export function tusUploadChoice(config: TusClient, processing: boolean) {
 }
 
 export async function matchesUploadPrefix(file: Blob, offset: string | undefined, length: string | undefined, digest: string | undefined, signal: AbortSignal) {
-  const bytes = Number(offset)
-  return offset !== undefined && /^\d+$/.test(offset) && Number.isSafeInteger(bytes) &&
-    bytes <= file.size && length === String(file.size) && !!digest &&
-    await uploadFingerprint(file.slice(0, bytes), signal) === digest
+  return validUploadPosition(file, offset, length) && !!digest &&
+    await uploadFingerprint(file.slice(0, Number(offset)), signal) === digest
 }
 
 function sendTusChunks(client: Upload, signal: AbortSignal) {

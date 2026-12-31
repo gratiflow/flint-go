@@ -125,6 +125,11 @@ export interface ActionValidation {
 export interface ActionDraft extends ActionValidation {
   control: ActionControl
   values: Values
+  // The host can mutate a shared form descriptor in place during a refresh.
+  readonly inputKinds: ReadonlyMap<string, string>
+  // An explicitly cleared non-nullable input is absent from the write, but
+  // resolvers still need to distinguish it from an untouched field after a conflict.
+  touched?: ReadonlySet<string>
   trigger?: HTMLElement
   validation: number
   previousCount?: number
@@ -158,11 +163,13 @@ export function actionFormBlocked(draft: ActionDraft) {
 export function newActionDraft(control: ActionControl, trigger?: HTMLElement): ActionDraft {
   const form = control.action.form
   const values = { ...form?.initialValues }
+  const inputKinds = new Map<string, string>()
   for (const field of form?.fields ?? []) {
     if (field.kind === 'password') delete values[field.key]
+    else if (!field.actionFile || field.kind === 'action_file') inputKinds.set(field.key, field.kind)
     if (field.kind === 'boolean' && !field.nullable && !Object.hasOwn(values, field.key)) values[field.key] = false
   }
-  return { control, values, trigger, validation: 0 }
+  return { control, values, inputKinds, trigger, validation: 0 }
 }
 
 export function changeActionValue(draft: ActionDraft, key: string, value: EditorValue): ActionDraft {
@@ -188,12 +195,17 @@ export function reviewActionDraft(draft: ActionDraft, control?: ActionControl): 
   const before = new Set(draft.control.records.map(({ id }) => id))
   if (control.records.some(({ id }) => !before.has(id))) return
   const next = newActionDraft(control, draft.trigger)
-  const original = new Set(draft.control.action.form?.fields.filter(field => field.kind !== 'password').map(field => field.key))
-  for (const { key, kind } of control.action.form?.fields ?? []) {
-    if (kind === 'password' || !original.has(key)) continue
-    if (Object.hasOwn(draft.values, key)) next.values[key] = draft.values[key]
-    else delete next.values[key] // An explicitly cleared field must stay unset.
+  const touched = new Set<string>()
+  // Never project an old file or secret into a new resolver dependency.
+  for (const { key, kind, nullable } of control.action.form?.fields ?? []) {
+    if (!next.inputKinds.has(key) || draft.inputKinds.get(key) !== kind) continue
+    if (draft.touched?.has(key)) touched.add(key)
+    const value = fieldEntry(draft.values, key)
+    if (value != null) next.values[key] = value
+    else if (nullable && (touched.has(key) || value === null)) next.values[key] = null
+    else delete next.values[key]
   }
+  if (touched.size) next.touched = touched
   return { ...next, previousCount: before.size, validation: draft.validation + 1 }
 }
 
