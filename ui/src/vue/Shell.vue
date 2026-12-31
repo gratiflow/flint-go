@@ -18,10 +18,12 @@ import type { Inspection } from '../shared/inspector.ts'
 import Inspector from './Inspector.vue'
 import Icon from './Icon.vue'
 import { useLocale } from './locale.ts'
+import { providePanelSummaries } from './panelSummary.ts'
 import ShellSlots from './ShellSlots.vue'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<ShellProps & { title: string, active?: string, operationsSummary?: OperationCenter }>()
+providePanelSummaries(props)
 const page = usePage()
 const inline = inject(inlineInspection, undefined)
 const inspection = computed(() => inline?.value ? undefined : page.flash?.flintInspector as Inspection | undefined)

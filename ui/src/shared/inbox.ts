@@ -1,3 +1,6 @@
+import { notify } from './feedback.ts'
+import { currentLocale, translate } from './locale.ts'
+import { requireReload, requiresReload, type NotificationSummary } from './panelSummary.ts'
 import { panelRequest } from './panelRequest.ts'
 
 export interface NotificationCenter {
@@ -41,6 +44,7 @@ interface State extends Record<InboxView, Feed> {
   denied?: string
 }
 
+const scopeChanged = 'Your notification inbox changed. Reload the page.'
 const refreshers = new Set<() => void>()
 
 /** Invalidate the current bell count after an application event. The server supplies the value. */
@@ -73,10 +77,12 @@ export type InboxController = ReturnType<typeof createInbox>
 // One shell owns both lists and the timer. Only opening or explicitly updating
 // a list replaces its server-issued read-all boundary. Polls only update the count.
 export function createInbox(center?: NotificationCenter, history = false) {
+  const stale = center && requiresReload(center.url)
   let state: State = {
-    unread: center?.unread ?? 0, unreadOnly: false, previous: false, saving: false, preview: {}, history: {},
-    denied: center ? undefined : 'Access denied.',
+    unread: stale ? 0 : center?.unread ?? 0, unreadOnly: false, previous: false, saving: false, preview: {}, history: {},
+    denied: stale ? scopeChanged : center ? undefined : 'Access denied.',
   }
+  let summary: NotificationSummary | null = center && !stale ? Object.freeze({ url: center.url, unread: center.unread }) : null
   const listeners = new Set<() => void>()
   const requests = new Map<InboxView | 'summary' | 'save', AbortController>()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -88,6 +94,8 @@ export function createInbox(center?: NotificationCenter, history = false) {
 
   function update(changes: Partial<State>) {
     state = { ...state, ...changes }
+    if (state.denied) summary = null
+    else if (summary && state.unread !== summary.unread) summary = Object.freeze({ url: summary.url, unread: state.unread })
     for (const listener of listeners) listener()
   }
 
@@ -103,8 +111,12 @@ export function createInbox(center?: NotificationCenter, history = false) {
     cursors = ['']
     let message = 'Access denied.'
     if ([401, 419].includes(response.status)) message = 'Your session expired. Sign in again before retrying.'
-    if (response.status === 403 && code === 'inbox_scope_changed') message = 'Your notification inbox changed. Reload the page.'
+    if (center && response.status === 403 && code === 'inbox_scope_changed') {
+      message = scopeChanged
+      requireReload(center.url)
+    }
     update({ unread: 0, preview: {}, history: {}, previous: false, unreadOnly: false, saving: false, denied: message })
+    if (!history && message === scopeChanged) notify({ type: 'error', message: translate(currentLocale.getState().language, message) })
     return true
   }
 
@@ -211,18 +223,21 @@ export function createInbox(center?: NotificationCenter, history = false) {
 
   return {
     getState: () => state,
+    getSummary: () => summary,
     subscribe(listener: () => void) {
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    start() {
-      active = true
-      refreshers.add(refresh)
-      document.addEventListener('visibilitychange', refresh)
-      if (history) void load('history')
-      else schedule()
+      if (listeners.size === 1 && !state.denied) {
+        active = true
+        refreshers.add(refresh)
+        document.addEventListener('visibilitychange', refresh)
+        if (history) void load('history')
+        else schedule()
+      }
       return () => {
+        if (!listeners.delete(listener) || listeners.size) return
         active = false
+        preview = false
+        state = { ...state, preview: {}, saving: false }
         refreshers.delete(refresh)
         document.removeEventListener('visibilitychange', refresh)
         cancelAll()

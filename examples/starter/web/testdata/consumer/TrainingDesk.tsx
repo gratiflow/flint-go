@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from '@inertiajs/react'
 import {
   Button, PageHeader, Panel, SectionEditor, notify, panelRequest, readGridWorkspace, saveGridWorkspace,
-  useCommandEditor, useDraftGuard, type PageProps, type SectionDescriptor, type SectionForm,
+  useCommandEditor, useDraftGuard, useTusUpload, type PageProps, type SectionDescriptor, type SectionForm,
 } from '@gratiflow/flint-react'
 import { DataGrid, type GridLayout } from '@gratiflow/flint-react/datagrid'
 import { columns, publication, sections, updateSession, type TrainingData } from './trainingSchedule'
@@ -13,6 +13,15 @@ export default function TrainingDesk({ data, page, workspace }: PageProps<Traini
   const [layout, setLayout] = useState<GridLayout>(() => readGridWorkspace(source, gridKey)?.layout ?? {})
   const [rows, setRows] = useState(data.rows)
   const { state, preview, confirm, reset } = useCommandEditor({}, publication(panelRequest, target))
+  const [handout, setHandout] = useState('')
+  const upload = useTusUpload({
+    endpoint: target?.handouts, target: target && 'training:' + target.id,
+    async onSession(session) {
+      if (!target) return
+      const { response } = await panelRequest(target.draft, { method: 'POST', body: session })
+      setHandout(response.ok ? 'Draft handout ' + session.kind : 'Could not attach the handout.')
+    },
+  })
   useDraftGuard(state.busy || state.dirty)
 
   function syncRow(section: SectionDescriptor) {
@@ -37,6 +46,15 @@ export default function TrainingDesk({ data, page, workspace }: PageProps<Traini
       <Button variant="secondary" onClick={saveLayout}>Save schedule layout</Button>
     </Panel>
     {target && <>
+      {target.handouts && <Panel title="Draft materials">
+        <label>Handout <input type="file" disabled={upload.uploading} onChange={event => {
+          const file = event.target.files?.[0]
+          if (file) void upload.start(file)
+        }} /></label>
+        <output>{handout}</output>
+        {upload.receipt && <p>Upload complete</p>}
+        {upload.error && <p role="alert">{upload.error}</p>}
+      </Panel>}
       {sections.map(({ key, save }) =>
         <SectionEditor key={key} section={target.sections[key]} saveLabel={save}
           onSaved={syncRow} onRebased={syncRow} />)}

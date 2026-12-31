@@ -4,6 +4,8 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
+- React and Vue expose `useNotificationSummary` and `useOperationSummary` for custom links and badges. They share the built-in controls' requests. Rebuild custom clients to bind operation list reads to the current owner and partition. No migration or client contract change is required.
+- `useTusUpload` accepts an optional `onSession` callback for newly created and resumed uploads. Uploads that omit `chunkSize` now send the file using the transport default.
 - `panel.Inbox().WithText` prepares a title and optional body for each admitted recipient before delivery or queueing. Existing calls keep literal text and the same job format.
 - Field and component labels now win over panel messages, including a base-language label competing with a regional dictionary. Panel messages win over Laravel translations on guest screens, early errors and resource pages. Review any overlapping keys when upgrading.
 - React and Vue preserve SDK registrations across language changes. Rebuild custom clients for live updates to widget titles and filter choices. No new migration or client capability is required.

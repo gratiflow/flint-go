@@ -1,6 +1,10 @@
 package operations
 
 import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"io"
 	"maps"
@@ -8,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 
+	"go.laravel.com/config"
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
@@ -23,8 +28,9 @@ import (
 )
 
 const (
-	operationDetail = operationsPath + "/{id}"
-	commandHeader   = "Idempotency-Key"
+	operationDetail      = operationsPath + "/{id}"
+	commandHeader        = "Idempotency-Key"
+	operationScopeHeader = "X-Flint-Operation-Scope"
 )
 
 func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compiled) (panelweb.Module, *Service, error) {
@@ -92,6 +98,10 @@ func (p *Service) operationRoutes() []panelweb.Route {
 }
 
 func (p *Service) shareOperations(r *web.Request, state *panelweb.PanelState) error {
+	// List requests read their own counts after the scope check in operationsIndex.
+	if state.Destination == ModuleID && r.URL.Query().Get("list") == "1" {
+		return nil
+	}
 	owner, err := p.operationOwner(r.Context())
 	if panelweb.UnavailableOwner(err) || err != nil && p.cfg.Scope != nil {
 		return nil
@@ -103,8 +113,20 @@ func (p *Service) shareOperations(r *web.Request, state *panelweb.PanelState) er
 	if err != nil {
 		return err
 	}
-	state.Props[panelweb.OperationCenterProp] = inertia.Props{opURL: p.host.URL(operationsPath), "active": active, "unread": unread}
+	scope := operationScopeTag(r.Context(), owner)
+	state.Props[panelweb.OperationCenterProp] = operationCenter(p.host.URL(operationsPath), scope, active, unread)
 	return nil
+}
+
+// Detect stale tabs without exposing the principal or partition. The tag never grants access.
+func operationScopeTag(ctx context.Context, owner operationOwner) string {
+	mac := hmac.New(sha256.New, []byte(config.From(ctx).App.Key))
+	_, _ = mac.Write([]byte("flint/operations/v1/" + owner.key))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func operationCenter(url, scope string, active, unread int) inertia.Props {
+	return inertia.Props{opURL: url, "scope": scope, "active": active, opUnread: unread}
 }
 
 type operationView struct {
@@ -164,7 +186,17 @@ func (p *Service) operationView(op Operation) operationView {
 }
 
 func (p *Service) operationsIndex(r *web.Request) *web.Response {
-	page, err := p.ListOperations(r.Context(), OperationQuery{After: r.URL.Query().Get("after")})
+	ctx, owner, err := p.operationActor(r.Context())
+	if err != nil {
+		return operationError(err)
+	}
+	scope := operationScopeTag(ctx, owner)
+	query := r.URL.Query()
+	list := query.Get("list") == "1"
+	if values, present := r.Header[operationScopeHeader]; list && present && (len(values) != 1 || values[0] != scope) {
+		return operationJSON(map[string]string{opCode: "operation_scope_changed"}).WithStatus(http.StatusForbidden)
+	}
+	page, err := listOperations(ctx, owner, OperationQuery{After: query.Get("after")})
 	if err != nil {
 		return operationError(err)
 	}
@@ -173,11 +205,12 @@ func (p *Service) operationsIndex(r *web.Request) *web.Response {
 		items[i] = p.operationView(op)
 	}
 	url := p.host.URL(operationsPath)
-	data := inertia.Props{"items": items, opURL: url, "active": page.Active, "unread": page.Unread}
+	data := operationCenter(url, scope, page.Active, page.Unread)
+	data["items"] = items
 	if page.Next != "" {
 		data["next"] = url + "?list=1&after=" + page.Next
 	}
-	if r.URL.Query().Get("list") == "1" {
+	if list {
 		return operationJSON(data)
 	}
 	return inertia.Render(operationsPage, inertia.Props{"operations": data})

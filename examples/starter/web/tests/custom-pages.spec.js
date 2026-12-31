@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './support.js';
+import { fulfillModified, signIn } from './support.js';
 
 const panel = '/office';
 const analytics = panel + '/analytics';
@@ -75,6 +75,68 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     expect((await page.request.get(analytics + '/metrics?period=bad')).status()).toBe(422);
     expect((await page.request.get(panel + '/categories')).status()).toBe(404);
     expect((await page.request.get('/admin/analytics')).status()).toBe(404);
+  });
+
+  test('custom indicators share refreshes with the built-in notification and operation controls', async ({ page }) => {
+    await signIn(page);
+    const calls = { inbox: 0, jobs: 0 };
+    let stale = false;
+    await page.route(url => url.pathname === panel + '/notifications/summary', async route => {
+      calls.inbox++;
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      await fulfillModified(route, response, { json: { unread: calls.inbox + 3 } });
+    });
+    await page.route(panel + '/operations?list=1', async route => {
+      calls.jobs++;
+      const headers = route.request().headers();
+      expect(headers['x-flint-operation-scope']).toBeTruthy();
+      if (stale) headers['x-flint-operation-scope'] = 'stale';
+      const response = await route.fetch({ headers });
+      const data = await response.json();
+      if (stale) {
+        expect(response.status()).toBe(403);
+        expect(data.code).toBe('operation_scope_changed');
+        return route.fulfill({ response });
+      }
+      expect(response.status()).toBe(200);
+      expect(data.scope).toBe(headers['x-flint-operation-scope']);
+      await fulfillModified(route, response, { json: { ...data, unread: 2 } });
+    });
+    await page.goto(analytics);
+    const inbox = page.getByRole('link', { name: /^Inbox ·/ });
+    const jobs = page.getByRole('link', { name: /^Jobs ·/ });
+    const stock = page.getByRole('link', { name: 'My operations', exact: true });
+    await expect(inbox).toHaveAttribute('href', panel + '/notifications');
+    await expect(jobs).toHaveAttribute('href', panel + '/operations');
+    await expect(stock).toBeVisible();
+    await expect(bell(page)).toBeVisible();
+    const refresh = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await refresh();
+    await expect(inbox).toHaveText('Inbox · 4 unread');
+    await expect(bell(page)).toHaveAttribute('aria-description', 'Unread notifications · 4');
+    await expect(jobs).toHaveText('Jobs · 0 active · 2 unread');
+    await expect(stock.locator('strong')).toHaveText('2');
+    expect(calls).toEqual({ inbox: 1, jobs: 1 });
+
+    stale = true;
+    await refresh();
+    await expect(inbox).toHaveText('Inbox · 5 unread');
+    await expect(jobs).toHaveCount(0);
+    await expect(stock).toHaveCount(0);
+    // A fresh Inertia page must not revive the rejected scope.
+    await reviewLink(page).click();
+    await expect(page.getByRole('table', { name: 'Review queue' })).toBeVisible();
+    await menu(page).getByRole('link', { name: 'Analytics' }).click();
+    await expect(inbox).toBeVisible();
+    await refresh();
+    await expect(inbox).toHaveText('Inbox · 6 unread');
+    await expect(jobs).toHaveCount(0);
+    await expect(stock).toHaveCount(0);
+    expect(calls).toEqual({ inbox: 3, jobs: 2 });
+    await page.reload();
+    await expect(jobs).toHaveText('Jobs · 0 active · 0 unread');
+    await expect(stock).toBeVisible();
   });
 
   test('custom moderation, badges, personal history and direct access', async ({ page, browser, baseURL }) => {

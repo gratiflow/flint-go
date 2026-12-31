@@ -13,6 +13,8 @@ import (
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/operations"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -208,6 +210,7 @@ func runComposition(env *config.Env) error {
 	custom := env.String("FLINT_CLIENT_DIR", "") != ""
 	modules := []flint.Module{trainingModule(training, custom), reviewExtensionModule(custom)}
 	if custom {
+		modules = append(modules, inbox.Module(), operations.Module(operations.Config{Connection: "database"}))
 		modules = append(modules, sessionTitlePage(), trainingDeskPage(), flint.Workspace(flint.WorkspaceOptions{
 			Grids: map[string]string{trainingGrid: trainingDeskID},
 		}))

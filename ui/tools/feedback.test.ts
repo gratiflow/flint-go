@@ -51,7 +51,6 @@ test('a repeated 202 reports the actual operation status without queuing a finis
   const controller = createOperations(center)
   const counts: number[] = []
   const unsubscribe = controller.subscribe(() => { counts.push(controller.getState().page.active) })
-  const stop = controller.start()
   let reloads = 0
   let status = 'ready'
   const keys: string[] = []
@@ -78,7 +77,6 @@ test('a repeated 202 reports the actual operation status without queuing a finis
     assert.equal(reloads, 5)
     assert.deepEqual(notices.map(n => n.operationId), ['op-queued'])
   } finally {
-    stop()
     unsubscribe()
     dispose()
   }
@@ -114,7 +112,7 @@ test('a custom provider retires only its own queued notices across replay and re
   }))
   const controller = createOperations(center, { ...center, items })
   for (let i = 0; i < 2; i++) {
-    const stop = controller.start()
+    const stop = controller.subscribe(() => {})
     stop()
   }
   assert.deepEqual(dismissed, ['current', 'second'])
@@ -230,6 +228,31 @@ test('draft dialogs retain binary provider semantics and release the provider on
   const disabled = installFeedback(router, text => text, { confirm: false })
   assert.equal(await confirmDraftAction(request, 'Save and leave'), false)
   disabled()
+})
+
+test('a read command shows progress and cannot refresh a new subscription after detach', async t => {
+  const { router, nodes } = browser(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const dispose = installFeedback(router, text => text, { notify: false })
+  const progress = nodes.find(node => node.className === 'flint-request-progress')!
+  const operations = createOperations({ url: '/admin/operations', active: 0, unread: 1 })
+  const detach = operations.subscribe(() => {})
+  const pending = Promise.withResolvers<Response>()
+  const calls = t.mock.method(globalThis, 'fetch', () => pending.promise)
+  const read = operations.markRead({
+    id: 'one', kind: 'export', status: 'ready', resource: 'orders', format: 'csv', processed: 1,
+    rows: 1, skipped: 0, attempt: 1, createdAt: '2026-12-13T12:00:00Z', unread: true, readUrl: '/admin/operations/one/read',
+  })
+  t.mock.timers.tick(250)
+  assert.equal(progress.hidden, false)
+  detach()
+  const stop = operations.subscribe(() => {})
+  pending.resolve(Response.json({}))
+  await read
+  stop()
+  dispose()
+  assert.equal(progress.hidden, true)
+  assert.equal(calls.mock.callCount(), 1)
 })
 
 test('one delayed progress bar tracks overlapping Inertia and JSON requests', t => {

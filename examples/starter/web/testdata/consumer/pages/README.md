@@ -2,7 +2,7 @@
 
 The [consumer](../custom_pages.go) keeps the starter's site and host login.
 It replaces the panel module list with a sidebar, breadcrumbs, personal
-notifications, menu badges and three application pages under `/office`.
+notifications, background operations, menu badges and three application pages under `/office`.
 No resource or grid registration is required.
 
 - [Analytics](Analytics.tsx) ([Vue](Analytics.vue)) composes `PageHeader`,
@@ -11,6 +11,8 @@ No resource or grid registration is required.
   tab stop. Tap a bar or use the arrow keys to read the exact visit count.
   Changing the period calls a protected JSON endpoint and cancels any
   outstanding request. A failed refresh leaves the last report visible.
+  The activity links use `useNotificationSummary()` and `useOperationSummary()`
+  to share the header's counts and refresh requests.
 - [Reviews](Reviews/Index.tsx) ([Vue](Reviews/Index.vue)) renders the
   application's own moderation table. The [host model and handlers](../reviews.go)
   restrict access by role and team. Publishing a review and creating its
@@ -22,6 +24,7 @@ No resource or grid registration is required.
 To use the client examples with an installed Flint application, prepare the
 React or Vue client. Copy `reports.ts`, `reports.css`, `Analytics` and the
 `Reviews/Index` and `Reviews/Show` components into its `pages/` directory.
+Put `InboxLink` and `OperationLink` beside the `pages/` directory.
 Use `.tsx` for React or `.vue` for Vue and preserve `Reviews/`. Use the generated Vite configuration with
 `pagesDir: './pages'`. Rebuild the client and serve its `dist` via
 `Config.ClientFS`. Adapt the Go declarations and model to your own host.
@@ -30,6 +33,13 @@ Run `make test-consumer` at the repository root to exercise both packaged
 SDKs. The [browser tests](../../../tests/custom-pages.spec.js) run these
 pages with the original generated scaffold before the consumer adds any
 custom fields, slots or explicitly registered pages.
+
+The [module composition tests](../../../tests/module-composition.spec.js)
+also register these links as the `flint.inbox` and `flint.operations`
+slots and render a second copy in a dashboard widget. The training desk
+uses `useTusUpload` to attach each confirmed upload session to the selected
+draft. Playwright supplies the sample TUS and draft endpoints, including
+a partial upload that resumes after a page reload.
 
 ## Resource actions on application pages
 

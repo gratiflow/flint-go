@@ -350,5 +350,89 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
       await expect(remove).toHaveCount(0);
       await expect(picker).toBeFocused();
     });
+
+    test('external module composition: replace both indicators and attach a resumable upload to a draft', async ({ page }) => {
+      await createSession(page, 'Course materials');
+      const calls = { inbox: 0, jobs: 0 };
+      await page.route(url => url.pathname === panel + '/notifications/summary', route => {
+        calls.inbox++;
+        return route.fulfill({ json: { unread: 7 } });
+      });
+      await page.route(panel + '/operations?list=1', route => {
+        calls.jobs++;
+        return route.fulfill({ json: { items: [], active: 3, unread: 5 } });
+      });
+      await page.goto(panel);
+      const header = page.getByRole('banner');
+      const widget = page.locator('[data-consumer-widget="approval-summary"]');
+      const inbox = area => area.getByRole('link', { name: /^Inbox ·/ });
+      const jobs = area => area.getByRole('link', { name: /^Jobs ·/ });
+      for (const area of [header, widget]) {
+        await expect(inbox(area)).toHaveText('Inbox · 0 unread');
+        await expect(jobs(area)).toHaveText('Jobs · 0 active · 0 unread');
+      }
+      await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'My operations', exact: true })).toHaveCount(0);
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      for (const area of [header, widget]) {
+        await expect(inbox(area)).toHaveText('Inbox · 7 unread');
+        await expect(jobs(area)).toHaveText('Jobs · 3 active · 5 unread');
+      }
+      expect(calls).toEqual({ inbox: 1, jobs: 1 });
+
+      const desk = panel + '/training-desk';
+      await page.goto(desk);
+      await page.getByRole('row').filter({ hasText: 'Course materials' }).getByRole('link', { name: 'Edit' }).click();
+      const chooser = page.getByLabel('Handout', { exact: true });
+      await expect(chooser).toBeVisible();
+      const id = new URL(page.url()).searchParams.get('session');
+      expect(id).toMatch(/^\d+$/);
+      const collection = desk + '/handouts';
+      const uploadUrl = new URL(collection + '/file-42', page.url()).href;
+      const file = { name: 'plan.txt', mimeType: 'text/plain', buffer: Buffer.from('lesson') };
+      const drafts = [];
+      const requests = [];
+      const firstPatch = Promise.withResolvers();
+      await page.route(desk + '/' + id + '/draft', route => {
+        drafts.push(route.request().postDataJSON());
+        return route.fulfill({ status: 204 });
+      });
+      await page.route(collection, route => {
+        requests.push(route.request().method());
+        return route.fulfill({ status: 201, headers: { Location: uploadUrl } });
+      });
+      await page.route(uploadUrl, async route => {
+        const request = route.request();
+        requests.push(request.method());
+        if (request.method() === 'HEAD') {
+          return route.fulfill({ status: 200, headers: { 'Upload-Length': '6', 'Upload-Offset': '3' } });
+        }
+        if (request.headers()['upload-offset'] === '0') {
+          expect(request.postDataBuffer()).toEqual(file.buffer);
+          await firstPatch.promise;
+          return route.fulfill({ status: 400 });
+        }
+        expect(request.headers()['upload-offset']).toBe('3');
+        expect(request.postDataBuffer()).toEqual(Buffer.from('son'));
+        return route.fulfill({ status: 204, headers: { 'Upload-Offset': '6' } });
+      });
+      const session = { target: 'training:' + id, uploadUrl };
+      try {
+        await chooser.setInputFiles(file);
+        await expect(page.getByText('Draft handout created')).toBeVisible();
+        await expect.poll(() => requests).toEqual(['POST', 'PATCH']);
+        expect(drafts).toEqual([{ ...session, kind: 'created' }]);
+        await expect(page.getByText('Upload complete')).toHaveCount(0);
+      } finally {
+        firstPatch.resolve();
+      }
+      await expect(chooser).toBeEnabled();
+      await page.reload();
+      await chooser.setInputFiles(file);
+      await expect(page.getByText('Draft handout resumed')).toBeVisible();
+      await expect(page.getByText('Upload complete')).toBeVisible();
+      expect(drafts).toEqual([{ ...session, kind: 'created' }, { ...session, kind: 'resumed' }]);
+      expect(requests).toEqual(['POST', 'PATCH', 'HEAD', 'PATCH']);
+    });
   }
 }

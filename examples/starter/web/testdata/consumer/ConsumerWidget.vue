@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { CustomWidgetProps } from '@gratiflow/flint-vue'
+import InboxLink from './InboxLink.vue'
+import OperationLink from './OperationLink.vue'
 
 interface ApprovalWidgetData {
   summary: string
@@ -13,5 +15,6 @@ defineProps<CustomWidgetProps<ApprovalWidgetData>>()
   <div data-consumer-widget="approval-summary">
     <p>{{ data?.summary }}</p>
     <strong>{{ data?.pending ?? 0 }}</strong>
+    <div class="flint-actions"><InboxLink /><OperationLink /></div>
   </div>
 </template>

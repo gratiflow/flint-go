@@ -516,7 +516,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### MediaProcessingStatus
 
-`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L10)
+`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L11)
 
 ### MetricCard
 
@@ -545,6 +545,14 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 ### NotificationAction
 
 `interface NotificationAction { label: string; onSelect: () => void; }` · [type source](../../ui/src/shared/feedback.ts#L21)
+
+### NotificationSummary
+
+`interface NotificationSummary { readonly url: string; readonly unread: number; }` · [type source](../../ui/src/shared/panelSummary.ts#L1)
+
+### OperationSummary
+
+`interface OperationSummary { readonly url: string; readonly active: number; readonly unread: number; }` · [type source](../../ui/src/shared/panelSummary.ts#L6)
 
 ### PageHeader
 
@@ -802,7 +810,7 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### Shell
 
-`Shell({ title, children, operationsSummary, ...props }: Props)` · [value source](../../ui/src/react/Shell.tsx#L29)
+`Shell({ title, children, operationsSummary, ...props }: Props)` · [value source](../../ui/src/react/Shell.tsx#L30)
 
 ### ShellProps
 
@@ -882,23 +890,27 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### TusUploadController
 
-`interface TusUploadController { getState: () => TusUploadState; subscribe: (listener: () => void) => () => void; start: (file: File, options?: { processing?: boolean; }) => Promise<string | null>; pause: () => void; resume: () => Promise<string | null>; cancel: () => Promise<void>; reset: () => void; dispose: () => void; }` · [type source](../../ui/src/shared/tusController.ts#L35)
+`interface TusUploadController { getState: () => TusUploadState; subscribe: (listener: () => void) => () => void; start: (file: File, options?: { processing?: boolean; }) => Promise<string | null>; pause: () => void; resume: () => Promise<string | null>; cancel: () => Promise<void>; reset: () => void; dispose: () => void; }` · [type source](../../ui/src/shared/tusController.ts#L43)
+
+### TusUploadSession
+
+`interface TusUploadSession { readonly kind: 'created' | 'resumed'; readonly uploadUrl: string; readonly target: string; }` · [type source](../../ui/src/shared/tusController.ts#L6)
 
 ### TusUploadState
 
-`interface TusUploadState { status: UploadStatus | null; uploading: boolean; paused: boolean; error: string | null; receipt: string | null; }` · [type source](../../ui/src/shared/tusController.ts#L27)
+`interface TusUploadState { status: UploadStatus | null; uploading: boolean; paused: boolean; error: string | null; receipt: string | null; }` · [type source](../../ui/src/shared/tusController.ts#L35)
 
 ### UploadStatus
 
-`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L11)
+`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L12)
 
 ### UseTusUploadOptions
 
-`interface UseTusUploadOptions { endpoint?: string; client?: TusClient; target?: string; chunkSize?: number; metadata?: Record<string, string>; headers?: Record<string, string>; resumable?: boolean; onComplete?: (receipt: string) => void; onError?: (error: Error) => void; }` · [type source](../../ui/src/shared/tusController.ts#L6)
+`interface UseTusUploadOptions { endpoint?: string; client?: TusClient; target?: string; chunkSize?: number; metadata?: Record<string, string>; headers?: Record<string, string>; resumable?: boolean; onSession?: (session: TusUploadSession) => void | Promise<void>; onComplete?: (receipt: string) => void; onError?: (error: Error) => void; }` · [type source](../../ui/src/shared/tusController.ts#L12)
 
 ### UseTusUploadResult
 
-`interface UseTusUploadResult extends TusUploadState { start: TusUploadController['start']; pause: TusUploadController['pause']; resume: TusUploadController['resume']; cancel: TusUploadController['cancel']; reset: TusUploadController['reset']; }` · [type source](../../ui/src/react/useTusUpload.ts#L6)
+`interface UseTusUploadResult extends TusUploadState { start: TusUploadController['start']; pause: TusUploadController['pause']; resume: TusUploadController['resume']; cancel: TusUploadController['cancel']; reset: TusUploadController['reset']; }` · [type source](../../ui/src/react/useTusUpload.ts#L7)
 
 ### Values
 
@@ -1010,7 +1022,7 @@ Request fresh, server-authorized badges without replacing the current form.
 
 ### refreshNotificationCenter
 
-`refreshNotificationCenter()` · [value source](../../ui/src/shared/inbox.ts#L47)
+`refreshNotificationCenter()` · [value source](../../ui/src/shared/inbox.ts#L51)
 
 Invalidate the current bell count after an application event. The server supplies the value.
 
@@ -1050,6 +1062,18 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 `useLocale()` · [value source](../../ui/src/react/locale.ts#L5)
 
+### useNotificationSummary
+
+`useNotificationSummary(): NotificationSummary | null` · [value source](../../ui/src/react/panelSummary.tsx#L34)
+
+The current shell's unread count and inbox link, or null when unavailable.
+
+### useOperationSummary
+
+`useOperationSummary(): OperationSummary | null` · [value source](../../ui/src/react/panelSummary.tsx#L39)
+
+The current shell's active and unread operation counts and link, or null when unavailable.
+
 ### usePanelRequest
 
 `usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L15)
@@ -1064,7 +1088,7 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useTusUpload
 
-`useTusUpload(options: UseTusUploadOptions): UseTusUploadResult` · [value source](../../ui/src/react/useTusUpload.ts#L14)
+`useTusUpload(options: UseTusUploadOptions): UseTusUploadResult` · [value source](../../ui/src/react/useTusUpload.ts#L15)
 
 ### useWidgetPage
 

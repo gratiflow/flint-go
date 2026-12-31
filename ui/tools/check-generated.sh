@@ -30,6 +30,7 @@ fi
 consumer="$ui/../examples/starter/web/testdata/consumer"
 mkdir -p "$stage/consumer/pages"
 cp "$consumer"/ActionDesk.* "$consumer"/SessionTitle.* "$consumer"/ConsumerBanner.* "$stage/consumer/"
+cp "$consumer"/InboxLink.* "$consumer"/OperationLink.* "$stage/consumer/"
 cp "$consumer"/TrainingDesk.* "$consumer"/trainingSchedule.ts "$stage/consumer/"
 cp -R "$consumer"/pages/. "$stage/consumer/pages/"
 cp -R "$consumer/../catalog/ui" "$stage/consumer/catalog"

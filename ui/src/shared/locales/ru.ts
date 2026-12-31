@@ -755,6 +755,7 @@ export const russianMessages: Record<string, string> = {
   'Loading notifications…': 'Загружаем уведомления…',
   'Could not load notifications.': 'Не удалось загрузить уведомления.',
   'Could not mark notifications as read.': 'Не удалось отметить уведомления прочитанными.',
+  'Your operations changed. Reload the page.': 'Владелец операций изменился. Обновите страницу.',
   'Your notification inbox changed. Reload the page.': 'Получатель уведомлений изменился. Обновите страницу.',
   'Choose a channel for each notification. Only verified contacts are available.': 'Выберите канал для каждого уведомления. Доступны только подтверждённые контакты.',
   'Required notification.': 'Обязательное уведомление.',

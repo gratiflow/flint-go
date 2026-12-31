@@ -80,7 +80,7 @@ test('operations poll only active work, pause hidden tabs, resume and paginate u
     return Response.json(responses.shift())
   })
   const controller = createOperations(center, { ...center, items: [operation] })
-  const stop = controller.start()
+  const stop = controller.subscribe(() => {})
   t.mock.timers.tick(3000)
   await setImmediate()
   tab.hidden = true
@@ -156,7 +156,7 @@ test('a reconciling import polls until the report is published even if the activ
     return Response.json({ ...page, items: [requests.length === 1 ? applying : published] })
   })
   const controller = createOperations(page, page)
-  const stop = controller.start()
+  const stop = controller.subscribe(() => {})
   t.after(() => {
     stop()
     Reflect.deleteProperty(globalThis, 'document')
@@ -408,7 +408,7 @@ test('a terminal count cannot strand a queued row and an access refusal clears s
     ...center, active: 0, items: [operation, { ...operation, id: 'op2', status: 'ready', downloadUrl: '/download' }],
   })
   const requests = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 403 }))
-  const stop = controller.start()
+  const stop = controller.subscribe(() => {})
   t.mock.timers.tick(3000)
   await setImmediate()
   assert.deepEqual(controller.getState().page.items, [])
@@ -437,7 +437,7 @@ for (const scenario of ['temporary failure', 'clock skew', 'access revoked', 'pe
       return Response.json({ ...page, items: [{ ...ready, status: 'expired', downloadUrl: undefined }] })
     })
     const controller = createOperations(center, page)
-    const stop = controller.start()
+    const stop = controller.subscribe(() => {})
     t.after(() => { stop(); Reflect.deleteProperty(globalThis, 'document') })
     async function tick(delay: number) {
       t.mock.timers.tick(delay)

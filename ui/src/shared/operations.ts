@@ -1,10 +1,12 @@
-import { dismissOperationNotice, notify, readNotification } from './feedback.ts'
+import { beginProgress, dismissOperationNotice, notify, readNotification } from './feedback.ts'
 import type { Localized } from './contracts.ts'
 import { currentLocale, localized, translate, type Language } from './locale.ts'
+import { operationSnapshot, requireReload, requiresReload, type OperationSummary, type SummarySource } from './panelSummary.ts'
 import { monitorTime } from './monitor.ts'
 import { rejectionNotice, requestJSON } from './request.ts'
 
 export interface OperationCenter {
+  scope?: string
   url: string
   active: number
   unread: number
@@ -143,7 +145,10 @@ export function queueCommand() {
   }
 }
 
+const scopeChanged = 'Your operations changed. Reload the page.'
+
 interface State {
+  denied?: boolean
   page: OperationPage
   previous: boolean
   error?: string
@@ -152,13 +157,20 @@ interface State {
 // A mounted shell owns one timer. On the operations page the same controller
 // also supplies the current rows, so a poll never replaces unrelated form data.
 export function createOperations(center: OperationCenter, initial?: OperationPage) {
-  let state: State = { page: { ...center, ...initial, items: initial?.items ?? [] }, previous: false }
+  const scope = center.scope ?? initial?.scope
+  const headers = scope === undefined ? undefined : { 'X-Flint-Operation-Scope': scope }
+  const empty = { url: center.url, items: [], unread: 0, active: 0 }
+  const mismatch = initial?.scope !== undefined && initial.scope !== scope
+  let state: State = mismatch || requiresReload(center.url)
+    ? { page: empty, denied: true, previous: false, error: scopeChanged }
+    : { page: { ...center, ...initial, items: initial?.items ?? [] }, previous: false }
+  let summary = state.denied ? null : operationSnapshot(state.page)
   let request: AbortController | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   const pages = [center.url + '?list=1']
   let index = 0
-  let running = false
+  let lifetime: AbortController | undefined
   let clockOffset = 0
   let lastDue = -Infinity
   let rechecks = 0
@@ -172,12 +184,14 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   function update(next: State) {
     reconcile(next.page)
     state = next
+    if (state.denied) summary = null
+    else if (summary?.active !== state.page.active || summary.unread !== state.page.unread) summary = operationSnapshot(state.page)
     for (const listener of listeners) listener()
   }
 
   function schedule() {
     clearTimeout(timer)
-    if (!running || document.hidden) return
+    if (!lifetime || document.hidden) return
     // A completion can fall between the page read and the aggregate counts.
     if (state.page.active || state.page.items.some(op => op.status === 'queued' || op.status === 'running')) {
       timer = setTimeout(() => void load(), state.error ? 8000 : 2500)
@@ -202,22 +216,29 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   }
 
   async function load(target = index, url = pages[target]) {
-    if (!url || !running || document.hidden) return
+    if (!url || !lifetime || document.hidden) return
     clearTimeout(timer)
     request?.abort()
     const controller = request = new AbortController()
     try {
-      const { response, data } = await requestJSON<OperationPage>(url, 'GET', undefined, undefined, controller.signal)
+      const { response, data } = await requestJSON<OperationPage & { code?: string }>(url, 'GET', undefined, headers, controller.signal)
       if (controller.signal.aborted) return
-      if (response.redirected || [401, 403, 404, 419].includes(response.status)) {
+      const changed = response.status === 403 && data.code === 'operation_scope_changed' ||
+        response.ok && scope !== undefined && data.scope !== undefined && scope !== data.scope
+      if (changed || response.redirected || [401, 403, 404, 419].includes(response.status)) {
+        if (changed) requireReload(center.url)
+        disconnect()
         index = 0
-        update({ page: { url: center.url, items: [], unread: 0, active: 0 }, previous: false,
-          error: rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.' })
+        pages.length = 1
+        const error = changed ? scopeChanged : rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.'
+        update({ page: empty, previous: false, denied: true, error })
+        if (changed && !initial) notify({ type: 'error', message: translate(currentLocale.getState().language, error) })
         return
       }
       if (!response.ok || !Array.isArray(data.items) ||
           !data.items.every(op => accepted(op) && typeof op.processed === 'number' && typeof op.createdAt === 'string') ||
-          typeof data.active !== 'number' || typeof data.unread !== 'number') {
+          typeof data.active !== 'number' || !Number.isSafeInteger(data.active) || data.active < 0 ||
+          typeof data.unread !== 'number' || !Number.isSafeInteger(data.unread) || data.unread < 0) {
         throw new Error('Invalid operations response')
       }
       const serverTime = Date.parse(response.headers.get('Date') ?? '')
@@ -248,76 +269,72 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   }
 
   function first(op: AcceptedOperation) {
+    if (!lifetime) return
     if ((op.status === 'queued' || op.status === 'running') && !state.page.items.some(item => item.id === op.id)) {
       update({ ...state, page: { ...state.page, active: state.page.active + 1 } })
     }
     void load(0)
   }
 
-  async function markRead(op: Operation) {
-    if (!op.unread || !op.readUrl) return
+  async function command(url: string | undefined, error: string, firstPage = false) {
+    if (!lifetime || !url) return
+    const { signal } = lifetime
+    // Keep progress visible for the user's write, but not the background refresh.
+    const finish = beginProgress()
     try {
-      const { response } = await requestJSON(op.readUrl, 'POST', {})
-      if (!response.ok || response.redirected) throw new Error('Unread')
-      if (running) await load()
+      const { response } = await requestJSON(url, 'POST', {}, undefined, signal)
+      if (!response.ok || response.redirected) throw new Error(error)
     } catch {
-      if (running) update({ ...state, error: 'Could not mark the operation as read.' })
+      if (!signal.aborted) update({ ...state, error })
+      return
+    } finally {
+      finish()
     }
+    if (!signal.aborted) await load(firstPage ? 0 : index)
   }
 
-  async function stop(op: Operation) {
-    if (!op.stopUrl) return
-    try {
-      const { response } = await requestJSON(op.stopUrl, 'POST', {})
-      if (!response.ok || response.redirected) throw new Error('Stop')
-      if (running) await load()
-    } catch {
-      if (running) update({ ...state, error: 'Could not stop the MCP update.' })
-    }
-  }
-
-  async function dismiss(op: Operation) {
-    if (!op.dismissUrl) return
-    try {
-      const { response } = await requestJSON(op.dismissUrl, 'POST', {})
-      if (!response.ok || response.redirected) throw new Error('Dismiss')
-      if (running) await load(0)
-    } catch {
-      if (running) update({ ...state, error: 'Could not remove the operation from history.' })
-    }
+  function disconnect() {
+    lifetime?.abort()
+    lifetime = undefined
+    queued.delete(first)
+    document.removeEventListener('visibilitychange', refresh)
+    clearTimeout(timer)
+    request?.abort()
   }
 
   return {
     getState: () => state,
+    getSummary: () => summary,
     subscribe(listener: () => void) {
+      // Partial Inertia reloads can mix the new center with the previous page.
+      // Mark only mounted pages so a discarded render has no side effects.
+      if (mismatch) requireReload(center.url)
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    start() {
-      running = true
-      reconcile(state.page)
-      queued.add(first)
-      document.addEventListener('visibilitychange', refresh)
-      schedule()
+      if (listeners.size === 1 && !state.denied) {
+        lifetime = new AbortController()
+        reconcile(state.page)
+        queued.add(first)
+        document.addEventListener('visibilitychange', refresh)
+        schedule()
+      }
       return () => {
-        running = false
-        queued.delete(first)
-        document.removeEventListener('visibilitychange', refresh)
-        clearTimeout(timer)
-        request?.abort()
+        if (listeners.delete(listener) && !listeners.size) disconnect()
       }
     },
-    refresh, markRead, dismiss, stop,
+    refresh,
+    markRead: (op: Operation) => command(op.unread ? op.readUrl : undefined, 'Could not mark the operation as read.'),
+    stop: (op: Operation) => command(op.stopUrl, 'Could not stop the MCP update.'),
+    dismiss: (op: Operation) => command(op.dismissUrl, 'Could not remove the operation from history.', true),
     next() { if (state.page.next) void load(index + 1, state.page.next) },
     previous() { if (index) void load(index - 1) },
   }
 }
 
-export function watchOperationCenter(center: OperationCenter, receive: (state: OperationCenter) => void) {
-  const controller = createOperations(center)
-  const off = controller.subscribe(() => receive(controller.getState().page))
-  const stop = controller.start()
-  return () => { off(); stop() }
+// On My operations the page already owns the poll and publishes its snapshot.
+export function operationSource(center?: OperationCenter, current?: OperationCenter): SummarySource<OperationSummary> | null {
+  if (!current) return center ? createOperations(center) : null
+  const snapshot = requiresReload(current.url) ? null : operationSnapshot(current)
+  return { getSummary: () => snapshot, subscribe: () => () => {} }
 }
 
 export function operationSummary(center: OperationCenter, language: Language) {

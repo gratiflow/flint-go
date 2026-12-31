@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { defaultOptions } from 'tus-js-client'
 import type { HttpRequest } from 'tus-js-client'
+import type { TusUploadSession } from '../src/shared/tusController.ts'
 import { uploadFingerprint, uploadTus } from '../src/shared/tusUpload.ts'
 
 const scenarios = [
@@ -39,7 +40,7 @@ async function verifyResume(t: TestContext, scenario: (typeof scenarios)[number]
     [storageKey([['flint_media_process', 'true']]), 'expired'],
     [storageKey(scenario.previousIdentity), 'original'],
   ])
-  t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async key => {
+  t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async (key: string) => {
     const id = uploads.get(key)
     return id ? [{ uploadUrl: origin + endpoint + '/' + id, urlStorageKey: id }] : []
   })
@@ -85,7 +86,10 @@ async function verifyResume(t: TestContext, scenario: (typeof scenarios)[number]
     return Response.json({ ready: true })
   })
 
-  assert.equal(await uploadTus(file, 'article:1', config, signal, () => {}, !scenario.automatic), 'original')
+  const sessions: TusUploadSession[] = []
+  assert.equal(await uploadTus(file, 'article:1', config, signal, () => {}, !scenario.automatic,
+    session => { sessions.push(session) }), 'original')
+  assert.deepEqual(sessions, [{ kind: 'resumed', uploadUrl: origin + endpoint + '/original', target: 'article:1' }])
   assert.deepEqual(requests, [`HEAD ${endpoint}/expired`, `HEAD ${endpoint}/original`, `PATCH ${endpoint}/original`])
   assert.equal(fetchStatus.mock.callCount(), 2)
   assert.deepEqual(remove.mock.calls.map(call => call.arguments[0]), ['expired', 'original'])

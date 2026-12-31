@@ -3,6 +3,8 @@ import { computed, ref, onScopeDispose } from 'vue'
 import {
   Alert, IconButton, PageHeader, Panel, Select, Tooltip, panelRequest, type PageProps,
 } from '@gratiflow/flint-vue'
+import InboxLink from '../InboxLink.vue'
+import OperationLink from '../OperationLink.vue'
 import { dailyVisits, type Metrics, type Report } from './reports'
 import './reports.css'
 
@@ -75,6 +77,9 @@ async function show() {
         <li v-for="source in metrics.sources" :key="source.name">{{ source.name }}<strong>{{ source.visits }}</strong></li>
       </ul>
       <Alert v-else tone="info">No traffic sources.</Alert>
+    </Panel>
+    <Panel title="My activity">
+      <div class="flint-actions"><InboxLink /><OperationLink /></div>
     </Panel>
   </div>
 </template>

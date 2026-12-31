@@ -79,6 +79,10 @@ func (p *Service) ListOperations(ctx context.Context, query OperationQuery) (Ope
 	if err != nil {
 		return OperationPage{}, err
 	}
+	return listOperations(ctx, owner, query)
+}
+
+func listOperations(ctx context.Context, owner operationOwner, query OperationQuery) (OperationPage, error) {
 	if query.Limit < 0 || query.Limit > 100 || len(query.After) > 48 {
 		return OperationPage{}, resource.ErrInvalidQuery
 	}
