@@ -123,7 +123,7 @@ func compileSinglePivotField(raw resource.Field) (compiledPivotField, resource.F
 	if !publicKey.MatchString(col) {
 		return compiledPivotField{}, resource.Field{}, fmt.Errorf("pivot field %q has invalid column %q", f.Key, col)
 	}
-	if f.Upload != nil || f.Tree != nil || f.Gallery != nil || f.RelationMany ||
+	if f.TextTool != "" || f.Upload != nil || f.Tree != nil || f.Gallery != nil || f.RelationMany ||
 		f.Filter || f.Sortable || f.ToggleFilter.Kind != "" || f.QuickCreate != nil {
 		return compiledPivotField{}, resource.Field{}, fmt.Errorf("pivot field %q only supports scalar form controls", f.Key)
 	}

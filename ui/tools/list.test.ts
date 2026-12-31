@@ -1097,3 +1097,45 @@ test('a replaced list row retires its resolver before submit, a rejected read re
   await actions.beginAction(reactivePage, control)
   assert.equal(requests.length, 2)
 })
+
+test('a late 422 cannot reopen a text tool after a row grant or revision changed', async t => {
+  const requests = mockBrowser(t, 422, { errors: { note: 'Required.' } })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const form = { fields: [{ ...text, textTool: 'note' }] }
+  const page = { ...reviewPage, recordActions: [{ ...review, form }] }
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  for (const row of [reviewable, { ...reviewable, recordActions: [] }, { ...reviewable, revision: '4' }]) {
+    const next = { ...page, rows: [row] }
+    await actions.beginAction(page, control)
+    actions.changeActionField('note', 'Keep')
+    const sending = actions.submitAction(page)
+    assert.equal(actions.getState().busy, true)
+    actions.syncAction(next)
+    await sending
+    if (row === reviewable) assert.equal(actions.getState().actionForm?.values.note, 'Keep')
+    else assert.equal(actions.getState().actionForm, undefined)
+    actions.cancelAction()
+  }
+  await actions.beginAction(page, control)
+  await actions.submitAction({ ...page, rows: [] })
+  assert.equal(actions.getState().actionForm, undefined)
+  assert.equal(requests.length, 3)
+})
+
+test('a mutable row descriptor cannot carry a previous insertion across a server refresh', async t => {
+  const requests = mockBrowser(t, 422, { errors: { note: 'Required.' } })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const form = { fields: [{ ...text, textTool: 'note' }] }
+  const page = { ...reviewPage, recordActions: [{ ...review, form }] }
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  await actions.beginAction(page, control)
+  actions.changeActionField('note', 'Keep private')
+  const sending = actions.submitAction(page)
+  form.fields[0].textTool = 'other'
+  actions.syncAction({ ...page })
+  await sending
+  assert.equal(actions.getState().actionForm, undefined)
+  assert.equal(requests.length, 1)
+})

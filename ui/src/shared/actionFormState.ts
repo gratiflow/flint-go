@@ -72,7 +72,7 @@ export function createActionFormState(
 ) {
   let active: AbortController | undefined
   let href: string
-  let owner: string
+  let owner: string | undefined
   const touched = new Set<string>()
   const edited = new Set<string>()
 
@@ -84,20 +84,24 @@ export function createActionFormState(
   function open(draft?: ActionDraft) {
     abort()
     touched.clear()
-    if (!draft?.control.row || !draft.control.action.form?.resolveUrl || draft.control.disabled) return publish(draft)
+    owner = undefined
+    if (!draft?.control.row || draft.control.disabled) return publish(draft)
+    const form = draft.control.action.form
+    if (!form?.resolveUrl && !form?.fields.some(field => field.textTool)) return publish(draft)
+    // Host frameworks may reuse or mutate a form descriptor on refresh.
+    // Bind asynchronous work to its identity at open, never to a live alias.
     href = window.location.href
     owner = actionIdentity(draft.control)
+    if (!form.resolveUrl) return publish(draft)
     void resolve(draft)
   }
 
-  function sync(control?: ActionControl) {
-    const draft = read()
-    if (!draft?.resolution) return
-    if (!control?.row || control.disabled || href !== window.location.href || actionIdentity(control) !== owner) open()
+  function matches(control?: ActionControl) {
+    return !!control?.row && !control.disabled && href === window.location.href && actionIdentity(control) === owner
   }
 
   function change(draft: ActionDraft, key: string, value: EditorValue) {
-    if (draft.resolution && href !== window.location.href) return open()
+    if (owner && !matches(draft.control)) return open()
     const next = changeActionValue(draft, key, value)
     if (!draft.resolution) return publish(next)
     touched.add(key)
@@ -120,12 +124,12 @@ export function createActionFormState(
     const body = { ...draft.control.records[0], values: requestValues(draft, touched), changed }
     publish({ ...draft, resolution: { pending: true, choices: draft.resolution?.choices } })
     if (signal.aborted) return
-    if (href !== window.location.href) return open()
+    if (!matches(draft.control)) return open()
     const reply = await postPanelCommand<FormState>(url, body, signal).catch(() => undefined)
     const current = read()
     if (signal.aborted || !current) return
     active = undefined
-    if (href !== window.location.href) return open()
+    if (!matches(current.control)) return open()
     if (reply && [401, 403, 404, 409, 419].includes(reply.response.status)) return denied(reply.response)
     if (reply?.response.ok) {
       let next
@@ -144,5 +148,5 @@ export function createActionFormState(
     publish({ ...current, resolution: { retry, errors } })
   }
 
-  return { open, change, abort, sync }
+  return { open, change, abort, matches, tracking: () => owner !== undefined }
 }

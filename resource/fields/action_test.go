@@ -16,7 +16,7 @@ func TestForActionCopiesOnlyInputSettings(t *testing.T) {
 	t.Parallel()
 
 	source := fields.Text("internal_name", "Name", fields.Column("full_name"), fields.Editable(),
-		fields.Initial("create-only"), fields.Precognition(rule.Max(10)),
+		fields.Initial("create-only"), fields.Precognition(rule.Max(10)), fields.TextTool("dictation"),
 		fields.Searchable(), fields.Filterable(), fields.Sortable(), fields.HideOnDetail(),
 		fields.DisplayComponent("display-name"), fields.IndexComponent("index-name"),
 		fields.Labels(map[string]string{"ru": "Имя"}),
@@ -35,6 +35,9 @@ func TestForActionCopiesOnlyInputSettings(t *testing.T) {
 	if !reflect.DeepEqual(input, want) {
 		t.Fatalf("unexpected action input: %+v", input)
 	}
+	if fields.ForAction(source, fields.TextTool("translate")).TextTool != "translate" || source.TextTool != "dictation" {
+		t.Fatal("action text tools must be independent of the resource")
+	}
 	if fields.ForAction(input, fields.Required()).ActionSource != source.Key {
 		t.Fatal("a second override changed the source used for permission checks")
 	}
@@ -42,7 +45,7 @@ func TestForActionCopiesOnlyInputSettings(t *testing.T) {
 		t.Fatal("local overrides changed the resource")
 	}
 	data, err := json.Marshal(input)
-	if err != nil || bytes.Contains(data, []byte("internal_name")) {
+	if err != nil || bytes.Contains(data, []byte("internal_name")) || bytes.Contains(data, []byte("textTool")) {
 		t.Fatalf("action source must stay server-side: %s (%v)", data, err)
 	}
 }

@@ -1,3 +1,5 @@
+import slots from 'virtual:flint-slots'
+import { formTextTool } from '../shared/textTool.ts'
 import { watchWidgetReturn } from '../shared/widgetVisit.ts'
 import { router } from '@inertiajs/react'
 import { TableScroll } from './TableScroll.tsx'
@@ -218,7 +220,9 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                   {group.fields.map(field => (
                     <div key={field.key} hidden={field.concealed || !!field.translationInput && field.translationInput.locale !== contentLocale} className="flint-form-control"
                          data-col-span={field.colSpan === -1 || (field.colSpan && field.colSpan >= 4) ? 'full' : field.colSpan && field.colSpan > 1 ? String(field.colSpan) : undefined}
-                         onBlur={field.precognitive ? () => void editor.validateField(field.key) : undefined}>
+                         onBlur={field.precognitive ? event => {
+                           if (!field.textTool || !event.currentTarget.contains(event.relatedTarget)) void editor.validateField(field.key)
+                         } : undefined}>
                       {field.repeater ? <Repeater prefix={prefix} view={editableRows(field.repeater, language, state, editor)}>
                         {(cell, uid) => <EditorField prefix={prefix + field.key + '-' + uid + '-'} previewAside={false}
                           {...cell} readOnlyFile={false} onChange={value => editor.setRow(field.repeater!, uid, cell.field.key, value)}
@@ -234,6 +238,7 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                           ? { ...field, placeholder: '••••••••' }
                           : field
                         return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={editorField}
+                        textTool={formTextTool(slots, field, props, state, !relation && !wizardPage?.summary && section === active, contentLocale)}
                         record={state.values}
                         {...ctrl}
                         choices={mergedChoices}

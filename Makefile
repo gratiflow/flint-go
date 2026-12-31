@@ -80,6 +80,7 @@ help:
 	  'Set up checks: deps, docs-deps, lint-install, browser-install' \
 	  'Independent sections: test-browser-sections (SQLite), test-browser-sections-sql (PostgreSQL + MySQL), test-browser-sections-matrix (all 6 cells)' \
 	  'Packaged action forms: test-browser-action-forms (SQLite), test-browser-action-forms-sql (PostgreSQL + MySQL), test-browser-action-forms-matrix (all 6 cells)' \
+	  'Optional dictation: test-speech (installed React/Vue clients, Chromium and local TinyASR files)' \
 	  'test-ci: run the small, offline Go unit suite used on pull requests' \
 	  'check-fast: run check-fast-go and check-fast-ui locally, without browsers or external services' \
 	  'Local gate: check (Go, formatting, lint, UI build, Chromium, SQLite)' \
@@ -271,6 +272,12 @@ check-action-form-sql-fixtures:
 
 test-browser-actions:
 	@$(PREPARE_BROWSER); $(BROWSER_ACTIONS)
+
+.PHONY: test-speech
+test-speech: ui-build
+	$(NPM) --prefix ui/speech ci
+	$(NPM) --prefix ui/speech run check
+	sh examples/starter/web/test-speech.sh
 
 test-browser-action-forms:
 	GO="$(GO)" NPM="$(NPM)" sh scripts/test-sql-matrix.sh --engines sqlite action-forms

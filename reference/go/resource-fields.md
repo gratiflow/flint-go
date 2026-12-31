@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### ActionFile
 
-`func ActionFile(key string, label string, maxBytes int64, mediaTypes []string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L413)
+`func ActionFile(key string, label string, maxBytes int64, mediaTypes []string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L422)
 
 ActionFile declares an inline file input for a FormAction modal backed by resource.ActionFileValue (or &#42;resource.ActionFileValue). Pass maxBytes (&#60;= 0 defaults to 5 MiB), optional allowed MIME media types, and standard field options such as Required, Help, or Labels.
 
@@ -107,7 +107,7 @@ Component selects a separately registered field editor renderer.
 
 ### ConfigureUpload
 
-`func ConfigureUpload(configure func(*resource.Upload)) Option` · [Source](../../resource/fields/fields.go#L405)
+`func ConfigureUpload(configure func(*resource.Upload)) Option` · [Source](../../resource/fields/fields.go#L414)
 
 ConfigureUpload adjusts a copy of a named profile for this field. Overrides are resolved once when Flint registers the resource, not on each upload.
 
@@ -161,7 +161,7 @@ Decimal declares an exact decimal field backed by go.laravel.com/numeric.Decimal
 
 ### DisplayComponent
 
-`func DisplayComponent(name string) Option` · [Source](../../resource/fields/fields.go#L385)
+`func DisplayComponent(name string) Option` · [Source](../../resource/fields/fields.go#L394)
 
 DisplayComponent selects a registered client component used to render this field in both CRUD list table cells and the record detail view.
 
@@ -209,13 +209,13 @@ FallbackLocale displays another language as a hint when a translation is missing
 
 ### File
 
-`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L427)
+`func File(key string, label string, upload resource.Upload, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L436)
 
 File declares an editable model string that stores a Laravel disk object key. Pass Column when the database column differs from the public field key.
 
 ### FileFromProfile
 
-`func FileFromProfile(key string, label string, profile string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L397)
+`func FileFromProfile(key string, label string, profile string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L406)
 
 FileFromProfile declares a file field using a named panel upload profile. Pass Column when the database column differs from the public field key.
 
@@ -275,7 +275,7 @@ Image displays a string URL as a thumbnail without changing form input.
 
 ### IndexComponent
 
-`func IndexComponent(name string) Option` · [Source](../../resource/fields/fields.go#L391)
+`func IndexComponent(name string) Option` · [Source](../../resource/fields/fields.go#L400)
 
 IndexComponent selects a registered client component used to render this field in CRUD list table cells only.
 
@@ -590,6 +590,12 @@ Tags declares a free-form string tag list backed by db.JSON&#91;&#91;&#93;string
 `func Text(key string, label string, options ...Option) resource.Field` · [Source](../../resource/fields/fields.go#L19)
 
 Text declares a single-line text field. For a Laravel model list, a key like "category.name" displays a mapped text column from a native relation.
+
+### TextTool
+
+`func TextTool(id string) Option` · [Source](../../resource/fields/fields.go#L388)
+
+TextTool adds an optional flint.text-tool.&#60;id&#62; slot beside a built-in Text or Textarea input in a resource form or single-record form action. The ID starts with a lowercase ASCII letter and contains up to 64 lowercase letters, digits or hyphens. An empty ID clears the option. ForAction requires its own explicit TextTool option. The tool grants no access to the field.
 
 ### Textarea
 

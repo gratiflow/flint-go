@@ -73,7 +73,7 @@ func translationFields(
 				Key: base.Key + suffixes[locale], Column: col, Kind: base.Kind, Label: base.Label + suffix, Labels: labels,
 				Read: base.Read, Create: base.Create, Update: base.Update, HideOnIndex: true, HideOnDetail: true,
 				Required: slices.Contains(spec.Required, locale), MaxLength: base.MaxLength, StrictLimit: base.StrictLimit,
-				Counter: base.Counter, Tooltip: base.Tooltip, TranslationInput: inputFor(locale),
+				Counter: base.Counter, Tooltip: base.Tooltip, TextTool: base.TextTool, TranslationInput: inputFor(locale),
 			})
 		}
 	}

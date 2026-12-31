@@ -338,6 +338,9 @@ func (a ActionBuilder[T, I, H]) bindAction(s *store[T]) (boundAction[T], error) 
 	if err != nil {
 		return bound, err
 	}
+	if err := validateTextTools(a.fields, !a.info.Bulk); err != nil {
+		return bound, fmt.Errorf("action %q: %w", a.info.Key, err)
+	}
 	input, dynamicKeys, err := compileActionInput(reflect.TypeFor[I](), a.withForm, a.fields, a.rules, a.choiceLoaders, choices...)
 	if err != nil {
 		return bound, err

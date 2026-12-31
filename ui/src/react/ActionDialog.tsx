@@ -1,3 +1,5 @@
+import slots from 'virtual:flint-slots'
+import { actionTextTool } from '../shared/textTool.ts'
 import { useId, useLayoutEffect, useRef } from 'react'
 
 import type { CollectionDialog } from '../shared/collectionActionButton.ts'
@@ -79,6 +81,7 @@ export function ActionDialog({ draft, busy, cancel, change, submit, focusFallbac
         {draft.message && <p role="alert" data-validation-summary="" tabIndex={-1} className="flint-field-error">{t(draft.message)}</p>}
         {actionFields(draft, language).map(({ field, value, error, choices, searchUrl }) =>
           <EditorField key={field.key} prefix={id + '-'} field={field} choices={choices} searchUrl={searchUrl} allowEmptySelection value={value}
+            textTool={actionTextTool(slots, field, draft, busy || !!collection)}
             previewAside={false} disabled={busy || !!field.inactive} error={error} readOnlyFile={false}
             onChange={value => change(field.key, value)} onFile={() => {}} onAdopt={() => {}} onRetry={() => {}} toggleRemoval={() => {}} />
         )}

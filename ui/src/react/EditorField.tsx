@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import registeredFields from 'virtual:flint-fields'
 
 import { acceptText, textLimit } from '../form/length.ts'
@@ -7,6 +7,7 @@ import { choiceValue, emptyRelationValue } from '../shared/choiceSearch.ts'
 import { customFieldValue } from '../shared/customField.ts'
 import type { EditorValue, Field, FieldChoice, FieldValue, GalleryState, PendingUpload, QuickCreateForm, ReactFieldProps, RichTextImageOption, RichTextUpload } from '../shared/contracts.ts'
 import type { FileRemoval } from '../shared/editor.ts'
+import { createTextTool, type TextInput, type TextToolBinding, type TextToolProps } from '../shared/textTool.ts'
 import type { SlugControl } from '../shared/slug.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { currencyInputHint, display, entryValue } from '../shared/list.ts'
@@ -40,9 +41,10 @@ const customFields = registeredFields as Record<string, ComponentType<ReactField
 
 const TranslationDraft = lazy(() => import('./TranslationDraft.tsx'))
 
-export function EditorField({ prefix, field, record, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
+export function EditorField({ prefix, field, textTool, record, slug, translation, previewAside, choices, allowEmptySelection, searchUrl, tagCreate, treeUrl, gallery, onGallerySaved, searchDisabled, images, videoChoicesUrl, mediaUpload, value, error, disabled, readOnlyFile, onChange, onFile, selectedFile, upload, pending, onAdopt, savedProcessing, onRetry, retryProcessing, removal, canProcess, processingRequired, toggleRemoval, pivotValues, pivotChoices, pivotErrors, onPivotChange, quickCreate, onQuickCreated }: {
   prefix: string
   field: Field
+  textTool?: TextToolBinding
   record?: import('../shared/contracts.ts').Values
   slug?: SlugControl
   translation?: import('../shared/assistant.ts').TranslationTarget
@@ -83,6 +85,14 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
   onQuickCreated?: (created: { id: string; label: string }) => void
 }) {
   const { language, t } = useLocale()
+  const native = useRef<TextInput | null>(null)
+  const tool = !disabled && !choices && !searchUrl ? textTool : undefined
+  const Tool = tool?.component as ComponentType<TextToolProps> | undefined
+  const toolKey = tool && tool.key + language
+  const session = useMemo(() => toolKey && createTextTool(toolKey), [toolKey])
+  useLayoutEffect(() => {
+    if (session && native.current) return session.attach(native.current, field, onChange)
+  }, [session, tool?.version])
   const options = choices
   const id = prefix + `field-${field.key}`
   const errorID = error ? `${id}-error` : undefined
@@ -314,7 +324,7 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
             ? <TagsField id={id} field={field} value={value} disabled={disabled} errorId={errorID}
                 placeholder={attributes.placeholder} onChange={onChange} />
           : field.kind === 'textarea'
-            ? <textarea {...attributes} value={String(value ?? '')}
+            ? <textarea ref={node => { native.current = node }} {...attributes} value={String(value ?? '')}
                 onChange={event => {
                   editText(event.currentTarget)
                 }} />
@@ -326,11 +336,12 @@ export function EditorField({ prefix, field, record, slug, translation, previewA
                   const minor = parseDecimalToMinor(raw, decimalScale)
                   if (minor !== null) onChange(minor)
                 }} />
-            : <input {...attributes} type="text" value={value == null ? '' : String(value)}
+            : <input ref={node => { native.current = node }} {...attributes} type="text" value={value == null ? '' : String(value)}
                 inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' || field.kind === 'float' ? 'decimal' : undefined}
                 onChange={event => {
                   editText(event.currentTarget)
                 }} />}
+      {Tool && session && <Tool key={toolKey} label={label} locale={field.translationInput?.locale ?? language} begin={session.begin} />}
       {translation && !disabled && <Suspense fallback={<Skeleton variant="text" lines={1} />}>
         <TranslationDraft key={translation.key} target={translation} maxLength={field.maxLength} accept={onChange} />
       </Suspense>}

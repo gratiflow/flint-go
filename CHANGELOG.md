@@ -4,6 +4,7 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
+- `fields.TextTool` lets an optional React or Vue slot insert text into a native resource or single-record action field. The separate `@gratiflow/flint-speech` adapter provides local dictation. Rebuild custom clients to enable it. Existing forms and older clients retain manual entry.
 - React and Vue expose `useNotificationSummary` and `useOperationSummary` for custom links and badges. They share the built-in controls' requests. Rebuild custom clients to bind operation list reads to the current owner and partition. No migration or client contract change is required.
 - `useTusUpload` accepts an optional `onSession` callback for newly created and resumed uploads. Uploads that omit `chunkSize` now send the file using the transport default.
 - `panel.Inbox().WithText` prepares a title and optional body for each admitted recipient before delivery or queueing. Existing calls keep literal text and the same job format.

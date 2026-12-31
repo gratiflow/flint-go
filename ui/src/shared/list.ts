@@ -562,10 +562,12 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       update({ error: false, needsRefresh: false, message: '' })
     }
     const draft = state.actionForm
-    if (state.busy || !draft) return
+    if (!draft || state.busy && !formState.tracking()) return
     const control = currentListAction(draft, props)
-    if (draft.resolution) formState.sync(control)
-    else if (!control || control.disabled || actionIdentity(control) !== actionIdentity(draft.control)) formState.open()
+    // A refresh can retire a row even while a write awaits validation.
+    if (formState.tracking()) {
+      if (!formState.matches(control)) formState.open()
+    } else if (!control || control.disabled || actionIdentity(control) !== actionIdentity(draft.control)) formState.open()
   }
 
   // A host confirmation may outlive the page that supplied its permissions,
@@ -727,7 +729,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   function submitAction(props: ListProps) {
     if (!listeners.size || options?.canConfirm?.() === false) return
     if (options?.currentPage) syncAction(options.currentPage())
-    else if (state.actionForm?.resolution) syncAction(props)
+    else if (state.actionForm && formState.tracking()) syncAction(props)
     const draft = state.actionForm
     if ((draft?.control.records.length || draft?.control.collection) && !draft.control.disabled && !actionFormBlocked(draft)) {
       return executeAction(props, draft.control, draft)
@@ -831,6 +833,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         if (response.status === 422) {
           const summary = actionError(data, currentLocale.getState().language, draft)
           if (draft) {
+            if (!state.actionForm || formState.tracking() && !formState.matches(draft.control)) return
             nextForm = invalidActionDraft(draft, data, summary || data.message || notice?.message || '')
             return
           }
@@ -868,7 +871,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       update({ error: true, message: unknownDelete, needsRefresh: true })
       notifyServer(notice)
     } finally {
-      if (nextForm?.control.action.form?.resolveUrl && !nextForm.resolution && listeners.size) {
+      if (nextForm?.control.row && !nextForm.resolution && listeners.size) {
         formState.open(nextForm)
         update({ busy: false })
       } else update({ busy: false, ...(draft && { actionForm: nextForm }) })

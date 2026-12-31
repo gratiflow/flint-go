@@ -83,6 +83,9 @@ func compileRepeaterChild[T, R any](
 	if err != nil {
 		return nil, err
 	}
+	if err := validateTextTools(descriptor.Fields, false); err != nil {
+		return nil, err
+	}
 	if err := checkMorphRevisionCollisions(morphs, revision.field.Column); err != nil {
 		return nil, err
 	}

@@ -102,7 +102,7 @@ func (h resourceHandler) descriptorFor(ctx context.Context, id string, op resour
 		desc resource.Descriptor
 		err  error
 	)
-	if scoped, ok := h.fieldScoped(); ok && scoped.HasFieldPolicy() {
+	if scoped, ok := h.fieldScoped(); ok {
 		desc, err = scoped.DescriptorFor(ctx, id, op)
 		if err != nil {
 			return resource.Descriptor{}, err

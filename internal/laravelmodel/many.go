@@ -209,6 +209,10 @@ func compileSelectors[T any](
 	var buckets selectorBuckets[T]
 	names := map[string]bool{}
 	for _, rel := range declared {
+		// A string foreign key is compiled as text but rendered as a selector.
+		if rel.field.TextTool != "" {
+			return nil, nil, nil, fmt.Errorf("field %q: TextTool cannot be used on a relationship", rel.field.Key)
+		}
 		if err := classifySelector(d, parentKeyColumn, rel, columns, names, &buckets); err != nil {
 			return nil, nil, nil, err
 		}

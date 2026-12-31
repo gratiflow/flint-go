@@ -4,6 +4,7 @@ import test from 'node:test'
 
 import type { Router } from '@inertiajs/core'
 import type { FormProps } from '../src/shared/contracts.ts'
+import { formTextTool } from '../src/shared/textTool.ts'
 import { createEditor, editorMessage, formBreadcrumbs, formFields } from '../src/shared/editor.ts'
 
 const resource: FormProps['resource'] = {
@@ -757,4 +758,22 @@ test('CRUD save on leave confirms JSON without following a native redirect and r
   assert.equal(unknown.getState().code, 'unconfirmed_mutation')
   assert.equal(unknown.leaveSave(), undefined)
   assert.equal(requests.length, 4)
+})
+
+test('write rejection preserves manual input but only validation allows a new text insertion', async t => {
+  const statuses = [401, 403, 404, 409, 419, 422]
+  const requests = mockRequest(t, statuses.map(status => ({ status, body: { message: 'Rejected' } })))
+  const name = { key: 'name', kind: 'text', label: 'Name', read: true, create: true, update: true,
+    nullable: false, required: false, filter: false, textTool: 'note' }
+  const slots = { 'flint.text-tool.note': () => {} }
+  const props: FormProps = { resource: { ...resource, fields: [name] }, mode: 'create', submitUrl: resource.url }
+  for (const status of statuses) {
+    const editor = createEditor(props, () => {})
+    editor.set('name', 'Keep')
+    assert.ok(formTextTool(slots, name, props, editor.getState(), true))
+    await editor.submit('save')
+    assert.equal(editor.getState().values.name, 'Keep')
+    assert.equal(!!formTextTool(slots, name, props, editor.getState(), true), status === 422, String(status))
+  }
+  assert.equal(requests.length, statuses.length)
 })

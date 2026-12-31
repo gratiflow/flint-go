@@ -1,0 +1,50 @@
+{
+  "name": "@gratiflow/flint-speech",
+  "version": "0.1.0",
+  "description": "Optional on-device dictation for Flint text fields in React and Vue",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gratiflow/flint-go.git",
+    "directory": "ui/speech"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "exports": {
+    "./build": { "types": "./dist/build.d.ts", "import": "./dist/build.js" },
+    "./react": { "types": "./dist/react.d.ts", "import": "./dist/react.js" },
+    "./vue": { "types": "./dist/vue.d.ts", "import": "./dist/vue.js" }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "check": "npm test && node test/package.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@gratiflow/speech": "0.2.0"
+  },
+  "peerDependencies": {
+    "@gratiflow/flint-react": "^1.0.0-rc.1",
+    "@gratiflow/flint-vue": "^1.0.0-rc.1",
+    "react": "^18.2.0 || ^19.0.0",
+    "vue": "^3.5.0"
+  },
+  "peerDependenciesMeta": {
+    "@gratiflow/flint-react": { "optional": true },
+    "@gratiflow/flint-vue": { "optional": true },
+    "react": { "optional": true },
+    "vue": { "optional": true }
+  },
+  "devDependencies": {
+    "@gratiflow/flint-react": "1.0.0-rc.1",
+    "@gratiflow/flint-vue": "1.0.0-rc.1",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vue": "3.5.47"
+  }
+}
