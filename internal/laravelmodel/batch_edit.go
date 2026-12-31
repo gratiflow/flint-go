@@ -592,7 +592,7 @@ func (s *store[T]) PreviewBatchEdit(
 		preview.Rows = append(preview.Rows, item.previewRow)
 		plans = append(plans, item.plan)
 	}
-	token, err := batchconfirm.Sign(ctx, s.descriptor.Key, plans)
+	token, err := batchconfirm.Sign(ctx, widgetProofKey(ctx, s.descriptor.Key), plans)
 	if err != nil {
 		return resource.BatchEditPreview{}, err
 	}

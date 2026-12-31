@@ -157,6 +157,36 @@ focus to that button if it is still visible and enabled in the list.
 Flint handles confirmation, plans, revision conflicts and refresh. If a
 confirmed write cannot refresh the page, retry the read only.
 
+## Extend a widget page
+
+Start with the [Go order desk](custom-pages.md). To link its queues, supply
+a custom `Component` and render `WidgetPage` with the original page props.
+Import it and the types below from `@gratiflow/flint-react` or
+`@gratiflow/flint-vue`. No client callback is needed for independent lists.
+
+```ts
+function afterCommit(event: WidgetCommit, page: WidgetPageController) {
+  if (event.widgetKey === 'confirmed') return page.refresh('processing')
+}
+```
+
+In React pass `onCommitted={afterCommit}` and
+`overrides={{ processing: ProcessingCards }}`. In Vue pass
+`:on-committed="afterCommit"` and `:overrides="{ processing: ProcessingCards }"`.
+The override receives the nearest list context. Compose `ListSearch`,
+`ListResults`, `ListCell` and `ListPagination` with `useResourceList()`.
+The embedded `ResourceList` owns the controller and renders without a second
+shell. See the executable [React](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.tsx)
+and [Vue](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.vue) examples.
+
+The callback receives the widget and action keys once per confirmed change.
+For a custom effect, set `Committed: true` only after a successful change.
+Previews, queue submissions, no-ops and failed or uncertain writes do not
+count. A failed refresh can be retried without repeating the command.
+`useWidgetPage().refresh(key)` addresses the current page. An unknown key
+rejects the promise. During an edit the target keeps the draft and coalesces
+pending refreshes into one read after save or cancel.
+
 ## Style custom pages and reuse primitives
 
 Use `--flint-*` variables for the current theme. Both `@gratiflow/flint-react` and `@gratiflow/flint-vue` (and their

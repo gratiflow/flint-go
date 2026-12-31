@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWidget } from './widgetContext.ts'
 import { router } from '@inertiajs/vue3'
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { canSaveInline, inlineDraft, inlineEnabled, inlineInput, sameInlineCell, saveInline, type InlineDraft, type InlineProps } from '../shared/inlineEdit.ts'
@@ -6,6 +7,7 @@ import { useDraftGuard } from './composables.ts'
 import { useLocale } from './locale.ts'
 import Icon from './Icon.vue'
 
+const widget = useWidget()
 const props = defineProps<InlineProps & { trackEditor: () => () => void }>()
 const { t } = useLocale()
 const input = computed(() => inlineInput(props))
@@ -40,7 +42,7 @@ async function save(forLeave = false) {
   const submitted = draft.value
   if (busy.value || props.blocked || !submitted || submitted.stopped || !control.value?.reportValidity()) return false
   busy.value = true
-  const result = await saveInline(props, submitted, forLeave ? undefined : router)
+  const result = await saveInline(props, submitted, forLeave ? undefined : router, widget)
   busy.value = false
   if (submitted !== draft.value || !sameInlineCell(props, submitted)) return false
   if (typeof result !== 'string') {

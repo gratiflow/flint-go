@@ -59,18 +59,21 @@ function launchDocument(binding: string, storage: Map<string, string>, opts: {
   }
 }
 
-test('the first document and session changes rotate only Inertia history keys', () => {
+test('the first document and session changes clear Inertia keys and the matching widget return', () => {
   const storage = new Map([['historyKey', 'legacy'], ['historyIv', 'legacy'], ['host', 'keep']])
   launchDocument('first', storage)
   assert.deepEqual([...storage], [['host', 'keep'], [marker, 'first']])
 
   storage.set('historyKey', 'current')
   storage.set('historyIv', 'current')
+  storage.set('flint:widget-return:/staff/', 'pending')
+  storage.set('flint:widget-return:/other/', 'untouched')
   launchDocument('first', storage)
+  assert.equal(storage.get('flint:widget-return:/staff/'), 'pending')
   assert.equal(storage.get('historyKey'), 'current')
   assert.equal(storage.get('historyIv'), 'current')
   launchDocument('next', storage)
-  assert.deepEqual([...storage], [['host', 'keep'], [marker, 'next']])
+  assert.deepEqual([...storage], [['host', 'keep'], [marker, 'next'], ['flint:widget-return:/other/', 'untouched']])
 })
 
 test('the module keeps host history and storage intact, and does not install twice for independent sessions', () => {

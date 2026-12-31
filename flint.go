@@ -936,6 +936,9 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	if err := compilePanelActions(ctx.modules); err != nil {
 		return nil, err
 	}
+	if err := compileWidgetPages(ctx); err != nil {
+		return nil, err
+	}
 
 	ops := ctx.operations
 	registry, err := panelregistry.Compile(ctx.modules, bundle, p.config.BasePath, panelregistry.Contributions{
@@ -955,6 +958,11 @@ func (p *Panel) compile(bundle clientBundle, invitation *invitationPanel) (*pane
 	ctx.operations.searchProviders = registry.SearchProviders
 	if err := runAfterCompileHooks(ctx); err != nil {
 		return nil, err
+	}
+	for key := range ctx.operations.widgetGrids {
+		if _, exists := ctx.operations.workspaceGrids[key]; exists {
+			return nil, fmt.Errorf("flint: duplicate workspace key %q", key)
+		}
 	}
 	ctx.operations.needsServerRuntime = p.config.access != nil || p.config.independentAuth || len(ctx.operations.serverRuntimes) > 0
 	if p.config.access == nil {

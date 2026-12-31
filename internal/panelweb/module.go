@@ -360,6 +360,7 @@ type SettingItem struct {
 
 // RuntimeState is the authorized data shared by the registry and built-in modules.
 type RuntimeState struct {
+	WidgetGridKeys []string
 	Destinations   map[string]NavigationItem
 	Modules        map[string]bool
 	Appearance     AppearanceView
@@ -399,6 +400,7 @@ const (
 // Load must scope its own data, including activity, to the current viewer.
 type DashboardWidget struct {
 	Tooltip     string `json:"tooltip,omitempty"`
+	block       *PageBlock
 	staticLinks []ResourceListLink
 	Key         string                                 `json:"key"`
 	Title       string                                 `json:"title"`

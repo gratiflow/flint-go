@@ -305,6 +305,40 @@ test('queued imports distinguish processing, reconciliation and expired reports 
   await expect(button(row('checking'), 'View report')).toHaveCount(0);
 });
 
+async function queueWidgetExport(owner, reader) {
+  const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': await owner.locator('meta[name="csrf-token"]').getAttribute('content') };
+  // Leave the original draft accessible to the reader but outside the queue.
+  const created = await owner.request.post(orders, { headers, data: {
+    values: { seller: '1', fulfillment: 'pickup' },
+    repeaters: { items: [{ values: { product: '2', quantity: '8' }, expected: { price: '20000' } }] },
+  } });
+  expect(created.status()).toBe(200);
+  const { recordId } = await created.json();
+  const confirmed = await owner.request.post(orders + '/' + recordId + '/actions/confirm', {
+    headers, data: { revision: '1', confirmed: true },
+  });
+  expect(confirmed.status()).toBe(200);
+  const desk = '/panel/order-desk';
+  await reader.goto(desk);
+  const list = reader.locator('[data-flint-widget="confirmed"]');
+  await expect(list).toContainText('1,600.00');
+  await expect(list).toHaveAttribute('aria-busy', 'false');
+  await expect(list).not.toContainText('3,600.00');
+  await expect(reader.locator('[data-flint-widget="print"]')).toHaveCount(0);
+  if (!await button(list, 'Export').isVisible()) await button(list, 'More tools').click();
+  await expect(button(list, 'Export')).toBeVisible();
+  await button(list, 'Export').click();
+  const row = await queued(reader, desk + '/_widgets/confirmed/export/queue', () => button(reader, 'Queue CSV').click());
+  await openOperations(reader);
+  await ready(row);
+  const download = reader.waitForEvent('download');
+  await link(row, 'Download CSV').click();
+  expect(readRows(await (await download).path(), 'csv')).toEqual([
+    ['id', 'status', 'fulfillment', 'total'], [String(recordId), 'confirmed', 'pickup', '160000'],
+  ]);
+  return link(row, 'Download CSV').getAttribute('href');
+}
+
 test('a report reader owns the file and loses access when the grant is revoked', async ({ page, browser }) => {
   test.setTimeout(60_000);
   await signInDirectory(page);
@@ -313,7 +347,12 @@ test('a report reader owns the file and loses access when the grant is revoked',
   const headers = { Accept: 'application/json' };
   try {
     await signInDirectory(reader, 'directory-member@example.test');
+    // The assignment is stored before each web worker publishes the new
+    // access snapshot. Check the reader's own list before opening its tools.
+    const listStatus = async () => (await reader.request.get(orders, { headers, maxRedirects: 0 })).status();
+    await expect.poll(listStatus).toBe(200);
     await reader.goto(orders);
+    await expect(button(reader, 'Export')).toBeVisible();
     await expect(link(reader, 'Edit')).toHaveCount(0);
     await button(reader, 'Export').click();
     const row = await queued(reader, orders + '/export/queue', () => button(reader, 'Queue CSV').click());
@@ -322,12 +361,18 @@ test('a report reader owns the file and loses access when the grant is revoked',
     const url = await link(row, 'Download CSV').getAttribute('href');
     expect((await reader.request.get(url, { headers })).status()).toBe(200);
     expect((await page.request.get(url, { headers })).status()).toBe(404);
+    const widgetURL = await test.step('Queue, download and verify only confirmed orders', () => queueWidgetExport(page, reader));
     const role = page.getByRole('region', { name: 'Assigned roles' }).getByRole('listitem')
       .filter({ hasText: 'Order reports · Entire panel' });
     await button(role, 'Revoke role').click();
     await button(page.getByRole('dialog'), 'Revoke role').click();
     await expect(role).toHaveCount(0);
     expect((await reader.request.get(url, { headers })).status()).toBe(403);
+    expect((await reader.request.get(widgetURL, { headers })).status()).toBe(403);
+    // Downloads use the writer. Wait for the ordinary list to observe the
+    // published access snapshot before checking its widget projection.
+    await expect.poll(listStatus).toBe(403);
+    expect((await reader.request.get('/panel/order-desk/_widgets/confirmed', { headers, maxRedirects: 0 })).status()).toBe(403);
   } finally {
     await reader.close();
   }

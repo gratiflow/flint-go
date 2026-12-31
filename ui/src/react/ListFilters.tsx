@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 
 import { parseMultiFilter, toggleChecked, trashMode, type ListFilter } from '../shared/list.ts'
 import { localized } from '../shared/locale.ts'
+import { useWidget } from './widgetContext.ts'
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { isRangeFilterKind, parseRange } from '../shared/temporal.ts'
 import { ChoicePicker } from './ChoicePicker.tsx'
@@ -25,7 +26,7 @@ function MultiFilterControl({ id, name, label, tip, choices, initial }: {
 
 function FilterControl({ filter, value }: { filter: ListFilter, value: string }) {
   const { language, t } = useLocale()
-  const id = 'filter-' + filter.key
+  const id = (useWidget()?.node.key ?? '') + 'filter-' + filter.key
   const name = 'filter.' + filter.key
   const label = localized(language, filter.label, filter.labels)
   const tip = filter.tooltip && t(filter.tooltip)
@@ -80,7 +81,7 @@ export function ListFiltersButton({ open, count, onToggle }: Visibility & { onTo
   const { t } = useLocale()
   return <button className="flint-button flint-button-secondary" type="button" aria-expanded={open}
           aria-label={count ? t('Filters') + ' ' + count : t('Filters')} title={t('Filters')}
-          aria-controls="flint-list-filters" onKeyDown={preventRepeatedEnter}
+          aria-controls={'flint-list-filters' + (useWidget()?.node.key ?? '')} onKeyDown={preventRepeatedEnter}
           onClick={onToggle}>
     <Icon name="filters" /><span className="flint-tool-text">{t('Filters')} </span>
     {count > 0 && <span className="flint-filter-count" aria-hidden="true">{count}</span>}
@@ -98,7 +99,7 @@ interface Props extends Visibility {
 
 export function ListFilters({ fields, values, count, open, busy, children, onSubmit, onReset }: Props) {
   const { t } = useLocale()
-  return <form id="flint-list-filters" onKeyDown={preventRepeatedEnter} className="flint-filters" onSubmit={onSubmit} hidden={!open} key={JSON.stringify(values)}>
+  return <form id={'flint-list-filters' + (useWidget()?.node.key ?? '')} onKeyDown={preventRepeatedEnter} className="flint-filters" onSubmit={onSubmit} hidden={!open} key={JSON.stringify(values)}>
     {children}
     <div className="flint-filter-fields">
       {fields.map(field => <FilterControl key={field.key} filter={field} value={values[field.key] ?? ''} />)}

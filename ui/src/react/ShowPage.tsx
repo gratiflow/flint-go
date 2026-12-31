@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ComponentType, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import slots from 'virtual:flint-slots'
+import { watchWidgetReturn } from '../shared/widgetVisit.ts'
 import { Link, router } from '@inertiajs/react'
 
 import type { ListProps, ListRecord, Resource, ShellProps } from '../shared/contracts.ts'
@@ -38,6 +39,7 @@ export interface ShowPageProps extends ShellProps {
 }
 
 export function ShowPage(props: ShowPageProps) {
+  useLayoutEffect(() => watchWidgetReturn(router), [])
   const { resource, record, backUrl } = props
   const { language, t } = useLocale()
   const title = localizedTitle(language, resource)

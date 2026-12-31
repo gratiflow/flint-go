@@ -37,6 +37,11 @@ func newQueuedImport(t *testing.T) *queuedImportFixture {
 
 func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 	t.Helper()
+	return queuedImportPanel(t, conn, false)
+}
+
+func queuedImportPanel(t *testing.T, conn *db.DB, widget bool) *queuedImportFixture {
+	t.Helper()
 	f := new(queuedImportFixture)
 	f.journal = audit.New(audit.Config{Authorize: func(context.Context, audit.Entry) error { return nil }})
 	cfg := flint.Config{
@@ -66,8 +71,15 @@ func queuedImportOn(t *testing.T, conn *db.DB) *queuedImportFixture {
 		Import: operations.Import[historyProduct]().Fields("name", "price").MatchBy("name").Unique("name").
 			AllowCreate().AllowUpdate().AllowApply().AllowQueue().Authorize(func(context.Context) error { return nil }),
 	}
-	f.panel = flint.New(cfg, flint.Dashboard(), flint.CRUD(flint.Model(withOptions(def, opts))),
-		operations.Module(operations.Config{Connection: "database"}))
+	catalog := withOptions(def, opts)
+	var modules []flint.Module
+	if widget {
+		modules = append(modules, queuedImportWidget(&catalog))
+	}
+	f.panel = flint.New(cfg, append([]flint.Module{
+		flint.Dashboard(), flint.CRUD(flint.Model(catalog)),
+		operations.Module(operations.Config{Connection: "database"}),
+	}, modules...)...)
 	app := appearanceAppOptions(t, f.panel, "fixture_")
 	app.Env = app.Env.With(map[string]string{"QUEUE_CONNECTION": "database"})
 	app.Configure = func(c *config.Config, _ *config.Env) {

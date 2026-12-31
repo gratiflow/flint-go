@@ -282,6 +282,14 @@ func installResource(
 	if err := h.installPanelRoutes(module, routes, id, createID, editID); err != nil {
 		return err
 	}
+	h.installAuxiliaryRoutes(module, definition, routes)
+	return nil
+}
+
+func (h resourceHandler) installAuxiliaryRoutes(
+	module *panelweb.Module, definition resource.Descriptor, routes panelweb.ResourceRoutes,
+) {
+	path, compiled := h.base, h.resource
 	if ca, ok := compiled.(laravelmodel.CollectionActionExecutable); ok && ca.HasCollectionActions() {
 		panelweb.MarkPanelJournalWriter(module)
 		h.installCollectionRoutes(module, routes.List, definition.HasCollectionPlans)
@@ -361,7 +369,6 @@ func installResource(
 	if mgrs, ok := compiled.(laravelmodel.ManagerHost); ok && mgrs.HasManagers() {
 		h.installRelationRoutes(module)
 	}
-	return nil
 }
 
 func (h resourceHandler) installListActions(module *panelweb.Module, definition resource.Descriptor) {

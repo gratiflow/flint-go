@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { chromium, expect } from '@playwright/test'
 
 import { checkOrders } from './orders.mjs'
+import { checkQueues } from './queues.mjs'
 
 const [origin, base, mode, digest, client] = process.argv.slice(2)
 const panel = base === '/' ? '' : base
@@ -263,8 +264,9 @@ try {
     .toEqual(independent ? [base] : [])
   await checkAssignments()
   const station = await checkOrders(page, panel, client + ':' + base + ':' + mode.slice(4), menu, button)
+  const checked = await checkQueues(page, panel, station, menu, button)
   expect(errors).toEqual([])
-  console.log(`Desk and orders passed ${station} ${digest}`)
+  console.log(`Desk, orders and queues passed ${checked} ${digest}`)
 } finally {
   await browser.close()
 }

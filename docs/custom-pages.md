@@ -10,6 +10,93 @@ For standard lists and forms that require no frontend build, follow
 
 ![Analytics in the React consumer with a period selector, chart and source list](custom-analytics-react.png)
 
+## Build an order desk in Go
+
+Set `Widgets` on `flint.PageOptions` and leave `Component` empty to use the
+bundled React or Vue screen. One independent list needs just
+`dashboard.ResourceList("recent", "Recent orders").From("orders")`.
+The first key identifies this instance. The last names a registered resource.
+
+In this example the host owns `canViewOrders`, a chart provider and a carrier
+grid. Register the page alongside the resource in `flint.New`. The Starter
+uses `demo-orders` in [order_desk.go](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/order_desk.go).
+
+```go
+const (
+    status      crud.Key[string] = "status"
+    fulfillment crud.Key[string] = "fulfillment"
+)
+
+desk := flint.Page(flint.PageOptions{
+    ID: "orders.desk", Path: "/order-desk", Title: "Order desk",
+    Authorize: canViewOrders,
+    Widgets: []dashboard.Widget{
+        dashboard.ResourceList("confirmed", "Confirmed orders").
+            Span(6).RequiredFilters(status.Set("confirmed")).From("orders"),
+        dashboard.ResourceList("processing", "In progress").
+            Span(6).RequiredFilters(status.Set("processing")).
+            InitialFilters(fulfillment.Set("delivery")).From("orders"),
+        dashboard.Group("totals", "Overview").Columns(2).Items(
+            dashboard.Metric("total", "Orders").ForResource("orders").Count(),
+            dashboard.Chart("breakdown", "By status").Series(orderChart),
+        ),
+        flint.GridWidget("late", deliveriesGrid, loadDeliveries),
+    },
+})
+```
+
+With the default prefix, open `/admin/order-desk`. Each visible data source
+loads independently. The group has no request of its own. Keys must be unique
+across the page, including nested groups and header commands. A page of
+plain Go providers works without CRUD, Dashboard or Workspace. For a table,
+pass a `flint.Grid` and a `datagrid.Source[flint.GridRow]`. The source must
+authorize the viewer, filter and page the result. A chart provider returns
+`(dashboard.WidgetChart, error)` for a `*web.Request`.
+
+**Queue membership.** The server applies required filters before counting,
+paging, exporting or running actions, including `AllAccessibleRows`. A required
+key replaces its resource default. An attempt to change the key fails.
+`InitialFilters` supplies editable values on first open, followed by defaults
+for other keys. A restored query or personal view supplies its own values.
+Reset clears editable filters. Declaring the same key as required and initial
+is an error. A custom list that cannot enforce membership fails at startup.
+Create and import keep the resource's policies and do not infer new values
+from filters. Existing records must belong to the queue.
+
+**Actions.** A list inherits permitted actions. Use
+`RowActions(flint.RowActionRef("invoice"), flint.RowAction[Order](addToTrip))`
+to order shared and local actions. Limit a bulk command with
+`BulkActions(flint.BulkActionRef("manifest", flint.SelectedRows))` or remove
+all bulk actions with `WithoutBulkActions()`. Hide a tool with
+`WithoutTools(dashboard.ImportTool)`. Place a command without a selection,
+such as `dashboard.ResourceCommand("print", "orders", "labels")`, explicitly
+in `PageOptions.HeaderActions`, a list's `HeaderActions(...)` or a group.
+It still operates on the resource.
+
+**Navigation.** The page URL stays short. Back restores the applied queries
+and positions in the same tab. Opening a new link starts a new visit.
+Workspace saves views and columns per user, page and widget. A write refreshes
+its own list. [Use the SDK](sdk.md) for a custom result layout or to
+refresh another block. Rebuild an older custom client before registering a
+widget page. Its manifest must include `Flint/Widgets`.
+
+With independent authentication, access control and the demo catalog enabled,
+the Starter registers `orders.desk` at `/order-desk` under the panel prefix.
+The page also works with `FLINT_WORKSPACE=false`, without personal views.
+If your own page uses that path, remove the `orders.desk` module in
+`bootstrap.BuildWithModules` before adding the replacement. The order
+resource and its actions remain available.
+
+With independent authentication, Back from a record can reload the document
+to revalidate the session. For that reload Flint uses the Navigation API and
+a one-time entry in `sessionStorage` for query parameters, the number of loaded
+pages and scroll positions. It leaves out rows, selections and drafts.
+If the browser blocks storage or cannot identify the history entry, the
+lists open with their initial settings after revalidation.
+
+Compare the same queues in the [React screen](order-desk-react.png) and
+the [Vue screen](order-desk-vue.png).
+
 ## Replace one resource list
 
 Keep the existing Go registration and the Inertia name `Flint/Resources/Index`.

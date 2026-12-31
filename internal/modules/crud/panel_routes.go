@@ -164,7 +164,7 @@ func (h resourceHandler) installPanelRoutes(
 		if err != nil {
 			return fmt.Errorf("resource %q: %w", def.Key, err)
 		}
-		if e.record && e.page == indexPage && e.route.Handler == nil {
+		if h.widget == nil && e.record && e.page == indexPage && e.route.Handler == nil {
 			route = panelweb.WithResourceListAccess(route, v.List)
 		}
 		module.Routes = append(module.Routes, route)

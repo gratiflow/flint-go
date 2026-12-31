@@ -105,6 +105,12 @@ BelongsToMany edits links to existing records together with the parent form. Dec
 
 Breadcrumbs displays the authorized hierarchy of the current page.
 
+### BulkActionRef
+
+`func BulkActionRef(key string, modes ...SelectionMode) dashboard.BulkAction` · [Source](../../widget_page.go#L31)
+
+BulkActionRef selects a command and optionally narrows its allowed modes.
+
 ### CRUD
 
 `func CRUD(registrations ...Registration) Module` · [Source](../../builtin.go#L27)
@@ -272,6 +278,12 @@ GetForm declares a GET handler that renders the built-in form page. Register the
 `func GetGrid(path string, handler web.Handler) Route` · [Source](../../routes.go#L19)
 
 GetGrid declares a GET handler that renders the built-in grid page.
+
+### GridWidget
+
+`func GridWidget(key string, grid Grid, source datagrid.Source[GridRow]) dashboard.Widget` · [Source](../../widget_page.go#L38)
+
+GridWidget embeds a standalone grid. The source receives the validated query and must return only the viewer's authorized rows and summaries. Define the title, columns and query controls on grid, not the result rows.
 
 ### HasOne
 
@@ -566,6 +578,18 @@ Revision configures optimistic concurrency checks using a monotonic integer revi
 `func RolePreview() Module` · [Source](../../role_preview.go#L12)
 
 RolePreview installs read-only views of the ordinary panel without changing the viewer's identity. It requires access.Config and a profile module for the account-menu entry.
+
+### RowAction
+
+`func RowAction[T any](action RecordAction[T]) dashboard.RowAction` · [Source](../../widget_page.go#L26)
+
+RowAction makes a typed action available in just one list. The model must match the source resource. Its ordinary row and field policies apply.
+
+### RowActionRef
+
+`func RowActionRef(key string) dashboard.RowAction` · [Source](../../widget_page.go#L20)
+
+RowActionRef includes a named action from the source resource.
 
 ### SQLInspectorAuthorize
 
@@ -915,11 +939,12 @@ ActionEffect describes a non-mutating effect returned by an Effect action (toast
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Notice`](../../resource/action_command.go#L38) | `string` |
-| [`Tone`](../../resource/action_command.go#L39) | `string` |
-| [`RedirectURL`](../../resource/action_command.go#L40) | `string` |
-| [`Download`](../../resource/action_command.go#L41) | `*resource.ActionDownload` |
-| [`OperationID`](../../resource/action_command.go#L42) | `string` |
+| [`Committed`](../../resource/action_command.go#L40) | `bool` Committed confirms a completed change by a custom handler. Leave it false for no-ops, previews and submissions to a background queue. |
+| [`Notice`](../../resource/action_command.go#L41) | `string` |
+| [`Tone`](../../resource/action_command.go#L42) | `string` |
+| [`RedirectURL`](../../resource/action_command.go#L43) | `string` |
+| [`Download`](../../resource/action_command.go#L44) | `*resource.ActionDownload` |
+| [`OperationID`](../../resource/action_command.go#L45) | `string` |
 
 ### ActionFileValue
 
@@ -929,9 +954,9 @@ ActionFileValue carries a validated inline file submitted in a FormAction modal.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../resource/action_command.go#L47) | `string` |
-| [`ContentType`](../../resource/action_command.go#L48) | `string` |
-| [`Data`](../../resource/action_command.go#L49) | `[]byte` |
+| [`Name`](../../resource/action_command.go#L50) | `string` |
+| [`ContentType`](../../resource/action_command.go#L51) | `string` |
+| [`Data`](../../resource/action_command.go#L52) | `[]byte` |
 
 ### ActionFormChoice
 
@@ -1032,14 +1057,14 @@ ActionSpec configures an action without a form.
 
 ### AppearanceService
 
-`type AppearanceService struct` · [Source](../../operations.go#L162)
+`type AppearanceService struct` · [Source](../../operations.go#L164)
 
 AppearanceService exposes authorized reads and writes of project-wide appearance.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Read`](../../operations.go#L171) | `Read(ctx context.Context) (appearance.Project, error)` Read returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
-| [`Save`](../../operations.go#L184) | `Save(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` Save saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
+| [`Read`](../../operations.go#L173) | `Read(ctx context.Context) (appearance.Project, error)` Read returns the installed panel's shared appearance and revision. Bind a verified Principal and the Laravel application to ctx. |
+| [`Save`](../../operations.go#L186) | `Save(ctx context.Context, input appearance.Project) (appearance.Outcome, error)` Save saves appearance at the expected revision in input. It requires the shared panel and appearance edit policies to grant access. |
 
 ### Badge
 
@@ -1047,10 +1072,10 @@ AppearanceService exposes authorized reads and writes of project-wide appearance
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/action_command.go#L69) | `string` |
-| [`Label`](../../resource/action_command.go#L70) | `string` |
-| [`Labels`](../../resource/action_command.go#L71) | `map[string]string` |
-| [`Tone`](../../resource/action_command.go#L72) | `string` |
+| [`Tooltip`](../../resource/action_command.go#L72) | `string` |
+| [`Label`](../../resource/action_command.go#L73) | `string` |
+| [`Labels`](../../resource/action_command.go#L74) | `map[string]string` |
+| [`Tone`](../../resource/action_command.go#L75) | `string` |
 
 ### BatchEdited
 
@@ -1778,12 +1803,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L508) | `string` |
-| [`Icon`](../../internal/panelweb/module.go#L509) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L510) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L511) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L512) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L513) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L510) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L511) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L512) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L513) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L514) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L515) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -1849,8 +1874,10 @@ PageOptions declares an application screen and its optional API. ID names both t
 | [`Order`](../../internal/panelweb/custom_page.go#L38) | `int` |
 | [`Permission`](../../internal/panelweb/custom_page.go#L39) | `string` |
 | [`Authorize`](../../internal/panelweb/custom_page.go#L40) | `func(*web.Request) error` |
-| [`Load`](../../internal/panelweb/custom_page.go#L43) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
-| [`API`](../../internal/panelweb/custom_page.go#L46) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
+| [`Widgets`](../../internal/panelweb/custom_page.go#L43) | `[]dashboard.Widget` Widgets renders independent content on this page. Leave Component empty for Flint's built-in client or supply a custom page to override the layout. |
+| [`HeaderActions`](../../internal/panelweb/custom_page.go#L45) | `[]dashboard.Widget` HeaderActions places selection-free resource commands above the content. |
+| [`Load`](../../internal/panelweb/custom_page.go#L48) | `func(*web.Request) (any, error)` Load supplies the data prop. Return only data the viewer may see. An absent loader supplies null and makes no application query. |
+| [`API`](../../internal/panelweb/custom_page.go#L51) | `[]Route` API handlers inherit Permission and Authorize on the actual API request. Their own permissions and policies can further restrict each action. |
 
 ### Panel
 
@@ -1861,7 +1888,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | Method | Signature and behavior |
 | --- | --- |
 | [`Access`](../../access.go#L120) | `Access() access.Service` Access returns the RBAC runtime and authorization operations for this panel. |
-| [`Appearance`](../../operations.go#L167) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
+| [`Appearance`](../../operations.go#L169) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
 | [`Auth`](../../independent_auth.go#L223) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
 | [`FetchRoutes`](../../panel_fetch.go#L29) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
@@ -1869,7 +1896,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
 | [`Operations`](../../background.go#L175) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
-| [`Records`](../../operations.go#L201) | `Records() RecordService` Records returns the resource record operations for this panel. |
+| [`Records`](../../operations.go#L203) | `Records() RecordService` Records returns the resource record operations for this panel. |
 | [`Register`](../../flint.go#L602) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |
 | [`RunServerRuntime`](../../runtime.go#L164) | `RunServerRuntime(ctx context.Context, serve func(context.Context) error) (result error)` RunServerRuntime runs the enabled Flint services around a host's server. Pass the registered Laravel application's context and the host's normal server function (for example app.Run after selecting serve, or a closure around app.Serve). Call it once after migrations and before closing the application. Package registration and ordinary CLI commands never start it. |
@@ -2032,25 +2059,25 @@ RecordNavigationOptions selects the command palette resources and badge interval
 
 ### RecordService
 
-`type RecordService struct` · [Source](../../operations.go#L196)
+`type RecordService struct` · [Source](../../operations.go#L198)
 
 RecordService exposes authorized CRUD, action, export and import operations on registered resources.
 
 | Method | Signature and behavior |
 | --- | --- |
 | [`ApplyImport`](../../import.go#L49) | `ApplyImport(ctx context.Context, key string, request operations.ImportApplyRequest) (operations.ImportReport, error)` ApplyImport atomically applies a confirmed preview under the current principal. Retry the identical request after a lost response. A stale or invalid plan may include a report describing rejected rows, with zero committed changes. |
-| [`Count`](../../operations.go#L386) | `Count(ctx context.Context, key string) (int, error)` Count counts active records under the same list policy and visibility predicates as List, without fetching a page. Leave Limit and Offset to pagination. Count respects any bounds set by the host's Scope. |
-| [`Create`](../../operations.go#L396) | `Create(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error)` Create validates and creates a record using the registered model operation. It returns an ID without values if the caller cannot read the result. |
-| [`Delete`](../../operations.go#L405) | `Delete(ctx context.Context, key string, id string, revision string) error` Delete removes an authorized record at the expected revision. |
+| [`Count`](../../operations.go#L388) | `Count(ctx context.Context, key string) (int, error)` Count counts active records under the same list policy and visibility predicates as List, without fetching a page. Leave Limit and Offset to pagination. Count respects any bounds set by the host's Scope. |
+| [`Create`](../../operations.go#L398) | `Create(ctx context.Context, key string, mutation resource.Mutation) (resource.Record, error)` Create validates and creates a record using the registered model operation. It returns an ID without values if the caller cannot read the result. |
+| [`Delete`](../../operations.go#L407) | `Delete(ctx context.Context, key string, id string, revision string) error` Delete removes an authorized record at the expected revision. |
 | [`Export`](../../export.go#L18) | `Export(ctx context.Context, key string, request operations.ExportRequest) (*operations.ExportFile, error)` Export prepares the whole authorized selection. The caller must close the returned file even if it does not finish reading it. With a journal configured, call Export outside any host transaction. |
 | [`ExportRows`](../../export.go#L34) | `ExportRows(ctx context.Context, source operations.StandaloneExport, format excel.Format, options ...excel.FormatOptions) (*operations.ExportFile, error)` ExportRows prepares a bounded download for a host-owned list with no CRUD registration. Pass at most one excel.FormatOptions for server-controlled codec settings (for example a CSV delimiter). Close the returned file even if it is not delivered. |
-| [`List`](../../operations.go#L375) | `List(ctx context.Context, key string, query resource.Query) (resource.Page, error)` List returns one page under the resource's read policy and scope. |
+| [`List`](../../operations.go#L377) | `List(ctx context.Context, key string, query resource.Query) (resource.Page, error)` List returns one page under the resource's read policy and scope. |
 | [`PreviewImport`](../../import.go#L32) | `PreviewImport(ctx context.Context, key string, request operations.ImportRequest) (operations.ImportPreview, error)` PreviewImport checks an entire spreadsheet using the current principal and resource policies. The caller retains ownership of the source. A nil mapping asks Flint to suggest a mapping. |
-| [`Read`](../../operations.go#L207) | `Read(ctx context.Context, key string, id string) (resource.RecordDetail, error)` Read returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadForUpdate for editable values and the current revision. |
-| [`ReadForUpdate`](../../operations.go#L217) | `ReadForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
+| [`Read`](../../operations.go#L209) | `Read(ctx context.Context, key string, id string) (resource.RecordDetail, error)` Read returns the display values of an active record under the list policy and scope. Supply the registered application's context and a verified Principal. The result omits uploads and does not require edit permission. Use ReadForUpdate for editable values and the current revision. |
+| [`ReadForUpdate`](../../operations.go#L219) | `ReadForUpdate(ctx context.Context, key string, id string) (resource.Record, error)` ReadForUpdate returns the fields and revision that the verified caller can see when editing the identified record in a registered model. |
 | [`RunAction`](../../actions.go#L94) | `RunAction(ctx context.Context, key string, id string, action string, cmd resource.ActionCommand) (resource.ActionOutcome, error)` RunAction applies an authorized action to a single saved record. |
 | [`RunBulkAction`](../../actions.go#L104) | `RunBulkAction(ctx context.Context, key string, action string, cmd resource.BulkActionCommand) (resource.ActionOutcome, error)` RunBulkAction applies the action to the whole selection atomically. |
-| [`Update`](../../operations.go#L350) | `Update(ctx context.Context, key string, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the supplied fields to a registered model. It applies the same scope, edit policy, revision checks and transaction as the web panel. A successful move can return an ID without values if the caller cannot read the destination. |
+| [`Update`](../../operations.go#L352) | `Update(ctx context.Context, key string, id string, command resource.UpdateCommand) (resource.UpdateOutcome, error)` Update applies the supplied fields to a registered model. It applies the same scope, edit policy, revision checks and transaction as the web panel. A successful move can return an ID without values if the caller cannot read the destination. |
 
 ### Registration
 
@@ -2396,12 +2423,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L521) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L522) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L523) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L524) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L525) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L526) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L523) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L524) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L525) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L526) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L527) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L528) | `map[string]string` |
 
 ### SearchProvider
 
@@ -2435,10 +2462,10 @@ SelectionQuery describes the membership rules for a custom list source.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Mode`](../../internal/laravelmodel/collection_selection.go#L19) | `SelectionMode` |
-| [`Filters`](../../internal/laravelmodel/collection_selection.go#L20) | `map[string]string` |
-| [`TrashedMode`](../../internal/laravelmodel/collection_selection.go#L21) | `resource.TrashedMode` |
-| [`IDs`](../../internal/laravelmodel/collection_selection.go#L22) | `[]string` |
+| [`Mode`](../../internal/laravelmodel/collection_selection.go#L20) | `SelectionMode` |
+| [`Filters`](../../internal/laravelmodel/collection_selection.go#L21) | `map[string]string` |
+| [`TrashedMode`](../../internal/laravelmodel/collection_selection.go#L22) | `resource.TrashedMode` |
+| [`IDs`](../../internal/laravelmodel/collection_selection.go#L23) | `[]string` |
 
 ### SelectionSource
 

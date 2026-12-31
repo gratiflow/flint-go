@@ -1,6 +1,7 @@
 import { preventRepeatedEnter } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
+import { useWidget } from './widgetContext.ts'
 
 interface Props {
   label: string
@@ -11,7 +12,8 @@ interface Props {
 
 export function ListSearch({ label, value, busy, onSearch }: Props) {
   const { t } = useLocale()
-  return <form className="flint-list-search" role="search" onKeyDown={preventRepeatedEnter}
+  const widget = useWidget()
+  return <form className="flint-list-search" role="search" aria-label={widget?.node.title} onKeyDown={preventRepeatedEnter}
     onSubmit={event => {
       event.preventDefault()
       if (!busy) onSearch(String(new FormData(event.currentTarget).get('search') ?? ''))

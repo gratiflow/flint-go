@@ -4,9 +4,12 @@ import type { GridColumn } from '../datagrid/contract.ts'
 import GridLayoutEditor from '../datagrid/vue/GridLayoutEditor.vue'
 import { gridViewPicker, type GridViews, type GridViewSnapshot } from '../shared/gridControls.ts'
 import Icon from './Icon.vue'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 
 const props = defineProps<{ grid: GridViews, state: GridViewSnapshot, columns: GridColumn[], busy: boolean }>()
+const widget = useWidget()
+const disabled = widget?.node.disabledTools ?? []
 const { t } = useLocale()
 const id = useId()
 const dialog = ref<HTMLDialogElement>()
@@ -22,14 +25,14 @@ function open() {
 </script>
 
 <template>
-  <span v-if="state.views.length" class="flint-grid-picker">
+  <span v-if="!disabled.includes('views') && state.views.length" class="flint-grid-picker">
     <select class="flint-grid-views" :aria-label="t('Saved views')" :title="picker.title" :value="picker.value"
       :disabled="busy || state.busy" @change="grid.select(($event.target as HTMLSelectElement).value)">
       <option v-for="option in picker.options" :key="option.id" :value="option.id" :disabled="option.disabled">{{ option.label }}</option>
     </select>
     <Icon name="down" />
   </span>
-  <button type="button" class="flint-button flint-button-secondary flint-list-tool" aria-haspopup="dialog"
+  <button v-if="!disabled.includes('columns') || !disabled.includes('views') && state.canSave" type="button" class="flint-button flint-button-secondary flint-list-tool" :data-list-extra="widget ? '' : undefined" aria-haspopup="dialog"
     :aria-label="t('Customize view')" :title="t('Customize view')" :disabled="busy" @click="open">
     <Icon name="grid" /><span>{{ t('Customize view') }}</span>
   </button>
@@ -40,8 +43,8 @@ function open() {
       <button type="button" class="flint-list-action" :aria-label="t('Close')" @click="dialog?.close()"><Icon name="close" /></button>
     </header>
     <div class="flint-grid-settings">
-      <GridLayoutEditor :columns="columns" :layout="state.layout" :on-layout-change="grid.update" :translate="t" />
-      <section v-if="state.canSave" class="flint-grid-saved">
+      <GridLayoutEditor v-if="!disabled.includes('columns')" :columns="columns" :layout="state.layout" :on-layout-change="grid.update" :translate="t" />
+      <section v-if="!disabled.includes('views') && state.canSave" class="flint-grid-saved">
         <h3>{{ active?.name ?? t('Saved views') }}</h3>
         <p>{{ t('Save columns, filters, search and sort together.') }}</p>
         <label class="flint-field">{{ t('View name') }}
@@ -70,7 +73,7 @@ function open() {
     </div>
     <p v-if="state.error" role="alert" class="flint-grid-error">{{ t(state.error) }}</p>
     <footer>
-      <button type="button" class="flint-button flint-button-secondary" @click="grid.reset()">{{ t('Reset layout') }}</button>
+      <button type="button" class="flint-button flint-button-secondary" v-if="!disabled.includes('columns')" @click="grid.reset()">{{ t('Reset layout') }}</button>
       <button type="button" class="flint-button" @click="dialog?.close()">{{ t('Done') }}</button>
     </footer>
   </dialog>

@@ -354,8 +354,8 @@ export function createFormURL(resource: Resource, suffix: string) {
   return (resource.createUrl ?? resource.url + '/create') + suffix
 }
 
-export function formQuerySuffix({ formQuery, gridScroll }: Pick<ListProps, 'formQuery' | 'gridScroll'>, visibleSearch = globalThis.location?.search) {
-  if (!formQuery) return ''
+export function formQuerySuffix({ formQuery, gridScroll, widgetQuery }: Pick<ListProps, 'formQuery' | 'gridScroll' | 'widgetQuery'>, visibleSearch = globalThis.location?.search) {
+  if (!formQuery || widgetQuery !== undefined) return ''
   if (!gridScroll || visibleSearch === undefined) return '?' + formQuery
 
   // InfiniteScroll keeps the address of the first visible page while it appends batches.
@@ -512,16 +512,28 @@ export interface ListActionsOptions {
   currentPage?: () => ListProps
   selection?: () => ReadonlySet<string>
   canConfirm?: () => boolean
+  widget?: import('./widgetPage.ts').WidgetSource
   onDeleted?: (location: string) => void
 }
 
 export function createListActions(router: ListRouter, options?: ListActionsOptions) {
   const listeners = new Set<() => void>()
   let state: ListState = { busy: false, error: false, message: '', needsRefresh: false }
+  let refreshed: (() => boolean) | undefined
+  async function read(props: ListProps, explicit = false): Promise<RefreshResult> {
+    if (!options?.widget) return refreshList(router, props, () => listeners.size > 0, explicit)
+    try {
+      const page = await options.widget.reload()
+      return { status: 'loaded', page }
+    } catch (error) {
+      return { status: error instanceof Error && error.name === 'AbortError' ? 'cancelled' : 'failed' }
+    }
+  }
   let confirming = false
   let awaitingReview: ActionDraft | undefined
 
   function update(patch: Partial<ListState>) {
+    if (patch.needsRefresh !== undefined) refreshed = patch.needsRefresh ? options?.widget?.afterCurrentRead() : undefined
     state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
@@ -537,6 +549,9 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
   )
 
   function syncAction(props: ListProps) {
+    if (!state.busy && refreshed?.() && props.resource === options?.widget?.getSnapshot().list?.resource) {
+      update({ error: false, needsRefresh: false, message: '' })
+    }
     const draft = state.actionForm
     if (state.busy || !draft) return
     const control = currentListAction(draft, props)
@@ -557,7 +572,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     if (state.busy) return
     update({ busy: true, error: false, message: '', conflict: undefined })
     const source = window.location.href
-    const result = await refreshList(router, props, () => listeners.size > 0, explicit)
+    const result = await read(props, explicit)
     update({ busy: false, needsRefresh: result.status !== 'loaded' && state.needsRefresh })
     if (!listeners.size || result.status === 'failed' && window.location.href !== source) return
     if (result.status === 'loaded') {
@@ -577,7 +592,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     if (state.busy) throw new Error(refreshError)
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const result = await refreshList(router, props, () => listeners.size > 0)
+      const result = await read(props)
       if (result.status !== 'loaded') throw new Error(refreshError)
       update({ needsRefresh: false })
     } catch (error) {
@@ -712,7 +727,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
 
   function executeAction(props: ListProps, control: ActionControl, draft?: ActionDraft) {
     return mutate(props, control.url, 'POST', actionPayload(control, draft), control.row
-      ? 'Record updated. Could not refresh the list.' : 'Selected records updated. Could not refresh the list.', control.row, draft, control.collection)
+      ? 'Record updated. Could not refresh the list.' : 'Selected records updated. Could not refresh the list.', control.row, draft, control.collection, control.action.key)
   }
 
   async function confirmTrashSelected(props: ListProps, rows: ListRecord[], trigger?: HTMLElement) {
@@ -751,7 +766,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       'Selected records updated. Could not refresh the list.')
   }
 
-  async function mutate(props: ListProps, url: string | undefined, operation: 'PATCH' | 'POST' | { delete: NonNullable<ListRecord['deleteMethod']> }, body: unknown, partialMessage: string, row?: ListRecord, draft?: ActionDraft, collection = false) {
+  async function mutate(props: ListProps, url: string | undefined, operation: 'PATCH' | 'POST' | { delete: NonNullable<ListRecord['deleteMethod']> }, body: unknown, partialMessage: string, row?: ListRecord, draft?: ActionDraft, collection = false, actionKey?: string) {
     if (!url || state.busy || state.needsRefresh) return
     const deleting = typeof operation === 'object'
     const method = deleting ? operation.delete : operation
@@ -761,11 +776,18 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
     let nextForm: ActionDraft | undefined
     update({ busy: true, error: false, message: '', conflict: undefined })
     try {
-      const { response, data } = await requestJSON<ActionValidation & { ok?: boolean, location?: string, record: RecordData, message?: string, effect?: ActionEffect }>(url, method, body)
+      const { response, data } = await requestJSON<ActionValidation & { committed?: boolean, ok?: boolean, location?: string, record: RecordData, message?: string, effect?: ActionEffect }>(url, method, body)
       const details = { diagnostic: ownsPage() ? data.diagnostic : undefined, requestId: data.requestId }
       if (!ownsPage()) {
         if (response.ok && (data.effect || data.location === props.resource.url)) notifyServer(data.notification)
         return
+      }
+      if (response.ok && data.committed === true && options?.widget) {
+        const key = actionKey ?? (deleting ? row?.forceDeleteUrl === url ? 'builtin:forceDelete' : 'builtin:delete'
+          : row?.restoreUrl === url || props.bulkRestoreUrl === url ? 'builtin:restore'
+          : props.bulkTrashUrl === url ? 'builtin:trash' : props.bulkForceDeleteUrl === url ? 'builtin:forceDelete'
+          : 'builtin:update:' + url.split('/').pop())
+        options.widget.committed(key)
       }
       if (response.ok && data.effect) {
         const baseNotice = readNotification(data.notification)
@@ -778,7 +800,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
           else router.get(target)
         })
         if (outcome.redirected) return
-        const result = await refreshList(router, props, () => listeners.size > 0)
+        const result = await read(props)
         if (!listeners.size || result.status === 'cancelled' && !ownsPage()) return
         update({ error: result.status === 'failed', message: result.status === 'failed' ? refreshError : '', needsRefresh: result.status !== 'loaded' })
         return
@@ -789,7 +811,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
         return
       }
       const confirmedCollection = collection && data.ok === true && data.location === undefined
-      if (response.ok && !confirmedCollection && data.location !== props.resource.url || response.status >= 500) {
+      if (response.ok && !confirmedCollection && data.location !== props.resource.url && !(options?.widget && data.committed === true) || response.status >= 500) {
         const notice = feedbackMessage(unknownDelete)
         update({ error: true, message: unknownDelete, needsRefresh: true })
         notifyServer(notice, details)
@@ -814,7 +836,7 @@ export function createListActions(router: ListRouter, options?: ListActionsOptio
       const current = data.record
       const conflict = response.status === 409 && row && current?.id === row.id && current.values
         ? { before: row, current } : undefined
-      const result = await refreshList(router, props, () => listeners.size > 0)
+      const result = await read(props)
       if (!listeners.size || result.status === 'cancelled' && !ownsPage()) {
         if (response.ok) notifyServer(notice)
         return
@@ -877,8 +899,14 @@ export { rowActionTrigger } from './disclosure.ts'
 // Infinite scroll replaces only gridScroll.data. Keep explicit checks across
 // appended pages, but discard them when list scope or applied filters change.
 export function listSelectionScope(props: ListProps) {
+  if (props.widgetQuery !== undefined) return JSON.stringify([props.resource.url, props.widgetScope, props.exportContext,
+    Object.entries(props.filters ?? {}).sort(), props.sort, props.page, props.pageSize])
   return props.gridScroll ? JSON.stringify([props.resource.key, props.resource.url, props.workspace?.url, props.workspace?.scope,
     Object.entries(props.filters ?? {}).sort(), props.collectionActions?.map(item => [item.key, item.context])]) : props.rows
+}
+
+export function canBulkUpdate(row: ListRecord) {
+  return !!row.revision && (row.canBulkUpdate ?? !!row.editUrl)
 }
 
 export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRestoreUrl' | 'bulkForceDeleteUrl' | 'bulkUpdates' | 'recordActions' | 'batchEdit' | 'rows' | 'gridScroll' | 'collectionActions'> & { resource?: Pick<Resource, 'versioned'> }) {
@@ -891,7 +919,7 @@ export function selectableRows(props: Pick<ListProps, 'bulkTrashUrl' | 'bulkRest
     if (canTrashRow && (props.bulkTrashUrl && row.deleteUrl || props.bulkRestoreUrl && row.restoreUrl ||
         props.bulkForceDeleteUrl && row.forceDeleteUrl)) return true
     return Boolean(row.revision) && (
-      props.bulkUpdates?.length && row.editUrl ||
+      props.bulkUpdates?.length && canBulkUpdate(row) ||
       props.recordActions?.some(action => action.bulkUrl && row.recordActions?.some(item => item.key === action.key && item.url)) ||
       !!props.batchEdit?.rows?.[row.id]
     )

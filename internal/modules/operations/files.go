@@ -172,9 +172,14 @@ func (p *Service) queueExport(
 	if err != nil {
 		return Operation{}, err
 	}
-	exp, ok := p.resources[key].(laravelmodel.Exportable)
+	identity := laravelmodel.WidgetIdentity(ctx, key)
+	bound := p.scopedResource(key, identity)
+	exp, ok := bound.(laravelmodel.Exportable)
 	if !ok || !exp.CanQueueExport() {
 		return Operation{}, panel.ErrOperationUnavailable
+	}
+	if w := laravelmodel.ResourceWidget(bound); w != nil && w.Check(req.Request.Filters) != nil {
+		return Operation{}, resource.ErrInvalidQuery
 	}
 	scope, err := exp.AuthorizeExport(ctx)
 	if err != nil {
@@ -194,7 +199,7 @@ func (p *Service) queueExport(
 	}
 	return p.submit(ctx, owner, operationCommand{
 		key: req.IdempotencyKey, kind: exportKind, resource: key, format: string(normalized.Format),
-		total: total, in: operationInput{Scope: scope, Export: normalized, Browser: browser},
+		total: total, in: operationInput{Widget: identity, Scope: scope, Export: normalized, Browser: browser},
 	})
 }
 
@@ -204,7 +209,7 @@ func (p *Service) OpenExport(ctx context.Context, id string) (*ExportDownload, e
 	if err != nil {
 		return nil, err
 	}
-	exp, ok := p.resources[row.Resource].(laravelmodel.Exportable)
+	exp, ok := p.scopedResource(row.Resource, in.Widget).(laravelmodel.Exportable)
 	if !ok {
 		return nil, panel.ErrOperationUnavailable
 	}
@@ -313,6 +318,10 @@ func (p *Service) ownedResult(
 	}
 	if in.Actor != owner.principal || in.Partition != owner.partition {
 		return nil, row, in, resource.ErrNotFound
+	}
+	ctx, err = p.restoreWidget(ctx, row.Resource, in.Widget)
+	if err != nil {
+		return nil, row, in, err
 	}
 	_, err = p.operationModel(ctx, row, &in)
 	return ctx, row, in, err

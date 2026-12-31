@@ -168,6 +168,9 @@ func build(
 	modules, backgroundErr := backgroundModules(env, surfaces.editableProducts, modules)
 	modules = append(modules, demoNavigation(independent))
 	modules = append(modules, workspaceModules(env, independent, surfaces)...)
+	if surfaces.editableProducts {
+		modules = append(modules, orderDesk())
+	}
 	modules = applyTestSidebar(env, modules)
 
 	modules, monitorDemo := monitoringModules(env, independent, accessCfg != nil, modules, queueSnapshots)

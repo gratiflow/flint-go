@@ -142,10 +142,12 @@ func (h resourceHandler) applyBatchEdit(r *web.Request) *web.Response {
 		return h.batchEditError(r, err)
 	}
 	return web.JSON(struct {
+		Committed    bool                   `json:"committed,omitempty,omitzero"`
 		Updated      int                    `json:"updated"`
 		Revisions    map[string]string      `json:"revisions,omitempty"`
 		Notification *panelweb.Notification `json:"notification,omitempty"`
 	}{
+		Committed:    h.widget != nil && result.Updated > 0,
 		Updated:      result.Updated,
 		Revisions:    result.Revisions,
 		Notification: panelweb.Notice(r, "success", "Updated records: {count}.", "{count}", strconv.Itoa(result.Updated)),

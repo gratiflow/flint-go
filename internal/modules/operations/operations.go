@@ -143,6 +143,7 @@ type Host struct {
 }
 
 type Service struct {
+	widgets            map[string]operationWidget
 	unavailable        bool
 	cfg                Config
 	resolvedConnection string

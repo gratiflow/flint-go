@@ -61,7 +61,11 @@ func (s *store[T]) collectionBinding(ctx context.Context, base, key string) (str
 			return "", resource.ErrForbidden
 		}
 	}
-	target, err := json.Marshal([]string{base, s.descriptor.Key, key, scope})
+	parts := []string{base, s.descriptor.Key, key, scope}
+	if s.widget != nil {
+		parts = append(parts, s.widget.identity)
+	}
+	target, err := json.Marshal(parts)
 	if err != nil {
 		return "", err
 	}

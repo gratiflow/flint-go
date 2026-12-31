@@ -27,6 +27,9 @@ import (
 // action. The two desks share the application's primary database.
 func runActionForms(env *config.Env) error {
 	host, panel := bootstrap.BuildWithModules(env, func(modules []flint.Module) []flint.Module {
+		// This application owns /order-desk. Replace the Starter page and
+		// keep the same resource and its existing cancellation action.
+		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "orders.desk" })
 		return append(modules,
 			flint.Module{ID: "support", Resources: []flint.Registration{tickets(), ticketFeed()}},
 			actionDesk{"tickets", "move", "queue", "/ticket-desk", "TicketDesk", "Ticket desk", "Обращения"}.page(),

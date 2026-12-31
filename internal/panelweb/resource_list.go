@@ -53,6 +53,7 @@ type ResourceListRow struct {
 	RepeaterURL    string                      `json:"repeaterUrl,omitempty"`
 	DetachURL      string                      `json:"detachUrl,omitempty"`
 	CanAttach      bool                        `json:"canAttach,omitzero"`
+	CanBulkUpdate  bool                        `json:"canBulkUpdate,omitempty,omitzero"`
 	EditURL        string                      `json:"editUrl,omitempty"`
 	DeleteURL      string                      `json:"deleteUrl,omitempty"`
 	RestoreURL     string                      `json:"restoreUrl,omitempty"`

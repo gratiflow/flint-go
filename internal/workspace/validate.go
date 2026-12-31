@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -25,6 +26,34 @@ type grid struct {
 }
 
 const maxPayload = 65535
+
+// ProjectGrid removes filters that are now fixed by the page declaration.
+// Apply this on read too, since an older personal view can outlive a change
+// to the required filters. Keep the revision for the next conditional save.
+func ProjectGrid(ctx context.Context, key string, entry Entry) (Entry, error) {
+	policy, ok := ctx.Value(enabledKey{}).(gridPolicy)
+	name, gridKey := strings.CutPrefix(key, GridPrefix)
+	if !ok || !gridKey || policy.locked == nil {
+		return entry, nil
+	}
+	locked := policy.locked(name)
+	if locked == nil {
+		return entry, nil
+	}
+	var data grid
+	if err := json.Unmarshal(entry.Value, &data); err != nil {
+		return Entry{}, err
+	}
+	for _, view := range data.Views {
+		for filter := range view.Filters {
+			if locked(filter) {
+				delete(view.Filters, filter)
+			}
+		}
+	}
+	value, err := json.Marshal(data)
+	return Entry{Value: value, Revision: entry.Revision}, err
+}
 
 // Normalize persists the typed representation consumed by both clients. The
 // JSON decoder also accepts aliases such as "ID" and null scalar values.

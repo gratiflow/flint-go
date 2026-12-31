@@ -22,6 +22,7 @@ import Alert from './Alert.vue'
 import Badge from './Badge.vue'
 import BatchConflictTable from './BatchConflictTable.vue'
 import Button from './Button.vue'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 import Modal from './Modal.vue'
 
@@ -35,6 +36,7 @@ const props = defineProps<{
   onClose?: () => void
 }>()
 
+const widget = useWidget()
 const { locale, t } = useLocale()
 const container = ref<HTMLElement | null>(null)
 
@@ -53,7 +55,7 @@ function parseCellInput(col: BatchEditColumn, raw: string): FieldValue {
 let controller = createBatchEditor(props.edit, {
   request: props.request,
   collectionUrl: props.edit?.applyUrl,
-  onRefresh: reason => props.onRefresh?.(reason),
+  onCommitted: widget?.committed, onRefresh: reason => props.onRefresh?.(reason),
 })
 const state = shallowRef(controller.getState())
 let unsub = controller.subscribe(() => { state.value = controller.getState() })
@@ -67,7 +69,7 @@ watch([() => props.edit, () => batchEditTarget(props.edit)], ([next, key]) => {
   controller = createBatchEditor(next, {
     request: props.request,
     collectionUrl: next?.applyUrl,
-    onRefresh: reason => props.onRefresh?.(reason),
+    onCommitted: widget?.committed, onRefresh: reason => props.onRefresh?.(reason),
   })
   state.value = controller.getState()
   unsub = controller.subscribe(() => { state.value = controller.getState() })

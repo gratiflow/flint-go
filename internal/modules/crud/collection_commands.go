@@ -120,5 +120,8 @@ func (h resourceHandler) runCollectionCommand(r *web.Request, commands laravelmo
 	if !result.Replayed {
 		h.logCollectionAction(r, key)
 	}
-	return collectionEffectResponse(r, result.Effect, "")
+	if result.Replayed {
+		result.Effect.Committed = false
+	}
+	return h.collectionEffectResponse(r, result.Effect, "")
 }

@@ -15,7 +15,8 @@ export function exportScope(props: ListProps) {
   if (!props.exportUrl || !props.exportFormats?.length) return
   // Load More can replace only gridScroll, leaving stale top-level permissions.
   // Invalidate both downloads until a full list visit supplies one context again.
-  if (props.gridScroll?.data.some(row => !row.exportContext || row.exportContext !== props.exportContext)) return
+  const chunks = props.gridScroll?.data ?? (props.widgetQuery !== undefined && props.gridAutoLoad !== undefined ? props.rows : undefined)
+  if (chunks?.some(row => !row.exportContext || row.exportContext !== props.exportContext)) return
   return JSON.stringify([gridScope(props), props.exportContext, props.exportFormats,
     props.exportFields, props.exportMaxSelected, Object.entries(props.filters ?? {}).sort()])
 }

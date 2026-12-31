@@ -1,3 +1,4 @@
+import { useWidget } from './widgetContext.ts'
 import { router } from '@inertiajs/vue3'
 import { inject, onMounted, onScopeDispose, provide, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue'
 
@@ -24,7 +25,7 @@ interface ListContext extends ListPresentation {
 const listKey: InjectionKey<ListContext> = Symbol('flint.resourceList')
 
 export function provideResourceList(props: ListProps, language: () => Language, presentation: ListPresentation): ListContext {
-  const store = createResourceList({ ...props }, router, language(), presentation.view)
+  const store = createResourceList({ ...props }, router, language(), presentation.view, useWidget())
   const snapshot = shallowRef(store.getSnapshot())
   onScopeDispose(store.subscribe(() => { snapshot.value = store.getSnapshot() }))
   watch([() => ({ ...props }), language], ([next, language]) => store.sync(next, language))

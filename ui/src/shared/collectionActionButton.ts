@@ -14,11 +14,13 @@ export interface CollectionActionButtonProps {
   selectedRecords?: readonly { id: string, revision?: string }[]
   /** Reload the current list after a successful command. Reject if the read failed. */
   onRefresh: () => Promise<void>
+  onCommitted?: (key: string) => void
   disabled?: boolean
   focusFallback?: () => HTMLElement | null
 }
 
 type Reply = WritePayload & {
+  committed?: boolean
   ok?: boolean
   summary?: string
   canApply?: boolean
@@ -236,6 +238,7 @@ export function createCollectionActionButton() {
       return unknown()
     }
     pending = undefined
+    if (data.committed === true) props.onCommitted?.(item.key)
     update({ phase: 'refreshing' })
     const notice = readNotification(data.notification)
     if (notice) notify({ ...notice, operationId: data.effect?.operationId, diagnostic: data.diagnostic })

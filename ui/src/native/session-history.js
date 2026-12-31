@@ -17,6 +17,7 @@
         // precede Inertia initialization, including on native login documents.
         sessionStorage.removeItem('historyKey');
         sessionStorage.removeItem('historyIv');
+        sessionStorage.removeItem('flint:widget-return:' + scope);
         sessionStorage.setItem(session, binding);
       }
     } catch {

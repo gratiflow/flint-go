@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { watchWidgetReturn } from '../shared/widgetVisit.ts'
 import { type Component, computed, defineAsyncComponent, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import slots from 'virtual:flint-slots'
 import { Link, router } from '@inertiajs/vue3'
@@ -40,6 +41,7 @@ export interface ShowPageProps extends ShellProps {
   recordActions?: ListProps['recordActions']
 }
 
+onScopeDispose(watchWidgetReturn(router))
 const props = defineProps<ShowPageProps>()
 const { locale, t } = useLocale()
 const title = computed(() => localizedTitle(locale.value.language, props.resource))

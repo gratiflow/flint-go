@@ -173,7 +173,7 @@ export function focusInvalidEditorField(form: HTMLFormElement, sectionKey?: stri
 }
 
 export async function mutate(url: string, method: string, values: Values, revision?: string) {
-  return requestJSON<Result>(url, method, { values, revision })
+  return requestJSON<Result & { committed?: boolean }>(url, method, { values, revision })
 }
 
 type FormRouter = Pick<Router, 'visit'>

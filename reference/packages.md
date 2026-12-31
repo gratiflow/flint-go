@@ -7,7 +7,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 356 | 203 | 591 |
+| [`flint`](go/flint.md) | 360 | 203 | 594 |
 | [`flint/access`](go/access.md) | 59 | 33 | 75 |
 | [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
@@ -22,7 +22,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authmail`](go/authmail.md) | 16 | 8 | 20 |
 | [`flint/crud`](go/crud.md) | 24 | 10 | 0 |
-| [`flint/dashboard`](go/dashboard.md) | 60 | 53 | 59 |
+| [`flint/dashboard`](go/dashboard.md) | 78 | 75 | 59 |
 | [`flint/datagrid`](go/datagrid.md) | 22 | 2 | 45 |
 | [`flint/datagrid/laravel`](go/datagrid-laravel.md) | 7 | 0 | 5 |
 | [`flint/ext`](go/ext.md) | 4 | 11 | 0 |
@@ -36,7 +36,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/profile`](go/profile.md) | 29 | 7 | 80 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |
-| [`flint/resource`](go/resource.md) | 233 | 41 | 629 |
+| [`flint/resource`](go/resource.md) | 233 | 41 | 630 |
 | [`flint/resource/fields`](go/resource-fields.md) | 117 | 0 | 0 |
 | [`flint/sociallogin`](go/sociallogin.md) | 4 | 4 | 8 |
 | [`flint/tags`](go/tags.md) | 13 | 11 | 14 |

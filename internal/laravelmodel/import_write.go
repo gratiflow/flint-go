@@ -169,6 +169,9 @@ func (m *modelImporter) verifyImportWrites(ctx context.Context, lines []*importL
 		if revision != expected {
 			return m.cfg.importWriteError(line, importing.ErrStale)
 		}
+		if receipt.Revisions != nil {
+			receipt.Revisions[i] = revision
+		}
 		return m.drv.checkAccess(ctx, op, row)
 	})
 }

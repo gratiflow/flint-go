@@ -3,16 +3,18 @@ import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
 
 import { createImportPreview, importView, type ImportOptions } from '../shared/importPreview.ts'
 import { openFormDialog } from '../shared/presentation.ts'
+import { useWidget } from './widgetContext.ts'
 import { useLocale } from './locale.ts'
 import '../shared/importPreview.css'
 
 const props = defineProps<ImportOptions & { trigger: HTMLButtonElement }>()
 const emit = defineEmits<{ close: [refresh: boolean] }>()
+const widget = useWidget()
 const { locale, t } = useLocale()
 const dialog = ref<HTMLDialogElement>()
 const errors = ref<HTMLDivElement>()
 const background = ref(false)
-const controller = createImportPreview({ ...props, queued: () => emit('close', false) })
+const controller = createImportPreview({ ...props, onCommitted: widget?.committed, queued: () => emit('close', false) })
 const state = shallowRef(controller.getState())
 onScopeDispose(controller.subscribe(() => { state.value = controller.getState() }))
 const view = computed(() => importView(state.value, props, locale.value.language))

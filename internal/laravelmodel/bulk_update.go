@@ -108,7 +108,8 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 	if err != nil {
 		return err
 	}
-	return db.Transaction(txCtx, func(tx context.Context) error {
+	changed := false
+	err = db.Transaction(txCtx, func(tx context.Context) error {
 		plan := s.batchPlan(tx, action)
 		ops := s.operationsFor(resource.Mutation{}, plan)
 		ops.Lock = s.lockBulkUpdate
@@ -120,12 +121,18 @@ func (s *store[T]) UpdateMany(ctx context.Context, action string, records []reso
 		for _, item := range ordered {
 			// A preceding hook may have changed a later row. Run the ordinary
 			// checks again immediately before updating it.
-			if _, err := recordupdate.Run(tx, ops, item.ID, item.Revision, validate); err != nil {
+			outcome, err := recordupdate.Run(tx, ops, item.ID, item.Revision, validate)
+			changed = changed || outcome.Changed
+			if err != nil {
 				return err
 			}
 		}
 		return s.flushHistory(tx, plan.history)
 	})
+	if err == nil && changed {
+		noteWidgetCommit(ctx)
+	}
+	return err
 }
 
 func (s *store[T]) preflightBulkUpdate(

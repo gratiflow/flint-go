@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/importing"
+	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbac"
 	"github.com/gratiflow/flint-go/resource"
@@ -70,7 +71,8 @@ func (h resourceHandler) applyImport(r *web.Request) *web.Response {
 	if !ok {
 		return h.resourceError(r, resource.ErrNotFound)
 	}
-	apply, err := imp.PrepareImportApply(r)
+	ctx, committed := laravelmodel.ObserveWidgetCommit(r)
+	apply, err := imp.PrepareImportApply(ctx)
 	var report importing.Report
 	if err == nil {
 		report, err = ReadImportApply(r, imp.ImportMaxBytes(), apply)
@@ -78,7 +80,10 @@ func (h resourceHandler) applyImport(r *web.Request) *web.Response {
 	if err != nil {
 		return h.importError(r, err, report)
 	}
-	return web.JSON(report).WithHeader("Cache-Control", "private, no-store")
+	return web.JSON(struct {
+		importing.Report
+		Committed bool `json:"committed,omitempty,omitzero"`
+	}{report, h.widget != nil && committed()}).WithHeader("Cache-Control", "private, no-store")
 }
 
 // Never serialize an arbitrary policy error as a record or form. Diagnostics

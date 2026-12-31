@@ -469,6 +469,9 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 	runtime := panelweb.StateData(state)
 	h.registry.ResolveNavigation(r, state)
 	presentation := panelweb.CurrentPresentation(r.Context())
+	if screen := h.operations.widgetPages[state.Destination]; screen != nil && presentation.Module == nil {
+		screen.share(r, state)
+	}
 	for _, module := range h.registry.Ordered {
 		if module.Share != nil && (presentation.Module == nil || presentation.Module(module)) {
 			if err := module.Share(panelweb.WithNoticeLocale(r, state.Locale), state); err != nil {
@@ -477,6 +480,10 @@ func (h *panelHandler) shareModules(r *web.Request, state *PanelState) error {
 		}
 	}
 	localizedReq := panelweb.WithSupportedLocales(panelweb.WithNoticeLocale(r, state.Locale), panelLocaleCodes(state))
+	if page, ok := state.Props["widgetPage"].(widgetPageProps); ok {
+		localizeWidgets(localizedReq, page.Widgets)
+		localizeWidgets(localizedReq, page.HeaderActions)
+	}
 	if presentation.Module == nil {
 		if err := sidebar.ShareHeaderLinks(localizedReq, state, h.registry.HeaderLinks); err != nil {
 			return err

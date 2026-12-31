@@ -8,6 +8,7 @@ import type { FileRemoval } from '../shared/editor.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
 import type { MediaProcessingStatus, UploadStatus } from '../shared/tusUpload.ts'
 import { Icon } from './Icon.tsx'
+import { useWidget } from './widgetContext.ts'
 import { ResourceFileField } from './ResourceFileField.tsx'
 import { RichTextField } from './RichTextField.tsx'
 
@@ -27,12 +28,13 @@ export interface PageHeaderProps {
 }
 
 export function PageHeader({ title, tooltip, hint, back, actions, children }: PageHeaderProps) {
+  const Heading = useWidget() ? 'h2' : 'h1'
   return (
     <header className="flint-heading">
       {back?.url && <Link className="flint-button flint-button-secondary flint-editor-back" href={back.url}
         title={back.label} aria-label={back.label}><Icon name="back" /></Link>}
       <div className="flint-heading-meta">
-        <h1 tabIndex={tooltip ? 0 : undefined} data-flint-tooltip={tooltip}>{title}</h1>
+        <Heading tabIndex={tooltip ? 0 : undefined} data-flint-tooltip={tooltip}>{title}</Heading>
         {hint && <p className="flint-heading-hint">{hint}</p>}
       </div>
       {(actions || children) && <div className="flint-heading-actions">{actions}{children}</div>}

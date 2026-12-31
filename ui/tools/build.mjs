@@ -18,6 +18,7 @@ const pages = {
   'Flint/Info': { react: ['InfoPage.tsx', 'InfoPage'], vue: ['InfoPage.vue', 'default'] },
   'Flint/Form': { react: ['StandaloneFormPage.tsx', 'StandaloneFormPage'], vue: ['StandaloneFormPage.vue', 'default'] },
   'Flint/Grid': { react: ['StandaloneGridPage.tsx', 'StandaloneGridPage'], vue: ['StandaloneGridPage.vue', 'default'] },
+  'Flint/Widgets': { react: ['WidgetPage.tsx', 'WidgetsScreen'], vue: ['WidgetsScreen.vue', 'default'] },
   'Flint/Dashboard': { react: ['DashboardPage.tsx', 'DashboardPage'], vue: ['DashboardPage.vue', 'default'] },
   'Flint/UIGallery': { react: ['GalleryPage.tsx', 'GalleryPage'], vue: ['GalleryPage.vue', 'default'] },
   'Flint/Monitor/Health': { react: ['MonitorPage.tsx', 'MonitorPage'], vue: ['MonitorPage.vue', 'default'] },

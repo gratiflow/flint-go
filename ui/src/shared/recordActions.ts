@@ -70,7 +70,7 @@ export function recordActionControls(catalog: RecordAction[], target: ListRecord
   const rows = Array.isArray(target) ? target : [target]
   const controls: ActionControl[] = []
   for (const action of catalog) {
-    if (!row && !action.bulkUrl) continue
+    if (row ? action.bulkOnly : !action.bulkUrl) continue
     const records: ActionControl['records'] = []
     const skipped: ActionControl['skipped'] = []
     let url = action.bulkUrl

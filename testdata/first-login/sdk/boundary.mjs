@@ -12,6 +12,7 @@ const read = file => readFileSync(file, 'utf8')
 const metadata = JSON.parse(read(resolve(root, 'package.json')))
 const extension = client === 'vue' ? 'vue' : 'tsx'
 const analytics = join('pages', 'Analytics.' + extension)
+const orderDesk = join('pages', 'OrderDesk.' + extension)
 const override = 'ResourceIndex.' + extension
 const layout = 'OrdersLayout.' + extension
 const layoutImport = client === 'vue' ? './OrdersLayout.vue' : './OrdersLayout'
@@ -21,6 +22,7 @@ const expected = new Map([
   [layoutImport, resolve(layout)],
   ['../desk', resolve('desk.ts')],
 ])
+if (client === 'vue') expected.set('../ProcessingCards.vue', resolve('ProcessingCards.vue'))
 const build = sdk + '/build'
 
 function* sources(directory = '.') {
@@ -60,14 +62,14 @@ for (const snippet of ['document.querySelector("meta")', 'window.addEventListene
   'import(variable)', 'require(variable)']) assert.throws(() => imports(snippet))
 
 function checkSources(files) {
-  for (const file of ['app.ts', 'vite.config.ts', 'desk.ts', override, layout, analytics, join('pages', 'Desk.' + extension)]) {
+  for (const file of ['app.ts', 'vite.config.ts', 'desk.ts', override, layout, orderDesk, analytics, join('pages', 'Desk.' + extension)]) {
     assert.ok(files.has(file), 'Missing application source: ' + file)
   }
   assert.ok(files.get(override).includes(layoutImport))
 }
 const files = scan(read)
 checkSources(files)
-for (const missing of [override, layout]) {
+for (const missing of [override, layout, orderDesk]) {
   const partial = new Map(files)
   partial.delete(missing)
   assert.throws(() => checkSources(partial), /Missing application source/)

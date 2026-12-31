@@ -29,7 +29,7 @@ Any matches when at least one condition in a nonempty group is satisfied.
 
 ### CloneBadges
 
-`func CloneBadges(in map[string]Badge) map[string]Badge` · [Source](../../resource/action_command.go#L76)
+`func CloneBadges(in map[string]Badge) map[string]Badge` · [Source](../../resource/action_command.go#L79)
 
 CloneBadges makes an independent copy, including translations.
 
@@ -178,11 +178,12 @@ ActionEffect describes the side-effect outcome of a non-mutating record action (
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Notice`](../../resource/action_command.go#L38) | `string` |
-| [`Tone`](../../resource/action_command.go#L39) | `string` |
-| [`RedirectURL`](../../resource/action_command.go#L40) | `string` |
-| [`Download`](../../resource/action_command.go#L41) | `*ActionDownload` |
-| [`OperationID`](../../resource/action_command.go#L42) | `string` |
+| [`Committed`](../../resource/action_command.go#L40) | `bool` Committed confirms a completed change by a custom handler. Leave it false for no-ops, previews and submissions to a background queue. |
+| [`Notice`](../../resource/action_command.go#L41) | `string` |
+| [`Tone`](../../resource/action_command.go#L42) | `string` |
+| [`RedirectURL`](../../resource/action_command.go#L43) | `string` |
+| [`Download`](../../resource/action_command.go#L44) | `*ActionDownload` |
+| [`OperationID`](../../resource/action_command.go#L45) | `string` |
 
 ### ActionFileConfig
 
@@ -197,15 +198,15 @@ ActionFileConfig limits an inline file uploaded into a FormAction modal.
 
 ### ActionFileValue
 
-`type ActionFileValue struct` · [Source](../../resource/action_command.go#L46)
+`type ActionFileValue struct` · [Source](../../resource/action_command.go#L49)
 
 ActionFileValue carries one validated inline file uploaded into a FormAction modal.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Name`](../../resource/action_command.go#L47) | `string` |
-| [`ContentType`](../../resource/action_command.go#L48) | `string` |
-| [`Data`](../../resource/action_command.go#L49) | `[]byte` |
+| [`Name`](../../resource/action_command.go#L50) | `string` |
+| [`ContentType`](../../resource/action_command.go#L51) | `string` |
+| [`Data`](../../resource/action_command.go#L52) | `[]byte` |
 
 ### ActionForm
 
@@ -229,15 +230,15 @@ ActionForm describes the input shared by every selected record. Neither model bi
 
 ### ActionOutcome
 
-`type ActionOutcome struct` · [Source](../../resource/action_command.go#L54)
+`type ActionOutcome struct` · [Source](../../resource/action_command.go#L57)
 
 ActionOutcome reports changes in the caller's transaction. An outer transaction still controls the commit. No-op rows retain their revision.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Changed`](../../resource/action_command.go#L55) | `int` |
-| [`Records`](../../resource/action_command.go#L56) | `[]RevisionedID` |
-| [`Effect`](../../resource/action_command.go#L57) | `*ActionEffect` |
+| [`Changed`](../../resource/action_command.go#L58) | `int` |
+| [`Records`](../../resource/action_command.go#L59) | `[]RevisionedID` |
+| [`Effect`](../../resource/action_command.go#L60) | `*ActionEffect` |
 
 ### ActionTarget
 
@@ -255,16 +256,16 @@ ActionTarget retains the revision displayed by the page. Stale rows have no acti
 
 ### Badge
 
-`type Badge struct` · [Source](../../resource/action_command.go#L68)
+`type Badge struct` · [Source](../../resource/action_command.go#L71)
 
 Badge formats a text or boolean value using the client's localized status palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../resource/action_command.go#L69) | `string` |
-| [`Label`](../../resource/action_command.go#L70) | `string` |
-| [`Labels`](../../resource/action_command.go#L71) | `map[string]string` |
-| [`Tone`](../../resource/action_command.go#L72) | `string` |
+| [`Tooltip`](../../resource/action_command.go#L72) | `string` |
+| [`Label`](../../resource/action_command.go#L73) | `string` |
+| [`Labels`](../../resource/action_command.go#L74) | `map[string]string` |
+| [`Tone`](../../resource/action_command.go#L75) | `string` |
 
 ### BatchEditApplyResult
 
@@ -1408,15 +1409,15 @@ RecordActionInfo is shared by the rows that grant the action. RecordActionState 
 
 ### RecordActionState
 
-`type RecordActionState struct` · [Source](../../resource/action_command.go#L61)
+`type RecordActionState struct` · [Source](../../resource/action_command.go#L64)
 
 RecordActionState describes an authorized action for this particular row.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Key`](../../resource/action_command.go#L62) | `string` |
-| [`Disabled`](../../resource/action_command.go#L63) | `string` |
-| [`DisabledLabels`](../../resource/action_command.go#L64) | `map[string]string` |
+| [`Key`](../../resource/action_command.go#L65) | `string` |
+| [`Disabled`](../../resource/action_command.go#L66) | `string` |
+| [`DisabledLabels`](../../resource/action_command.go#L67) | `map[string]string` |
 
 ### RecordDetail
 

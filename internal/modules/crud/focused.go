@@ -70,6 +70,9 @@ func (h resourceHandler) showRecord(r *web.Request, id string) *web.Response {
 	if selection != "" {
 		backURL += "?" + selection
 	}
+	if h.widget != nil {
+		backURL = h.widgetBack(r)
+	}
 	props := inertia.Props{
 		resourceProp: h.page(r, definition, canCreate),
 		recordProp:   rows[0],

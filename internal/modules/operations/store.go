@@ -59,6 +59,7 @@ type operationRow struct {
 }
 
 type operationInput struct {
+	Widget       string            `json:"widget,omitempty"`
 	MCPProposal  string            `json:"mcpProposal,omitempty"`
 	ImportStore  string            `json:"importStore,omitempty"`
 	Separate     bool              `json:"separate,omitempty"`
@@ -299,6 +300,9 @@ func (c *operationCommand) digest() (string, error) {
 		return panel.OperationHash(c.kind, c.resource, c.parent, string(mapping)), err
 	}
 	raw, err := json.Marshal([]any{c.in.Export, c.in.Mapping, c.in.Checksum})
+	if c.in.Widget != "" {
+		return panel.OperationHash(c.kind, c.resource, c.format, string(raw), c.in.Widget), err
+	}
 	return panel.OperationHash(c.kind, c.resource, c.format, string(raw)), err
 }
 

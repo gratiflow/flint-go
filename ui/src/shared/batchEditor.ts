@@ -45,6 +45,7 @@ export interface BatchEditorOptions {
   collectionUrl?: string
   request?: BatchEditorRequestFn
   notifyOnOutcome?: boolean
+  onCommitted?: (key: string) => void
   onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>
 }
 
@@ -101,6 +102,7 @@ interface BatchErrorPayload extends Omit<WritePayload, 'errors'> {
 }
 
 interface ApplyResponse extends WritePayload, BatchEditApplyResult {
+  committed?: boolean
   conflicts?: BatchEditConflict[]
   codes?: Record<string, Record<string, string>>
 }
@@ -584,7 +586,8 @@ export function createBatchEditor(
         ids,
         verify: data => typeof data.updated === 'number' && data.updated >= 0,
         extractConflict: data => Array.isArray(data.conflicts) ? data.conflicts : [],
-        onSuccess: () => {
+        onSuccess: data => {
+          if (data.committed === true) options.onCommitted?.('builtin:batchEdit')
           unavailable = false
           drafts = {}
           baselines = {}

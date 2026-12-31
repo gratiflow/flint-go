@@ -136,12 +136,15 @@ def install_sdk_fixture(ui, client):
     shutil.copyfile(root / 'ui/sdk' / f'flint-{client}.tgz', ui / 'flint-sdk.tgz')
     source = fixtures / 'sdk'
     extension = '.tsx' if client == 'react' else '.vue'
-    component = 'Desk' + extension
+    pages = ('Desk' + extension, 'OrderDesk' + extension)
     overrides = ('ResourceIndex' + extension, 'OrdersLayout' + extension)
-    for file in (component, 'desk.ts', *overrides):
+    if client == 'vue':
+        overrides += ('ProcessingCards.vue',)
+    for file in (*pages, 'desk.ts', *overrides):
         if (source / file).resolve() != source / file:
             raise SystemExit('Expected standalone SDK example ' + file)
-    shutil.copyfile(source / component, ui / 'pages' / component)
+    for file in pages:
+        shutil.copyfile(source / file, ui / 'pages' / file)
     for file in overrides:
         shutil.copyfile(source / file, ui / file)
     vite = ui / 'vite.config.ts'
@@ -374,7 +377,7 @@ def check_browser_one(work, app, env, mode, base, client, password, primary=Fals
                                 env={**os.environ, 'FLINT_TEST_PSQL': env.get('FLINT_TEST_PSQL', ''),
                                      'FLINT_TEST_LARAVEL_VERSION': PINS['laravel'].lstrip('v')},
                                 input=password, text=True, timeout=90)
-        if sdk and result.stdout.strip() != f'Desk and orders passed {client}:{base}:{mode[4:]} {digest}':
+        if sdk and result.stdout.strip() != f'Desk, orders and queues passed {client}:{base}:{mode[4:]} {digest}':
             raise SystemExit('Missing browser confirmation for ' + client)
         with print_lock:
             print('PASS', mode, base, client, flush=True)
@@ -607,6 +610,8 @@ def test(work, docs):
         # Only the current archives implement the panel transport, draft guard and action forms.
         shutil.copyfile(fixtures / 'sdk/check.mjs', runner / 'check-sdk.mjs')
         shutil.copyfile(fixtures / 'sdk/orders.mjs', runner / 'orders.mjs')
+        shutil.copyfile(fixtures / 'sdk/queues.mjs', runner / 'queues.mjs')
+        shutil.copyfile(fixtures / 'sdk/queues.go', app / 'queues.go')
         shutil.copyfile(fixtures / 'sdk/desk.go', app / 'desk.go')
         shutil.copyfile(fixtures / 'sdk/assignments.go', app / 'assignments.go')
         shutil.copyfile(fixtures / 'sdk/orders.go', app / 'orders.go')
@@ -619,6 +624,14 @@ def test(work, docs):
                  SELECT client || ':' || station, 'support', 'alex', 1
                  FROM (VALUES ('react'), ('vue')) AS clients(client)
                  CROSS JOIN (VALUES ('/office:host'), ('/office:independent'), ('/:independent')) AS modes(station);
+                 CREATE TABLE desk_tickets (
+                     id bigserial PRIMARY KEY, station text NOT NULL, name text NOT NULL,
+                     status text NOT NULL, revision bigint NOT NULL);
+                 INSERT INTO desk_tickets (station, name, status, revision)
+                 SELECT station, name, status, 1 FROM desk_assignments CROSS JOIN
+                     (VALUES ('Priority north', 'confirmed'), ('Priority south', 'confirmed'),
+                             ('Regional north', 'processing'), ('Regional south', 'processing')) AS tickets(name, status)
+                 ORDER BY station, name;
                  CREATE TABLE desk_grants (id bigserial PRIMARY KEY, station text UNIQUE NOT NULL);
                  INSERT INTO desk_grants (station) SELECT station FROM desk_assignments;
                  CREATE TABLE desk_orders (
@@ -650,6 +663,11 @@ def test(work, docs):
                         count(*) FILTER (WHERE amount <> 1001 AND revision = 1)
                     FROM desk_orders""") != f'{7 * len(expected)}|{len(expected)}|{6 * len(expected)}':
             raise SystemExit('Expected exactly one saved order per SDK browser')
+        if query("""SELECT count(*), count(*) FILTER (
+                        WHERE status = 'confirmed' AND name = 'Priority north C' AND revision = 4),
+                        count(*) FILTER (WHERE revision = 1)
+                    FROM desk_tickets""") != f'{4 * len(expected)}|{len(expected)}|{3 * len(expected)}':
+            raise SystemExit('Expected only three confirmed edits per SDK browser')
 
 
 if __name__ == '__main__':
