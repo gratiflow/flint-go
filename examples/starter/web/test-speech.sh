@@ -110,7 +110,7 @@ import type { SpeechDriver } from '@gratiflow/speech'
 declare global { interface Window { testDriver?: SpeechDriver } }
 export default createDictation({
   baseURL: '/static/speech',
-  cachePrefix: 'fixture-$client:',
+  cachePrefix: '-fixture-$client:',
   languages: ['en', 'ru'],
   loadDriver: window.testDriver && (async () => window.testDriver!),
 })

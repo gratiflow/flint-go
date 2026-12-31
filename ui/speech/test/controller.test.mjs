@@ -411,6 +411,17 @@ test('voiceActivity and rms drive quiet and pause cues without dropping frames',
   first.cancel()
 })
 
+test('a cache prefix starting with a hyphen works for installation and recording', async t => {
+  const { first, begin, engine } = fixture({ cachePrefix: '-shop:' })
+  t.after(first.cancel)
+  engine.setReady(false)
+  await first.open('en', 'en')
+  await first.install()
+  assert.equal(first.state().stage, 'ready')
+  await first.start(begin)
+  assert.equal(first.state().stage, 'recording')
+})
+
 test('coordinates across tabs via Web Locks and recovers if navigator.locks throws', async () => {
   const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   try {

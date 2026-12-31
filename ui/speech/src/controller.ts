@@ -105,7 +105,8 @@ export function createPanel(options: DictationOptions, load = loadEngine) {
   let checking: Promise<boolean | undefined> | undefined
   let active: Run | undefined
   let useHolder: symbol | undefined
-  const lockName = (options.cachePrefix || 'flint-speech:') + 'use'
+  // A valid model cache prefix may start with a hyphen, which Web Locks reserves.
+  const lockName = 'flint-speech:use:' + options.cachePrefix
   const listeners = new Set<() => void>()
 
   function publish() {
