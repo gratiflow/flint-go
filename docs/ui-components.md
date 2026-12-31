@@ -172,7 +172,7 @@ From the directory containing your `package.json`, install the matching package:
 Use React 18.2 or 19 with your existing React DOM renderer.
 
 ```sh
-npm install --save-exact @gratiflow/flint-react-components@1.0.0-rc.4
+npm install --save-exact @gratiflow/flint-react-components@1.0.0-rc.5
 ```
 
 #### Install for Vue
@@ -181,7 +181,7 @@ Use Vue 3.5 or a compatible 3.x release. The package ships precompiled
 components so your app keeps its own Vue compiler for application pages.
 
 ```sh
-npm install --save-exact @gratiflow/flint-vue-components@1.0.0-rc.4
+npm install --save-exact @gratiflow/flint-vue-components@1.0.0-rc.5
 ```
 
 Each standalone package exposes three subpath entries (plus `.` re-exporting all of them):
@@ -413,7 +413,7 @@ Update the npm package to the matching Flint version, then run your app's
 typecheck and build. Replace `react` with `vue` for Vue projects:
 
 ```sh
-npm install --save-exact @gratiflow/flint-react-components@1.0.0-rc.4
+npm install --save-exact @gratiflow/flint-react-components@1.0.0-rc.5
 npm run build
 ```
 

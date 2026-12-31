@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.4` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.5` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.7.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
@@ -15,19 +15,49 @@ backup before modifying dependencies.
 
 ## Version compatibility matrix
 
-| Channel | `flint-go` | `flint-go-assets` | `@gratiflow/flint-*` | `integrations/*` | `go.laravel.com` |
+| Channel | `flint-go` | `flint-go-assets` | React/Vue SDKs and components | `integrations/*` | `go.laravel.com` |
 | --- | --- | --- | --- | --- | --- |
 | RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
 | RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
-| Previous RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
-| Current RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
+| RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
+| Previous RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
+| Current RC.5 | `v1.0.0-rc.5` | `v1.0.0-rc.5` | `1.0.0-rc.5` | `v0.1.0-rc.5` | `v0.7.0` |
+
+## Upgrading from RC.4
+
+RC.5 keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`. It adds
+no database migrations. Use the matching prebuilt assets or rebuild your
+custom client with SDK `1.0.0-rc.5`. Deploy the complete client build with
+the updated server. When the client refreshes the operation list, the server
+uses the new `X-Flint-Operation-Scope` header to detect a change of owner
+or partition.
+
+- Switch positional Go struct literals to named fields for types that gained
+  fields, including `flint.ActionEffect`.
+- Check `flint-manifest.json` before enabling new features.
+  [Single-record actions](actions-and-data.md#prefill-a-record-action-and-update-dependent-choices)
+  with `ResolveForm` require `actionFormState`. Register any custom editors
+  used in action forms. [Widget pages](custom-pages.md#build-an-order-desk-in-go)
+  require `Flint/Widgets`.
+- Review overlapping translations. A field or component label takes priority
+  over `LocaleOptions.Messages` even when the label uses a base language
+  and the panel uses a regional tag. Panel messages take priority over Laravel.
+- With independent login, `panelRequest` and `usePanelRequest` omit cookies
+  and panel tokens for unlisted URLs inside the panel. Connect
+  [application routes](routing.md#connect-application-routes-to-panelfetch)
+  with `panel.FetchRoutes()`. Add `flint.WithSiteSession()` only where
+  the endpoint needs the site's session.
+- Check [custom TUS endpoints](sdk.md#attach-a-resumable-upload-to-a-draft).
+  HEAD must return `Upload-Length` and `Upload-Offset`. A successful PATCH
+  must return HTTP 204 and the exact new `Upload-Offset`. If you omit
+  `chunkSize`, `useTusUpload` uses the transport default.
 
 ## Upgrading from RC.3
 
 Existing `Run` actions keep working. No new database migrations are required.
 To enable [record selection and confirmation plans](actions-and-data.md#select-records-and-calculate-the-effect-of-a-command),
-install the RC.4 prebuilt clients or rebuild your custom client with SDK
-`1.0.0-rc.4` and the `collectionActionPlans` capability.
+install the RC.5 prebuilt clients or rebuild your custom client with SDK
+`1.0.0-rc.5` and the `collectionActionPlans` capability.
 
 With `Selection`, declare `SelectionSource` if you replace the list handler
 or combine `ListScope` with `AllAccessibleRows`. Use `flint.ResourceSelection()`
@@ -42,7 +72,7 @@ by ID.
 ## Upgrading from RC.2
 
 Laravel Go stays at `v0.7.0`. Update the prebuilt clients or rebuild your
-custom client with SDK `1.0.0-rc.4` before using [custom CRUD routes](routing.md).
+custom client with SDK `1.0.0-rc.5` before using [custom CRUD routes](routing.md).
 Existing resources keep their default routes and action permissions unless
 you override them.
 
@@ -269,11 +299,11 @@ the full command list and breaking-change migration notes.
 1. Install Laravel Go and both Flint modules together.
    ```sh
    go get go.laravel.com@v0.7.0
-   go get github.com/gratiflow/flint-go@v1.0.0-rc.4
-   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.4
+   go get github.com/gratiflow/flint-go@v1.0.0-rc.5
+   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.5
    ```
 2. Update the [optional adapters](integrations.md#install-matching-versions)
-   your application uses to `v0.1.0-rc.4`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   your application uses to `v0.1.0-rc.5`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
    migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -312,12 +342,12 @@ from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.4
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.5
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.4`.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.5`.
 If you import a components package
 directly, pin it to the same version.
 
@@ -343,11 +373,11 @@ The source commit must be an ancestor of a newer candidate of the same series
 or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
 or verify publication.
 
-To rehearse the RC.3 to RC.4 upgrade, fetch both tags and run this command from the Flint repository root.
+To rehearse the RC.4 to RC.5 upgrade, fetch both tags and run this command from the Flint repository root.
 
 ```sh
-FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.3 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.4 \
-  FLINT_CANDIDATE_RC=4 FLINT_SDK_VERSION=1.0.0-rc.4 make test-upgrade-matrix
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.4 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.5 \
+  FLINT_CANDIDATE_RC=5 FLINT_SDK_VERSION=1.0.0-rc.5 make test-upgrade-matrix
 ```
 
 ## Verify before switching traffic
