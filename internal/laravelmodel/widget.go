@@ -240,7 +240,9 @@ func (s *store[T]) widgetVisible(ctx context.Context, q *model.Builder[T]) (*mod
 	}
 	var projections map[string]managerProjection[T]
 	if s.HasManagers() {
-		projections, err = s.projectionScopes(ctx, s.scoped(ctx))
+		// A self-relation must not rebuild this same predicate while resolving
+		// its inputs. Keep resource policies here and scope displayed rows as usual.
+		projections, err = s.projectionScopes(withoutWidget(ctx), s.scoped(ctx))
 		if err != nil {
 			return nil, err
 		}

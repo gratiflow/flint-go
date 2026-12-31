@@ -70,9 +70,9 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
       },
     }
   })
-  t.mock.method(globalThis, 'fetch', async (url: string) =>
+  const fetchStatus = t.mock.method(globalThis, 'fetch', async (url: string) =>
     Response.json(url.endsWith('/complete') ? { file: { id: 'receipt' } } : { ready: true }))
-  return { requests, storage, chunks }
+  return { requests, storage, chunks, fetchStatus }
 }
 
 for (const mode of ['custom', 'client']) {
@@ -122,6 +122,74 @@ for (const mode of ['custom', 'client']) {
     else config.chunkSize = 2
     assert.equal(await controller.start(file), result)
     assert.deepEqual(await Promise.all(chunks.map(chunk => chunk.text())), ['vi', 'de', 'o'])
+    controller.dispose()
+  })
+
+  test(`TUS ${mode}: require an exact acknowledgement of every PATCH before completion`, async t => {
+    let first: Reply
+    let patch = 0
+    const { requests, storage, chunks, fetchStatus } = transport(t, method => {
+      if (method === 'PATCH' && ++patch === 1) return first
+    })
+    const completed: string[] = []
+    const config = options()
+    if (config.client) config.client.chunkSize = 2
+    else config.chunkSize = 2
+    const controller = createTusUploadController({ ...config, onComplete(receipt) { completed.push(receipt) } })
+    const invalid = ['5x', '5', '2x', '2.0', '0', '-1', '1', '3', '6', '9007199254740992']
+    const replies: Reply[] = invalid.map(offset => ({ status: 204, headers: { 'Upload-Offset': offset } }))
+    replies.push({ status: 204 }, { status: 200, headers: { 'Upload-Offset': '2' } }, { status: 202, headers: { 'Upload-Offset': '2' } })
+    for (first of replies) {
+      patch = 0
+      storage.clear()
+      assert.equal(await controller.start(file), null, JSON.stringify(first))
+      assert.equal(controller.getState().status?.step, 'failed')
+      assert.equal(controller.getState().receipt, null)
+      assert.deepEqual(requests.splice(0), ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+      assert.deepEqual(chunks.splice(0).map(chunk => chunk.size), [2])
+    }
+    assert.deepEqual(completed, [])
+    assert.equal(fetchStatus.mock.callCount(), 0)
+    if (mode === 'custom') {
+      await controller.cancel()
+      assert.deepEqual(requests, ['DELETE /admin/uploads/one'])
+    }
+    controller.dispose()
+  })
+
+  test(`TUS ${mode}: invalid chunk sizes fail before sending an empty or ambiguous PATCH`, async t => {
+    const { requests } = transport(t)
+    for (const size of [0, -1, 0.5, NaN]) {
+      const config = options()
+      if (config.client) config.client.chunkSize = size
+      else config.chunkSize = size
+      const controller = createTusUploadController(config)
+      assert.equal(await controller.start(file), null)
+      assert.equal(controller.getState().status?.step, 'failed')
+      controller.dispose()
+    }
+    assert.deepEqual(requests, [])
+  })
+
+  test(`TUS ${mode}: a resumed PATCH must advance from its verified offset, including the final short chunk`, async t => {
+    let bad = true
+    const { requests, chunks } = transport(t, (method): Reply | undefined => {
+      if (method === 'HEAD') return { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '2' } }
+      if (method === 'PATCH' && bad) {
+        bad = false
+        return { status: 204, headers: { 'Upload-Offset': '2' } }
+      }
+    }, () => location)
+    const config = options()
+    if (config.client) config.client.chunkSize = 2
+    else config.chunkSize = 2
+    const controller = createTusUploadController(config)
+    assert.equal(await controller.start(file), null)
+    assert.equal(controller.getState().status?.step, 'failed')
+    assert.deepEqual(requests.splice(0), ['HEAD /admin/uploads/one', 'PATCH /admin/uploads/one'])
+    assert.equal(await controller.start(file), result)
+    assert.deepEqual(requests, ['HEAD /admin/uploads/one', 'PATCH /admin/uploads/one', 'PATCH /admin/uploads/one'])
+    assert.deepEqual(await Promise.all(chunks.map(chunk => chunk.text())), ['de', 'de', 'o'])
     controller.dispose()
   })
 
@@ -192,6 +260,37 @@ for (const mode of ['custom', 'client']) {
     assert.equal(await controller.start(file), result)
     assert.deepEqual(requests, ['HEAD /admin/uploads/one-expired', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
     assert.deepEqual(events, [created])
+    controller.dispose()
+  })
+
+  test(`TUS ${mode}: reject invalid HEAD positions before reporting, sending or completing the upload`, async t => {
+    let headers: Record<string, string> = {}
+    const { requests, fetchStatus } = transport(t, method => method === 'HEAD' ? { status: 200, headers } : undefined, () => location)
+    const events: TusUploadSession[] = []
+    const completed: string[] = []
+    const controller = createTusUploadController({
+      ...options(), onSession(session) { events.push(session) }, onComplete(receipt) { completed.push(receipt) },
+    })
+    for (const [offset, length] of [
+      ['3', '3'], ['6', '6'], ['0', '0'], ['0', '6'], ['6', '5'], ['-1', '5'], ['1.5', '5'], ['5x', '5'],
+      ['5', '5x'], ['9007199254740992', '5'], [undefined, '5'], ['0', undefined],
+    ]) {
+      headers = {}
+      if (offset !== undefined) headers['Upload-Offset'] = offset
+      if (length !== undefined) headers['Upload-Length'] = length
+      assert.equal(await controller.start(file), null, `offset=${offset} length=${length}`)
+      assert.equal(controller.getState().status?.step, 'failed')
+      await controller.cancel()
+      assert.deepEqual(requests.splice(0), ['HEAD /admin/uploads/one'])
+    }
+    assert.deepEqual(events, [])
+    assert.deepEqual(completed, [])
+    assert.equal(fetchStatus.mock.callCount(), 0)
+    headers = { 'Upload-Offset': '5', 'Upload-Length': '5' }
+    assert.equal(await controller.start(file), result)
+    assert.deepEqual(requests, ['HEAD /admin/uploads/one'])
+    assert.deepEqual(events, [resumed])
+    assert.deepEqual(completed, [result])
     controller.dispose()
   })
 
@@ -306,6 +405,65 @@ for (const mode of ['custom', 'client']) {
   })
 }
 
+for (const { status, pause, fallback } of [
+  { status: 200, pause: false }, { status: 200, pause: true },
+  { status: 403, pause: false }, { status: 404, pause: true },
+  { status: 404, pause: false, fallback: true },
+]) test(`TUS: cancellation preserves candidates on late HEAD ${status} (pause=${pause}, fallback=${!!fallback})`, async t => {
+  const head = deferred<void>()
+  const pending = deferred<Reply>()
+  const { requests, storage } = transport(t, method => {
+    if (method === 'HEAD') {
+      head.resolve()
+      return pending.promise
+    }
+  }, key => {
+    storage.set(key, location)
+    return location
+  })
+  const sessions: TusUploadSession[] = []
+  const config = fallback
+    ? { client: { endpoint, statusUrl: '/status', chunkSize: 64, processingRequired: true, processingMetadata: { format: 'webm' } } }
+    : { endpoint }
+  const controller = createTusUploadController({ ...config, target, onSession(session) { sessions.push(session) } })
+  const start = controller.start(file)
+  await Promise.race([head.promise, start.then(() => assert.fail('upload ended before HEAD'))])
+  if (pause) controller.pause()
+  await controller.cancel()
+  pending.resolve({ status, headers: { 'Upload-Length': '8', 'Upload-Offset': '0' } })
+  assert.equal(await start, null)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, ['HEAD /admin/uploads/one'])
+  assert.deepEqual([...storage.values()], fallback ? [location, location] : [location])
+  assert.deepEqual(sessions, [])
+  controller.dispose()
+})
+
+for (const replaced of [false, true]) test(`TUS custom: cancellation during resume honors the confirmed URL (replaced=${replaced})`, async t => {
+  const head = deferred<void>()
+  const pending = deferred<Reply>()
+  const { requests, storage } = transport(t, method => {
+    if (method === 'HEAD') {
+      head.resolve()
+      return pending.promise
+    }
+  })
+  const controller = createTusUploadController({ endpoint, target, onSession() { controller.pause() } })
+  assert.equal(await controller.start(file), null)
+  if (replaced) for (const key of storage.keys()) storage.set(key, location + '-other')
+  const resume = controller.resume()
+  await Promise.race([head.promise, resume.then(() => assert.fail('upload ended before HEAD'))])
+  await controller.cancel()
+  pending.resolve({ status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '0' } })
+  assert.equal(await resume, null)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, replaced
+    ? ['POST /admin/uploads', 'HEAD /admin/uploads/one-other']
+    : ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'DELETE /admin/uploads/one'])
+  assert.deepEqual([...storage.values()], replaced ? [location + '-other'] : [])
+  controller.dispose()
+})
+
 for (const change of ['relative endpoint', 'transport', 'target', 'resumable option']) {
   test(`TUS: cancelling a new start after changing the ${change} preserves the paused draft`, async t => {
     const { requests, storage } = transport(t)
@@ -332,8 +490,10 @@ for (const change of ['relative endpoint', 'transport', 'target', 'resumable opt
   })
 }
 
-test('TUS client: a successful HEAD without a verified legacy prefix is not a resumed session', async t => {
-  const { requests } = transport(t, undefined, key => JSON.parse(key)[0] === 'flint-tus' ? location + '-legacy' : undefined)
+for (const length of ['5', '3']) test(`TUS client: unverified legacy HEAD with length ${length} falls back to creation`, async t => {
+  const headers = { 'Upload-Offset': length, 'Upload-Length': length }
+  const { requests } = transport(t, method => method === 'HEAD' ? { status: 200, headers } : undefined,
+    key => JSON.parse(key)[0] === 'flint-tus' ? location + '-legacy' : undefined)
   const events: TusUploadSession[] = []
   const controller = createTusUploadController({
     client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target,

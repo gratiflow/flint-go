@@ -448,7 +448,7 @@ test('stock form links use the server query and the visible position for infinit
   assert.equal(formQuerySuffix({ formQuery: 'cursor=next', gridScroll }, ''), '')
 })
 
-function mockBrowser(t: TestContext, status: number, body: object, routes?: string[]) {
+function mockBrowser(t: TestContext, status: number | ((url: string) => number), body: object, routes?: string[]) {
   const globals = { document: { querySelector: () => null }, window: { location: { href: 'https://app.test/admin/categories?page=3' } } }
   for (const [name, value] of Object.entries(globals)) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name)
@@ -462,7 +462,7 @@ function mockBrowser(t: TestContext, status: number, body: object, routes?: stri
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     routes?.push(init.method + ' ' + url)
     requests.push(JSON.parse(String(init.body)))
-    return Response.json(body, { status })
+    return Response.json(body, { status: typeof status === 'function' ? status(url) : status })
   })
   return requests
 }
@@ -1056,6 +1056,67 @@ const reactiveReview = {
   form: { ...review.form!, resolveUrl: '/admin/categories/action-forms/review', dependencies: ['notify'] },
 }
 const reactivePage = { ...reviewPage, recordActions: [reactiveReview] }
+
+test('a list dependency edited before opening finishes retains untouched prefill on submit', async t => {
+  const requests = mockBrowser(t, 200, { values: { note: 'Default' }, location: props.resource.url })
+  const actions = createListActions(mockRouter(41).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(reactivePage.recordActions, reviewable, 'en')
+  await actions.beginAction(reactivePage, control)
+  actions.changeActionField('notify', true)
+  await new Promise(resolve => setImmediate(resolve))
+  await actions.submitAction(reactivePage)
+  assert.deepEqual(requests, [
+    { id: '41', revision: '3', values: { notify: false } },
+    { id: '41', revision: '3', changed: 'notify', values: { notify: true } },
+    { revision: '3', values: { reason: 'custom', notify: true, note: 'Default' } },
+  ])
+})
+
+test('list conflict review keeps an explicitly cleared select distinct from an untouched one', async t => {
+  const form = { ...reactiveReview.form, dependencies: ['reason', 'other'], fields: [
+    { ...text, key: 'reason', kind: 'select' }, { ...text, key: 'other', kind: 'select' },
+  ] }
+  const page = { ...reactivePage, recordActions: [{ ...reactiveReview, form }] }
+  const requests = mockBrowser(t, url => url.endsWith(grant.url) ? 409 : 200, { values: { reason: 'standard' } })
+  const actions = createListActions(mockRouter(41, false, { ...page, rows: [{ ...reviewable, revision: '4' }] }).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls(page.recordActions, reviewable, 'en')
+  await actions.beginAction(page, control)
+  await new Promise(resolve => setImmediate(resolve))
+  actions.changeActionField('reason', null)
+  await new Promise(resolve => setImmediate(resolve))
+  await actions.submitAction(page)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests.slice(1), [
+    { id: '41', revision: '3', changed: 'reason', values: { reason: null } },
+    { revision: '3', values: {} },
+    { id: '41', revision: '4', values: { reason: null } },
+  ])
+  assert.deepEqual(actions.getState().actionForm?.values, {})
+})
+
+test('a static file field replaced by a text dependency during list refresh starts fresh', async t => {
+  const file = { name: 'note.txt', contentType: 'text/plain', dataBase64: 'YQ==' }
+  const old = { ...reactiveReview, form: { fields: [{ ...text, kind: 'action_file' }] } }
+  const fresh = { ...reactiveReview, form: { fields: [text], resolveUrl: reactiveReview.form.resolveUrl,
+    dependencies: ['note'], initialValues: { note: 'New' } } }
+  const page = { ...reviewPage, recordActions: [old] }
+  const requests = mockBrowser(t, url => url.endsWith(grant.url) ? 409 : 200, {})
+  const actions = createListActions(mockRouter(41, false, {
+    ...page, recordActions: [fresh], rows: [{ ...reviewable, revision: '4' }],
+  }).router)
+  t.after(actions.subscribe(() => {}))
+  const [control] = recordActionControls([old], reviewable, 'en')
+  await actions.beginAction(page, control)
+  actions.changeActionField('note', file)
+  await actions.submitAction(page)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(requests, [
+    { revision: '3', values: { note: file } },
+    { id: '41', revision: '4', values: { note: 'New' } },
+  ])
+})
 
 test('list and detail forms recalculate without blocking cancellation, only the latest draft can submit', async t => {
   const routes: string[] = []

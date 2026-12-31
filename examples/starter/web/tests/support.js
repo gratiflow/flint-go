@@ -19,6 +19,16 @@ export function fulfillModified(route, response, payload) {
   return route.fulfill({ status: response.status(), headers, ...payload });
 }
 
+// Keep the real user's scope when simulating worker results and counts.
+export async function fulfillOperations(route, { active, unread, items }) {
+  const response = await route.fetch();
+  expect(response.status()).toBe(200);
+  const data = await response.json();
+  expect(data.scope).toBeTruthy();
+  expect(data.scope).toBe(route.request().headers()['x-flint-operation-scope']);
+  return fulfillModified(route, response, { json: { ...data, active, unread, items } });
+}
+
 export async function visitListWith(page, path, heading, change) {
   const link = page.locator(`#flint-sidebar nav a[href="${path}"]`);
   await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {

@@ -160,7 +160,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   const scope = center.scope ?? initial?.scope
   const headers = scope === undefined ? undefined : { 'X-Flint-Operation-Scope': scope }
   const empty = { url: center.url, items: [], unread: 0, active: 0 }
-  const mismatch = initial?.scope !== undefined && initial.scope !== scope
+  const mismatch = initial !== undefined && initial.scope !== scope
   let state: State = mismatch || requiresReload(center.url)
     ? { page: empty, denied: true, previous: false, error: scopeChanged }
     : { page: { ...center, ...initial, items: initial?.items ?? [] }, previous: false }
@@ -215,7 +215,17 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     }
   }
 
-  async function load(target = index, url = pages[target]) {
+  function deny(response: Response, changed: boolean) {
+    requireReload(center.url)
+    disconnect()
+    index = 0
+    pages.length = 1
+    const error = changed ? scopeChanged : rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.'
+    update({ page: empty, previous: false, denied: true, error })
+    if (changed && !initial) notify({ type: 'error', message: translate(currentLocale.getState().language, error) })
+  }
+
+  async function load(target = index, url = pages[target], commandError?: string) {
     if (!url || !lifetime || document.hidden) return
     clearTimeout(timer)
     request?.abort()
@@ -224,15 +234,9 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       const { response, data } = await requestJSON<OperationPage & { code?: string }>(url, 'GET', undefined, headers, controller.signal)
       if (controller.signal.aborted) return
       const changed = response.status === 403 && data.code === 'operation_scope_changed' ||
-        response.ok && scope !== undefined && data.scope !== undefined && scope !== data.scope
+        response.ok && scope !== undefined && scope !== data.scope
       if (changed || response.redirected || [401, 403, 404, 419].includes(response.status)) {
-        if (changed) requireReload(center.url)
-        disconnect()
-        index = 0
-        pages.length = 1
-        const error = changed ? scopeChanged : rejectionNotice(response.status, response.headers)?.message ?? 'Access denied.'
-        update({ page: empty, previous: false, denied: true, error })
-        if (changed && !initial) notify({ type: 'error', message: translate(currentLocale.getState().language, error) })
+        deny(response, changed)
         return
       }
       if (!response.ok || !Array.isArray(data.items) ||
@@ -251,7 +255,7 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       index = target
       pages[index] = url
       update({ page: { url: center.url, active: data.active, unread: data.unread, items: data.items, next: data.next },
-        previous: index > 0 })
+        previous: index > 0, error: commandError })
     } catch {
       if (!controller.signal.aborted) update({ ...state, error: 'Could not refresh operations.' })
     } finally {
@@ -279,18 +283,32 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   async function command(url: string | undefined, error: string, firstPage = false) {
     if (!lifetime || !url) return
     const { signal } = lifetime
+    let refused = false
     // Keep progress visible for the user's write, but not the background refresh.
     const finish = beginProgress()
     try {
-      const { response } = await requestJSON(url, 'POST', {}, undefined, signal)
-      if (!response.ok || response.redirected) throw new Error(error)
+      const { response, data } = await requestJSON<{ code?: string }>(url, 'POST', {}, undefined, signal)
+      if (signal.aborted) return
+      const changed = response.status === 403 && data.code === 'operation_scope_changed'
+      if (changed || response.redirected || response.status === 401 || response.status === 419) {
+        deny(response, changed)
+        return
+      }
+      // The row may have disappeared or lost a permission while the list
+      // remains accessible. Recheck the current page with its original scope.
+      refused = response.status === 403 || response.status === 404
+      if (!response.ok && !refused) throw new Error(error)
     } catch {
       if (!signal.aborted) update({ ...state, error })
       return
     } finally {
       finish()
     }
-    if (!signal.aborted) await load(firstPage ? 0 : index)
+    if (signal.aborted) return
+    if (refused) {
+      update({ ...state, error })
+      await load(index, pages[index], error)
+    } else await load(firstPage ? 0 : index)
   }
 
   function disconnect() {

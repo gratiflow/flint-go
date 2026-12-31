@@ -333,6 +333,118 @@ const opening = { choices, values: { queue: 'private', note: 'Default', tags: ['
 const initial = { flag: false, department: '', count: 0 }
 const settled = () => new Promise(resolve => setImmediate(resolve))
 
+test('editing a dependency during opening keeps untouched defaults and sends the latest input', async t => {
+  const first = Promise.withResolvers<Response>()
+  const changed = Promise.withResolvers<Response>()
+  const { button, requests } = setup(t, first.promise, changed.promise, Response.json({ location: collectionUrl }))
+  await button.begin(target, trigger)
+  button.change('department', 'one')
+  button.change('department', 'two')
+  button.change('note', 'Operator')
+  assert.equal(button.getState().draft?.values.department, 'two')
+  first.resolve(Response.json({ ...opening, values: { ...opening.values, department: 'original' } }))
+  await settled()
+  await button.submit(target)
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[1].body, { id: '1', revision: '1', changed: 'department',
+    values: { ...initial, department: 'two', queue: 'private', tags: ['a'] } })
+  changed.resolve(Response.json({ choices }))
+  await settled()
+  await button.submit(target)
+  assert.deepEqual(requests[2].body, { revision: '1', values: {
+    ...initial, department: 'two', queue: 'private', note: 'Operator', tags: ['a'], file: { name: 'file.txt' },
+  } })
+})
+
+for (const retry of [false, true]) test('different dependencies preserve clears and later edits' + (retry ? ' across retry' : ''), async t => {
+  const first = Promise.withResolvers<Response>()
+  const reset = { choices, clear: ['queue', 'count'] }
+  const { button, requests } = setup(t, Response.json(opening), first.promise,
+    ...(retry ? [Response.json(reset)] : []), Response.json({ choices, clear: ['note'] }))
+  await button.begin(target, trigger)
+  await settled()
+  button.change('department', 'new')
+  button.change('count', 1)
+  button.change('count', 2)
+  button.change('note', 'Keep')
+  first.resolve(retry ? new Response(null, { status: 500 }) : Response.json(reset))
+  await settled()
+  if (retry) {
+    const failed = button.getState().draft!
+    assert.equal(actionFormBlocked(failed), true)
+    failed.resolution!.retry!()
+    await settled()
+  }
+  assert.deepEqual(requests.slice(1).map(request => (request.body as { changed: string }).changed),
+    retry ? ['department', 'department', 'count'] : ['department', 'count'])
+  assert.deepEqual(requests.at(-1)?.body, { id: '1', revision: '1', changed: 'count',
+    values: { ...initial, department: 'new', count: 2, queue: null, tags: ['a'] } })
+  const draft = button.getState().draft!
+  assert.equal(actionFormBlocked(draft), false)
+  assert.equal(draft.values.note, 'Keep')
+  assert.equal(Object.hasOwn(draft.values, 'queue'), false)
+})
+
+test('a dependency edited during a rejected read retries the failed event before its own', async t => {
+  const first = Promise.withResolvers<Response>()
+  const { button, requests } = setup(t, Response.json(opening), first.promise,
+    Response.json({ choices, clear: ['tags'] }), Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  button.change('department', 'new')
+  button.change('count', 2)
+  first.resolve(Response.json({ clear: ['queue'], errors: { count: 'Invalid.' } }, { status: 422 }))
+  await settled()
+  assert.deepEqual(requests.slice(1).map(request => (request.body as { changed: string }).changed),
+    ['department', 'department', 'count'])
+  assert.equal(actionFormBlocked(button.getState().draft!), false)
+  assert.equal(button.getState().draft?.values.queue, 'private')
+  assert.deepEqual(button.getState().draft?.values.tags, [])
+})
+
+test('a 422 on an already queued value waits for correction and preserves the earlier reset', async t => {
+  const first = Promise.withResolvers<Response>()
+  const { button, requests } = setup(t, first.promise,
+    Response.json({ errors: { count: 'Integer required.' } }, { status: 422 }),
+    Response.json({ choices, clear: ['queue'] }), Response.json({ choices }))
+  await button.begin(target, trigger)
+  button.change('department', 'new')
+  button.change('count', '1.5')
+  first.resolve(Response.json(opening))
+  await settled()
+  await button.submit(target)
+  assert.equal(requests.length, 2)
+  assert.equal(button.getState().draft?.resolution?.errors?.count, 'Integer required.')
+  button.change('count', 2)
+  await settled()
+  const values = { ...initial, department: 'new', count: 2, queue: 'private', tags: ['a'] }
+  assert.deepEqual(requests.slice(2).map(request => request.body), [
+    { id: '1', revision: '1', changed: 'department', values },
+    { id: '1', revision: '1', changed: 'count', values: { ...values, queue: null } },
+  ])
+  assert.equal(actionFormBlocked(button.getState().draft!), false)
+  assert.equal(Object.hasOwn(button.getState().draft!.values, 'queue'), false)
+})
+
+test('replacing the active dependency still processes the other pending key first', async t => {
+  const old = Promise.withResolvers<Response>()
+  const { button, requests, signals } = setup(t, Response.json(opening), old.promise,
+    Response.json({ choices, clear: ['department', 'tags'] }), Response.json({ choices }))
+  await button.begin(target, trigger)
+  await settled()
+  button.change('department', 'obsolete')
+  button.change('count', 2)
+  button.change('department', 'latest')
+  old.resolve(Response.json({ choices, clear: ['note'] }))
+  await settled()
+  assert.equal(signals[1]?.aborted, true)
+  assert.deepEqual(requests.slice(2).map(request => request.body), [
+    { id: '1', revision: '1', changed: 'count', values: { department: 'latest', count: 2, flag: false, queue: 'private', tags: ['a'] } },
+    { id: '1', revision: '1', changed: 'department', values: { department: 'latest', count: 2, flag: false, queue: 'private', tags: [] } },
+  ])
+  assert.equal(button.getState().draft?.values.note, 'Default')
+})
+
 test('resolver reads a narrow projection, protects newer edits and never submits while reading', async t => {
   const request = Promise.withResolvers<Response>()
   const changed = Promise.withResolvers<Response>()
@@ -447,6 +559,7 @@ test('closing or changing grant, revision or resolver cancels reads, even if the
   ]) {
     await button.begin(target, trigger)
     assert.equal(button.getState().draft?.resolution?.pending, true)
+    button.change('count', 2)
     change()
     assert.equal(button.getState().draft, undefined)
   }
@@ -470,6 +583,74 @@ test('a write conflict rechecks the new revision without applying opening defaul
   assert.deepEqual(requests[2].body, { id: '1', revision: '2', values: { ...initial, queue: 'private', tags: ['a'] } })
   assert.equal(button.getState().draft?.values.note, 'Keep this')
   assert.equal(button.getState().draft?.previousCount, 1)
+})
+
+for (const nullable of [false, true]) test(`an explicit clear survives conflict review with a new resolver and nullable=${nullable}`, async t => {
+  const { button, requests } = setup(t, Response.json({}, { status: 409 }), Response.json({}), Response.json({ location: collectionUrl }))
+  const field = { ...queue, required: false, nullable: !nullable }
+  const form = { fields: [field], initialValues: { queue: 'support' } }
+  const source = { ...dynamic, action: { ...dynamic.action, form } }
+  const fresh = {
+    ...source, rows: [grant('1', '2')],
+    action: { ...source.action, form: { ...form, fields: [{ ...field, nullable }], resolveUrl, dependencies: ['queue'] } },
+  }
+  const props = { ...target, action: source }
+  await button.begin(props, trigger)
+  button.change('queue', null)
+  await button.submit({ ...props, onRefresh: async () => fresh })
+  await settled()
+  assert.deepEqual(requests[0].body, { revision: '1', values: nullable ? {} : { queue: null } })
+  assert.deepEqual(requests[1].body, { id: '1', revision: '2', values: { queue: null } })
+  await button.submit({ ...props, action: fresh })
+  assert.deepEqual(requests[2].body, { revision: '2', values: nullable ? { queue: null } : {} })
+})
+
+test('conflict review retains explicit user and resolver clears for reads only', async t => {
+  const { button, requests } = setup(t, Response.json(opening), Response.json({ choices, clear: ['flag'] }),
+    Response.json({}, { status: 409 }), Response.json(opening), Response.json({ location: collectionUrl }))
+  const fresh = { ...dynamic, rows: [grant('1', '2')] }
+  await button.begin(target, trigger)
+  await settled()
+  button.change('count', null)
+  await settled()
+  await button.submit({ ...target, onRefresh: async () => fresh })
+  await settled()
+  const written = { queue: 'private', department: '', note: 'Default', file: { name: 'file.txt' }, tags: ['a'] }
+  assert.deepEqual(requests[2].body, { revision: '1', values: written })
+  assert.deepEqual(requests[3].body, { id: '1', revision: '2', values: {
+    queue: 'private', department: '', count: null, flag: null, tags: ['a'],
+  } })
+  await button.submit({ ...target, action: fresh })
+  assert.deepEqual(requests[4].body, { revision: '2', values: written })
+})
+
+for (const mutate of [false, true]) test('a refreshed schema cannot expose old file data or incompatible clears' +
+  (mutate ? ' when reused in place' : ''), async t => {
+  const { button, requests } = setup(t, Response.json({}), Response.json({}, { status: 409 }), Response.json({}))
+  const text = { ...queue, kind: 'text', required: false }
+  const fields = [
+    { ...text, key: 'file', kind: 'action_file' }, { ...text, key: 'metadata', actionFile: { maxBytes: 1024 } },
+    { ...text, key: 'count', kind: 'integer' }, { ...text, key: 'note' }, { ...text, key: 'secret', kind: 'password' },
+  ]
+  const source = { ...dynamic, action: { ...dynamic.action, form: { resolveUrl, fields } } }
+  const props = { ...target, action: source }
+  const file = { name: 'draft.txt', contentType: 'text/plain', dataBase64: 'ZmlsZQ==' }
+  await button.begin(props, trigger)
+  await settled()
+  button.change('file', file)
+  button.change('metadata', file)
+  button.change('count', null)
+  button.change('note', 'Keep')
+  button.change('secret', 'Private')
+  await button.submit({ ...props, onRefresh: async () => {
+    const form = { resolveUrl, fields: fields.map(({ key }) => ({ ...text, key })), dependencies: fields.map(f => f.key) }
+    if (mutate) Object.assign(source.action.form, form)
+    return { ...source, rows: [grant('1', '2')], action: { ...source.action, form } }
+  } })
+  await settled()
+  assert.deepEqual(requests[1].body, { revision: '1', values: { file, metadata: file, note: 'Keep', secret: 'Private' } })
+  assert.deepEqual(requests[2].body, { id: '1', revision: '2', values: { note: 'Keep' } })
+  assert.deepEqual(button.getState().draft?.values, { note: 'Keep' })
 })
 
 for (const status of [403, 404, 409, 419]) test('form resolver ' + status + ' requires fresh grants without issuing a write', async t => {

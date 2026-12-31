@@ -2,9 +2,12 @@ package crud_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -14,6 +17,90 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
+
+type widgetCategory struct {
+	ID       int64
+	Name     string
+	ParentID int64
+	Active   bool
+	Revision int64
+	Children []widgetCategory `model:"has_many,foreign_key=parent_id"`
+}
+
+func widgetCategories(t *testing.T, projectChildren bool) *laraveltest.Client {
+	t.Helper()
+	def := flint.Resource[widgetCategory]{
+		Key: "categories", Title: "Categories", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Fields: []flint.Field{
+			fields.Text("name", "Name", fields.Editable()),
+			fields.Integer("parent_id", "Parent"),
+			fields.Boolean("active", "Active", fields.Editable(), fields.Filterable()),
+		},
+		Scope: func(_ context.Context, q *model.Builder[widgetCategory]) *model.Builder[widgetCategory] {
+			return q.Where("id", "!=", 4)
+		},
+		Authorize: func(context.Context, resource.Operation, *widgetCategory) error { return nil },
+		RelationManagers: []flint.RelationManager[widgetCategory]{
+			flint.Related[widgetCategory, widgetCategory]("children", "categories").Columns("name"),
+		},
+	}
+	if projectChildren {
+		def.Fields = append(def.Fields, fields.Text("children.name", "Children"))
+		// Stop a recursive projection before it can exhaust the process stack.
+		calls := 0
+		def.Authorize = func(context.Context, resource.Operation, *widgetCategory) error {
+			calls++
+			if calls > 64 {
+				return errors.New("recursive category projection")
+			}
+			return nil
+		}
+	}
+	page := flint.Page(flint.PageOptions{
+		ID: "categories.desk", Title: "Desk", Path: "/desk", Authorize: func(*web.Request) error { return nil },
+		Widgets: []dashboard.Widget{
+			dashboard.ResourceList("active", "Active").RequiredFilters(crud.Key[bool]("active").Set(true)).From("categories"),
+			dashboard.ResourceList("add", "Add").WithoutTools(dashboard.EditTool).From("categories"),
+		},
+	})
+	c := articlePanelClient(t, nil, flint.CRUD(flint.Model(def)), page)
+	for _, query := range []string{
+		"CREATE TABLE widget_categories (id INTEGER PRIMARY KEY, name TEXT, parent_id INTEGER, active BOOLEAN, revision INTEGER)",
+		"INSERT INTO widget_categories VALUES (1,'Root',0,true,1),(2,'Shown',1,true,1),(3,'Inactive',1,false,1),(4,'Secret',1,true,1)",
+	} {
+		if _, err := db.Exec(c.Context(), query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return c
+}
+
+func TestWidgetSelfRelationProjection(t *testing.T) {
+	c := widgetCategories(t, true)
+	c.GetJSON("/office/desk/_widgets/active").AssertOK().AssertJSONPath("total", 2).
+		AssertSee(`"children.name":"Shown"`).AssertDontSee("Inactive").AssertDontSee("Secret")
+}
+
+func TestWidgetFormDestinations(t *testing.T) {
+	c := widgetCategories(t, false)
+	const desk = "/office/desk"
+	const active = desk + "/_widgets/active"
+	const add = desk + "/_widgets/add"
+	c.Get(active+"/create").AssertOK().AssertProp("hasRelations", true).AssertProp("backUrl", desk)
+	c.Get(add + "/create").AssertOK().AssertPropMissing("hasRelations")
+	input := map[string]any{"values": map[string]any{"name": "New", "active": true}}
+	c.PostJSON(active, input).AssertOK().AssertJSONPath("location", desk).AssertJSONPath("committed", true)
+	c.PostJSON(active+"?continue=edit", input).AssertOK().AssertJSONPath("location", active+"/6/edit")
+	c.Get(active+"/6/edit").AssertOK().AssertProp("backUrl", desk)
+	c.PatchJSON(active+"/6", map[string]any{"revision": "1", "values": map[string]string{"name": "New"}}).
+		AssertOK().AssertJSONPath("location", desk).AssertJSONMissingPath("committed")
+	c.PatchJSON(active+"/6", map[string]any{"revision": "1", "values": map[string]string{"name": "Changed"}}).
+		AssertOK().AssertJSONPath("location", desk).AssertJSONPath("committed", true)
+	hidden := map[string]any{"values": map[string]any{"name": "Hidden", "active": false}}
+	c.PostJSON(active+"?continue=edit", hidden).AssertOK().AssertJSONPath("location", desk).AssertJSONPath("committed", true)
+	c.Get(active + "/7/edit").AssertStatus(http.StatusNotFound)
+	c.Get("/office/categories/7/edit").AssertOK()
+}
 
 func TestWidgetLocalActionHTTP(t *testing.T) {
 	a := &articleActions{}
