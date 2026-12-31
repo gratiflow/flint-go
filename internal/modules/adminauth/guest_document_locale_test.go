@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/adminauth"
@@ -26,7 +27,18 @@ func TestGuestLoginTranslatesOnlyThePrivateDocument(t *testing.T) {
 			},
 		},
 	}
-	panel := flint.New(flint.Config{}, adminauth.Module(), flint.Locale(options))
+	const manifest = `{
+		"client": "react", "contract": 9,
+		"pages": ["Flint/Root", "Flint/Error", "Flint/Guest", "Flint/Settings/Index",
+			"Flint/Settings/Profile", "Flint/Settings/Security"],
+		"slots": ["flint.profile", "flint.locale", "flint.settings.locale"]
+	}`
+	assets := fstest.MapFS{
+		"flint-manifest.json": {Data: []byte(manifest)},
+		"app.js":              {Data: []byte("// stub\n")},
+		"style.css":           {Data: []byte("/* stub */\n")},
+	}
+	panel := flint.New(flint.Config{ClientFS: assets}, adminauth.Module(), flint.Locale(options))
 	app := flinttest.New(t, panel)
 	app.Command("migrate --force").AssertSuccessful()
 	login := app.WithHeader("Accept-Language", "en").Get("/admin/login?lang=ru&code=secret").AssertOK()

@@ -4,12 +4,33 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
+## [v1.0.0-rc.5]
+
+Flint RC.5 lets applications compose resource lists and widget pages, reuse fields in action forms and customize translations and inbox messages. It keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`.
+
+### Highlights
+
+- Use `panelFetch` for requests from a custom React or Vue page. Protect unsaved edits with [`useDraftGuard`](docs/custom-pages.md#protect-an-editor-with-usedraftguard).
+- Reuse field definitions with `fields.ForAction` and recalculate values, choices and errors in single-record action forms with `ResolveForm`.
+- Compose a [resource list](docs/sdk.md#compose-a-resource-list) with `useResourceList`, or combine independent lists, actions and other widgets on [one Go page](docs/custom-pages.md#build-an-order-desk-in-go).
 - `fields.TextTool` lets an optional React or Vue slot insert text into a native resource or single-record action field. The separate `@gratiflow/flint-speech` adapter provides local dictation. Rebuild custom clients to enable it. Existing forms and older clients retain manual entry.
 - React and Vue expose `useNotificationSummary` and `useOperationSummary` for custom links and badges. They share the built-in controls' requests. Rebuild custom clients to bind operation list reads to the current owner and partition. No migration or client contract change is required.
 - `useTusUpload` accepts an optional `onSession` callback for newly created and resumed uploads. Uploads that omit `chunkSize` now send the file using the transport default.
 - `panel.Inbox().WithText` prepares a title and optional body for each admitted recipient before delivery or queueing. Existing calls keep literal text and the same job format.
 - Field and component labels now win over panel messages, including a base-language label competing with a regional dictionary. Panel messages win over Laravel translations on guest screens, early errors and resource pages. Review any overlapping keys when upgrading.
 - React and Vue preserve SDK registrations across language changes. Rebuild custom clients for live updates to widget titles and filter choices. No new migration or client capability is required.
+
+### Fixes
+
+- Action dialogs retire stale grants when a button changes records. A late conflict cannot reopen the previous record's form. Search fields display prefilled values, and widgets can retry after access returns.
+- Server errors keep the resolved language. Expired sessions clear both personal centers and open operation previews.
+- Resumable uploads keep the saved URL after temporary failures. Errors omit private transport details. Text tools respect revoked field permissions and preserve the operator's next selection.
+
+### Upgrading from RC.4
+
+No new database migrations are required. Install `flint-go` and `flint-go-assets` at `v1.0.0-rc.5` and the adapters you use at `v0.1.0-rc.5`. Rebuild custom clients with SDK `1.0.0-rc.5`. A form using `ResolveForm` requires `actionFormState` in the client manifest. Widget pages require `Flint/Widgets`.
+
+Use named fields in Go struct literals when a type gains fields, including `flint.ActionEffect`. With independent login, review [session rules for custom routes](docs/routing.md) and opt into the site session only where needed. For custom TUS endpoints, return `Upload-Length` and `Upload-Offset` on HEAD. A successful PATCH must return 204 and the exact new offset.
 
 ## [v1.0.0-rc.4]
 
