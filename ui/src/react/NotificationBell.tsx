@@ -1,27 +1,26 @@
 import { Link } from '@inertiajs/react'
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
-import { createInbox, focusInbox, type InboxController, type InboxView, type NotificationCenter } from '../shared/inbox.ts'
+import { focusInbox, type InboxController, type InboxView, type NotificationCenter } from '../shared/inbox.ts'
 import '../shared/inbox.css'
 import { compactTime, monitorTime } from '../shared/monitor.ts'
 import { closeDisclosure, handleDisclosure } from '../shared/navigation.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
 
-export const NotificationHistory = createContext<InboxController | undefined>(undefined)
-
-export function NotificationBell({ center }: { center: NotificationCenter }) {
+export function NotificationBell({ center, controller }: { center: NotificationCenter, controller: InboxController }) {
   const { t } = useLocale()
   const details = useRef<HTMLDetailsElement>(null)
-  const history = useContext(NotificationHistory)
-  const controller = useMemo(() => history ?? createInbox(center), [history, center])
   const { unread } = useSyncExternalStore(controller.subscribe, controller.getState)
   const hint = t('Unread notifications · {count}', { count: unread })
-  useLayoutEffect(controller.start, [controller])
   useLayoutEffect(() => {
     const element = details.current!
     element.open = false
-    return handleDisclosure(element)
+    const cleanup = handleDisclosure(element)
+    return () => {
+      cleanup()
+      if (element.open) controller.toggle(false)
+    }
   }, [controller])
 
   return <details ref={details} className="flint-inbox" onToggle={event => controller.toggle(event.currentTarget.open)}>

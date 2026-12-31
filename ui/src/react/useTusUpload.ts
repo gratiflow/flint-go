@@ -2,6 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { createTusUploadController, type TusUploadController, type TusUploadState, type UseTusUploadOptions } from '../shared/tusController.ts'
 
 export type { TusUploadController, TusUploadState, UseTusUploadOptions }
+export type { TusUploadSession } from '../shared/tusController.ts'
 
 export interface UseTusUploadResult extends TusUploadState {
   start: TusUploadController['start']
@@ -16,17 +17,7 @@ export function useTusUpload(options: UseTusUploadOptions): UseTusUploadResult {
   optionsRef.current = options
   const controllerRef = useRef<TusUploadController | null>(null)
   if (!controllerRef.current) {
-    controllerRef.current = createTusUploadController({
-      get endpoint() { return optionsRef.current.endpoint },
-      get client() { return optionsRef.current.client },
-      get target() { return optionsRef.current.target },
-      get chunkSize() { return optionsRef.current.chunkSize },
-      get metadata() { return optionsRef.current.metadata },
-      get headers() { return optionsRef.current.headers },
-      get resumable() { return optionsRef.current.resumable },
-      onComplete: receipt => optionsRef.current.onComplete?.(receipt),
-      onError: err => optionsRef.current.onError?.(err),
-    })
+    controllerRef.current = createTusUploadController(() => optionsRef.current)
   }
   const controller = controllerRef.current
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)

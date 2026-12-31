@@ -1,23 +1,17 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { computed, shallowRef, watch } from 'vue'
+import { computed } from 'vue'
 
-import type { SlotProps } from '../shared/contracts.ts'
-import { operationSummary, watchOperationCenter, type OperationCenter } from '../shared/operations.ts'
+import { operationSummary } from '../shared/operations.ts'
 import '../shared/operations.css'
 import Icon from './Icon.vue'
+import { useOperationSummary } from './panelSummary.ts'
 import { useLocale } from './locale.ts'
 
 defineOptions({ inheritAttrs: false })
-const props = defineProps<SlotProps>()
 const { t, locale } = useLocale()
-const watched = shallowRef<OperationCenter>()
-const center = computed(() => props.operationsSummary ?? watched.value)
+const center = useOperationSummary()
 const hint = computed(() => center.value && operationSummary(center.value, locale.value.language))
-watch(() => props.operationCenter, (value, _, cleanup) => {
-  watched.value = value
-  if (value && !props.operationsSummary) cleanup(watchOperationCenter(value, next => { watched.value = next }))
-}, { immediate: true })
 </script>
 
 <template>

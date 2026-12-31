@@ -61,6 +61,9 @@ func loadTrainingDesk(r *web.Request) (any, error) {
 		"id": id, "sections": sections,
 		"preview": flint.PanelMutationURL(r, base+"/preview"),
 		"publish": flint.PanelMutationURL(r, base+"/publish"),
+		// The browser fixture supplies the host's TUS and draft services.
+		"handouts": flint.PanelMutationURL(r, trainingPath+"/handouts"),
+		"draft":    flint.PanelMutationURL(r, base+"/draft"),
 	}
 	return data, nil
 }

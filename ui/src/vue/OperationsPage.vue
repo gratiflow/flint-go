@@ -19,17 +19,21 @@ function closeDialog(refresh: boolean) {
 }
 watch(controller, (active, _, cleanup) => {
   state.value = active.getState()
-  cleanup(active.subscribe(() => { state.value = active.getState() }))
-  cleanup(active.start())
+  cleanup(active.subscribe(() => {
+    state.value = active.getState()
+    if (state.value.denied) dialog.value = undefined
+  }))
+  dialog.value = undefined
 }, { immediate: true })
+const summary = computed(() => state.value.denied ? undefined : controller.value.getSummary() ?? undefined)
 const rows = computed(() => state.value.page.items.map(op => ({ op, view: operationView(op, locale.value.language) })))
 </script>
 
 <template>
-  <Shell v-bind="props" :operations-summary="state.page" :title="t('My operations')">
+  <Shell v-bind="props" :operation-center="state.denied ? undefined : props.operationCenter" :operations-summary="summary" :title="t('My operations')">
     <header class="flint-heading">
       <h1>{{ t('My operations') }}</h1>
-      <button type="button" class="flint-button flint-button-secondary" @click="controller.refresh">
+      <button v-if="!state.denied" type="button" class="flint-button flint-button-secondary" @click="controller.refresh">
         <Icon name="refresh" />{{ t('Refresh') }}
       </button>
     </header>
@@ -64,7 +68,7 @@ const rows = computed(() => state.value.page.items.map(op => ({ op, view: operat
         </div>
       </li>
     </ul>
-    <p v-else>{{ t('No operations yet.') }}</p>
+    <p v-else-if="!state.denied">{{ t('No operations yet.') }}</p>
     <div v-if="state.previous || state.page.next" class="flint-actions">
       <button type="button" class="flint-button flint-button-secondary" :disabled="!state.previous" @click="controller.previous">{{ t('Previous') }}</button>
       <button type="button" class="flint-button flint-button-secondary" :disabled="!state.page.next" @click="controller.next">{{ t('Next') }}</button>

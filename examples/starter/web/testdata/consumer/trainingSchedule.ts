@@ -12,7 +12,7 @@ interface Publication {
 export interface TrainingData<Section> {
   gridKey: string
   rows: Session[]
-  target?: Publication & { id: string; sections: Record<'heading' | 'venue', Section> }
+  target?: Publication & { id: string; handouts: string; draft: string; sections: Record<'heading' | 'venue', Section> }
 }
 
 export const columns = [

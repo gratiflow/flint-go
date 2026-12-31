@@ -61,7 +61,7 @@ export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
-export { useTusUpload, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type VueTusUploadResult } from './useTusUpload.ts'
+export { useTusUpload, type TusUploadSession, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type VueTusUploadResult } from './useTusUpload.ts'
 export type {
   WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions,
 } from '../shared/writeState.ts'
@@ -87,6 +87,8 @@ export type {
 } from '../shared/contracts.ts'
 export { refreshNavigationBadges } from '../shared/navigationBadges.ts'
 export { refreshNotificationCenter } from '../shared/inbox.ts'
+export { useNotificationSummary, useOperationSummary } from './panelSummary.ts'
+export type { NotificationSummary, OperationSummary } from '../shared/panelSummary.ts'
 export { panelFetch, type PanelFetchOptions } from '../shared/panelFetch.ts'
 export type { DraftGuard, DraftGuardOptions, DraftLeaveContext } from '../shared/editorGuard.ts'
 export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'

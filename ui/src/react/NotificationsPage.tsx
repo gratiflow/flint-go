@@ -4,7 +4,8 @@ import type { ShellProps } from '../shared/contracts.ts'
 import { createInbox } from '../shared/inbox.ts'
 import { Icon } from './Icon.tsx'
 import { useLocale } from './locale.ts'
-import { NotificationHistory, NotificationList } from './NotificationBell.tsx'
+import { NotificationList } from './NotificationBell.tsx'
+import { NotificationHistory } from './panelSummary.tsx'
 import { Shell } from './Shell.tsx'
 
 export function NotificationsPage(props: ShellProps) {

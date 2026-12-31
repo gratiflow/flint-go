@@ -12,6 +12,7 @@ import (
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/inbox"
+	"github.com/gratiflow/flint-go/operations"
 )
 
 // Keep the host's sign-in, policies and Laravel lifecycle. The complete panel
@@ -23,6 +24,7 @@ func runCustomPages(env *config.Env) error {
 		return []flint.Module{
 			flint.Sidebar(), flint.Breadcrumbs(),
 			inbox.Module(inbox.Options{ResolveReference: reviewLink}),
+			operations.Module(operations.Config{Connection: "database"}),
 			flint.NavigationBadges(reviewBadge),
 			analyticsPage(), reviewsPage(), reviewDetailPage(),
 		}

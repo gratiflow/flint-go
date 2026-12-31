@@ -162,6 +162,13 @@ with a transport-independent admission policy. For host identities validate the 
 account in `Config.Authorize`. A queued command never extends a session.
 Role preview cannot launch jobs or open private results.
 
+The SDK sends the opaque `scope` from the panel in `X-Flint-Operation-Scope`
+when refreshing or paging through the operation list. If the owner or partition
+has changed, the next read returns HTTP 403 with `operation_scope_changed`.
+The client clears the list and counts and asks the user to reload the page.
+This check requires both the updated server and a rebuilt client. Older
+clients may omit the header. Each request still requires authorization.
+
 When the application selects an organization outside the identity, implement
 `OperationsConfig.Scope`. Its `Current(ctx, principal)` returns the trusted
 nonempty partition key for the current request. Its

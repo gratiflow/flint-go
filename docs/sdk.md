@@ -188,14 +188,16 @@ Import it and the types below from `@gratiflow/flint-react` or
 `@gratiflow/flint-vue`. No client callback is needed for independent lists.
 
 ```ts
+const overrides = { processing: ProcessingCards }
+
 function afterCommit(event: WidgetCommit, page: WidgetPageController) {
   if (event.widgetKey === 'confirmed') return page.refresh('processing')
 }
 ```
 
 In React pass `onCommitted={afterCommit}` and
-`overrides={{ processing: ProcessingCards }}`. In Vue pass
-`:on-committed="afterCommit"` and `:overrides="{ processing: ProcessingCards }"`.
+`overrides={overrides}`. In Vue pass
+`:on-committed="afterCommit"` and `:overrides="overrides"`.
 The override receives the nearest list context. Compose `ListSearch`,
 `ListResults`, `ListCell` and `ListPagination` with `useResourceList()`.
 The embedded `ResourceList` owns the controller and renders without a second
@@ -225,6 +227,62 @@ Open the [component gallery](ui-components.md) for interactive controls,
 example markup and keyboard behavior. A custom sidebar receives
 `sidebarCollapsed` in its slot props; keep an accessible name on each
 destination when the sidebar only shows icons.
+
+### Show panel counts in a widget or slot
+
+Import `useNotificationSummary` and `useOperationSummary` from the React or
+Vue package root. Call them in a child of `Shell`, including a replacement
+for either built-in indicator. Each module shares one polling cycle across
+its mounted consumers. Reading the inbox count does not load the feed.
+
+```tsx
+import { useNotificationSummary } from '@gratiflow/flint-react'
+
+export function InboxLink() {
+  const inbox = useNotificationSummary()
+  return inbox && <a href={inbox.url}>Inbox · {inbox.unread} unread</a>
+}
+```
+
+```vue
+<script setup lang="ts">
+import { useOperationSummary } from '@gratiflow/flint-vue'
+const jobs = useOperationSummary()
+</script>
+
+<template>
+  <a v-if="jobs" :href="jobs.url">Jobs · {{ jobs.active }} active · {{ jobs.unread }} unread</a>
+</template>
+```
+
+Both clients return read-only counts and the panel link. Vue wraps the value
+in a computed ref, so use `.value` in script. A zero count is valid. The value
+is `null` outside the shell, when the module is unavailable or after access
+is denied. Keep your layout and click handling in the component. Use
+`refreshNotificationCenter()` to refresh the count after an application event.
+
+### Attach a resumable upload to a draft
+
+Pass `onSession` to `useTusUpload` with either a custom `endpoint` or a Flint
+`client`. Give each draft attachment a stable, distinct `target`. The app
+decides where to save the association and verifies ownership on the server.
+
+```ts
+const upload = useTusUpload({
+  endpoint: draft.uploadEndpoint,
+  target: draft.attachmentKey,
+  onSession: ({ target, uploadUrl, kind }) => saveDraftUpload(target, uploadUrl, kind),
+  onComplete: receipt => finishAttachment(receipt),
+})
+```
+
+Flint reports a validated same-origin URL under the endpoint after a successful
+POST (`created`) or HEAD (`resumed`). An expired upload that falls back to a
+new session reports only the new URL. Retries report each URL once per run.
+An explicit resume can report it again and keeps the original target. Make
+`saveDraftUpload` idempotent and handle its errors in the app. The transfer
+continues without waiting for the handler. Use `onComplete` for the final
+result. Treat the upload URL as private.
 
 ### Customize a resource record preview
 

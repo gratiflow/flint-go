@@ -9,16 +9,16 @@ import { Shell } from './Shell.tsx'
 
 export function OperationsPage({ operations, ...shell }: ShellProps & { operations: OperationPage }) {
   const { language, t } = useLocale()
-  const controller = useMemo(() => createOperations(shell.operationCenter ?? operations, operations), [operations])
-  const { page, error, previous } = useSyncExternalStore(controller.subscribe, controller.getState)
+  const controller = useMemo(() => createOperations(shell.operationCenter ?? operations, operations), [shell.operationCenter, operations])
+  const { page, error, previous, denied } = useSyncExternalStore(controller.subscribe, controller.getState)
   const [dialog, setDialog] = useState<{ operation: Operation, trigger: HTMLButtonElement }>()
-  useLayoutEffect(controller.start, [controller])
-  return <Shell {...shell} operationsSummary={page} title={t('My operations')}>
+  useLayoutEffect(() => { setDialog(undefined) }, [controller, denied])
+  return <Shell {...shell} operationCenter={denied ? undefined : shell.operationCenter} operationsSummary={controller.getSummary() ?? undefined} title={t('My operations')}>
     <header className="flint-heading">
       <h1>{t('My operations')}</h1>
-      <button type="button" className="flint-button flint-button-secondary" onClick={controller.refresh}>
+      {!denied && <button type="button" className="flint-button flint-button-secondary" onClick={controller.refresh}>
         <Icon name="refresh" />{t('Refresh')}
-      </button>
+      </button>}
     </header>
     {error && <p role="alert" className="flint-field-error">{t(error)}</p>}
     {page.items.length ? <ul className="flint-panel flint-operations">
@@ -53,12 +53,12 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
           </div>
         </li>
       })}
-    </ul> : <p>{t('No operations yet.')}</p>}
+    </ul> : !denied && <p>{t('No operations yet.')}</p>}
     {(previous || page.next) && <div className="flint-actions">
       <button type="button" className="flint-button flint-button-secondary" disabled={!previous} onClick={controller.previous}>{t('Previous')}</button>
       <button type="button" className="flint-button flint-button-secondary" disabled={!page.next} onClick={controller.next}>{t('Next')}</button>
     </div>}
-    {dialog && <ImportDialog {...dialog} formats={[]} url={(dialog.operation.previewUrl ?? dialog.operation.reportUrl)!}
+    {!denied && dialog && <ImportDialog {...dialog} formats={[]} url={(dialog.operation.previewUrl ?? dialog.operation.reportUrl)!}
       applyUrl={dialog.operation.applyUrl} close={refresh => {
         setDialog(undefined)
         if (refresh) controller.refresh()

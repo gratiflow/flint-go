@@ -16,6 +16,7 @@ import type { OperationCenter } from '../shared/operations.ts'
 import type { Inspection } from '../shared/inspector.ts'
 import { InlineInspection, Inspector } from './Inspector.tsx'
 import { Icon } from './Icon.tsx'
+import { PanelSummaries } from './panelSummary.tsx'
 import { SlotOutlet } from './SlotOutlet.tsx'
 import { useLocale } from './locale.ts'
 
@@ -73,7 +74,7 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
 
   const sidebarState = hasSidebar ? closed ? 'compact' : 'open' : 'none'
   const footer = <SlotOutlet entries={configured.footer} props={props} />
-  return (
+  const layout = (
     <div className="flint-layout" data-sidebar={sidebarState}>
       <Head title={title} />
       {hasSidebar && (
@@ -133,6 +134,9 @@ export function Shell({ title, children, operationsSummary, ...props }: Props) {
       {configured.footer?.length ? <footer className="flint-panel-footer">{footer}</footer> : null}
     </div>
   )
+  return <PanelSummaries inbox={props.notificationCenter} operations={props.operationCenter} current={operationsSummary}>
+    {layout}
+  </PanelSummaries>
 }
 
 function HeaderLinks({ links, narrow, children }: { links: NonNullable<ShellProps['headerLinks']>, narrow: boolean, children: ReactNode }) {

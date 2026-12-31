@@ -36,7 +36,7 @@ function mount(t: TestContext, { intervalSeconds = 30, history = false, scope = 
   }))
   const query = scope && '?scope=' + scope
   const controller = createInbox({ ...center, intervalSeconds, itemsUrl: itemsUrl + query, summaryUrl: summaryUrl + query }, history)
-  const stop = controller.start()
+  const stop = controller.subscribe(() => {})
   t.after(() => {
     stop()
     Reflect.deleteProperty(globalThis, 'document')

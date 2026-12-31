@@ -1,6 +1,7 @@
 import { fetchCommand } from './panelFetch.ts'
 import { defaultOptions, Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
+import type { TusUploadSession, UseTusUploadOptions } from './tusController.ts'
 import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { receiptWake } from './tusWake.ts'
@@ -35,12 +36,58 @@ export function tusPath(base: URL, value: string, collection: string, allowColle
   const endpoint = new URL(collection, base)
   const target = new URL(value, base)
   const path = endpoint.pathname.replace(/\/$/, '')
+  const isCollection = target.pathname === path || target.pathname === path + '/'
   if (endpoint.origin !== base.origin || target.origin !== base.origin ||
       target.username || target.password || target.search || target.hash ||
-      !(target.pathname.startsWith(path + '/') || allowCollection && target.pathname === path)) {
+      (isCollection ? !allowCollection : !target.pathname.startsWith(path + '/'))) {
     throw new Error('Invalid upload URL.')
   }
   return target
+}
+
+// All fallback candidates and transport retries for one start share this set.
+// The URL is available only after tus-js-client has accepted the POST or HEAD.
+export function tusSessionUploads(
+  file: File, base: URL, endpoint: URL, target: string, signal: AbortSignal, onSession: UseTusUploadOptions['onSession'],
+) {
+  const reported = new Set<string>()
+  return (options: Upload['options']) => {
+    let kind: TusUploadSession['kind'] | undefined
+    const upload = new Upload(file, {
+      ...options,
+      endpoint: endpoint.href,
+      // An explicit undefined would replace the client's default with NaN.
+      chunkSize: options.chunkSize ?? defaultOptions.chunkSize,
+      async onAfterResponse(request, response) {
+        await options.onAfterResponse?.(request, response)
+        const method = request.getMethod()
+        if (response.getStatus() >= 200 && response.getStatus() < 300) {
+          if (method === 'POST') kind = 'created'
+          if (method === 'HEAD') kind = 'resumed'
+        }
+      },
+      onUploadUrlAvailable() {
+        let uploadUrl: string
+        try {
+          if (!upload.url) throw new Error('Missing upload location.')
+          uploadUrl = tusPath(base, upload.url, endpoint.href).href
+        } catch {
+          // Never store, retry, or terminate an untrusted Location, even on an empty upload.
+          upload.url = null
+          upload.options.retryDelays = null
+          throw new Error('Invalid upload URL.')
+        }
+        signal.throwIfAborted()
+        if (!kind || !onSession || reported.has(uploadUrl)) return
+        reported.add(uploadUrl)
+        const failed = () => console.error('Flint upload session handler failed.')
+        try {
+          void Promise.resolve(onSession({ kind, uploadUrl, target })).catch(failed)
+        } catch { failed() }
+      },
+    })
+    return upload
+  }
 }
 
 function wait(signal: AbortSignal, ms: number) {
@@ -130,6 +177,7 @@ export async function uploadTus(...args: Parameters<typeof uploadTusWithStatus>)
 // response. A regular file field only needs the transport receipt.
 export async function uploadTusWithStatus(
   file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
+  onSession?: UseTusUploadOptions['onSession'],
 ) {
   signal.throwIfAborted()
   const base = new URL(window.location.href)
@@ -163,8 +211,8 @@ export async function uploadTusWithStatus(
   const [legacy] = previous.length ? [] : await findPrevious(legacyFingerprints)
   const legacyURL = legacy?.uploadUrl ? tusPath(base, legacy.uploadUrl, config.endpoint).href : undefined
   let tryNext = false
-  const createClient = (fallbackFrom?: (typeof previous)[number]) => new Upload(file, {
-    endpoint: endpoint.href,
+  const createUpload = tusSessionUploads(file, base, endpoint, target, signal, onSession)
+  const createClient = (fallbackFrom?: (typeof previous)[number]) => createUpload({
     metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
     retryDelays: waits,

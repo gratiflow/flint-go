@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Alert, IconButton, PageHeader, Panel, Select, Tooltip, panelRequest, type PageProps,
 } from '@gratiflow/flint-react'
+import InboxLink from '../InboxLink'
+import OperationLink from '../OperationLink'
 import { dailyVisits, type Metrics, type Report } from './reports'
 import './reports.css'
 
@@ -73,6 +75,9 @@ export default function Analytics({ page, data }: PageProps<Report>) {
       {metrics.sources.length ? <ul className="report-sources">
         {metrics.sources.map(source => <li key={source.name}>{source.name}<strong>{source.visits}</strong></li>)}
       </ul> : <Alert tone="info">No traffic sources.</Alert>}
+    </Panel>
+    <Panel title="My activity">
+      <div className="flint-actions"><InboxLink /><OperationLink /></div>
     </Panel>
   </div>
 }

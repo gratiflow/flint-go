@@ -2,6 +2,7 @@ import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
 import { createTusUploadController, type TusUploadController, type TusUploadState, type UseTusUploadOptions } from '../shared/tusController.ts'
 
 export type { TusUploadController, TusUploadState, UseTusUploadOptions }
+export type { TusUploadSession } from '../shared/tusController.ts'
 
 export interface VueTusUploadResult {
   state: Readonly<ShallowRef<TusUploadState>>

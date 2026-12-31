@@ -1,25 +1,23 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3'
-import { computed, inject, useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 
-import { createInbox, type NotificationCenter } from '../shared/inbox.ts'
+import { type InboxController, type NotificationCenter } from '../shared/inbox.ts'
 import '../shared/inbox.css'
 import { closeDisclosure, handleDisclosure } from '../shared/navigation.ts'
 import Icon from './Icon.vue'
-import { notificationHistory, useInbox } from './inbox.ts'
+import { useInbox } from './inbox.ts'
 import { useLocale } from './locale.ts'
 import NotificationList from './NotificationList.vue'
 
-const props = defineProps<{ center: NotificationCenter }>()
+const props = defineProps<{ center: NotificationCenter, controller: InboxController }>()
 const { t } = useLocale()
 const details = useTemplateRef<HTMLDetailsElement>('details')
-const history = inject(notificationHistory, undefined)
-const controller = computed(() => history?.value ?? createInbox(props.center))
-const state = useInbox(() => controller.value)
+const state = useInbox(() => props.controller)
 const hint = computed(() => t('Unread notifications · {count}', { count: state.value.unread }))
-watch(controller, (active, _, cleanup) => {
+watch(() => props.controller, (active, _, cleanup) => {
   if (details.value) details.value.open = false
-  cleanup(active.start())
+  cleanup(() => { if (details.value?.open) active.toggle(false) })
 }, { immediate: true })
 watch(details, (element, _, cleanup) => {
   if (element) cleanup(handleDisclosure(element))

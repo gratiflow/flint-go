@@ -122,14 +122,16 @@ Flint отвечает за подтверждение, расчёт плана,
 `@gratiflow/flint-vue`. Независимым спискам обработчик не нужен.
 
 ```ts
+const overrides = { processing: ProcessingCards }
+
 function afterCommit(event: WidgetCommit, page: WidgetPageController) {
   if (event.widgetKey === 'confirmed') return page.refresh('processing')
 }
 ```
 
 В React передайте `onCommitted={afterCommit}` и
-`overrides={{ processing: ProcessingCards }}`. В Vue используйте
-`:on-committed="afterCommit"` и `:overrides="{ processing: ProcessingCards }"`.
+`overrides={overrides}`. В Vue используйте
+`:on-committed="afterCommit"` и `:overrides="overrides"`.
 Внутри замены доступны ближайший список через `useResourceList()` и блоки
 `ListSearch`, `ListResults`, `ListCell` и `ListPagination`. Встроенный
 `ResourceList` управляет этим списком без второй оболочки страницы.
@@ -144,6 +146,66 @@ function afterCommit(event: WidgetCommit, page: WidgetPageController) {
 обновляет блок на текущей странице. Для неизвестного ключа он возвращает
 ошибку. Во время правки блок сохраняет черновик и объединяет запросы в одно
 чтение после сохранения или отмены.
+
+## Счётчики в виджете или слоте
+
+Импортируйте `useNotificationSummary` и `useOperationSummary` из корня SDK
+React или Vue. Вызывайте их в дочернем компоненте `Shell`, например в слоте,
+который заменяет штатный индикатор. У каждого модуля один цикл опроса на
+все подписанные компоненты. Для счётчика уведомлений не загружается лента.
+
+```tsx
+import { useNotificationSummary } from '@gratiflow/flint-react'
+
+export function InboxLink() {
+  const inbox = useNotificationSummary()
+  return inbox && <a href={inbox.url}>Уведомления · непрочитанных {inbox.unread}</a>
+}
+```
+
+```vue
+<script setup lang="ts">
+import { useOperationSummary } from '@gratiflow/flint-vue'
+const jobs = useOperationSummary()
+</script>
+
+<template>
+  <a v-if="jobs" :href="jobs.url">Операции · активных {{ jobs.active }} · непрочитанных {{ jobs.unread }}</a>
+</template>
+```
+
+Оба клиента возвращают доступные только для чтения счётчики и ссылку на
+страницу панели. Во Vue это вычисляемая ссылка, в скрипте читайте её через
+`.value`. Ноль означает, что записей соответствующего типа нет. Вне `Shell`,
+при недоступном модуле или отказе в доступе значение равно `null`. Внешний
+вид и обработку кликов определяет компонент. После события в приложении
+обновить счётчик уведомлений можно вызовом `refreshNotificationCenter()`.
+
+## Как связать загрузку с черновиком
+
+Передайте `onSession` в `useTusUpload` вместе с собственным `endpoint` или
+конфигурацией Flint `client`. Задайте каждому вложению черновика уникальный
+стабильный `target`. Приложение само хранит связь и проверяет на сервере,
+кому принадлежат черновик и загрузка.
+
+```ts
+const upload = useTusUpload({
+  endpoint: draft.uploadEndpoint,
+  target: draft.attachmentKey,
+  onSession: ({ target, uploadUrl, kind }) => saveDraftUpload(target, uploadUrl, kind),
+  onComplete: receipt => finishAttachment(receipt),
+})
+```
+
+После успешного POST (`created`) или HEAD (`resumed`) Flint передаёт
+проверенный URL с тем же источником внутри указанного пути загрузки.
+Если сессия истекла и создана новая, обработчик получит только новый URL.
+Повторные запросы в рамках одного запуска не дублируют событие для того же
+URL. Явное возобновление может сообщить его снова и сохраняет исходный
+`target`. Сделайте `saveDraftUpload` идемпотентной и обработайте ошибки
+сохранения в приложении. Передача файла продолжается, пока работает
+обработчик. Итоговый результат приходит в `onComplete`. Храните URL загрузки
+в закрытом доступе.
 
 ## Точки входа пакетов компонентов
 

@@ -493,6 +493,8 @@ export default defineConfig(() => flintBuild('$client', {
   fields: { 'demo.description': './DescriptionField.$extension' },
   slots: {
     'starter.sidebar': './Sidebar.$extension',
+    'flint.inbox': './InboxLink.$extension',
+    'flint.operations': './OperationLink.$extension',
     'flint.settings.appearance': './AppearanceSetting.$extension',
     'flint.guest.layout': './GuestLayout.$extension',
     'flint.resource.categories.detail': './CategoryDetail.$extension',
@@ -915,6 +917,7 @@ JS
         pid_catalog=""
         return "$cat_rc"
     }
+    cp "web/testdata/consumer/InboxLink.$extension" "web/testdata/consumer/OperationLink.$extension" "$output/"
     if [ "$suite_arg" = extensions ]; then
         prepare_extensions
         npm --prefix "$output" ci --no-audit --no-fund --prefer-offline
