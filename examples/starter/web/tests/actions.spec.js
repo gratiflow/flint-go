@@ -527,3 +527,79 @@ test('calculates without records, invalidates the plan on edit and locks an unce
   expect(writes[0].values).toEqual({ heading: 'Dispatch' });
   expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain(writes[0].confirmation);
 });
+
+test('reconciles a lost gallery stock command across reload without repeating apply', async ({ page }) => {
+  await page.goto('/panel/ui-gallery');
+  const lamp = row(page, 'LT-002');
+  const quantity = page.getByLabel('New quantity');
+  const preview = button(page, 'Preview change');
+  const check = button(page, 'Check status');
+  const alert = page.getByRole('form', { name: 'Stock adjustment' }).getByRole('alert');
+  await expect(lamp.getByText('24', { exact: true })).toBeVisible();
+  await quantity.fill('42');
+  const previewResponse = page.waitForResponse('**/panel/ui-gallery/stock/preview');
+  await preview.click();
+  const modal = page.getByRole('dialog', { name: 'Confirm stock adjustment' });
+  await expect(modal).toContainText('LT-002 · 24 → 42');
+  const { version } = await (await previewResponse).json();
+  const applyRequests = [];
+  await page.route('**/panel/ui-gallery/stock/apply', async route => {
+    applyRequests.push(route.request().postDataJSON());
+    if (applyRequests.length === 1) {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      expect(await response.json()).toMatchObject({ applied: true, quantity: 42 });
+    }
+    await route.abort();
+  });
+  await button(modal, 'Apply change').click();
+  const unconfirmed = 'The result could not be confirmed. Check the record before retrying.';
+  await expect(alert).toHaveText(unconfirmed);
+  await expect(quantity).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  await expect(check).toBeVisible();
+  expect(applyRequests).toHaveLength(1);
+
+  const { attempts, historyState } = await page.evaluate(() => ({
+    attempts: Object.entries(sessionStorage).filter(([key]) => key.startsWith('flint:command-attempt:%2Fpanel%2F:')),
+    historyState: JSON.stringify(history.state),
+  }));
+  expect(attempts).toHaveLength(1);
+  const [[key, raw]] = attempts;
+  const stored = JSON.parse(raw);
+  expect(Object.keys(stored).sort()).toEqual(['requestId', 'target', 'version']);
+  expect(stored.target).toBe('gallery:stock');
+  expect(stored.requestId).toMatch(/^[0-9a-f]{32}$/);
+  expect(stored.version).toBe(version);
+  expect(version).toMatch(/^v1:[0-9a-f]{32}$/);
+  expect(applyRequests[0]).toMatchObject({ requestId: stored.requestId, version, quantity: 42 });
+  expect(raw).not.toMatch(/quantity|values/);
+  // Both opaque hex strings can contain the digits 42 by chance.
+  expect(raw.replace(stored.requestId, '').replace(version, '')).not.toContain('42');
+  expect(historyState).not.toContain(stored.requestId);
+  expect(historyState).not.toContain('42');
+
+  const lookup = '**/panel/ui-gallery/stock/lookup*';
+  await page.route(lookup, route => route.fulfill({ json: { status: 'unknown' } }), { times: 1 });
+  const unknown = page.waitForResponse(lookup);
+  await check.click();
+  expect(await (await unknown).json()).toEqual({ status: 'unknown' });
+  await expect(check).toBeEnabled();
+  await expect(alert).toHaveText(unconfirmed);
+  await expect(quantity).toBeDisabled();
+  await expect(preview).toBeDisabled();
+  await expect(lamp.getByText('24', { exact: true })).toBeVisible();
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBe(raw);
+  expect(applyRequests).toHaveLength(1);
+
+  const recovered = page.waitForResponse(lookup);
+  await page.reload();
+  const response = await recovered;
+  expect(response.status()).toBe(200);
+  expect(Object.fromEntries(new URL(response.url()).searchParams)).toEqual({ requestId: stored.requestId, version });
+  expect(await response.json()).toMatchObject({ status: 'committed', quantity: 42 });
+  await expect(page.getByRole('status').filter({ hasText: 'Sample table updated.' })).toBeVisible();
+  await expect(lamp.getByText('42', { exact: true })).toBeVisible();
+  expect(applyRequests).toHaveLength(1);
+  expect(await page.evaluate(key => sessionStorage.getItem(key), key)).toBeNull();
+});
