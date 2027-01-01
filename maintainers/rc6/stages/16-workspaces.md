@@ -68,4 +68,7 @@ repeated gap justifies a small public helper.
   tests exercise a committed offset across reload, account isolation and a
   fresh transfer after signing back in. The old tab must also clear the DOM
   file selection. The same login lifetime covers an early pause, pending
-  receipts, processing retries and staged gallery previews.
+  receipts, processing retries and staged gallery previews. A relative
+  upload endpoint stays bound to its starting page. An in-flight save
+  checks the login again before applying a reply, updating an owning
+  form or navigating, even when the storage event has yet to arrive.

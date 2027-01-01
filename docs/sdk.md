@@ -433,6 +433,9 @@ When a different login is detected in another tab, the old form clears its
 resumable file selections, pending receipts and processing controls. The
 gallery drops local previews and staged files. Text edits stay in the form.
 Reopen the record under the current login before choosing files again.
+When saving a receipt tied to a login, the form uses JSON so it can check
+the login again before applying the response or following a redirect. If
+the login changed during the save, check the record before trying again.
 
 When checking a saved URL with HEAD, Flint treats only HTTP 404 and 410 as
 an expired session. A temporary failure such as 429 or 503 retries the same
@@ -461,7 +464,7 @@ or grant access to hidden fields.
 
 ### Action feedback
 
-Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the current SDK to receive server-driven notifications.
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor normally uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract for login-bound upload receipts, cookie sessions and requests without session middleware. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the current SDK to receive server-driven notifications.
 
 React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
 

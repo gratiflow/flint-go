@@ -251,21 +251,20 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     if (previousAbort) {
       previousAbort.abort(new DOMException('Superseded', 'AbortError'))
     }
-    emit({
-      uploading: true,
-      paused: false,
-      error: null,
-      receipt: null,
-      status: { name: file.name, step: 'uploading', percent: resuming && state.status ? state.status.percent : 0 },
-    })
-
     try {
+      // Capture relative destinations before even a synchronous subscriber can navigate.
+      const base = request.base ??= new URL(window.location.href)
+      emit({
+        uploading: true,
+        paused: false,
+        error: null,
+        receipt: null,
+        status: { name: file.name, step: 'uploading', percent: resuming && state.status ? state.status.percent : 0 },
+      })
       // Pausing the very first file read must not pause login observation.
       await owner.ready()
       owner.check()
       controller.signal.throwIfAborted()
-      // A relative endpoint must not move to a new draft's route after a pause.
-      const base = request.base ??= new URL(window.location.href)
       let receipt: string
       if (options.client?.statusUrl) {
         const client = {

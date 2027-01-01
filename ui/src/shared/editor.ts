@@ -924,8 +924,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function submit(operation: Mutation, compare = false, continueEditing = false, forLeave = false) {
-    if (login && Object.keys(state.tus).length) {
-      const owner = login
+    const owner = operation !== 'delete' && Object.keys(state.tus).length ? login : undefined
+    if (owner) {
       await owner.ready
       if (login !== owner || !owner.check()) return
     }
@@ -942,7 +942,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!target) return
     // Inertia checks other drafts in its before event. Check JSON writes
     // before dispatch, limiting a nested save to the form it closes.
-    const native = !nested && !forLeave && !wizard && !continueEditing && props.nativeForms && router
+    // Inertia applies a redirect before onSuccess. Keep a receipt write on
+    // the JSON path so its login can be checked before applying the result.
+    const native = !owner && !nested && !forLeave && !wizard && !continueEditing && props.nativeForms && router
     if (!forLeave && !native && releaseGuard && !releaseGuard.canSubmitForm(!!nested)) return
     // Keep the editor identity and resumable upload target independent of list navigation.
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
@@ -957,6 +959,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     cancelValidation()
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })
 
+    const finish = owner && beginProgress()
     let resultKnown = false
     try {
       const submitted = deleting ? {} : values
@@ -973,10 +976,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const outcome: FormReply | undefined = await (native
         ? visitForm(native, { guard: releaseGuard, url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
+        : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot), undefined, owner?.signal)
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
+      if (owner && !owner.check()) {
+        show({ message: 'Reopen the record to edit the latest version.', code: 'unconfirmed_mutation' })
+        return
+      }
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
       // An accepted validation/conflict redirect can canonicalize the query
@@ -1001,7 +1008,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           const correction = pendingHistoryCorrection()
           if (correction) {
             await correction
-            if (!subscribers.size || source !== window.location.href) return
+            if (!subscribers.size || source !== window.location.href || (owner && !owner.check())) return
           }
           visitDestination(data.location)
         }
@@ -1056,6 +1063,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       })
       if (active) notifyServer(notice, details)
     } finally {
+      finish?.()
       // Confirmed and ambiguous writes stay latched while the editor is open.
       if (resultKnown) show({ busy: false })
     }

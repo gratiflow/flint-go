@@ -181,6 +181,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   const uploadAborts = new Map<string, AbortController>()
   let reloadController: AbortController | undefined
   let login: ReturnType<typeof watchUploadLogin>
+  const current = () => !login || login.check()
 
   let baseline: GalleryState = initial
   const converted = toSavedItems(initial.items)
@@ -249,7 +250,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   })
 
   function applyAuthoritative(next: GalleryState, announcement = '') {
-    if (login && !login.check()) return
+    if (!current()) return false
     revokeLocalUrls(state.items)
     uploadAborts.forEach(ctrl => ctrl.abort())
     uploadAborts.clear()
@@ -271,6 +272,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       conflictCurrent: undefined,
       announcement,
     })
+    return true
   }
 
   function syncProp(next: GalleryState) {
@@ -281,7 +283,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   }
 
   async function uploadItem(uid: string) {
-    if (!baseline.uploadUrl) return
+    if (!baseline.uploadUrl || !current()) return
     const target = state.items.find(item => item.uid === uid)
     if (!target || !target.file) return
     uploadAborts.get(uid)?.abort()
@@ -292,7 +294,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     })
     try {
       const staged = await uploadFn(baseline.uploadUrl, target.file, ctrl.signal)
-      if (ctrl.signal.aborted) return
+      if (ctrl.signal.aborted || !current()) return
       emit({
         items: state.items.map(item => item.uid === uid ? {
           ...item,
@@ -306,7 +308,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
         announcement: `Uploaded ${staged.label}`,
       })
     } catch (err) {
-      if (ctrl.signal.aborted) return
+      if (ctrl.signal.aborted || !current()) return
       const msg = err instanceof Error && err.message ? err.message : 'Upload failed.'
       emit({
         items: state.items.map(item => item.uid === uid ? { ...item, status: 'failed', error: msg } : item),
@@ -330,7 +332,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
           items.find(item => !item.removed && baseline.items.some(saved => saved.id === item.id && saved.cover))?.uid
         emit({ items, coverUid, canUpload: false, canSave: false, canDelete: false, announcement: '' })
       })
-      if (login && !login.check()) return
+      if (!current()) return
     }
     const list = Array.from(files)
     const activeCount = state.items.filter(item => !item.removed).length
@@ -446,7 +448,12 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       ...(coverIndex >= 0 ? { coverIndex } : {}),
     }
 
-    const result = await engine.runWrite(signal => saveFn(baseline.saveUrl!, body, signal), {
+    const result = await engine.runWrite(signal => {
+      const write = saveFn(baseline.saveUrl!, body, signal)
+      // The marker can change before the browser delivers the storage event.
+      // Abort before the write engine publishes a result for the old login.
+      return login ? write.finally(current) : write
+    }, {
       verify: ({ gallery }) => {
         if (!gallery || gallery.field !== submitted.field || typeof gallery.revision !== 'string' ||
             !gallery.revision.trim() || !Array.isArray(gallery.items)) return false
@@ -462,6 +469,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
           (!active[index].id || item.id === active[index].id) && !!item.cover === (index === coverIndex)))
       },
     })
+    if (!current()) return false
     if (result?.kind === 'ok' && result.data.gallery) {
       const saved = result.data.gallery
       if (state.write.editEpoch !== submitted.write.editEpoch || state.items !== submitted.items || state.coverUid !== submitted.coverUid) {
@@ -474,7 +482,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       // Only a confirmed write advances the owning form. A reload can
       // include an unrelated edit that must still conflict with its draft.
       const previous = baseline
-      applyAuthoritative(saved, 'Gallery saved.')
+      if (!applyAuthoritative(saved, 'Gallery saved.')) return false
       owner?.gallerySaved(previous, saved)
       if (!leaving) options.onSaved?.(saved)
       return !state.dirty
@@ -486,7 +494,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   }
 
   async function reload() {
-    if (!baseline.loadUrl || state.write.busy || (login && !login.check())) return
+    if (!baseline.loadUrl || state.write.busy || !current()) return
     reloadController?.abort()
     const ctrl = new AbortController()
     reloadController = ctrl
@@ -494,10 +502,9 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     try {
       const fresh = await loadFn(baseline.loadUrl, ctrl.signal)
       if (ctrl.signal.aborted || state !== requested) return
-      applyAuthoritative(fresh, 'Reloaded current gallery.')
-      options.onSaved?.(fresh)
+      if (applyAuthoritative(fresh, 'Reloaded current gallery.')) options.onSaved?.(fresh)
     } catch {
-      if (!ctrl.signal.aborted && state === requested) emit({ announcement: 'Could not reload gallery.' })
+      if (!ctrl.signal.aborted && state === requested && current()) emit({ announcement: 'Could not reload gallery.' })
     }
   }
 

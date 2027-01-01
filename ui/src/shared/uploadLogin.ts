@@ -35,14 +35,14 @@ export function watchUploadLogin(revoke: () => void) {
   }
   let observed = !!marker()
   let expected: string | undefined
-  let stopped = false
+  const lifetime = new AbortController()
   function stop() {
-    stopped = true
+    lifetime.abort()
     browser.removeEventListener?.('storage', changed)
     browser.removeEventListener?.('flint:history-change', check)
   }
   function check() {
-    if (stopped) return false
+    if (lifetime.signal.aborted) return false
     const next = uploadContext()
     const value = marker()
     if (next.mount !== mount || next.credential !== credential || next.binding !== binding ||
@@ -66,10 +66,10 @@ export function watchUploadLogin(revoke: () => void) {
     expected = value
     check()
   }, () => {
-    if (!stopped) {
+    if (!lifetime.signal.aborted) {
       stop()
       revoke()
     }
   })
-  return { check, ready, stop }
+  return { check, ready, stop, signal: lifetime.signal }
 }

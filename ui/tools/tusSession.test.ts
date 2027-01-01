@@ -10,7 +10,8 @@ import { createTusUploadController, type TusUploadSession, type UseTusUploadOpti
 import { uploadFingerprint, uploadTusWithStatus, watchMediaProcessing } from '../src/shared/tusUpload.ts'
 import { useTusUpload } from '../src/vue/useTusUpload.ts'
 import { createEditor } from '../src/shared/editor.ts'
-import { canSaveGallery, createGalleryEditor } from '../src/shared/galleryEditor.ts'
+import { canSaveGallery, createGalleryDraftEditor, createGalleryEditor } from '../src/shared/galleryEditor.ts'
+import { trackHistoryCorrection } from '../src/shared/renderedPage.ts'
 import type { FormProps, GalleryState } from '../src/shared/contracts.ts'
 
 const origin = 'https://panel.test'
@@ -60,7 +61,7 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
       return content === undefined ? null : { content }
     } }
   }
-  const document = pageDocument(meta)
+  const document = Object.assign(new EventTarget(), pageDocument(meta))
   for (const [name, value] of Object.entries({ window: browser, document, localStorage })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { configurable: true, value })
@@ -299,16 +300,129 @@ test('Editor: removing a previously observed login marker also retires a pending
   assert.equal(editor.pendingUpload('video'), undefined)
 })
 
-test('Gallery: switching login drops staged, failed and active files but keeps saved item edits', async t => {
-  const { reload, visitOtherTab } = transport(t)
-  await reload()
-  const gallery: GalleryState = {
+for (const outcome of ['success', 'denied', 'conflict', 'native', 'correction', 'same login']) {
+  test(`Editor: a delayed file save belongs to the login that submitted it (${outcome})`, async t => {
+    const { reload, visitOtherTab, fetchStatus, local, browser } = transport(t)
+    await reload()
+    const dispatched = deferred<RequestInit | undefined>()
+    const response = deferred<Response>()
+    const restored = deferred<void>()
+    const committed = deferred<void>()
+    t.after(() => restored.resolve())
+    const props = videoForm()
+    props.nativeForms = outcome === 'native' || outcome === 'same login'
+    const navigate = t.mock.fn()
+    const visit = t.mock.fn(() => dispatched.resolve(undefined))
+    fetchStatus.mock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      dispatched.resolve(init)
+      return response.promise
+    })
+    const editor = createEditor(props, navigate, { visit, on: () => () => {} })
+    t.after(editor.subscribe(() => {
+      if (editor.getState().committed) committed.resolve()
+    }))
+    editor.set('title', 'Draft')
+    editor.adoptPendingUpload('video')
+    const saving = editor.submit('save')
+    const request = await dispatched.promise
+    // An Inertia redirect is applied before onSuccess can validate its owner.
+    assert.equal(visit.mock.callCount(), 0)
+    assert.deepEqual(JSON.parse(String(request?.body)).uploads, { video: 'pending' })
+    const destination = '/admin/lessons'
+    if (outcome === 'correction') {
+      trackHistoryCorrection(browser.location.href, restored.promise)
+      response.resolve(Response.json({ location: destination }))
+      await committed.promise
+      await visitOtherTab()
+      restored.resolve()
+    } else {
+      if (outcome === 'conflict') local.delete('flint:tus-session:%2Fadmin%2F') // storage event queued
+      else await visitOtherTab(outcome === 'same login')
+      response.resolve(outcome === 'denied' ? Response.json({ message: 'Old login' }, { status: 403 }) :
+        outcome === 'conflict' ? Response.json({ record: props.record }, { status: 409 }) :
+          Response.json({ location: destination }))
+    }
+    await saving
+    const state = editor.getState()
+    if (outcome === 'same login') {
+      assert.equal(state.committed, true)
+      assert.deepEqual(navigate.mock.calls.map(call => call.arguments), [[destination]])
+    } else {
+      assert.equal(navigate.mock.callCount(), 0)
+      assert.equal(request?.signal?.aborted, true)
+      assert.deepEqual(state.tus, {})
+      assert.equal(state.values.title, 'Draft')
+      if (outcome !== 'correction') {
+        assert.ok(!state.committed)
+        assert.equal(state.code, 'unconfirmed_mutation')
+        assert.equal(state.conflict, undefined)
+        assert.equal(editor.shouldGuardExit(), true)
+      }
+      await editor.submit('save')
+    }
+    assert.equal(fetchStatus.mock.callCount(), 1)
+  })
+}
+
+function videoGallery(): GalleryState {
+  return {
     field: 'gallery', revision: '1', allowCover: true, canSave: true, canUpload: true, canDelete: true,
     items: ['1', '2'].map((id, i) => ({ id, label: id, revision: '1', kind: 'image', position: i + 1,
       cover: !i, previewUrl: '/gallery/' + id })),
-    uploadUrl: endpoint, saveUrl: '/admin/gallery', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100,
+    uploadUrl: endpoint, saveUrl: '/admin/gallery', loadUrl: '/admin/gallery', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100,
       tus: { endpoint, chunkSize: 64 } },
   }
+}
+
+for (const action of ['save', 'leave', 'conflict', 'reload', 'upload']) {
+  test(`Gallery: a queued login change takes precedence over a delayed ${action}`, async t => {
+    const { reload, local } = transport(t)
+    await reload()
+    const gallery = videoGallery()
+    const fresh = { ...gallery, revision: '2', items: [...gallery.items,
+      { ...gallery.items[1], id: '3', position: 3 }] }
+    const staged = deferred<void>()
+    const onSaved = t.mock.fn()
+    const gallerySaved = t.mock.fn()
+    function switchLogin() {
+      assert.ok(local.delete('flint:tus-session:%2Fadmin%2F'))
+    }
+    const editor = createGalleryDraftEditor(gallery, {
+      onSaved, async uploadFile() {
+        if (action === 'upload') switchLogin()
+        return { receipt: 'staged', label: file.name, mime: file.type, size: file.size, kind: 'video' }
+      },
+      async saveGallery() {
+        switchLogin()
+        return action === 'conflict' ? { status: 409, data: { current: fresh } } : { status: 200, data: { gallery: fresh } }
+      },
+      async loadGallery() { switchLogin(); return fresh },
+    }, { gallerySaved })
+    t.after(editor.dispose)
+    t.after(editor.subscribe(() => {
+      if (!editor.getState().busyUploading) staged.resolve()
+    }))
+    editor.addFiles([file])
+    await staged.promise
+    if (action === 'reload') await editor.reload()
+    else if (action !== 'upload') {
+      assert.ok(canSaveGallery(editor.getState()))
+      assert.equal(await (action === 'leave' ? editor.saveForLeave!() : editor.save()), false)
+    }
+    assert.equal(gallerySaved.mock.callCount(), 0)
+    assert.equal(onSaved.mock.callCount(), 0)
+    const state = editor.getState()
+    assert.equal(state.canSave, false)
+    assert.equal(state.revision, '1')
+    assert.equal(state.conflictCurrent, undefined)
+    assert.deepEqual(state.items.map(item => item.id), ['1', '2'])
+  })
+}
+
+test('Gallery: switching login drops staged, failed and active files but keeps saved item edits', async t => {
+  const { reload, visitOtherTab } = transport(t)
+  await reload()
+  const gallery = videoGallery()
   const waiting = deferred<void>()
   const staged = deferred<void>()
   const revoked = t.mock.method(URL, 'revokeObjectURL')
@@ -884,6 +998,29 @@ for (const mode of ['custom', 'client']) {
     assert.deepEqual(events, [resumed])
     assert.deepEqual(completed, [result])
     controller.dispose()
+  })
+
+  test(`TUS ${mode}: the first render and immediate pause cannot change the relative destination`, async t => {
+    const { requests, fetchStatus, browser } = transport(t)
+    browser.location.href = origin + '/admin/edit'
+    const config = options()
+    if (config.client) Object.assign(config.client, { endpoint: 'uploads', statusUrl: 'status' })
+    else config.endpoint = 'uploads'
+    const controller = createTusUploadController(config)
+    t.after(controller.dispose)
+    t.after(controller.subscribe(() => { browser.location.href = origin + '/admin/different/edit' }))
+    const first = controller.start(file)
+    controller.pause()
+    assert.equal(await first, null)
+    const resumed = await controller.resume()
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    assert.equal(resumed, result)
+    if (config.client) {
+      // Receipt verification and the processing watcher each read the status.
+      await new Promise(resolve => setImmediate(resolve))
+      const urls = fetchStatus.mock.calls.map(call => new URL(call.arguments[0], origin).pathname)
+      assert.deepEqual(urls, ['/admin/uploads/one/complete', '/admin/status', '/admin/status'])
+    }
   })
 
   test(`TUS ${mode}: pausing in the callback retains the relative endpoint after navigation`, async t => {

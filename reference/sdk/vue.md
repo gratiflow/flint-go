@@ -1398,7 +1398,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L534)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L541)
 
 ### controllers.GalleryEditorOptions
 
