@@ -107,6 +107,10 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
           lifetime.abort()
           return
         }
+        // Standalone SDKs can precede the first session-history.js document.
+        // Reserve its fixed-width ordering slot before persisting a login.
+        const order = marker + ':order'
+        if (!storage.getItem(order)) storage.setItem(order, '0'.repeat(21))
         storage.setItem(marker, next)
         if (previous) clear(previous)
       }

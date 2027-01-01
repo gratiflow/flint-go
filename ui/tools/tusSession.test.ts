@@ -192,6 +192,15 @@ for (const mode of ['unbound host', 'memory only', 'missing tab storage']) {
   })
 }
 
+function limitStorage(t: TestContext, storage: Pick<Storage, 'getItem' | 'setItem'>, allowGrowth = false) {
+  const set = storage.setItem
+  t.mock.method(storage, 'setItem', (key: string, value: string) => {
+    const old = storage.getItem(key)
+    if (old === null || (!allowGrowth && value.length > old.length)) throw new DOMException('Full', 'QuotaExceededError')
+    return set(key, value)
+  })
+}
+
 for (const auth of ['panel', 'host']) {
   test(`TUS ${auth}: a full store still retires the previous login`, async t => {
     const { meta, browser, requests, reload } = transport(t)
@@ -202,12 +211,7 @@ for (const auth of ['panel', 'host']) {
     t.after(old.dispose)
     await old.start(file)
     assert.ok(old.getState().paused)
-    const storage = browser.localStorage
-    const set = storage.setItem
-    t.mock.method(storage, 'setItem', (key: string, value: string) => {
-      if (storage.getItem(key) === null) throw new DOMException('Full', 'QuotaExceededError')
-      return set(key, value)
-    })
+    limitStorage(t, browser.localStorage)
     const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
     const next = new Map(meta).set(key, 'c'.repeat(64))
     await reload(next)
@@ -215,21 +219,42 @@ for (const auth of ['panel', 'host']) {
     assert.deepEqual(requests, ['POST /admin/uploads'])
   })
 
-  for (const order of ['older first', 'latest first']) {
-    test(`TUS ${auth}: the latest document wins overlapping rotations (${order})`, async t => {
-      const { meta, tab, local, requests, reload } = transport(t)
+  test(`TUS ${auth}: a standalone SDK transfer survives its own login at capacity`, async t => {
+    const { meta, requests, browser, reload, webStorage } = transport(t)
+    if (auth === 'host') meta.delete('flint-session-binding')
+    await webStorage()
+    const current = createTusUploadController({ endpoint, target, ownerScope: 'author',
+      onSession(session) { if (session.kind === 'created') current.pause() },
+    })
+    t.after(current.dispose)
+    await current.start(file)
+    assert.ok(current.getState().paused)
+    limitStorage(t, browser.localStorage)
+    await reload(new Map(meta))
+    assert.ok(current.getState().paused)
+    assert.equal(await current.resume(), location)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one'])
+  })
+
+  for (const full of [false, true]) for (const order of ['older first', 'latest first']) {
+    test(`TUS ${auth}: the latest document wins overlapping rotations (${order}, full=${full})`, async t => {
+      const { meta, tab, local, requests, reload, browser } = transport(t)
       if (auth === 'host') meta.delete('flint-session-binding')
       const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
       await reload()
       const older = new Map(meta).set(key, 'c'.repeat(64))
       const latest = new Map(meta).set(key, 'd'.repeat(64))
+      if (full) limitStorage(t, browser.localStorage)
       const gates = [deferred<void>(), deferred<void>()]
       const rotations = [reload(older, gates[0].promise), reload(latest, gates[1].promise)]
       for (const index of order === 'older first' ? [0, 1] : [1, 0]) {
         gates[index].resolve()
         await rotations[index]
       }
-      assert.deepEqual([...local.keys()], ['flint:tus-session:%2Fadmin%2F'])
+      const marker = 'flint:tus-session:%2Fadmin%2F'
+      assert.deepEqual([...local.keys()], [marker + ':order', marker])
+      assert.match(local.get(marker + ':order')!, /^\d+,\d+$/)
+      assert.equal(local.get(marker + ':order')!.length, 21)
       meta.set(key, latest.get(key)!)
       if (auth === 'panel') tab.set('flint:history-session:/admin/', latest.get(key)!)
       const current = createTusUploadController({ endpoint, target, ownerScope: 'author' })
@@ -238,6 +263,33 @@ for (const auth of ['panel', 'host']) {
       assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
     })
   }
+
+  test(`TUS ${auth}: promoting the old login cannot cancel a rotation with no free storage keys`, async t => {
+    const { meta, tab, requests, reload, browser } = transport(t)
+    if (auth === 'host') meta.delete('flint-session-binding')
+    const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
+    await reload()
+    limitStorage(t, browser.localStorage, true)
+    const next = new Map(meta).set(key, 'c'.repeat(64))
+    const gate = deferred<void>()
+    const rotating = reload(next, gate.promise)
+    const config = { endpoint, target, ownerScope: 'author' }
+    const old = createTusUploadController({ ...config, onSession() { old.pause() } })
+    t.after(old.dispose)
+    await old.start(file)
+    assert.equal(old.getState().paused, true)
+    gate.resolve()
+    await rotating
+    assert.equal(old.getState().status, null)
+    assert.equal(await old.resume(), null)
+    assert.deepEqual(requests, ['POST /admin/uploads'])
+    meta.set(key, next.get(key)!)
+    if (auth === 'panel') tab.set('flint:history-session:/admin/', next.get(key)!)
+    const current = createTusUploadController(config)
+    t.after(current.dispose)
+    assert.equal(await current.start(file), location)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
+  })
 
   test(`TUS ${auth}: a form and first transfer wait for their own document rotation`, async t => {
     const { meta, requests, reload } = transport(t)

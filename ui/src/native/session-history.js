@@ -19,20 +19,19 @@
     if (!token || !crypto.subtle) return;
     // Order documents at startup, independently of digest completion and
     // the owner suffix added by a concurrent upload in the previous login.
-    let pending = marker + ':pending';
-    let ticket = String(crypto.getRandomValues(new Uint32Array(2)));
-    try { storage.setItem(pending, ticket); }
+    // Reserve one fixed-width slot per mount. Its replacement never needs
+    // more space, even after the first transfer fills the storage quota.
+    const order = marker + ':order';
+    const ticket = String(crypto.getRandomValues(new Uint32Array(2))).padStart(21, '0');
+    try { storage.setItem(order, ticket); }
     catch {
-      // Quota can prevent new keys while still allowing the old marker
-      // to be replaced. In that case retire only the login we observed.
-      pending = marker;
-      ticket = storage.getItem(marker);
+      // If the reservation was lost, expire the uncoordinated login.
+      storage.removeItem(marker);
+      storage.setItem(order, ticket);
     }
     const value = (binding ? 'panel:' : 'host:') + token;
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)).catch(() => {});
-    if (storage.getItem(pending) !== ticket) return;
-    if (pending !== marker) storage.removeItem(pending);
-    if (!bytes) return;
+    if (!bytes || storage.getItem(order) !== ticket) return;
     const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
     // The first transfer may still be hashing, or only watching processing.
     // Signal a login change even when no upload URL has been saved yet.
