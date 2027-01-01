@@ -25,6 +25,11 @@ field type for a standalone form.
 | `/datagrid` | [DataGrid](../reference/sdk/react.md#datagriddatagrid) | [DataGrid](../reference/sdk/vue.md#datagriddatagrid) | Table, selection controls supplied by the caller and layout |
 | `/build` | [flintBuild](../reference/sdk/react.md#buildflintbuild) | [flintBuild](../reference/sdk/vue.md#buildflintbuild) | Vite setup, capabilities and extension metadata |
 
+Use `useCommandEditor` from the root or `createCommandEditorState` from
+`/controllers` to [check a command after a lost response](actions-and-data.md#unknown-results-and-retries).
+The host's `lookup` receives a `CommandAttemptRef` and an abort signal
+and reports a `CommandLookupStatus` without repeating the command.
+
 The complete package names are `@gratiflow/flint-react` and
 `@gratiflow/flint-vue`. Both packages publish compiled ESM modules, CSS
 and `.d.ts` declarations to npm with SemVer peer ranges (`vite: ^8.0.0`,

@@ -378,10 +378,152 @@ fields.MultiSelect("teams", "Команды", choices, fields.CollectionAsSlice(
 
 ## Редактор команд (`CommandEditor`)
 
-Если бизнес-операция сложна и перед запуском сотрудник должен увидеть расчётный
-эффект (например, сколько строк изменится и какие суммы пересчитаются),
-используйте двухшаговый режим предпросмотра и подтверждения — подробнее в
-[Command editor](../actions-and-data.md).
+Используйте `useCommandEditor`, если перед выполнением команды сотрудник
+должен увидеть её последствия. Приложение передаёт `preview` и `apply`.
+Чтобы проверить результат при потере ответа, добавьте `target` и `lookup`.
+
+В примере входом управляет приложение. Оно задаёт `sessionScope` и методы
+`api`, которые возвращают `{ status, headers, data }`. Сервер передаёт адрес
+проверки `api.lookupURL` для этой команды. Импортируйте `panelRequest`
+и тип `CommandLookupPayload` из корня SDK.
+
+```ts
+const command = useCommandEditor({ email: '' }, {
+  target: 'invite-team-7',
+  attemptScope: sessionScope,
+  preview: ({ values, signal }) => api.preview(values, signal),
+  apply: ({ values, version, requestId, signal }) =>
+    api.apply({ ...values, version, requestId }, signal),
+  async lookup({ requestId, version, signal }) {
+    const query = new URLSearchParams({ requestId, version })
+    const { response, data } = await panelRequest<CommandLookupPayload>(
+      api.lookupURL + '?' + query, { signal },
+    )
+    return { status: response.status, headers: response.headers, data }
+  },
+})
+```
+
+1. Меняйте поля через `command.setValue('email', address)`. По запросу
+   сотрудника вызовите `command.preview()`. Расчёт не должен менять данные.
+   В ответе 2xx верните непустое описание `summary` и непрозрачную строку
+   `version`. Покажите `state.confirmation.summary` как обычный текст.
+2. Только после явного подтверждения вызовите `command.confirm()`. Правка
+   отменяет текущий расчёт и сбрасывает подтверждение. В `apply` поступают
+   неизменяемые значения, версия и новый `requestId`. Пока `state.busy`,
+   отключите отправку. При успехе верните 2xx и `{ applied: true }`.
+   Показывайте успех только при `state.applied`.
+3. Покажите ошибки полей из `state.errors` при 422, отказ в доступе из
+   `state.denied`, общую ошибку из `state.message`. При 409 во время первой
+   отправки фаза сменится на `conflict`. Обновите данные, повторите расчёт
+   и запросите подтверждение заново.
+
+В React читайте `command.state`, в коде Vue — `command.state.value`. В Vue
+параметры принимают тип `MaybeRefOrGetter<CommandEditorOptions>`. Оба клиента
+создают контроллер заново при изменении `target`, `attemptScope`, `idempotent`,
+`autoLookup` или `storage`, а также при добавлении или удалении `lookup`.
+Учитывайте `dirty` и `busy` в общем для страницы `useDraftGuard`.
+Вызов `reset(freshValues)` заменяет разблокированный черновик.
+
+### Как проверить результат и повторить команду
+
+Если ответ на `apply` потерян, сервер вернул 5xx или не подтвердил успех
+в теле ответа 2xx, редактор остаётся заблокированным в фазе `unknown`.
+Даже при отмене запроса команда могла выполниться. Когда `state.canLookup`
+равно `true`, предложите кнопку «Проверить статус» для вызова `command.lookup()`.
+Проверка только читает результат и никогда не вызывает `apply`. При первой
+подписке после восстановления попытки редактор сам проверит результат,
+если не задано `autoLookup: false`.
+
+Укажите в `target` стабильный непрозрачный ключ команды и записи. Если заданы
+`lookup` и `target`, перед отправкой редактор может сохранить в `sessionStorage`
+ссылку на попытку (`CommandAttemptRef`). Для этого нужна действующая привязка
+к независимой сессии Flint. При смене сессии Flint автоматически удаляет
+ссылки только для этой панели. Если входом управляет приложение, явно задайте
+непрозрачный `attemptScope` для текущей сессии сотрудника и меняйте его
+вместе с сессией.
+
+В хранилище попадают только `{ requestId, target, version }`. В `requestId`
+ровно 32 шестнадцатеричные цифры в нижнем регистре. Для `target` и
+`attemptScope` (до 256 символов каждый) и `version` (до 512) используйте
+непустые строки без управляющих символов и пробелов по краям. Не помещайте
+тело запроса, секреты, подтверждения доступа и токены в эти поля, хранилище
+или историю браузера. Редактор никогда не пишет в `window.history`.
+Если хранилище недоступно, попытка остаётся только в памяти.
+
+В ответе 2xx верните JSON с полем `status` типа `CommandLookupStatus`.
+Результат доступен в `state.reconciliation`.
+
+| Статус | Что может сделать сотрудник |
+| --- | --- |
+| `committed` | Редактор удаляет ссылку, снимает блокировку и устанавливает `applied` в `true`. Обновите запись. |
+| `not_executed` | Приложение подтвердило, что команда не выполнялась. Редактор удаляет ссылку и снимает блокировку. Пока исходные данные в памяти, можно один раз вызвать `command.retry()`. |
+| `pending` | Повторите проверку позже. Блокировка сохраняется, `canRetry: false` даже при `idempotent: true`. |
+| `unknown` | Подтверждения нет. Редактор остаётся заблокированным. Вручную повторить можно только идемпотентную команду с исходными данными в памяти. |
+
+Ответ 401, 403, 404 или 419 на `lookup` не доказывает, что команда не
+выполнялась. Исход остаётся неизвестным, редактор заблокирован, `canRetry: false`
+даже для идемпотентной команды. **После перезагрузки у восстановленной
+попытки всегда `canRetry: false`**. Редактор не сохраняет введённые данные.
+При `not_executed` введите их заново, повторите расчёт и подтвердите команду.
+
+Включайте `idempotent: true`, только если сервер надёжно исключает дубли
+по оператору, области данных, цели и `requestId`, проверяет версию и исходные
+данные, а при повторе возвращает сохранённый результат. Разрешайте
+`command.retry()` только при `state.canRetry`. Вызов использует те же значения,
+версию и `requestId` с новым сигналом отмены. Отказ при повторе идемпотентной
+команды сохраняет блокировку. Автоматического повтора нет.
+
+### Как проверить результат на сервере
+
+В `apply` заново проверьте права сотрудника и в одной транзакции с записью
+сверьте версию расчёта с вводом и текущей ревизией. Сохраните приглашение
+и результат попытки `committed` вместе через `db.Transaction` в Laravel Go.
+В примере типы и методы определяет приложение. При каждом
+`GET /commands/{target}/lookup` оно заново проверяет права и сверяет
+оператора, область данных, цель, идентификатор запроса и исходную версию.
+
+```go
+func (h *host) invite(ctx context.Context, in invitation, receipt attempt) error {
+    return db.Transaction(ctx, func(tx context.Context) error {
+        if err := h.saveReceipt(tx, receipt); err != nil {
+            return err
+        }
+        return h.createInvitation(tx, in)
+    })
+}
+
+func (h *host) lookup(r *web.Request) *web.Response {
+    actor, ok := flint.PrincipalFrom(r.Context())
+    target := r.PathValue("target")
+    if !ok || !h.canCheck(r, actor, target) {
+        return web.Abort(http.StatusForbidden)
+    }
+    q := r.URL.Query()
+    a, found, err := h.receipt(r.Context(), actor, h.scope(r), target, q.Get("requestId"))
+    if err != nil {
+        return web.Fail(err)
+    }
+    if !found {
+        return web.Abort(http.StatusNotFound)
+    }
+    if a.Version != q.Get("version") {
+        return web.Abort(http.StatusConflict)
+    }
+    status := a.Status
+    if a.External && (status == "pending" || status == "unknown") {
+        status = h.provider.Lookup(r.Context(), a.RequestID)
+    }
+    return web.JSON(map[string]string{"status": status})
+}
+```
+
+Перед удалением во внешней системе зарегистрируйте попытку. Если ответ
+потерян, запросите статус по `requestId` без повторного удаления. Если
+внешняя система не может подтвердить результат, верните `unknown`. Сбой,
+зафиксированный до отправки, позволяет вернуть `not_executed`. За хранение
+результатов и внешние операции отвечает приложение. В ядре Flint нет
+отдельной таблицы попыток. См. [обработчики приглашения и удаления](../../command_reconciliation_test.go).
 
 ## Пакетное табличное редактирование (`BatchEdit`)
 
