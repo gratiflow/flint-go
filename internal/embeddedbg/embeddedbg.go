@@ -43,6 +43,8 @@ type Config struct {
 	WorkflowRecovery      *bool
 	OperationsMaintenance bool
 	DrainTimeout          time.Duration
+	IsolatedRecovery      bool
+	RecoveryTaskTimeout   time.Duration
 }
 
 // Host resolves panel-owned runtime dependencies when the HTTP server starts.
@@ -114,6 +116,9 @@ func validate(cfg Config) error {
 	if cfg.RecoveryInterval < 0 {
 		return errors.New("flint: embedded background recovery interval must not be negative")
 	}
+	if cfg.RecoveryTaskTimeout < 0 {
+		return errors.New("flint: embedded background recovery task timeout must not be negative")
+	}
 	if cfg.DrainTimeout < 0 {
 		return errors.New("flint: embedded background drain timeout must not be negative")
 	}
@@ -134,30 +139,6 @@ func validate(cfg Config) error {
 }
 
 func run(ctx context.Context, cfg Config, host Host, next func(context.Context) error) error {
-	var obs telemetry.Observer = telemetry.NoopObserver{}
-	if host.Observer != nil {
-		obs = telemetry.NormalizeObserver(host.Observer(ctx))
-	}
-	var recoverInvites func(context.Context) error
-	if host.InvitationRecovery != nil {
-		recoverInvites = host.InvitationRecovery(ctx)
-	}
-	recoveryInterval := cfg.RecoveryInterval
-	if recoveryInterval == 0 {
-		recoveryInterval = defaultRecoveryInterval
-	}
-	drainTimeout := cfg.DrainTimeout
-	if drainTimeout == 0 {
-		drainTimeout = defaultDrainTimeout
-	}
-
-	reserveCtx, stopReserve := context.WithCancel(ctx)
-	defer stopReserve()
-	drainCtx, cancelDrain := context.WithCancel(context.WithoutCancel(ctx))
-	defer cancelDrain()
-
-	var wg sync.WaitGroup
-
 	resolvedWorkers, err := resolveQueueWorkers(ctx, cfg.Queues)
 	if err != nil {
 		return err
@@ -169,42 +150,44 @@ func run(ctx context.Context, cfg Config, host Host, next func(context.Context) 
 			return err
 		}
 	}
+	if ctx.Err() != nil {
+		return next(ctx)
+	}
+	var recoverInvites func(context.Context) error
+	if host.InvitationRecovery != nil && (cfg.InviteRecovery == nil || *cfg.InviteRecovery) {
+		recoverInvites = host.InvitationRecovery(ctx)
+	}
+	tasks := recoveryTasks(recoverInvites, safeWorkflowEngine(ctx), cfg.WorkflowRecovery, maintainOps)
+	if len(resolvedWorkers) == 0 && len(tasks) == 0 {
+		return next(ctx)
+	}
+	var obs telemetry.Observer = telemetry.NoopObserver{}
+	if host.Observer != nil {
+		obs = telemetry.NormalizeObserver(host.Observer(ctx))
+	}
+	reserveCtx, stopReserve := context.WithCancel(ctx)
+	defer stopReserve()
+	drainCtx, cancelDrain := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelDrain()
+
+	var wg sync.WaitGroup
 	startResolvedQueueWorkers(reserveCtx, drainCtx, resolvedWorkers, obs, &wg)
+	startRecovery(reserveCtx, drainCtx, cfg, tasks, obs, &wg)
 
-	runInvites := recoverInvites != nil
-	if cfg.InviteRecovery != nil {
-		runInvites = *cfg.InviteRecovery && recoverInvites != nil
+	// Either the parent can stop first or the server can return on its own.
+	// Give active jobs one shared grace period, even if next is still draining.
+	drainTimeout := cfg.DrainTimeout
+	if drainTimeout == 0 {
+		drainTimeout = defaultDrainTimeout
 	}
-	wfEngine := safeWorkflowEngine(ctx)
-	runWorkflows := wfEngine != nil && hasDatabaseWorkflowStore(wfEngine)
-	if cfg.WorkflowRecovery != nil {
-		runWorkflows = *cfg.WorkflowRecovery && wfEngine != nil
-	}
-	if runInvites || runWorkflows || maintainOps != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			runRecoveryLoop(
-				reserveCtx, drainCtx, recoveryInterval,
-				recoveryTasks{
-					invites:    recoverInvites,
-					runInvites: runInvites,
-					workflows:  wfEngine,
-					runWF:      runWorkflows,
-					maintainOp: maintainOps,
-				},
-				obs,
-			)
-		}()
-	}
-
+	startDrain := sync.OnceValue(func() *time.Timer { return time.AfterFunc(drainTimeout, cancelDrain) })
+	stopWatch := context.AfterFunc(reserveCtx, func() { startDrain() })
 	serveErr := next(ctx)
-
+	stopWatch()
 	stopReserve()
-	timer := time.AfterFunc(drainTimeout, cancelDrain)
+	timer := startDrain()
 	wg.Wait()
 	timer.Stop()
-	cancelDrain()
 	return serveErr
 }
 
@@ -216,12 +199,9 @@ type resolvedQueueWorker struct {
 	poll        time.Duration
 }
 
-type recoveryTasks struct {
-	invites    func(context.Context) error
-	runInvites bool
-	workflows  *workflow.Workflows
-	runWF      bool
-	maintainOp func(context.Context) error
+type recoveryTask struct {
+	name, warning string
+	run           func(context.Context) error
 }
 
 func resolveQueueWorkers(ctx context.Context, specs []QueueWorker) ([]resolvedQueueWorker, error) {
@@ -353,53 +333,104 @@ func runWorkerLoop(
 	}
 }
 
-func runRecoveryLoop(
-	reserveCtx, drainCtx context.Context,
-	interval time.Duration,
-	tasks recoveryTasks,
-	obs telemetry.Observer,
-) {
-	runStep := func(name, warning string, fn func(context.Context) error) {
-		if fn == nil || reserveCtx.Err() != nil {
-			return
-		}
-		start := time.Now()
-		outcome := telemetryOutcomeOK
-		if err := fn(drainCtx); err != nil {
-			outcome = telemetryOutcomeError
-			slog.WarnContext(drainCtx, warning, "error", err)
-		}
-		obs.Observe(drainCtx, telemetry.Event{
-			Kind:     telemetryKindEmbeddedRecovery,
-			Name:     name,
-			Outcome:  outcome,
-			Duration: time.Since(start),
-		})
+func recoveryTasks(
+	invites func(context.Context) error,
+	workflows *workflow.Workflows,
+	workflowRecovery *bool,
+	maintain func(context.Context) error,
+) []recoveryTask {
+	tasks := make([]recoveryTask, 0, 3)
+	if invites != nil {
+		tasks = append(tasks, recoveryTask{"invitations", "Flint embedded invitation recovery failed", invites})
 	}
-	runCycle := func() {
-		if tasks.runInvites {
-			runStep("invitations", "Flint embedded invitation recovery failed", tasks.invites)
-		}
-		if tasks.runWF && tasks.workflows != nil {
-			runStep("workflows", "Flint embedded workflow recovery failed", func(ctx context.Context) error {
-				_, err := tasks.workflows.Recover(ctx)
-				return err
+	runWorkflows := hasDatabaseWorkflowStore(workflows)
+	if workflowRecovery != nil {
+		runWorkflows = *workflowRecovery
+	}
+	if runWorkflows && workflows != nil {
+		tasks = append(tasks, recoveryTask{"workflows", "Flint embedded workflow recovery failed", func(ctx context.Context) error {
+			_, err := workflows.Recover(ctx)
+			return err
+		}})
+	}
+	if maintain != nil {
+		tasks = append(tasks, recoveryTask{"operations", "Flint embedded operations maintenance failed", maintain})
+	}
+	return tasks
+}
+
+func startRecovery(
+	reserveCtx, drainCtx context.Context,
+	cfg Config, tasks []recoveryTask, obs telemetry.Observer, wg *sync.WaitGroup,
+) {
+	if len(tasks) == 0 {
+		return
+	}
+	interval := cfg.RecoveryInterval
+	if interval == 0 {
+		interval = defaultRecoveryInterval
+	}
+	if cfg.IsolatedRecovery {
+		for _, task := range tasks {
+			wg.Go(func() {
+				for reserveCtx.Err() == nil {
+					task.execute(drainCtx, cfg.RecoveryTaskTimeout, obs)
+					if !waitPoll(reserveCtx, interval) {
+						return
+					}
+				}
 			})
 		}
-		runStep("operations", "Flint embedded operations maintenance failed", tasks.maintainOp)
+		return
 	}
 
-	runCycle()
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-reserveCtx.Done():
-			return
-		case <-ticker.C:
-			runCycle()
+	// Preserve the original cadence: start a single ticker after the first pass.
+	wg.Go(func() {
+		runCycle := func() {
+			for _, task := range tasks {
+				if reserveCtx.Err() != nil {
+					return
+				}
+				task.execute(drainCtx, cfg.RecoveryTaskTimeout, obs)
+			}
 		}
+		runCycle()
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-reserveCtx.Done():
+				return
+			case <-ticker.C:
+				runCycle()
+			}
+		}
+	})
+}
+
+func (task recoveryTask) execute(drainCtx context.Context, timeout time.Duration, obs telemetry.Observer) {
+	start := time.Now()
+	ctx := drainCtx
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(drainCtx, timeout)
+		defer cancel()
 	}
+	err := task.run(ctx)
+	if err == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = ctx.Err()
+	}
+	outcome := telemetryOutcomeOK
+	if err != nil {
+		outcome = telemetryOutcomeError
+		slog.WarnContext(drainCtx, task.warning, "error", err)
+	}
+	obs.Observe(drainCtx, telemetry.Event{
+		Kind:     telemetryKindEmbeddedRecovery,
+		Name:     task.name,
+		Outcome:  outcome,
+		Duration: time.Since(start),
+	})
 }
 
 func waitPoll(ctx context.Context, d time.Duration) bool {

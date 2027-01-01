@@ -27,6 +27,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/panelstore"
 	"github.com/gratiflow/flint-go/operations"
 	"github.com/gratiflow/flint-go/resource"
+	"github.com/gratiflow/flint-go/telemetry"
 )
 
 func TestBaseModulesHostAppearanceReadOnlyUntilExplicitPolicy(t *testing.T) {
@@ -189,6 +190,10 @@ func TestEmbeddedBackgroundOperationsMaintenanceValidationAndExecution(t *testin
 	t.Parallel()
 
 	key := crypt.GenerateKey(crypt.AES256CBC)
+	badTimeout := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{RecoveryTaskTimeout: -time.Nanosecond})
+	if err := badTimeout.Validate(); err == nil {
+		t.Fatal("accepted a negative recovery task timeout")
+	}
 
 	// Misconfiguration: OperationsMaintenance: true without a queue worker covering operations queue.
 	dirBad := t.TempDir()
@@ -200,6 +205,7 @@ func TestEmbeddedBackgroundOperationsMaintenanceValidationAndExecution(t *testin
 		flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
 			Queues:                []flint.EmbeddedQueueWorker{{Connection: "database", Queues: []string{"default"}}},
 			OperationsMaintenance: true,
+			IsolatedRecovery:      true,
 		}),
 	)...)
 	badOpts := appearanceAppOptions(t, badPanel, "emb_bad_")
@@ -217,15 +223,27 @@ func TestEmbeddedBackgroundOperationsMaintenanceValidationAndExecution(t *testin
 	badApp.Command("migrate --force").AssertSuccessful()
 	badApp.Command("flint:doctor").AssertFailed().
 		AssertOutputContains("OperationsMaintenance requires a queue worker polling")
-	if err := badPanel.RunServerRuntime(badApp.Context(), func(context.Context) error { return nil }); err == nil ||
+	if err := badPanel.RunServerRuntime(badApp.Context(), func(context.Context) error {
+		t.Error("served with an uncovered operations queue")
+		return nil
+	}); err == nil ||
 		!strings.Contains(err.Error(), "OperationsMaintenance requires a queue worker polling") {
 		t.Fatalf("expected RunServerRuntime to reject uncovered operations queue, got %v", err)
 	}
 
 	// Valid configuration: embedded worker polls flint-operations with OperationsMaintenance: true.
 	dirOK := t.TempDir()
+	recovered := map[string]chan telemetry.Event{"operations": make(chan telemetry.Event), "workflows": make(chan telemetry.Event)}
+	stopped := make(chan struct{})
+	observer := &captureObserver{onRecovery: func(event telemetry.Event) {
+		select {
+		case recovered[event.Name] <- event:
+		case <-stopped:
+		}
+	}}
 	okPanel := flint.New(flint.Config{
 		BasePath:  "/admin",
+		Observer:  observer,
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Shell(
 		operations.Module(operations.Config{Connection: "database", Queue: "flint-operations", Disk: "local"}),
@@ -237,6 +255,8 @@ func TestEmbeddedBackgroundOperationsMaintenanceValidationAndExecution(t *testin
 				PollInterval: 20 * time.Millisecond,
 			}},
 			OperationsMaintenance: true,
+			WorkflowRecovery:      new(true),
+			IsolatedRecovery:      true,
 			RecoveryInterval:      50 * time.Millisecond,
 			DrainTimeout:          2 * time.Second,
 		}),
@@ -277,16 +297,29 @@ func TestEmbeddedBackgroundOperationsMaintenanceValidationAndExecution(t *testin
 	runCtx, cancel := context.WithTimeout(okApp.Context(), 3*time.Second)
 	defer cancel()
 	if err := okPanel.RunServerRuntime(runCtx, func(ctx context.Context) error {
-		deadline := time.Now().Add(2 * time.Second)
-		for time.Now().Before(deadline) {
-			status, qErr := db.Table(panelstore.Table(opCtx, "operations")).
-				WhereEq("id", "op-expired-1").Select("status").First[string](ctx)
-			if qErr == nil && status == "expired" {
-				return nil
+		defer close(stopped)
+		ctx, stop := context.WithTimeout(ctx, 2*time.Second)
+		defer stop()
+		// Hold workflow telemetry until operations has independently finished.
+		for _, name := range []string{"operations", "workflows"} {
+			select {
+			case event := <-recovered[name]:
+				if event.Outcome != "ok" {
+					return errors.New("embedded " + name + " recovery failed")
+				}
+			case <-ctx.Done():
+				return errors.New("timed out waiting for embedded " + name + " recovery")
 			}
-			time.Sleep(25 * time.Millisecond)
 		}
-		return errors.New("embedded operations maintenance did not expire stale operation")
+		status, err := db.Table(panelstore.Table(opCtx, "operations")).
+			WhereEq("id", "op-expired-1").Select("status").First[string](ctx)
+		if err != nil {
+			return err
+		}
+		if status != "expired" {
+			return errors.New("embedded operations maintenance did not expire stale operation")
+		}
+		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}

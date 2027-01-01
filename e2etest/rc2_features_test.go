@@ -421,8 +421,9 @@ func TestInboxBroadcastRoleAndAdmins(t *testing.T) {
 }
 
 type captureObserver struct {
-	mu     sync.Mutex
-	events []telemetry.Event
+	mu         sync.Mutex
+	events     []telemetry.Event
+	onRecovery func(telemetry.Event)
 }
 
 func (o *captureObserver) Install(*laravel.Options) {}
@@ -431,21 +432,30 @@ func (o *captureObserver) Observe(_ context.Context, ev telemetry.Event) {
 	o.mu.Lock()
 	o.events = append(o.events, ev)
 	o.mu.Unlock()
+	if ev.Kind == "embedded_recovery" && o.onRecovery != nil {
+		o.onRecovery(ev)
+	}
 }
 
 var embeddedBgPingChans sync.Map
+
+type embeddedBgBarrier struct {
+	started, release chan struct{}
+}
 
 type embeddedBgPingJob struct {
 	ID string `json:"id"`
 }
 
-func (j embeddedBgPingJob) Handle(_ context.Context) error {
-	if raw, ok := embeddedBgPingChans.LoadAndDelete(j.ID); ok {
-		if ch, ok := raw.(chan struct{}); ok {
-			close(ch)
-		}
+func (j embeddedBgPingJob) Handle(ctx context.Context) error {
+	raw, _ := embeddedBgPingChans.LoadAndDelete(j.ID)
+	barrier, ok := raw.(embeddedBgBarrier)
+	if !ok {
+		return errors.New("unknown or repeated embedded job")
 	}
-	return nil
+	close(barrier.started)
+	<-barrier.release
+	return ctx.Err()
 }
 
 func TestWithEmbeddedBackgroundProcessesQueueAndDrains(t *testing.T) {
@@ -477,9 +487,9 @@ func TestWithEmbeddedBackgroundProcessesQueueAndDrains(t *testing.T) {
 		Authorize: func(context.Context, flint.Principal) error { return nil },
 	}, flint.Dashboard(), flint.Sidebar(), flint.Breadcrumbs(), flint.Settings(), groupMod, reloc, bg)
 
-	done := make(chan struct{})
+	barrier := embeddedBgBarrier{started: make(chan struct{}), release: make(chan struct{})}
 	jobID := t.Name()
-	embeddedBgPingChans.Store(jobID, done)
+	embeddedBgPingChans.Store(jobID, barrier)
 	t.Cleanup(func() { embeddedBgPingChans.Delete(jobID) })
 
 	opts := laravel.Options{
@@ -503,9 +513,14 @@ func TestWithEmbeddedBackgroundProcessesQueueAndDrains(t *testing.T) {
 		t.Fatalf("queue.Dispatch failed: %v", err)
 	}
 
-	err := p.RunServerRuntime(c.Context(), func(ctx context.Context) error {
+	runCtx, stop := context.WithCancel(c.Context())
+	defer stop()
+	err := p.RunServerRuntime(runCtx, func(ctx context.Context) error {
+		defer close(barrier.release)
 		select {
-		case <-done:
+		case <-barrier.started:
+			// Stop reservations while Handle is active. Its job context must survive.
+			stop()
 			return nil
 		case <-time.After(3 * time.Second):
 			return errors.New("timed out waiting for embedded worker to process job")
@@ -516,10 +531,22 @@ func TestWithEmbeddedBackgroundProcessesQueueAndDrains(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RunServerRuntime failed: %v", err)
 	}
+	assertConnectionCount(t, c.Context(), "jobs", 0)
 	obs.mu.Lock()
-	count := len(obs.events)
-	obs.mu.Unlock()
-	if count == 0 {
-		t.Fatal("expected embedded background worker to emit telemetry events")
+	defer obs.mu.Unlock()
+	var processed int
+	for _, ev := range obs.events {
+		switch ev.Kind {
+		case "embedded_worker":
+			if ev.Name != "database" || ev.Outcome != "ok" {
+				t.Errorf("unexpected worker result: %+v", ev)
+			}
+			processed++
+		case "embedded_recovery":
+			t.Errorf("unexpected recovery without invitations, database workflows or maintenance: %+v", ev)
+		}
+	}
+	if processed != 1 {
+		t.Fatalf("processed %d jobs, want one: %v", processed, obs.events)
 	}
 }
