@@ -16,6 +16,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/schema"
 
+	"github.com/gratiflow/flint-go/internal/clientbundle"
 	"github.com/gratiflow/flint-go/internal/identifier"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
 	"github.com/gratiflow/flint-go/internal/panelweb"
@@ -32,15 +33,20 @@ type DoctorResource struct {
 // ClientMetadata describes the installed server and the selected client.
 // Versions are diagnostic. Resource compatibility depends on capabilities.
 type ClientMetadata struct {
-	GoModuleVersion string   `json:"goModuleVersion,omitempty"`
-	SDKVersion      string   `json:"sdkVersion,omitempty"`
-	SDKFingerprint  string   `json:"sdkFingerprint,omitempty"`
-	Capabilities    []string `json:"capabilities"`
+	GoModuleVersion      string   `json:"goModuleVersion,omitempty"`
+	SDKVersion           string   `json:"sdkVersion,omitempty"`
+	SDKFingerprint       string   `json:"sdkFingerprint,omitempty"`
+	Capabilities         []string `json:"capabilities"`
+	RequiredCapabilities []string `json:"requiredCapabilities"`
+	AssetStatus          string   `json:"assetStatus"`
 }
 
 // DoctorSnapshot captures panel wiring collected during registration for flint:doctor.
 type DoctorSnapshot struct {
 	ClientMetadata
+	routes                 []string
+	fetchRoutes            func() []string
+	translations           DoctorCheck
 	models                 map[string]laravelmodel.Compiled
 	capabilityErrors       []string
 	ssoReady               map[string]func(context.Context) error
@@ -134,11 +140,12 @@ type DoctorReport struct {
 }
 
 type doctorCommand struct {
-	snapshot DoctorSnapshot
-	fields   string
-	prefix   indexPrefix
-	asJSON   bool
-	strict   bool
+	snapshot     DoctorSnapshot
+	expectations []expectation
+	fields       string
+	prefix       indexPrefix
+	asJSON       bool
+	strict       bool
 }
 
 const (
@@ -166,6 +173,13 @@ func (*doctorCommand) Description() string {
 func (c *doctorCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.strict, "strict", false, "Require applied migrations and the installed modules on their writers")
 	flags.BoolVar(&c.asJSON, "json", false, "Emit machine-readable JSON diagnostics")
+	c.expectations = nil
+	flags.Func("expect-go", "Match the installed Flint Go module (vX.Y.Z)", c.expect("expect-go"))
+	flags.Func("expect-sdk", "Match the client SDK version (X.Y.Z)", c.expect("expect-sdk"))
+	flags.Func("expect-fingerprint", "Match the SDK source SHA-256", c.expect("expect-fingerprint"))
+	flags.Func("require-capability", "Require a client capability (repeatable)", c.expect("require-capability"))
+	flags.Func("require-route", "Require a named panel route METHOD:name (repeatable)", c.expect("require-route"))
+	flags.Func("require-fetch", "Require a fetch declaration host|site:METHOD:name (repeatable)", c.expect("require-fetch"))
 	c.fields = ""
 	flags.Func("fields", "Inspect one `resource` and check columns with --strict", func(value string) error {
 		if c.fields != "" || !identifier.Resource.MatchString(value) {
@@ -181,9 +195,12 @@ func (c *doctorCommand) Flags(flags *flag.FlagSet) {
 
 func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error {
 	if c.fields != "" {
+		if len(c.expectations) > 0 {
+			return errors.New("flint: --fields cannot be combined with upgrade checks")
+		}
 		return c.describeFields(ctx, output)
 	}
-	report := evaluateDoctor(ctx, c.snapshot, c.strict, c.prefix)
+	report := evaluateDoctor(ctx, c.snapshot, c.strict, c.prefix, c.expectations)
 	if c.asJSON {
 		raw, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
@@ -199,7 +216,9 @@ func (c *doctorCommand) Run(ctx context.Context, output *console.Console) error 
 	return nil
 }
 
-func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix) DoctorReport {
+func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix indexPrefix,
+	expected []expectation,
+) DoctorReport {
 	checks := make([]DoctorCheck, 0, 10)
 	checks = append(checks,
 		checkClientBundle(s),
@@ -207,6 +226,7 @@ func evaluateDoctor(ctx context.Context, s DoctorSnapshot, strict bool, prefix i
 		checkConfigAndVite(s),
 		checkRegistryInventory(s),
 	)
+	checks = append(checks, s.upgradeChecks(expected)...)
 	if originCheck, has := checkOriginAndHTTPS(s, strict); has {
 		checks = append(checks, originCheck)
 	}
@@ -347,6 +367,15 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 			Message: fmt.Sprintf("Unsupported client %q", s.Client),
 		}
 	}
+	if s.AssetStatus == development {
+		return DoctorCheck{ID: checkClientBundleID, Status: statusWarn, Message: "Local HMR active, installed assets not inspected."}
+	}
+	if s.Contract != clientbundle.Contract {
+		return DoctorCheck{
+			ID: checkClientBundleID, Status: statusFail,
+			Message: fmt.Sprintf("Expected client contract %d, found %d", clientbundle.Contract, s.Contract),
+		}
+	}
 	inventory := fmt.Sprintf("%d verified assets", s.VerifiedAssets)
 	if s.VerifiedAssets == 0 {
 		inventory = "legacy manifest without asset hashes"
@@ -365,6 +394,9 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 	if s.SDKFingerprint != "" {
 		details = append(details, "SDK source SHA-256 "+s.SDKFingerprint)
 	}
+	if len(s.RequiredCapabilities) != 0 {
+		details = append(details, "Required capabilities "+strings.Join(s.RequiredCapabilities, ", "))
+	}
 	if len(s.Capabilities) != 0 {
 		details = append(details, "Capabilities "+strings.Join(s.Capabilities, ", "))
 	}
@@ -382,11 +414,11 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 const clientManifestCheckID = "client.manifest"
 
 func checkManifestParity(s DoctorSnapshot) DoctorCheck {
-	if s.BundleError != "" {
+	if s.AssetStatus == development || s.AssetStatus == unavailableAssets {
 		return DoctorCheck{
 			ID:      clientManifestCheckID,
 			Status:  statusWarn,
-			Message: "Skipped manifest parity check because the client bundle could not be loaded.",
+			Message: "Skipped manifest parity check because no installed manifest is available.",
 		}
 	}
 	missing := slices.Clone(s.capabilityErrors)
@@ -423,6 +455,12 @@ func checkManifestParity(s DoctorSnapshot) DoctorCheck {
 			Status:  statusFail,
 			Message: fmt.Sprintf("Client manifest is missing %d required UI component(s) or capabilities", len(missing)),
 			Details: missing,
+		}
+	}
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID: clientManifestCheckID, Status: statusWarn,
+			Message: "Cannot confirm manifest parity because the panel failed to compile with this client.",
 		}
 	}
 	return DoctorCheck{

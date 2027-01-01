@@ -2,14 +2,18 @@ package flint_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/web"
 
@@ -17,6 +21,7 @@ import (
 	"github.com/gratiflow/flint-go/dashboard"
 	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/form"
+	"github.com/gratiflow/flint-go/internal/commands"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -151,6 +156,15 @@ func TestWidgetResourceConfiguration(t *testing.T) {
 			return flint.ActionFormState{Values: map[string]any{"status": in.Record.Status}}, nil
 		},
 	}
+	t.Run("doctor checks widget-only form requirements", func(t *testing.T) {
+		original := os.Args
+		os.Args = []string{original[0], "flint:doctor"}
+		t.Cleanup(func() { os.Args = original })
+		action := update.Fields(fields.Text("status", "Status", fields.Component("desk.editor"))).ResolveForm(resolve)
+		placed := dashboard.ResourceList("queue", "Queue").RowActions(flint.RowAction[order](action)).From("orders")
+		desk := flint.Page(flint.PageOptions{ID: "desk", Path: "/desk", Title: "Desk", Widgets: []dashboard.Widget{placed}})
+		checkWidgetDoctor(t, flint.CRUD(orders), desk)
+	})
 	list := dashboard.ResourceList("queue", "Queue")
 	// With the "widget:desk:" prefix, this placement fills the 255-byte workspace key.
 	maxKey := strings.Repeat("a", 243)
@@ -179,6 +193,57 @@ func TestWidgetResourceConfiguration(t *testing.T) {
 				ID: "desk", Path: "/desk", Title: "Desk", Widgets: []dashboard.Widget{tc.list.From("orders")},
 			})
 			assertStartupError(t, flint.New(widgetConfig(), flint.CRUD(orders), page), tc.want)
+		})
+	}
+}
+
+func checkWidgetDoctor(t *testing.T, crud, desk flint.Module) {
+	t.Helper()
+	for _, tc := range []struct {
+		name      string
+		feature   bool
+		component bool
+	}{{"installed", true, true}, {"missing actionFormState", false, true}, {"missing component", true, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := widgetConfig()
+			files, _ := cfg.ClientFS.(fstest.MapFS)
+			manifest := files["flint-manifest.json"]
+			if tc.feature {
+				manifest.Data = []byte(strings.Replace(string(manifest.Data), `"contract": 9`, `"contract": 9, "actionFormState": true`, 1))
+			}
+			if tc.component {
+				manifest.Data = []byte(strings.Replace(string(manifest.Data), `"components": []`, `"components": ["desk.editor"]`, 1))
+			}
+			panel := flint.New(cfg, crud, desk)
+			app := laraveltest.New(t, laravel.Options{
+				Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel},
+				Routes: fetchNoteRoutes(panel, testRoute, testRoute),
+			}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+			ok := tc.feature && tc.component
+			cmd := app.Command("flint:doctor --json --require-fetch=site:PATCH:site.update")
+			expected := map[string]string{"client.manifest": "ok", "registry.routes": "ok", "client.expectations": "ok"}
+			if ok {
+				cmd.AssertSuccessful()
+			} else {
+				cmd.AssertExitCode(1)
+				expected["client.manifest"] = "fail"
+				expected["registry.routes"] = "warn"
+				expected["client.expectations"] = "fail"
+			}
+			var report commands.DoctorReport
+			if json.Unmarshal([]byte(cmd.Stdout), &report) != nil || report.OK != ok ||
+				strings.Join(report.Info.RequiredCapabilities, ",") != "actionFormState" ||
+				report.Info.AssetStatus != "legacy" {
+				t.Fatalf("unexpected widget diagnostics: %s", cmd.Stdout)
+			}
+			for _, check := range report.Checks {
+				if expected[check.ID] == check.Status {
+					delete(expected, check.ID)
+				}
+			}
+			if len(expected) > 0 {
+				t.Fatalf("missing checks %v in %s", expected, cmd.Stdout)
+			}
 		})
 	}
 }

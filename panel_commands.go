@@ -3,6 +3,7 @@ package flint
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,6 +14,8 @@ import (
 	"github.com/gratiflow/flint-go/internal/commands"
 	"github.com/gratiflow/flint-go/internal/embeddedbg"
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	inttokens "github.com/gratiflow/flint-go/internal/modules/apitokens"
+	"github.com/gratiflow/flint-go/internal/modules/hosttwofactor"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbaccache"
 	"github.com/gratiflow/flint-go/internal/rbacsql"
@@ -47,7 +50,8 @@ func (p *Panel) registerCommands(
 	needsRuntime := p.config.access != nil || p.config.independentAuth ||
 		slices.ContainsFunc(p.modules, func(m Module) bool { return m.ServerRuntime != nil })
 	opsTarget, embeddedOpsMaintenance, embeddedOpsErr := inspectOperationsRuntime(appCfg, handler, p.modules)
-	doctor := commands.Snapshot(commands.DoctorConfig{
+	diagnostics := commands.DoctorConfig{
+		Locales: handler.config.locales, FetchRoutes: handler.doctorFetchRoutes,
 		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(appCfg.App.Env), AppURL: appCfg.App.URL,
@@ -60,7 +64,9 @@ func (p *Panel) registerCommands(
 		InspectorInstalled:    p.config.Inspector.Installed,
 		RequiresServerRuntime: needsRuntime, SSOReady: ssoReady, SSOCallbacks: ssoCallbacks, BundleError: bundleErrText,
 		SSO: append(p.config.adminSSO.LinkMigrations(), p.config.adminSSO.Migrations()...),
-	}, handler.registry, bundle, handler.operations.resources)
+	}
+	handler.clientRequirements(&diagnostics)
+	doctor := commands.Snapshot(diagnostics, handler.registry, bundle, handler.operations.resources)
 	registrar.Commands(
 		commands.InstallCommand(p.config.Client, scaffoldFiles),
 		commands.UpgradeCommand(p.config.Client, scaffoldFiles),
@@ -100,6 +106,61 @@ func (p *Panel) registerCommands(
 	recovery := invitation.RecoveryCommand()
 	registrar.Commands(commands.Require(recovery, invitation != nil,
 		"enable AdminInvitations (FLINT_ADMIN_INVITATIONS=true in the starter)"))
+}
+
+func (h *panelHandler) clientRequirements(cfg *commands.DoctorConfig) {
+	security := h.config.independentAuth
+	if security && h.config.adminLogoutMode == modadminauth.LogoutChoice {
+		cfg.RequiredCapabilities = append(cfg.RequiredCapabilities, "logoutChoice")
+	}
+	if service := h.operations.background; service != nil && service.HasExternalSources() {
+		cfg.RequiredCapabilities = append(cfg.RequiredCapabilities, "externalOperations")
+	}
+	for _, m := range h.registry.Ordered {
+		switch feature := panelweb.ModuleFeature(m).(type) {
+		case inttokens.Feature:
+			cfg.RequiredPages = append(cfg.RequiredPages, feature.Pages...)
+			if feature.Independent {
+				cfg.RequiredCapabilities = append(cfg.RequiredCapabilities, "independentApiTokens")
+			}
+		case hosttwofactor.Feature:
+			security = true
+		}
+	}
+	if security {
+		cfg.RequiredPages = append(cfg.RequiredPages, modadminauth.AccountSecurityPage, modadminauth.GuestPage)
+	}
+	// A placed command can introduce its own form without changing the source resource.
+	var visit func([]*pageWidget)
+	visit = func(widgets []*pageWidget) {
+		for _, w := range widgets {
+			if w.model != nil {
+				cfg.WidgetResources = append(cfg.WidgetResources, w.model.Definition())
+			}
+			visit(w.children)
+			visit(w.headers)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(h.operations.widgetPages)) {
+		page := h.operations.widgetPages[id]
+		visit(page.widgets)
+		visit(page.headers)
+	}
+}
+
+// Laravel registers application routes after package commands. Read the
+// projection at invocation time, without executing handlers or policies.
+func (h *panelHandler) doctorFetchRoutes() []string {
+	if h.fetchRoutes == nil {
+		return nil
+	}
+	declarations := []string{}
+	for _, route := range h.fetchRoutes() {
+		if method := route.targetMethod(); method != "" && route.name != "" {
+			declarations = append(declarations, route.scope+":"+method+":"+route.name)
+		}
+	}
+	return declarations
 }
 
 func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {

@@ -41,7 +41,7 @@ Flint добавляет модульную Inertia-админку в прило
 - [Роли, права и предпросмотр роли](access.md) — Модуль `access.Module`, `AccessScopes`, `AccessScopeQuery` и read-only Role Preview.
 - [Динамические права на поля](organization-fields.md) — Видимость и редактируемость полей по роли и записи через `AuthorizeFields` и `AuthorizeRecordFields`.
 - [REST API ресурсов](resource-api.md) — Опубликуйте ресурс по нескольким адресам с отдельными правилами входа и управлением из панели.
-- [Программный Go API панели](go-api.md) — Модульные пакеты `access`, `adminauth`, `profile`, `operations`, `history`, `inbox`, `monitor` и `dashboard`.
+- [Программный Go API панели](go-api.md) — Выберите пример по задаче, от обработчика Laravel Go до страницы React или Vue, и найдите публичный пакет.
 
 ## Ресурсы, формы и данные
 

@@ -8,6 +8,29 @@
 типизированные под-фасады на `*flint.Panel` с проверкой тех же политик и
 ограничений выборки, что действуют в веб-интерфейсе.
 
+## Как выбрать точку расширения
+
+Сначала найдите сервис Laravel Go и политику, по которой приложение уже
+обрабатывает запрос. В таблице собраны исполняемые примеры из репозитория
+Flint с публичными путями импорта. Сигнатуры есть в
+[справочнике Go](../../reference/packages.md) и [руководстве по SDK](sdk.md).
+
+| Задача | Публичный API и пример | Что проверить |
+| --- | --- | --- |
+| Подключить панель или выбрать готовый состав модулей | [`github.com/gratiflow/flint-go` в минимальном приложении](https://github.com/gratiflow/flint-go/blob/main/examples/minimal/main.go) и [`Shell`, `BaseModules`, `FullModules`](https://github.com/gratiflow/flint-go/blob/main/presets_test.go) | Сравните маршруты с явной регистрацией. Отдельно подключите почту и приглашения. |
+| Сохранить обработчик, политику и валидацию приложения | [`go.laravel.com/web`, `go.laravel.com/validation`, `panel.FetchRoutes` и `flint.FetchTo`](https://github.com/gratiflow/flint-go/blob/main/panel_fetch_test.go) | Отправьте форму с правильными и ошибочными данными. Проверьте разрешённый и запрещённый запросы под одним префиксом. |
+| Сохранить запись и обновить экран | [`go.laravel.com/db` в `categoryAudit`](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/app.go) и [уведомление об изменении](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/realtime_gateway.go) | Запишите событие аудита в транзакции. Через `db.AfterCommit` сообщите об изменении и перечитайте данные с проверкой прав. При откате уведомления быть не должно. |
+| Восстановить результат команды при потере ответа | [Примеры команд `flint`](https://github.com/gratiflow/flint-go/blob/main/command_reconciliation_test.go) и [действия](actions-and-data.md) | Прежде чем предлагать повторную запись, запросите у приложения результат по исходному идентификатору. |
+| Собрать повторно используемый модуль | [`github.com/gratiflow/flint-go/crud` и `resource/fields`](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/module.go) | Проверьте ссылку на настройки, диагностику схемы и видимость записей после отключения и возврата модуля. |
+| Зарегистрировать страницы и поля | [Реестр React](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/ui/react/index.mjs) и [реестр Vue](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/ui/vue/index.mjs) | Сверьте ключи страниц и компонентов с манифестом сборки. |
+| Собрать свой экран списка | [`@gratiflow/flint-react`](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.tsx) и [`@gratiflow/flint-vue`](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.vue) | Сохраните фильтры, разрешённые действия и постраничный вывод `useResourceList`. |
+| Использовать форму или таблицу вне панели | [`@gratiflow/flint-react-components`](https://github.com/gratiflow/flint-go/blob/main/testdata/docs/ui/DraftList.tsx) и [`@gratiflow/flint-vue-components`](https://github.com/gratiflow/flint-go/blob/main/testdata/docs/ui/DraftList.vue) | Импортируйте `/form` и `/datagrid` напрямую. Приложение управляет данными и доступом. |
+| Проверить установку | [`flint:doctor`](cli.md#проверка-обновления) и [тесты запросов](https://github.com/gratiflow/flint-go/blob/main/panel_fetch_test.go) | Сверьте клиент с отчётом сборки и проверьте обе роли. |
+
+В корне репозитория выполните `go test . -run 'Test(Preset|DoctorRoute|PanelFetch|CommandReconciliation)'`.
+Команда `make test-api-consumers` проверяет упакованные клиенты,
+а `make test-generated-components` — сгенерированные страницы и виджеты.
+
 ## Стартовый набор на каждый день
 
 Для повседневной разработки панели достаточно базовых точек входа и работы с ресурсами через `panel.Records()`:

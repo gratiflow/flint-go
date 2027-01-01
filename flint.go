@@ -744,8 +744,9 @@ func (p *Panel) compileForRegister(
 			return nil, clientBundle{}, "", err
 		}
 		bundleErrText = err.Error()
-		bundle = clientbundle.Dev(p.config.Client)
-		handler, err = p.compile(bundle, invitation)
+		// Keep the installed manifest for diagnostics even when its capabilities
+		// cannot serve this panel. The scaffolding handler never mounts routes.
+		handler, err = p.compile(clientbundle.Dev(p.config.Client), invitation)
 		if err != nil {
 			return nil, clientBundle{}, "", err
 		}

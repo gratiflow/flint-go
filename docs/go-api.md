@@ -13,6 +13,29 @@ open the standalone form type. For a field or method, try
 `flint.Config.BasePath` or `Panel.Run`. The result shows its signature
 and links to the type that declares it.
 
+## Find an extension by task
+
+Start with the host's Laravel Go service and its existing request policy.
+The links below point to runnable examples in the Flint checkout. Use the
+public package paths in the examples. Look up exact types in the
+[Go reference](../reference/packages.md) and [SDK guide](sdk.md).
+
+| Task | Public entry point and example | What to check |
+| --- | --- | --- |
+| Mount a panel or select a preset | [`github.com/gratiflow/flint-go` in a minimal host](https://github.com/gratiflow/flint-go/blob/main/examples/minimal/main.go) and [`Shell`, `BaseModules`, `FullModules`](https://github.com/gratiflow/flint-go/blob/main/presets_test.go) | Compare registered routes with explicit composition. Opt into mail and invitations separately. |
+| Keep a handler, its policy and its validation | [`go.laravel.com/web`, `go.laravel.com/validation`, `panel.FetchRoutes` and `flint.FetchTo`](https://github.com/gratiflow/flint-go/blob/main/panel_fetch_test.go) | Submit a valid and invalid form, then check an allowed and a denied request under the same prefix. |
+| Save and refresh a record | [`go.laravel.com/db` in `categoryAudit`](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/app.go) and [invalidation hints](https://github.com/gratiflow/flint-go/blob/main/examples/starter/bootstrap/realtime_gateway.go) | Write the audit row in the transaction. Publish a hint with `db.AfterCommit`, then reload under current access. Rollback must send nothing. |
+| Resolve a lost command response | [`flint` command examples](https://github.com/gratiflow/flint-go/blob/main/command_reconciliation_test.go) and [actions](actions-and-data.md) | Reconcile the original request ID with the host before offering another write. |
+| Compose a reusable module | [`github.com/gratiflow/flint-go/crud` and `resource/fields`](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/module.go) | Check the settings link, schema diagnostics and the record scope after disabling and restoring the module. |
+| Register custom pages and fields | [React registry](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/ui/react/index.mjs) and [Vue registry](https://github.com/gratiflow/flint-go/blob/main/examples/starter/web/testdata/catalog/ui/vue/index.mjs) | Match the page and component keys in the built client manifest. |
+| Build a custom list page | [`@gratiflow/flint-react`](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.tsx) and [`@gratiflow/flint-vue`](https://github.com/gratiflow/flint-go/blob/main/testdata/first-login/sdk/OrderDesk.vue) | Keep the filters, permitted actions and pagination of `useResourceList`. |
+| Use a form or grid outside the panel | [`@gratiflow/flint-react-components`](https://github.com/gratiflow/flint-go/blob/main/testdata/docs/ui/DraftList.tsx) and [`@gratiflow/flint-vue-components`](https://github.com/gratiflow/flint-go/blob/main/testdata/docs/ui/DraftList.vue) | Import `/form` and `/datagrid` directly. The host owns the data and access rules. |
+| Check an installation | [`flint:doctor`](cli.md#check-an-upgrade) and [request tests](https://github.com/gratiflow/flint-go/blob/main/panel_fetch_test.go) | Compare the installed client with the build receipt, then check both roles. |
+
+From the checkout run `go test . -run 'Test(Preset|DoctorRoute|PanelFetch|CommandReconciliation)'`.
+Use `make test-api-consumers` for packaged clients and `make test-generated-components`
+for generated pages and widgets.
+
 ## Everyday starter set
 
 Start with these core entry points when wiring a panel, registering

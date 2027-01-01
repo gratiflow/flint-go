@@ -1,6 +1,6 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.5` (pre-release candidate on Go 1.27.5 and
+These steps target Flint `v1.0.0-rc.6` (pre-release candidate on Go 1.27.5 and
 Laravel Go `v0.7.0`). Record your running versions and take a verified database
 backup before modifying dependencies.
 
@@ -22,6 +22,31 @@ backup before modifying dependencies.
 | RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
 | Previous RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
 | Current RC.5 | `v1.0.0-rc.5` | `v1.0.0-rc.5` | `1.0.0-rc.5` | `v0.1.0-rc.5` | `v0.7.0` |
+| Candidate RC.6 | `v1.0.0-rc.6` | `v1.0.0-rc.6` | `1.0.0-rc.6` | `v0.1.0-rc.6` | `v0.7.0` |
+
+## Upgrading from RC.5
+
+The RC.6 commands below target the proposed versions. Use the candidate
+archives for a private rehearsal. Registry installs require published tags.
+Keep Go 1.27.5, Laravel Go `v0.7.0` and contract `9`.
+
+1. Save your deployed binary, workers, module graph, npm lockfile, complete
+   assets and database backup together. Use named Go fields in extended
+   structs. Update only the adapters you use. Pin the optional speech package
+   and both SDK component packages you use to `1.0.0-rc.6`.
+2. Existing panels need no blanket schema conversion. Run registered
+   migrations for newly enabled modules. For [AuthHub](admin-auth.md),
+   check both qualified migration ledgers before retiring any workaround.
+   Keep the existing connection and schema unless moving to a separate store
+   deliberately. A named connection has a distinct migration and cookie.
+   Investigate ambiguous historical rows before changing them.
+3. Rebuild custom clients. Check `externalOperations` for external job sources,
+   `independentApiTokens` for independent tokens and the registered security
+   page when enabling account settings. Review saved role grants and
+   source policies. Preserve host checks on each fetch and retry.
+4. Run the [upgrade checks](cli.md#check-an-upgrade) against the release
+   receipt. Exercise both sessions, refused and permitted requests, a lost
+   response and a fresh sign-in before enabling traffic.
 
 ## Upgrading from RC.4
 
@@ -299,11 +324,11 @@ the full command list and breaking-change migration notes.
 1. Install Laravel Go and both Flint modules together.
    ```sh
    go get go.laravel.com@v0.7.0
-   go get github.com/gratiflow/flint-go@v1.0.0-rc.5
-   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.5
+   go get github.com/gratiflow/flint-go@v1.0.0-rc.6
+   go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.6
    ```
 2. Update the [optional adapters](integrations.md#install-matching-versions)
-   your application uses to `v0.1.0-rc.5`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
+   your application uses to `v0.1.0-rc.6`. Include `authhub`, `notifyhub`, `oidc` and `locks` if
    migrating from their older root imports.
 3. Run `go mod tidy` and `go mod verify`, confirming no local `replace` rules
    remain.
@@ -342,12 +367,12 @@ from `@gratiflow/flint-react-components/ui` (or `@gratiflow/flint-vue-components
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.5
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.6
 npm run typecheck:extensions
 npm run build
 ```
 
-For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.5`.
+For Vue, use `--client=vue`, `flint-ui/vue` and `@gratiflow/flint-vue@1.0.0-rc.6`.
 If you import a components package
 directly, pin it to the same version.
 
@@ -373,11 +398,11 @@ The source commit must be an ancestor of a newer candidate of the same series
 or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
 or verify publication.
 
-To rehearse the RC.4 to RC.5 upgrade, fetch both tags and run this command from the Flint repository root.
+To rehearse the RC.5 to RC.6 upgrade, fetch both tags and run this command from the Flint repository root.
 
 ```sh
-FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.4 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.5 \
-  FLINT_CANDIDATE_RC=5 FLINT_SDK_VERSION=1.0.0-rc.5 make test-upgrade-matrix
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.6 \
+  FLINT_CANDIDATE_RC=6 FLINT_SDK_VERSION=1.0.0-rc.6 make test-upgrade-matrix
 ```
 
 ## Verify before switching traffic
@@ -406,3 +431,9 @@ binary, worker process and complete client `dist` directory together. A binary
 rollback does not undo applied database migrations; restore from your verified
 database backup if a migration needs to be reverted, then rerun
 `flint:doctor --strict --json`.
+
+For a return to RC.5, pause queue consumers and reconcile pending commands
+with the host before resuming them. Restore adapter settings with the web
+and worker binaries and assets. Check schemas and ledgers on every connection,
+account for any writes since the backup and repeat the sign-in and permission
+checks before reopening traffic.

@@ -330,82 +330,106 @@ func (b Bundle) CheckComponents(definition resource.Descriptor) error {
 
 // CheckCapabilities verifies built-in features independently of host registrations.
 func (b Bundle) CheckCapabilities(definition resource.Descriptor) error {
-	if !b.FullPageView && definition.Presentation != nil && definition.Presentation.View == resource.FullPage {
+	return b.checkCapabilities(definition, nil)
+}
+
+// CollectRequirements uses the same predicates as startup. Collecting must
+// continue past missing features so the report includes every requirement.
+func CollectRequirements(definition resource.Descriptor, names map[string]bool) {
+	_ = (Bundle{}).checkCapabilities(definition, names)
+}
+
+type requirements map[string]bool
+
+func (r requirements) missing(name string, installed bool) bool {
+	if r == nil {
+		return !installed
+	}
+	r[name] = true
+	return false
+}
+
+func (b Bundle) checkCapabilities(definition resource.Descriptor, required requirements) error {
+	if definition.Presentation != nil && definition.Presentation.View == resource.FullPage &&
+		required.missing("fullPageView", b.FullPageView) {
 		return fmt.Errorf("flint: resource %s requires full-page record view (fullPageView). Rebuild the client with the bundled SDK",
 			definition.Key)
 	}
-	if !b.RowClick && definition.Presentation != nil && definition.Presentation.RowClick != resource.RowClickOff {
+	if definition.Presentation != nil && definition.Presentation.RowClick != resource.RowClickOff &&
+		required.missing("rowClick", b.RowClick) {
 		return fmt.Errorf("flint: resource %s requires row click navigation/drawer (rowClick). Rebuild the client with the bundled SDK",
 			definition.Key)
 	}
-	if !b.ActionFormState && definition.HasActionFormState {
+	if definition.HasActionFormState && required.missing("actionFormState", b.ActionFormState) {
 		return fmt.Errorf("flint: resource %s requires action form resolution (actionFormState). "+
 			"Rebuild the client with the bundled SDK", definition.Key)
 	}
-	if !b.CollectionActionPlans && definition.HasCollectionPlans {
+	if definition.HasCollectionPlans && required.missing("collectionActionPlans", b.CollectionActionPlans) {
 		return fmt.Errorf("flint: resource %s requires collection action plans (collectionActionPlans). "+
 			"Rebuild the client with the bundled SDK", definition.Key)
 	}
-	if !b.CollectionActions && definition.HasCollectionActions {
+	if definition.HasCollectionActions && required.missing("collectionActions", b.CollectionActions) {
 		return fmt.Errorf("flint: resource %s requires collection actions (collectionActions). Rebuild the client with the bundled SDK",
 			definition.Key)
 	}
-	if !b.LazyDetail && definition.Presentation != nil && definition.Presentation.LazyDetail {
+	if definition.Presentation != nil && definition.Presentation.LazyDetail && required.missing("lazyDetail", b.LazyDetail) {
 		return fmt.Errorf("flint: resource %s requires lazy detail. Rebuild the client with the bundled SDK", definition.Key)
 	}
-	if !b.IndependentSections && laravelmodel.HasIndependentSections(definition.Presentation) {
+	if laravelmodel.HasIndependentSections(definition.Presentation) &&
+		required.missing("independentSections", b.IndependentSections) {
 		return fmt.Errorf("flint: resource %s requires independent sections. Rebuild the client with the bundled SDK", definition.Key)
 	}
 	many := slices.ContainsFunc(definition.Fields, func(f resource.Field) bool { return f.RelationMany })
-	if !b.RelationForms && (definition.Snapshot || many) {
+	if (definition.Snapshot || many) && required.missing("relationForms", b.RelationForms) {
 		return fmt.Errorf("flint: resource %s requires relation forms. Rebuild the client with the bundled SDK", definition.Key)
 	}
 	// Sections refer to these same compiled fields by key, including fields
 	// that are only editable inside an independently saved section.
 	for _, field := range definition.Fields {
-		if err := b.checkFieldCapability(definition.Key, field); err != nil {
+		if err := b.checkFieldCapability(definition.Key, field, required); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (b Bundle) checkFieldCapability(resourceKey string, field resource.Field) error {
+func (b Bundle) checkFieldCapability(resourceKey string, field resource.Field, required requirements) error {
 	if field.Component != "" {
 		return nil
 	}
 	editable := field.Create || field.Update
 	switch {
-	case editable && field.Slug != nil && !b.SlugEditor:
+	case editable && field.Slug != nil && required.missing("slugEditor", b.SlugEditor):
 		return fmt.Errorf("flint: resource %s field %s requires the Slug editor (slugEditor). "+
 			"Refresh the SDK with `go run github.com/gratiflow/flint-go/cmd/flint-ui -client %s`, "+
 			"update the lockfile and rebuild the client",
 			resourceKey, field.Key, b.Client)
-	case editable && field.Kind == resource.HTML && !b.HTMLEditor:
+	case editable && field.Kind == resource.HTML && required.missing("htmlEditor", b.HTMLEditor):
 		return fmt.Errorf("flint: resource %s field %s requires the HTML editor. Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case editable && field.Tree != nil && !b.TreePicker:
+	case editable && field.Tree != nil && required.missing("treePicker", b.TreePicker):
 		return fmt.Errorf("flint: resource %s field %s requires the tree picker. Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case field.Gallery != nil && !b.GalleryEditor:
+	case field.Gallery != nil && required.missing("galleryEditor", b.GalleryEditor):
 		return fmt.Errorf("flint: resource %s field %s requires the gallery editor. Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case isScaledNumericField(field) && !b.ScaledNumericFields:
+	case isScaledNumericField(field) && required.missing("scaledNumericFields", b.ScaledNumericFields):
 		return fmt.Errorf(
 			"flint: resource %s field %s requires scaled/currency numeric formatting (scaledNumericFields). "+
 				"Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case field.Kind == resource.Password && !b.PasswordField:
+	case field.Kind == resource.Password && required.missing("passwordField", b.PasswordField):
 		return fmt.Errorf(
 			"flint: resource %s field %s requires password field support (passwordField). "+
 				"Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case field.JSONObject != nil && !b.JSONObjectField:
+	case field.JSONObject != nil && required.missing("jsonObjectField", b.JSONObjectField):
 		return fmt.Errorf(
 			"flint: resource %s field %s requires JSONObject field support (jsonObjectField). "+
 				"Rebuild the client with the bundled SDK",
 			resourceKey, field.Key)
-	case field.Upload != nil && (field.Upload.Preview == "pdf" || field.Upload.Preview == "audio") && !b.MediaPreview:
+	case field.Upload != nil && (field.Upload.Preview == "pdf" || field.Upload.Preview == "audio") &&
+		required.missing("mediaPreview", b.MediaPreview):
 		return fmt.Errorf(
 			"flint: resource %s field %s requires media preview support (mediaPreview). "+
 				"Rebuild the client with the bundled SDK",

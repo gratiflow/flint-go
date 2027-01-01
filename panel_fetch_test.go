@@ -10,6 +10,8 @@ import (
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 	"go.laravel.com/validation"
@@ -73,6 +75,50 @@ func fetchNoteRoutes(panel *flint.Panel, update, archive web.Handler) laravel.Ro
 		API: func(r *routing.Router, _ *config.Config) {
 			r.Post("/records/{id}/archive", archive).Name("host.archive").Middleware(panel.FetchRoutes())
 		},
+	}
+}
+
+func TestDoctorRouteDeclarationsAndRequestPolicy(t *testing.T) {
+	cfg := panelConfig()
+	role := "reader"
+	cfg.ResolvePrincipal = func(*web.Request) (flint.Principal, bool, error) {
+		return flint.Principal{Namespace: "test", Subject: role}, true, nil
+	}
+	checks, calls := 0, 0
+	handler := func(*web.Request) *web.Response {
+		calls++
+		return web.NoContent()
+	}
+	policy := func(r *web.Request) error {
+		checks++
+		if principal, ok := flint.PrincipalFrom(r); !ok || principal.Subject != "editor" {
+			return resource.ErrForbidden
+		}
+		return nil
+	}
+	panel := flint.New(cfg, flint.Module{ID: "scope", Routes: []flint.Route{
+		flint.Get("/probe", handler).Name("probe").API().Policy(policy),
+	}})
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel}, Routes: fetchNoteRoutes(panel, handler, handler),
+		Drivers: []db.Driver{sqlite.Driver},
+	}, laraveltest.Env(map[string]string{"DATABASE_URL": "sqlite::memory:"}))
+	app.Command("flint:doctor --json --require-route=GET:probe " +
+		"--require-fetch=site:PATCH:site.update --require-fetch=host:POST:host.archive").AssertSuccessful()
+	for _, arg := range []string{
+		"--require-route=POST:probe", "--require-fetch=host:PATCH:site.update",
+		"--require-fetch=site:POST:site.update", "--require-fetch=host:GET:probe",
+	} {
+		app.Command("flint:doctor --json " + arg).AssertExitCode(1)
+	}
+	if checks != 0 || calls != 0 {
+		t.Fatal("doctor executed request code")
+	}
+	app.Get(panel.URL("/probe")).AssertForbidden()
+	role = "editor"
+	app.Get(panel.URL("/probe")).AssertStatus(http.StatusNoContent)
+	if checks != 2 || calls != 1 {
+		t.Fatalf("got %d decisions and %d handler calls", checks, calls)
 	}
 }
 

@@ -40,7 +40,7 @@ browser E2E stand.
 - [Roles and permissions](access.md) — Configure `access.Module`, assign roles and permissions, and preview roles read-only.
 - [Order fields by role and organization](organization-fields.md) — Keep costs and margins private in forms, history and downloads.
 - [REST API for resources](resource-api.md) — Publish multiple projections with independent authentication and live settings.
-- [Go API guide](go-api.md) — Find the modular Go subpackage and entry point for each task.
+- [Go API guide](go-api.md) — Find runnable examples and public packages by task, from Laravel Go handlers to React and Vue pages.
 
 ## Resources, forms & data
 
