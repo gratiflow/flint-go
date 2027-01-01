@@ -414,7 +414,7 @@ func checkClientBundle(s DoctorSnapshot) DoctorCheck {
 const clientManifestCheckID = "client.manifest"
 
 func checkManifestParity(s DoctorSnapshot) DoctorCheck {
-	if s.AssetStatus == development || s.AssetStatus == "unavailable" {
+	if s.AssetStatus == development || s.AssetStatus == unavailableAssets {
 		return DoctorCheck{
 			ID:      clientManifestCheckID,
 			Status:  statusWarn,
@@ -455,6 +455,12 @@ func checkManifestParity(s DoctorSnapshot) DoctorCheck {
 			Status:  statusFail,
 			Message: fmt.Sprintf("Client manifest is missing %d required UI component(s) or capabilities", len(missing)),
 			Details: missing,
+		}
+	}
+	if s.BundleError != "" {
+		return DoctorCheck{
+			ID: clientManifestCheckID, Status: statusWarn,
+			Message: "Cannot confirm manifest parity because the panel failed to compile with this client.",
 		}
 	}
 	return DoctorCheck{

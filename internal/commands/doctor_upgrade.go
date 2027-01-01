@@ -8,7 +8,10 @@ import (
 	"github.com/gratiflow/flint-go/internal/locale"
 )
 
-const development = "development"
+const (
+	development       = "development"
+	unavailableAssets = "unavailable"
+)
 
 type expectation struct{ flag, value string }
 
@@ -29,6 +32,11 @@ func (s DoctorSnapshot) upgradeChecks(expected []expectation) []DoctorCheck {
 		Message: fmt.Sprintf("%d named panel routes, %d named fetch targets. Check authorization with application requests.",
 			len(s.routes), len(fetch)),
 	}}
+	if s.fetchRoutes != nil && fetch == nil {
+		checks[0].Status = statusWarn
+		checks[0].Message = fmt.Sprintf("%d named panel routes. Fetch declarations unavailable before route registration.",
+			len(s.routes))
+	}
 	if s.translations.ID != "" {
 		checks = append(checks, s.translations)
 	}

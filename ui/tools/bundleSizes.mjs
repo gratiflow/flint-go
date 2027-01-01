@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,10 +37,18 @@ const limits = {
 }
 
 export function readBundles(directory) {
+  const { assetHashes } = JSON.parse(readFileSync(join(directory, 'flint-manifest.json'), 'utf8'))
   const files = new Map()
+  const pending = new Set(Object.keys(assetHashes).filter(name => /\.(css|js)$/.test(name)))
   for (const name of readdirSync(directory, { recursive: true })) {
-    if (/\.(css|js)$/.test(name)) files.set(name, readFileSync(join(directory, name), 'utf8'))
+    if (!/\.(css|js)$/.test(name)) continue
+    const key = name.replaceAll('\\', '/')
+    assert.ok(pending.delete(key), 'Unlisted asset ' + key)
+    const source = readFileSync(join(directory, name))
+    assert.equal(createHash('sha256').update(source).digest('hex'), assetHashes[key], 'Changed asset ' + key)
+    files.set(name, source.toString('utf8'))
   }
+  assert.equal(pending.size, 0, 'Missing assets ' + [...pending].join(', '))
   return files
 }
 

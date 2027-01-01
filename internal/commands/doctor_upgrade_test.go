@@ -14,6 +14,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/panelregistry"
 	"github.com/gratiflow/flint-go/internal/panelweb"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 func TestDoctorUpgradeExpectations(t *testing.T) {
@@ -84,6 +85,30 @@ func TestDoctorVerifiedAssetsAndMissingFeatures(t *testing.T) {
 	files["app.js"].Data = []byte("changed")
 	if _, err := clientbundle.Load(panelweb.React, files); err == nil {
 		t.Fatal("accepted a stale manifest")
+	}
+}
+
+type doctorDisplays struct{ laravelmodel.Compiled }
+
+func (doctorDisplays) Definition() resource.Descriptor {
+	return resource.Descriptor{Key: "tasks", Fields: []resource.Field{
+		{Key: "state", DisplayComponent: "state.detail", IndexComponent: "state.cell"},
+	}}
+}
+
+func TestDoctorDisplayComponentsAndDerivedNames(t *testing.T) {
+	t.Parallel()
+	r := panelweb.Route{Method: "GET"}.Name("tasks")
+	reg := &panelregistry.Registry{Routes: []panelregistry.RegisteredRoute{
+		{Name: "tasks", Route: r}, {Name: "flint.extension.preview.0", Route: r},
+	}}
+	s := commands.Snapshot(commands.DoctorConfig{Client: panelweb.Vue}, reg,
+		clientbundle.Bundle{Manifest: clientbundle.Manifest{Client: panelweb.Vue, Contract: clientbundle.Contract}},
+		map[string]laravelmodel.Compiled{"tasks": doctorDisplays{}})
+	raw, err := runCommand(t, commands.DoctorCommand(s), "--json", "--require-route=GET:tasks")
+	if err == nil || !strings.Contains(raw, "1 named panel route") || !strings.Contains(raw, "state.detail") ||
+		!strings.Contains(raw, "state.cell") || !strings.Contains(raw, "required UI component") {
+		t.Fatalf("expected one named route and missing renderers: %s", raw)
 	}
 }
 

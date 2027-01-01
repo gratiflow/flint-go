@@ -26,6 +26,8 @@ import (
 
 // DoctorConfig describes the selected panel and its optional migration sources.
 type DoctorConfig struct {
+	WidgetResources                           []resource.Descriptor
+	RequiredPages                             []string
 	Locales                                   locale.Options
 	FetchRoutes                               func() []string
 	RequiredCapabilities                      []string
@@ -76,7 +78,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		bundle = clientbundle.Bundle{}
 		status = development
 		if cfg.BundleError != "" {
-			status = "unavailable"
+			status = unavailableAssets
 		}
 	case len(bundle.AssetHashes) > 0:
 		status = "verified"
@@ -98,6 +100,19 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		viteHotFile = cfg.Vite.HotFile
 	}
 
+	pages := make(map[string]string, len(registry.Pages)+len(cfg.RequiredPages))
+	for _, name := range cfg.RequiredPages {
+		pages[name] = "registered module"
+	}
+	maps.Copy(pages, registry.Pages)
+	for _, def := range cfg.WidgetResources {
+		clientbundle.CollectRequirements(def, resSnap.required)
+		if status != unavailableAssets && status != development {
+			if err := bundle.CheckComponents(def); err != nil {
+				resSnap.capabilityErrors = append(resSnap.capabilityErrors, err.Error())
+			}
+		}
+	}
 	meta := clientMetadata(bundle.Manifest)
 	meta.AssetStatus = status
 	if registry.Requirements().DashboardTables {
@@ -109,10 +124,11 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			resSnap.capabilityErrors = append(resSnap.capabilityErrors, "Missing capability "+name)
 		}
 	}
-	meta.RequiredCapabilities = slices.Sorted(maps.Keys(resSnap.required))
+	meta.RequiredCapabilities = slices.AppendSeq([]string{}, maps.Keys(resSnap.required))
+	slices.Sort(meta.RequiredCapabilities)
 	routes := make([]string, 0, len(registry.Routes))
 	for _, route := range registry.Routes {
-		if name := panelweb.RouteName(route.Route); name != "" {
+		if name := panelweb.RouteName(route.Route); name != "" && name == route.Name {
 			routes = append(routes, route.Method+":"+name)
 		}
 	}
@@ -162,7 +178,7 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		ManifestPages:          slices.Clone(bundle.Pages),
 		ManifestSlots:          slices.Clone(bundle.Slots),
 		ManifestComponents:     slices.Clone(bundle.Components),
-		RequiredPages:          maps.Clone(registry.Pages),
+		RequiredPages:          pages,
 		RequiredSlots:          maps.Clone(registry.SlotOwners),
 		RequiredSettings:       maps.Clone(registry.SettingSlots),
 		RequiredWidgets:        maps.Clone(registry.WidgetComponents),
@@ -259,8 +275,10 @@ func snapshotFieldDiagnostics(
 	var customComponents []string
 	var uploadCheckers []resource.UploadDoctorChecker
 	for _, field := range fields {
-		if field.Component != "" && !slices.Contains(customComponents, field.Component) {
-			customComponents = append(customComponents, field.Component)
+		for _, name := range []string{field.Component, field.DisplayComponent, field.IndexComponent} {
+			if name != "" && !slices.Contains(customComponents, name) {
+				customComponents = append(customComponents, name)
+			}
 		}
 		if field.Upload != nil && field.Upload.Resumable != nil {
 			if checker, ok := field.Upload.Resumable.(resource.UploadDoctorChecker); ok && !seenCheckers[checker] {

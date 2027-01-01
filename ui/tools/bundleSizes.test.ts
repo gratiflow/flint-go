@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { gzipSync } from 'node:zlib'
-import { measureBundles, enforceBudgets } from './bundleSizes.mjs'
+import { readBundles, measureBundles, enforceBudgets } from './bundleSizes.mjs'
 
 const bytes = (s: string) => gzipSync(s, { level: 9 }).length
 function fixture() {
@@ -18,6 +22,27 @@ function fixture() {
   }
   return files
 }
+
+test('an optional chunk cannot disappear or change between the build and measurement', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'flint-budget-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  mkdirSync(join(dir, 'assets'))
+  const files = fixture()
+  const assetHashes: Record<string, string> = {}
+  for (const [file, text] of files) {
+    assetHashes[file] = createHash('sha256').update(text).digest('hex')
+    if (!file.includes('optional')) writeFileSync(join(dir, file), text)
+  }
+  writeFileSync(join(dir, 'flint-manifest.json'), JSON.stringify({ client: 'vue', assetHashes }))
+  assert.throws(() => readBundles(dir), /optional-x/)
+  const lazy = 'assets/optional-x.js'
+  writeFileSync(join(dir, lazy), 'export {}')
+  assert.throws(() => readBundles(dir), /optional-x/)
+  writeFileSync(join(dir, lazy), files.get(lazy)!)
+  assert.deepEqual(readBundles(dir), files)
+  writeFileSync(join(dir, 'stale.css'), 'body {}')
+  assert.throws(() => readBundles(dir), /stale.css/)
+})
 
 test('gzip counts each response once, including global CSS and optional chunks separately', () => {
   const files = fixture()
