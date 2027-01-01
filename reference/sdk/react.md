@@ -210,23 +210,43 @@ The server supplies both the action and the grants for this page of records.
 
 ### CommandApplyRequest
 
-`interface CommandApplyRequest extends CommandPreviewRequest { readonly version: string; readonly requestId: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L10)
+`interface CommandApplyRequest extends CommandPreviewRequest { readonly version: string; readonly requestId: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L13)
+
+### CommandAttemptRef
+
+`interface CommandAttemptRef { readonly requestId: string; readonly target: string; readonly version: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L23)
+
+### CommandAttemptStorage
+
+`type CommandAttemptStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;` · [type source](../../ui/src/shared/commandEditor.ts#L35)
 
 ### CommandConfirmation
 
-`interface CommandConfirmation { version: string; summary: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L15)
+`interface CommandConfirmation { version: string; summary: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L18)
 
 ### CommandEditorOptions
 
-`interface CommandEditorOptions { preview(request: CommandPreviewRequest): Promise<WriteReply<WritePayload & Partial<CommandConfirmation>>>; apply(request: CommandApplyRequest): Promise<WriteReply<WritePayload & { applied?: boolean; }>>; idempotent?: boolean; }` · [type source](../../ui/src/shared/commandEditor.ts#L20)
+`interface CommandEditorOptions { preview(request: CommandPreviewRequest): Promise<WriteReply<WritePayload & Partial<CommandConfirmation>>>; apply(request: CommandApplyRequest): Promise<WriteReply<WritePayload & { applied?: boolean; }>>; idempotent?: boolean; lookup?(request: CommandLookupRequest): Promise<WriteReply<CommandLookupPayload>>; target?: string; attemptScope?: string; autoLookup?: boolean; storage?: CommandAttemptStorage; }` · [type source](../../ui/src/shared/commandEditor.ts#L37)
 
 ### CommandEditorState
 
-`type CommandEditorState = ReturnType<ReturnType<typeof createCommandEditorState>['getState']>;` · [type source](../../ui/src/shared/commandEditor.ts#L147)
+`interface CommandEditorState { values: Values; busy: boolean; errors: Record<string, string>; denied: number | undefined; confirmation: CommandConfirmation | undefined; applied: boolean; locked: boolean; phase: WritePhase; message: string; dirty: boolean; canPreview: boolean; canRetry: boolean; attempt?: CommandAttemptRef; checking?: boolean; canLookup?: boolean; reconciliation?: CommandLookupStatus; outcome?: RequestOutcomeKind; }` · [type source](../../ui/src/shared/commandEditor.ts#L51)
+
+### CommandLookupPayload
+
+`type CommandLookupPayload = WritePayload & { status?: CommandLookupStatus; };` · [type source](../../ui/src/shared/commandEditor.ts#L34)
+
+### CommandLookupRequest
+
+`interface CommandLookupRequest extends CommandAttemptRef { readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L29)
+
+### CommandLookupStatus
+
+`type CommandLookupStatus = 'committed' | 'not_executed' | 'pending' | 'unknown';` · [type source](../../ui/src/shared/commandEditor.ts#L33)
 
 ### CommandPreviewRequest
 
-`interface CommandPreviewRequest { readonly values: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L5)
+`interface CommandPreviewRequest { readonly values: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L8)
 
 ### ConfirmationRequest
 
@@ -1270,23 +1290,43 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.CommandApplyRequest
 
-`interface CommandApplyRequest extends CommandPreviewRequest { readonly version: string; readonly requestId: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L10)
+`interface CommandApplyRequest extends CommandPreviewRequest { readonly version: string; readonly requestId: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L13)
+
+### controllers.CommandAttemptRef
+
+`interface CommandAttemptRef { readonly requestId: string; readonly target: string; readonly version: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L23)
+
+### controllers.CommandAttemptStorage
+
+`type CommandAttemptStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;` · [type source](../../ui/src/shared/commandEditor.ts#L35)
 
 ### controllers.CommandConfirmation
 
-`interface CommandConfirmation { version: string; summary: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L15)
+`interface CommandConfirmation { version: string; summary: string; }` · [type source](../../ui/src/shared/commandEditor.ts#L18)
 
 ### controllers.CommandEditorOptions
 
-`interface CommandEditorOptions { preview(request: CommandPreviewRequest): Promise<WriteReply<WritePayload & Partial<CommandConfirmation>>>; apply(request: CommandApplyRequest): Promise<WriteReply<WritePayload & { applied?: boolean; }>>; idempotent?: boolean; }` · [type source](../../ui/src/shared/commandEditor.ts#L20)
+`interface CommandEditorOptions { preview(request: CommandPreviewRequest): Promise<WriteReply<WritePayload & Partial<CommandConfirmation>>>; apply(request: CommandApplyRequest): Promise<WriteReply<WritePayload & { applied?: boolean; }>>; idempotent?: boolean; lookup?(request: CommandLookupRequest): Promise<WriteReply<CommandLookupPayload>>; target?: string; attemptScope?: string; autoLookup?: boolean; storage?: CommandAttemptStorage; }` · [type source](../../ui/src/shared/commandEditor.ts#L37)
 
 ### controllers.CommandEditorState
 
-`type CommandEditorState = ReturnType<ReturnType<typeof createCommandEditorState>['getState']>;` · [type source](../../ui/src/shared/commandEditor.ts#L147)
+`interface CommandEditorState { values: Values; busy: boolean; errors: Record<string, string>; denied: number | undefined; confirmation: CommandConfirmation | undefined; applied: boolean; locked: boolean; phase: WritePhase; message: string; dirty: boolean; canPreview: boolean; canRetry: boolean; attempt?: CommandAttemptRef; checking?: boolean; canLookup?: boolean; reconciliation?: CommandLookupStatus; outcome?: RequestOutcomeKind; }` · [type source](../../ui/src/shared/commandEditor.ts#L51)
+
+### controllers.CommandLookupPayload
+
+`type CommandLookupPayload = WritePayload & { status?: CommandLookupStatus; };` · [type source](../../ui/src/shared/commandEditor.ts#L34)
+
+### controllers.CommandLookupRequest
+
+`interface CommandLookupRequest extends CommandAttemptRef { readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L29)
+
+### controllers.CommandLookupStatus
+
+`type CommandLookupStatus = 'committed' | 'not_executed' | 'pending' | 'unknown';` · [type source](../../ui/src/shared/commandEditor.ts#L33)
 
 ### controllers.CommandPreviewRequest
 
-`interface CommandPreviewRequest { readonly values: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L5)
+`interface CommandPreviewRequest { readonly values: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/commandEditor.ts#L8)
 
 ### controllers.FocusTarget
 
@@ -1436,7 +1476,7 @@ Classify a raw response or a status-only reply without consuming its body.
 
 ### controllers.createCommandEditorState
 
-`createCommandEditorState(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/shared/commandEditor.ts#L27)
+`createCommandEditorState(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/shared/commandEditor.ts#L136)
 
 ### controllers.createGalleryEditor
 
