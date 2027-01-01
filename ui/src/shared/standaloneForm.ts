@@ -9,8 +9,9 @@ import { pendingTag, pendingTagLabel } from './choiceSearch.ts'
 import { notify } from './feedback.ts'
 import { hostReply } from './hostReply.ts'
 import { translate, type Language } from './locale.ts'
-import { panelRequest, type PanelRequestOptions } from './panelRequest.ts'
+import type { PanelRequestOptions } from './panelRequest.ts'
 import { pendingHistoryCorrection, renderedPageHref } from './renderedPage.ts'
+import { sendStandaloneJSON } from './request.ts'
 import { readAfterWrite } from './visit.ts'
 import { createWriteState } from './writeState.ts'
 
@@ -21,6 +22,7 @@ export interface StandaloneForm {
   submit: string
   method: 'POST' | 'PATCH' | 'PUT'
   url: string
+  fetchScope?: 'host' | 'site'
   fields: FormField[]
   values: FormValues
   success?: string
@@ -101,7 +103,8 @@ export function standaloneChoices(field: ReturnType<typeof formControls>[number]
   }
 }
 
-export function createStandaloneForm(form: StandaloneForm, request: Submit = panelRequest) {
+export function createStandaloneForm(form: StandaloneForm,
+  request: Submit = (url, options) => sendStandaloneJSON(url, options, form.fetchScope)) {
   const write = createWriteState({ notifyOnOutcome: false })
   const listeners = new Set<() => void>()
   const editable = form.fields.filter(field => !field.readOnly)

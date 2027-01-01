@@ -8,16 +8,17 @@ import { display } from './gridValue.ts'
 import { hostReply } from './hostReply.ts'
 import { iconName, rowActionIcons } from './icons.ts'
 import { currentLocale, localizedTitle, translate, type Language } from './locale.ts'
-import { panelRequest } from './panelRequest.ts'
+import { sendStandaloneJSON } from './request.ts'
+import { classifyRequestOutcome } from './requestOutcome.ts'
 import { readAfterWrite } from './visit.ts'
 import { afterToolbarReset, type ToolbarControl } from './toolbarFocus.ts'
-import { classifyWriteReply } from './writeState.ts'
 
 interface Action extends GridAction {
   url: string
   icon?: string
   overflow?: boolean
   method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  fetchScope?: 'host' | 'site'
   body?: Record<string, string>
   confirm?: string
   success?: string
@@ -212,7 +213,7 @@ export interface GridState {
 // Keep the action locked until the server supplies fresh rows and permissions.
 export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (state: GridState) => void, widget?: import('./widgetPage.ts').WidgetSource) {
   let pending: AbortController | undefined
-
+  let refused = false
   let waitForGrid: (() => void) | undefined
 
   async function run(action: Action, trigger: EventTarget | null) {
@@ -222,6 +223,7 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
     const t = (key: string) => translate(currentLocale.getState().language, key)
     let error: string | undefined
     let saved = false
+    refused = false
     try {
       if (action.confirm && !await confirmAction({
         title: t(action.confirm), confirmLabel: t(action.label), danger: action.method === 'DELETE',
@@ -229,15 +231,26 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
       })) return
       if (signal.aborted) return
       update({ busy: true })
-      const { response, data } = await panelRequest(action.url, { method: action.method, body: action.body, signal })
-      if (signal.aborted) return
-      const result = classifyWriteReply({
-        status: response.status, headers: response.headers, data: hostReply(response.status, data),
+      let reply
+      let caught: unknown
+      try {
+        reply = await sendStandaloneJSON(action.url, { method: action.method, body: action.body, signal }, action.fetchScope)
+      } catch (reason) {
+        caught = reason
+      }
+      const result = classifyRequestOutcome({
+        response: reply?.response, data: reply && hostReply(reply.response.status, reply.data), error: caught, signal,
       })
+      if (result.kind === 'aborted') return
+      if (result.kind === 'local_refusal') {
+        refused = true
+        error = result.message || t('The operation could not be completed.')
+        return
+      }
       if (result.kind !== 'ok') {
         if (result.kind === 'conflict' || result.kind === 'validation') error = t(result.data.message || 'Check the submitted fields.')
         else if (result.kind === 'unknown') error = t('The result could not be confirmed. Check the record before retrying.')
-        else error = ('notice' in result && result.notice?.message) || t('The operation could not be completed.')
+        else error = result.notice?.message ?? t('The operation could not be completed.')
         return
       }
       saved = true
@@ -248,7 +261,7 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
       error ??= t('The result could not be confirmed. Check the record before retrying.')
     } finally {
       pending = undefined
-      if (!signal.aborted && error && widget) {
+      if (!signal.aborted && !refused && error && widget) {
         // Either retry button or an SDK refresh can supply authoritative rows.
         // Loading and failed reads retain the previous grid and its write lock.
         const refreshed = widget.afterCurrentRead()
@@ -263,10 +276,19 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
     }
   }
 
+  function refresh(mode: GridModeSource = 'summary') {
+    if (!widget) return router.visit(window.location.href, { replace: true, onBeforeUpdate: onGridUpdate(mode) })
+    // Both renderers disable row actions while the error is displayed. A
+    // local refusal has no post-write read barrier to clear the message.
+    if (refused) {
+      refused = false
+      update({ busy: false })
+    }
+    return widget.retry()
+  }
+
   return {
-    run,
-    refresh: (mode: GridModeSource = 'summary') => widget ? widget.retry()
-      : router.visit(window.location.href, { replace: true, onBeforeUpdate: onGridUpdate(mode) }),
+    run, refresh,
     dispose: () => { pending?.abort(); waitForGrid?.() },
   }
 }

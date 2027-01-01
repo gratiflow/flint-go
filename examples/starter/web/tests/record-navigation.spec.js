@@ -825,6 +825,49 @@ test('a default sort keeps a record opened from global search in view', async ({
   await chooseDefault('');
 });
 
+test('declining Back and Forward keeps the category URL and draft, including the original Back destination', async ({ page }) => {
+  const list = '/admin/categories';
+  const create = list + '/create';
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const prompt = page.getByRole('dialog', { name: 'Save changes before leaving?' });
+  await openPanelPage(page, list);
+  await page.getByRole('link', { name: 'New record' }).click();
+  await expect(page).toHaveURL(create);
+  // Give the editor real Inertia destinations in both directions.
+  await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(create);
+  await name.fill('Unpublished category');
+  for (const direction of ['forward', 'back']) {
+    await page.evaluate(direction => history[direction](), direction);
+    await prompt.getByRole('button', { name: 'Stay' }).click();
+    await expect(prompt).toBeHidden();
+    await expect(page).toHaveURL(create);
+    await expect(name).toHaveValue('Unpublished category');
+  }
+  await page.evaluate(() => history.back());
+  await prompt.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(page).toHaveURL(list);
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+
+  await page.goForward();
+  await expect(page).toHaveURL(create);
+  await expect(name).toHaveValue('');
+  await page.reload();
+  await expect(name).toHaveValue('');
+  await name.fill('Cold reload draft');
+  await page.evaluate(() => history.back());
+  await prompt.getByRole('button', { name: 'Stay' }).click();
+  await expect(prompt).toBeHidden();
+  await expect(page).toHaveURL(create);
+  await expect(name).toHaveValue('Cold reload draft');
+  await page.evaluate(() => history.back());
+  await prompt.getByRole('button', { name: 'Leave without saving' }).click();
+  await expect(page).toHaveURL(list);
+  await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
+});
+
 test('shortcuts and an external badge refresh leave the form draft intact', async ({ page }) => {
   await openPanelPage(page, '/admin/categories');
   await page.getByRole('button', { name: 'Search administration' }).focus();

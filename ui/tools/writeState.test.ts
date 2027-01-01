@@ -3,10 +3,12 @@ import test, { type TestContext } from 'node:test'
 
 import type { Field, SectionDescriptor, SectionForm } from '../src/shared/contracts.ts'
 import { gallerySection } from '../src/shared/gallerySections.ts'
+import { PanelFetchError } from '../src/shared/panelFetch.ts'
 import { createSectionEditorState, sectionIdentity } from '../src/shared/sectionEditor.ts'
 import { sectionView } from '../src/shared/sectionFields.ts'
 import {
   claimPendingWrite, createWriteState, focusFirstInvalid, hasOverlappingWrite, pendingWritesSnapshot, restoreFocus,
+  subscribePendingWrites,
 } from '../src/shared/writeState.ts'
 
 function setupBrowserGlobals(t: TestContext, path = '/office/training-sessions/1/edit') {
@@ -92,6 +94,181 @@ test('writeState handles 200, 422, 409, 403 and 5xx transitions cleanly without 
   engine.acknowledge()
   assert.equal(engine.getState().stopped, false)
   assert.equal(hasOverlappingWrite('/office/prices', ['2']), false)
+})
+
+const orders = '/office/orders'
+
+function rowWriter(t: TestContext) {
+  const { location } = setupBrowserGlobals(t)
+  const engine = createWriteState({ collectionUrl: orders, ids: () => ['1'], notifyOnOutcome: false })
+  t.after(engine.reset)
+  return { engine, location }
+}
+
+test('a fresh local refusal reports its code and releases the row for correction', async t => {
+  const { engine } = rowWriter(t)
+  const error = new PanelFetchError('route_not_enabled', 'Route not enabled for panelFetch')
+  engine.markDirty()
+  const write = engine.runWrite(async () => { throw error })
+  assert.equal(hasOverlappingWrite(orders, ['1']), true)
+  assert.equal((await write)?.kind, 'error')
+  const state = engine.getState()
+  assert.equal(state.phase, 'error')
+  assert.equal(state.stopped, false)
+  assert.equal(state.outcome, 'local_refusal')
+  assert.equal(state.code, error.code)
+  assert.equal(state.message, error.message)
+  assert.equal(state.dirty, true)
+  assert.equal(hasOverlappingWrite(orders, ['1']), false)
+  assert.equal((await engine.runWrite(async () => ({ status: 204 })))?.kind, 'ok')
+})
+
+for (const failure of ['local_refusal', 'aborted', 'cancelled'] as const) {
+  test(`an unconfirmed write retains its original page and row throughout a ${failure} retry`, async t => {
+    const { engine, location } = rowWriter(t)
+    await engine.runWrite(async () => ({ status: 500 }))
+    const source = location.href
+    const claim = pendingWritesSnapshot()[0]
+    assert.deepEqual(claim, { href: source, collectionUrl: orders, ids: new Set(['1']) })
+    const changes: boolean[] = []
+    const unsubscribe = subscribePendingWrites(() => changes.push(hasOverlappingWrite(orders, ['1'])))
+    t.after(unsubscribe)
+    const blocked = t.mock.fn(async () => ({ status: 200 }))
+    await engine.runWrite(blocked, { retry: true, ids: ['2'] })
+    location.href += '?other=1'
+    await engine.runWrite(blocked, { retry: true })
+    location.href = source
+    assert.equal(blocked.mock.callCount(), 0)
+
+    const delayed = Promise.withResolvers<{ status: number }>()
+    const retry = engine.runWrite(() => delayed.promise, { retry: true })
+    assert.equal(engine.getState().busy, true)
+    assert.equal(engine.getState().stopped, true)
+    assert.equal(pendingWritesSnapshot()[0], claim)
+    if (failure === 'cancelled') {
+      engine.abort()
+      delayed.resolve({ status: 200 })
+    } else {
+      delayed.reject(failure === 'aborted' ? new DOMException('cancelled', 'AbortError')
+        : new PanelFetchError('invalid_policy', 'Invalid panel fetch policy'))
+    }
+    const result = await retry
+    assert.equal(result?.kind, failure === 'local_refusal' ? 'unknown' : undefined)
+    assert.equal(engine.getState().phase, 'unknown')
+    assert.equal(engine.getState().outcome, failure === 'cancelled' ? 'aborted' : failure)
+    assert.equal(engine.getState().stopped, true)
+    assert.equal(engine.getState().busy, false)
+    assert.equal(pendingWritesSnapshot()[0], claim)
+    assert.equal(hasOverlappingWrite(orders, ['1']), true)
+    assert.equal(hasOverlappingWrite(orders, ['2']), false)
+    assert.deepEqual(changes, [], 'even a transient release would admit a competing write')
+    await engine.runWrite(blocked)
+    assert.equal(blocked.mock.callCount(), 0)
+    assert.equal((await engine.runWrite(async () => ({ status: 200 }), { retry: true }))?.kind, 'ok')
+    assert.deepEqual(changes, [false])
+    assert.equal(engine.getState().stopped, false)
+  })
+}
+
+for (const [status, kind, recovery] of [
+  [403, 'denied', 'acknowledge'],
+  [422, 'validation', 'reset'],
+  [409, 'conflict', 'retry'],
+] as const) {
+  test(`a ${status} retry reports ${kind} without unlocking the unconfirmed write`, async t => {
+    const { engine } = rowWriter(t)
+    await engine.runWrite(async () => ({ status: 500 }))
+    const claim = pendingWritesSnapshot()[0]
+    function assertLocked() {
+      assert.equal(engine.getState().phase, 'unknown')
+      assert.equal(engine.getState().stopped, true)
+      assert.equal(engine.getState().busy, false)
+      assert.equal(hasOverlappingWrite(orders, ['1']), true)
+      assert.equal(pendingWritesSnapshot()[0], claim)
+    }
+    assertLocked()
+
+    const data = {
+      message: `Retry rejected with ${status}`,
+      errors: status === 422 ? { quantity: 'Too many' } : undefined,
+      conflict: status === 409 ? { revision: '2' } : undefined,
+    }
+    const callbacks: unknown[] = []
+    const result = await engine.runWrite(async () => ({ status, data }), {
+      retry: true,
+      extractConflict: reply => reply.conflict,
+      onDenied: (code, reply) => callbacks.push(['denied', code, reply]),
+      onValidation: (reply, stale) => callbacks.push(['validation', reply, stale]),
+      onConflict: (conflict, reply) => callbacks.push(['conflict', conflict, reply]),
+    })
+    assertLocked()
+    assert.equal(result?.kind, kind)
+    const state = engine.getState()
+    assert.equal(state.outcome, kind)
+    assert.equal(state.message, data.message)
+    assert.equal(state.denied, status === 403 ? 403 : undefined)
+    assert.deepEqual(state.errors, data.errors ?? {})
+    assert.deepEqual(state.conflict, data.conflict)
+    assert.deepEqual(callbacks, [status === 403 ? ['denied', 403, data]
+      : status === 422 ? ['validation', data, false] : ['conflict', data.conflict, data]])
+
+    engine.markDirty()
+    assertLocked()
+    engine.clearError()
+    assertLocked()
+    engine.markClean()
+    assertLocked()
+    engine.resolveConflict(false, () => assert.fail('an unconfirmed conflict cannot be applied'))
+    assertLocked()
+    const write = t.mock.fn(async () => ({ status: 200 }))
+    await engine.runWrite(write)
+    assert.equal(write.mock.callCount(), 0)
+    assertLocked()
+
+    if (recovery === 'retry') assert.equal((await engine.runWrite(write, { retry: true }))?.kind, 'ok')
+    else engine[recovery]()
+    assert.notEqual(engine.getState().phase, 'unknown')
+    assert.equal(engine.getState().stopped, false)
+    assert.equal(hasOverlappingWrite(orders, ['1']), false)
+  })
+}
+
+for (const rejected of [false, true]) {
+  test(`a late ${rejected ? 'rejection' : 'success'} after abort cannot release a replacement write`, async t => {
+    const { engine } = rowWriter(t)
+    const a = Promise.withResolvers<{ status: number }>()
+    const b = Promise.withResolvers<{ status: number }>()
+    const first = engine.runWrite(() => a.promise)
+    const original = pendingWritesSnapshot()[0]
+    assert.equal(hasOverlappingWrite(orders, ['1']), true)
+    engine.abort()
+    assert.equal(hasOverlappingWrite(orders, ['1']), false)
+    const second = engine.runWrite(() => b.promise)
+    const replacement = pendingWritesSnapshot()[0]
+    assert.notEqual(replacement, original)
+    assert.equal(hasOverlappingWrite(orders, ['1']), true)
+    if (rejected) a.reject(new TypeError('response lost'))
+    else a.resolve({ status: 200 })
+    assert.equal(await first, undefined)
+    assert.equal(engine.getState().phase, 'saving')
+    assert.equal(hasOverlappingWrite(orders, ['1']), true)
+    assert.equal(pendingWritesSnapshot()[0], replacement)
+    b.resolve({ status: 200 })
+    assert.equal((await second)?.kind, 'ok')
+    assert.equal(hasOverlappingWrite(orders, ['1']), false)
+  })
+}
+
+test('writeState distinguishes a CSRF mismatch from a policy denial while retaining denied status', async t => {
+  const { engine } = rowWriter(t)
+  for (const mismatch of [true, false]) {
+    const headers = new Headers(mismatch ? { 'X-CSRF-Error': 'token-mismatch' } : {})
+    const reply = await engine.runWrite(async () => ({ status: 403, headers }))
+    assert.equal(reply?.kind, 'denied')
+    assert.equal(engine.getState().outcome, mismatch ? 'session_changed' : 'denied')
+    assert.equal(engine.getState().denied, 403)
+    assert.equal(hasOverlappingWrite(orders, ['1']), false)
+  }
 })
 
 test('writeState protects against late responses via abort and edit epoch', async t => {

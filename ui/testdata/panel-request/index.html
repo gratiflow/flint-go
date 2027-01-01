@@ -9,13 +9,14 @@
   <div id="root"></div>
   <script type="module">
     const root = document.getElementById('root')
+    const options = { now: () => window.now }
     if (location.search === '?react') {
       const { createElement, StrictMode, useEffect } = await import('react')
       const { createRoot } = await import('react-dom/client')
       const { usePanelRequest } = await import('../../src/react/hooks.ts')
       const app = createRoot(root)
       function Probe() {
-        const request = usePanelRequest()
+        const request = usePanelRequest(options)
         useEffect(() => { window.request = request })
         return null
       }
@@ -26,7 +27,7 @@
       const { usePanelRequest } = await import('../../src/vue/composables.ts')
       const app = createApp({
         setup() {
-          window.request = proxyRefs(usePanelRequest())
+          window.request = proxyRefs(usePanelRequest(options))
           return () => null
         },
       })

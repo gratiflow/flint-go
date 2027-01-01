@@ -10,8 +10,8 @@ only when present on main. Release verification and publication are separate.
 | [09](stages/09-audit.md) | Compare CRUD and custom panels | RC.5 | Complete at `04d35c63` with follow-up consumer checks |
 | [10](stages/10-authhub.md) | Keep the host migration ledger isolated | 09 | [Merged in #45](https://github.com/gratiflow/flint-go/pull/45) |
 | [11](stages/11-architecture-access.md) | Reuse rules, verification cost and role templates | 10 | [Merged in #46](https://github.com/gratiflow/flint-go/pull/46) |
-| [12](stages/12-monitoring.md) | Readable tables, localization, i18n checks and source access | 11 | [Implemented](https://github.com/gratiflow/flint-go/pulls?q=is%3Apr+head%3Afeat%2Frc6-stage12) |
-| [13](stages/13-routing-sdk.md) | Reuse routes, classify requests, preserve reads and guard navigation | 11 | Open |
+| [12](stages/12-monitoring.md) | Readable tables, localization, i18n checks and source access | 11 | [Merged in #47](https://github.com/gratiflow/flint-go/pull/47) |
+| [13](stages/13-routing-sdk.md) | Reuse routes, classify requests, preserve reads and guard navigation | 11 | [Implemented](https://github.com/gratiflow/flint-go/pulls?q=is%3Apr+head%3Afeat%2Frc6-stage13) |
 | [14](stages/14-commands.md) | Reconcile uncertain commands via host lookup | 13 | Open |
 | [15](stages/15-forms-secrets.md) | Independent drafts, conflict views and public one-time secrets | 13 | Open |
 | [16](stages/16-workspaces.md) | Compose drawers, public history, attention widgets and upload flows | 12, 13 | Open |

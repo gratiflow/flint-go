@@ -5,26 +5,36 @@ import { runInNewContext } from 'node:vm'
 
 const script = readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8')
 const marker = 'flint:history-session:/staff/'
-type TestEvent = { persisted: boolean; stopImmediatePropagation: () => void }
+type TestEvent = { persisted: boolean; state?: object; stopImmediatePropagation: () => void }
 
 function launchDocument(binding: string, storage: Map<string, string>, opts: {
-  storageBlocked?: boolean; base?: string; formResponse?: boolean; module?: boolean
+  storageBlocked?: boolean; base?: string; formResponse?: boolean; module?: boolean; initialState?: object
 } = {}) {
   const { storageBlocked = false, base = '/staff' } = opts
   const handlers = new Map<string, { handle: (event: TestEvent) => void; capture: boolean }>()
   const style = { value: 'block', priority: '' }
   let reloads = 0
   const replacements: string[] = []
+  const moves: number[] = []
+  const events: string[] = []
+  const historyEvents = new EventTarget()
+  const history = {
+    state: opts.initialState,
+    pushState(state: object) { this.state = state },
+    replaceState(state: object) { this.state = state },
+    go(delta: number) { moves.push(delta) },
+  }
   const location = {
     pathname: base || '/', href: 'https://example.test' + (base || '/'), reload: () => reloads++,
     replace: (url: string) => replacements.push(url),
   }
   runInNewContext(script, {
-    URL,
+    URL, CustomEvent,
     document: {
       currentScript: opts.module ? null : {
         src: 'https://example.test' + base + '/csrf-native.js',
-        hasAttribute: (name: string) => name === 'data-flint-history-form-response' && opts.formResponse,
+        hasAttribute: (name: string) => name === 'data-flint-history-form-response' ? opts.formResponse
+          : name === 'data-flint-history-app' && !!opts.initialState,
       },
       documentElement: { style: {
         setProperty: (_name: string, value: string, priority: string) => Object.assign(style, { value, priority }),
@@ -41,19 +51,24 @@ function launchDocument(binding: string, storage: Map<string, string>, opts: {
     },
     window: {
       addEventListener: (name: string, handle: (event: TestEvent) => void, capture = false) => handlers.set(name, { handle, capture }),
-      location,
+      dispatchEvent: (event: Event) => {
+        events.push(event.type)
+        return historyEvents.dispatchEvent(event)
+      },
+      location, history, setTimeout,
     },
   })
   return {
-    fire: (type: string, persisted = false, pathname = base || '/') => {
+    fire: (type: string, persisted = false, pathname = base || '/', state?: object) => {
       location.pathname = pathname
       location.href = 'https://example.test' + pathname + '?lang=ru#section'
+      if (type === 'popstate') history.state = state
       let stopped = false
-      handlers.get(type)?.handle({ persisted, stopImmediatePropagation: () => { stopped = true } })
+      handlers.get(type)?.handle({ persisted, state, stopImmediatePropagation: () => { stopped = true } })
       return stopped
     },
     captures: (type: string) => handlers.get(type)?.capture,
-    style,
+    style, history, moves, events, location, historyEvents,
     replacements,
     reloads: () => reloads,
   }
@@ -86,6 +101,68 @@ test('the module keeps host history and storage intact, and does not install twi
   const duplicate = launchDocument('independent', storage, { module: true })
   assert.equal(duplicate.captures('popstate'), undefined)
   assert.deepEqual([...storage], [['historyKey', 'host-key'], ['historyIv', 'host-iv']])
+})
+
+for (const binding of ['', 'bound']) {
+  const login = binding ? 'independent' : 'host'
+  for (const [kind, destination] of [
+    ['unmarked', { host: 'return' }], ['equal-index', { host: 'return', flintHistoryPosition: 3 }],
+  ] as const) {
+    test(`${login} login handles an ${kind} entry without guessing a history distance`, () => {
+      const storage = new Map([['historyKey', 'host-key'], ['historyIv', 'host-iv'], ['host', 'preserve'], [marker, 'bound']])
+      const before = [...storage]
+      const initialState = { page: 'editor', flintHistoryPosition: 3 }
+      const page = launchDocument(binding, storage, { module: !binding, initialState })
+      assert.equal(page.history.state, initialState)
+      const original = structuredClone(destination)
+      const stopped = page.fire('popstate', false, '/staff/return', destination)
+      assert.equal(stopped, !!binding)
+      assert.equal(page.reloads(), binding ? 1 : 0)
+      assert.deepEqual(page.replacements, [])
+      assert.deepEqual(page.moves, [])
+      assert.deepEqual(page.events, [])
+      assert.equal(page.location.href, 'https://example.test/staff/return?lang=ru#section')
+      assert.equal(page.history.state, destination)
+      assert.deepEqual(page.history.state, original)
+      assert.deepEqual([...storage], before)
+    })
+
+    test(`${login} login cancels a pending correction on an ${kind} traversal`, t => {
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const page = launchDocument(binding, new Map(), {
+        module: !binding, initialState: { page: 'editor', flintHistoryPosition: 4 },
+      })
+      const confirm = t.mock.fn(async () => true)
+      const finished: boolean[] = []
+      page.historyEvents.addEventListener('flint:history-revalidate', event => {
+        const { defer } = (event as CustomEvent).detail
+        defer(confirm, (accepted: boolean) => finished.push(accepted))
+      })
+      assert.equal(page.fire('popstate', false, '/staff/3', { flintHistoryPosition: 3 }), true)
+      assert.deepEqual(page.moves, [1])
+      assert.deepEqual(finished, [])
+      assert.equal(page.fire('popstate', false, '/staff/return', destination), !!binding)
+      t.mock.timers.runAll()
+      assert.deepEqual(finished, [false])
+      assert.equal(confirm.mock.callCount(), 0)
+      assert.deepEqual(page.moves, [1])
+      assert.equal(page.reloads(), binding ? 1 : 0)
+      assert.equal(page.history.state, destination)
+    })
+  }
+}
+
+test('host history writes preserve application state and only mark Inertia entries after a cold load', () => {
+  const page = launchDocument('', new Map(), { module: true, initialState: { page: 'editor', flintHistoryPosition: 3 } })
+  const host = { scroll: 40, filter: 'mine' }
+  page.history.replaceState(host)
+  assert.equal(page.history.state, host)
+  assert.deepEqual(host, { scroll: 40, filter: 'mine' })
+  page.history.pushState({ page: 'orders', filter: 'all' })
+  assert.deepEqual({ ...page.history.state }, { page: 'orders', filter: 'all', flintHistoryPosition: 4 })
+  page.history.pushState(host)
+  assert.equal(page.history.state, host)
+  assert.deepEqual(host, { scroll: 40, filter: 'mine' })
 })
 
 test('history traversal revalidates panel pages before Inertia, regardless of tab storage', () => {

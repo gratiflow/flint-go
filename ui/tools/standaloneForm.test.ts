@@ -97,6 +97,61 @@ test('localizing the form leaves values, keys and choice data intact', () => {
   assert.equal(props.fields[2].choices, post.fields[2].choices)
 })
 
+for (const base of ['/office', '/']) {
+  for (const fetchScope of ['host', 'site'] as const) {
+    test(`standalone ${fetchScope} form at ${base} needs a matching grant and stays editable after refusal`, async t => {
+      const meta = new Map([
+        ['flint-base-path', { content: base }], ['csrf-token', { content: 'panel-token' }],
+        ['flint-session-binding', { content: 'panel-binding' }],
+      ])
+      const querySelector = (selector: string) => meta.get(selector.split('"')[1]) ?? null
+      const document = { head: { querySelector }, querySelector, cookie: 'XSRF-TOKEN=site%2Btoken' }
+      const window = { location: new URL('https://example.test' + (base === '/' ? '' : base) + '/editor') }
+      for (const [name, value] of Object.entries({ window, document })) {
+        const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+        Object.defineProperty(globalThis, name, { configurable: true, value })
+        t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : Reflect.deleteProperty(globalThis, name))
+      }
+      const grant = (scope: string) => meta.set('flint-fetch', {
+        content: JSON.stringify({ independent: true, routes: [[scope, 'PATCH', '/desk/posts/{id}', '']] }),
+      })
+      const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+      const editor = createStandaloneForm({ ...post, fetchScope })
+      editor.change('title', 'Draft')
+      for (const [scope, message] of [
+        [undefined, 'panelFetch requires a Flint panel document'],
+        [fetchScope === 'host' ? 'site' : 'host', 'Route scope is ambiguous or denied for panelFetch'],
+      ] as const) {
+        if (scope) grant(scope)
+        assert.equal(await editor.submit(), false)
+        assert.equal(send.mock.callCount(), 0)
+        const state = editor.getState()
+        assert.equal(state.message, message)
+        assert.equal(state.dirty, true)
+        assert.equal(state.values.title, 'Draft')
+        assert.equal(state.disabled, false)
+        assert.equal(state.canSave, true)
+      }
+      grant(fetchScope)
+      editor.change('title', 'Corrected')
+      assert.equal(await editor.submit(), true)
+      assert.equal(editor.getState().saved, true)
+      assert.equal(send.mock.callCount(), 1)
+      const [url, init] = send.mock.calls[0].arguments
+      assert.equal(url, 'https://example.test/desk/posts/42')
+      assert.equal(init.method, 'PATCH')
+      assert.equal(JSON.parse(init.body).title, 'Corrected')
+      const headers = new Headers(init.headers)
+      assert.equal(headers.get('X-Flint-Fetch'), fetchScope)
+      assert.equal(headers.get('X-Flint-Fetch-Method'), 'PATCH')
+      assert.equal(init.credentials, fetchScope === 'host' ? 'omit' : 'same-origin')
+      assert.equal(headers.get('X-XSRF-TOKEN'), fetchScope === 'host' ? null : 'site+token')
+      assert.equal(headers.has('X-CSRF-Token'), false)
+      assert.equal(headers.has('X-Flint-Session-Binding'), false)
+    })
+  }
+}
+
 test('POST and PATCH preserve the flat host request, validation draft and empty 204 confirmation', async () => {
   for (const method of ['POST', 'PATCH'] as const) {
     const submissions: unknown[] = []

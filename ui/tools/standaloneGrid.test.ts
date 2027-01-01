@@ -6,6 +6,7 @@ import type { ReloadOptions, Router } from '@inertiajs/core'
 import { actionContext, gridRenderer, type GridNarrowMode } from '../src/datagrid/contract.ts'
 import { gridActions, gridControls, gridLinks, gridProps, initialGridMode, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
 import { restoreToolbarFocus } from '../src/shared/toolbarFocus.ts'
+import { createWidgetPage } from '../src/shared/widgetPage.ts'
 
 test('standard row controls match the panel and custom actions keep their label', () => {
   const actions = ['view', 'edit', 'restore', 'delete', 'publish', 'constructor'].map(key => ({
@@ -68,6 +69,65 @@ function setup(t: TestContext) {
   const visit = t.mock.fn()
   const actions = gridActions({ reload, visit }, next => states.push(next))
   return { actions, states, reload, visit }
+}
+
+for (const base of ['/office', '/']) {
+  for (const fetchScope of ['host', 'site'] as const) {
+    test(`standalone ${fetchScope} row at ${base} refuses mismatches without locking the widget for a read`, async t => {
+      const { states, reload, visit } = setup(t)
+      window.location.pathname = (base === '/' ? '' : base) + '/posts'
+      const meta = new Map([
+        ['flint-base-path', { content: base }], ['csrf-token', { content: 'panel-token' }],
+        ['flint-session-binding', { content: 'panel-binding' }],
+      ])
+      const querySelector = (selector: string) => meta.get(selector.split('"')[1]) ?? null
+      const document = { head: { querySelector }, querySelector, cookie: 'XSRF-TOKEN=site%2Btoken' }
+      Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+      t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+      const grant = (scope: string) => meta.set('flint-fetch', {
+        content: JSON.stringify({ independent: true, routes: [[scope, 'POST', '/posts/{id}/restore', '']] }),
+      })
+      const send = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+      const runtime = createWidgetPage({
+        id: 'desk', scope: 'account', widgets: [{ kind: 'grid', key: 'posts', title: 'Posts', span: 6 }],
+      }, {}, { scope: 'account', positions: new Map() }, () => undefined)
+      const widget = runtime.sources.get('posts')!
+      const read = t.mock.method(widget, 'reload', async () => {})
+      const barrier = t.mock.method(widget, 'afterCurrentRead')
+      const commands = gridActions({ reload, visit }, state => states.push(state), widget)
+      t.after(commands.dispose)
+      const row = { ...action, url: '/posts/5/restore', fetchScope }
+      for (const [scope, error] of [
+        [undefined, 'panelFetch requires a Flint panel document'],
+        [fetchScope === 'host' ? 'site' : 'host', 'Route scope is ambiguous or denied for panelFetch'],
+      ] as const) {
+        if (scope) grant(scope)
+        await commands.run(row, null)
+        assert.equal(send.mock.callCount(), 0)
+        assert.deepEqual(states.at(-1), { busy: false, error, saved: false })
+        assert.equal(barrier.mock.callCount(), 0)
+        assert.equal(read.mock.callCount(), 0)
+      }
+      grant(fetchScope)
+      await commands.run(row, null)
+      assert.deepEqual(states.at(-1), { busy: false, error: undefined, saved: true })
+      assert.equal(read.mock.callCount(), 1)
+      assert.equal(reload.mock.callCount(), 0)
+      assert.equal(visit.mock.callCount(), 0)
+      assert.equal(send.mock.callCount(), 1)
+      const [url, init] = send.mock.calls[0].arguments
+      assert.equal(url, 'https://example.test/posts/5/restore')
+      assert.equal(init.method, 'POST')
+      assert.deepEqual(JSON.parse(init.body), { revision: '27' })
+      const headers = new Headers(init.headers)
+      assert.equal(headers.get('X-Flint-Fetch'), fetchScope)
+      assert.equal(headers.get('X-Flint-Fetch-Method'), 'POST')
+      assert.equal(init.credentials, fetchScope === 'host' ? 'omit' : 'same-origin')
+      assert.equal(headers.get('X-XSRF-TOKEN'), fetchScope === 'host' ? null : 'site+token')
+      assert.equal(headers.has('X-CSRF-Token'), false)
+      assert.equal(headers.has('X-Flint-Session-Binding'), false)
+    })
+  }
 }
 
 test('grid sends the host command once and waits for the new list', async t => {

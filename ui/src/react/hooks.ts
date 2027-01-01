@@ -1,26 +1,33 @@
 import { router } from '@inertiajs/react'
-import { createContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRegistration } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
-import { createPanelRequest, type PanelRequestState } from '../shared/panelRequest.ts'
+import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
 export type { PanelRequestResult } from '../shared/panelRequest.ts'
 
-export function usePanelRequest<T = unknown>() {
-  const [state, setState] = useState<PanelRequestState<T>>({
-    data: undefined,
-    status: undefined,
-    loading: false,
-    error: '',
-  })
-  const [request] = useState(() => createPanelRequest<T>(change => setState(current => ({ ...current, ...change }))))
-  useEffect(() => request.abort, [request])
+export interface UsePanelRequestOptions<T = unknown> extends PanelRequestControllerOptions<T> {
+  editing?: boolean
+}
+
+export function usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>) {
+  const latest = useRef(options)
+  const [state, setState] = useState(initialPanelRequestState<T>)
+  const [request] = useState(() => createPanelRequest<T>(change => setState(current => ({ ...current, ...change })), {
+    scope: options?.scope,
+    get isEmpty() { return latest.current?.isEmpty },
+    get now() { return latest.current?.now },
+  }))
+  useLayoutEffect(() => { latest.current = options })
+  useLayoutEffect(() => request.setScope(options?.scope), [request, options?.scope])
+  useLayoutEffect(() => request.setEditing(options?.editing ?? false), [request, options?.editing])
+  useLayoutEffect(() => request.abort, [request])
   return { ...request, ...state }
 }
 

@@ -33,7 +33,7 @@ function setup(t: TestContext, ...responses: (Response | Promise<Response> | Err
     t.after(() => { Reflect.deleteProperty(globalThis, key) })
   }
   const bodies: Record<string, unknown>[] = []
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+  const send = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, 'https://app.test' + action.url)
     assert.equal(init.method, 'POST')
     bodies.push(JSON.parse(String(init.body)))
@@ -46,7 +46,15 @@ function setup(t: TestContext, ...responses: (Response | Promise<Response> | Err
   const props: CollectionActionButtonProps = { action: { ...action }, selectedRecords, onRefresh: async () => {} }
   const view = () => collectionDialog(button.getState(), props, 'en')
   const submit = () => button.submit(props)
-  return { button, props, bodies, view, submit, token, downloads: () => downloads }
+  return { button, props, bodies, view, submit, token, send, downloads: () => downloads }
+}
+
+function commandPolicy() {
+  const manifest = { content: '' }
+  Object.assign(document, { head: { querySelector: () => manifest } })
+  return (allowed: boolean) => {
+    manifest.content = JSON.stringify({ independent: true, routes: [[allowed ? 'panel' : '', 'POST', action.url, '']] })
+  }
 }
 
 test('loaded rows are eligible independently from exports and selection is scoped to the applied context', () => {
@@ -181,6 +189,74 @@ for (const failure of ['cancel', 'incomplete', 'server']) {
     assert.equal(bodies.length, 2)
   })
 }
+
+test('a local refusal before the first apply leaves the collection draft editable', async t => {
+  const { button, props, bodies, view, submit, send } = setup(t, Response.json({ ok: true }))
+  props.action = { ...action, plan: false, idempotent: true }
+  const allow = commandPolicy()
+  allow(false)
+  button.begin(props, trigger)
+  button.change('reason', 'original')
+  await submit()
+  assert.equal(send.mock.callCount(), 0)
+  assert.equal(button.getState().phase, undefined)
+  assert.equal(button.getState().draft?.message, 'Route scope is ambiguous or denied for panelFetch')
+  assert.equal(view().locked, false)
+  assert.equal(view().unknown, false)
+  button.change('reason', 'corrected')
+  assert.equal(button.getState().draft?.values.reason, 'corrected')
+  allow(true)
+  await submit()
+  assert.equal(send.mock.callCount(), 1)
+  assert.deepEqual(bodies[0].values, { reason: 'corrected' })
+  assert.equal(button.getState().draft, undefined)
+})
+
+test('a refused idempotent replay keeps the original collection command locked until the same apply succeeds', async t => {
+  const { button, props, bodies, view, submit, send } = setup(t, Response.json(plan),
+    Response.json({}, { status: 500 }), Response.json({ ok: true }))
+  props.action = { ...action, idempotent: true }
+  const allow = commandPolicy()
+  allow(true)
+  button.begin(props, trigger)
+  button.change('reason', 'approved')
+  await submit()
+  await submit()
+  assert.equal(button.getState().phase, 'unknown')
+  assert.equal(bodies[1].phase, 'apply')
+  assert.equal(bodies[1].requestId, plan.requestId)
+  allow(false)
+  const replay = submit()
+  assert.equal(button.getState().phase, 'applying')
+  await replay
+  assert.equal(send.mock.callCount(), 2)
+  assert.equal(button.getState().phase, 'unknown')
+  assert.equal(view().locked, true)
+  assert.equal(view().submitLabel, 'Retry')
+  button.change('reason', 'other')
+  button.select('allAccessible')
+  assert.equal(button.getState().draft?.values.reason, 'approved')
+  assert.equal(view().mode, 'selected')
+  allow(true)
+  await submit()
+  assert.equal(send.mock.callCount(), 3)
+  assert.deepEqual(bodies[2], bodies[1])
+  assert.equal(button.getState().draft, undefined)
+  assert.equal(button.getState().phase, undefined)
+})
+
+test('a malformed 403 response denies a collection apply without offering a replay', async t => {
+  const { button, props, view, submit, send } = setup(t,
+    new Response('{bad', { status: 403, headers: { 'Content-Type': 'application/json' } }))
+  props.action = { ...action, plan: false, idempotent: true }
+  button.begin(props, trigger)
+  await submit()
+  assert.equal(button.getState().phase, 'denied')
+  assert.equal(view().unknown, false)
+  assert.equal(view().submitLabel, undefined)
+  await submit()
+  assert.equal(send.mock.callCount(), 1)
+})
 
 test('CSRF recovery updates the token without replaying Apply', async t => {
   const { button, props, token, bodies, submit } = setup(t, new Response(null, { status: 419, headers: {

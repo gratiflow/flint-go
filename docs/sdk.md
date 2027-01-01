@@ -286,8 +286,9 @@ For a custom effect, set `Committed: true` only after a successful change.
 Previews, queue submissions, no-ops and failed or uncertain writes do not
 count. A failed refresh can be retried without repeating the command.
 `useWidgetPage().refresh(key)` addresses the current page. An unknown key
-rejects the promise. During an edit the target keeps the draft and coalesces
-pending refreshes into one read after save or cancel.
+rejects the promise. While the document is hidden or the widget is being
+edited, refreshes wait for one read when the page is visible and editing
+has ended. A reload after a write can satisfy those refreshes.
 
 ## Style custom pages and reuse primitives
 
@@ -439,6 +440,30 @@ the body once. For incremental results, read `response.body?.getReader()`
 and cancel the reader when done. An invalid target, abort or network failure
 rejects the promise. A lost response leaves the write outcome unknown.
 
+`panelFetch` returns `Promise<Response>`. Import `isPanelFetchError`,
+`PanelFetchError` and the type `PanelFetchErrorCode` from the same package
+root. Only a `PanelFetchError` (`extends TypeError`, `dispatched: false`)
+identifies an SDK refusal before `fetch`. A network failure can also throw
+a `TypeError`, even after the server has committed the write.
+
+```ts
+async function archive(url: string) {
+  try {
+    return await panelFetch(url, { method: 'POST' })
+  } catch (error) {
+    if (!isPanelFetchError(error)) throw error
+    const code: PanelFetchErrorCode = error.code
+    return { dispatched: error.dispatched, code }
+  }
+}
+```
+
+Use `code` to identify the refusal. The codes are
+`missing_document`, `invalid_policy`, `invalid_target`, `route_not_enabled`,
+`conflicting_scope`, `invalid_method`, `method_override_forbidden` and
+`invalid_headers`. `panelRequest` also uses `invalid_precognition_method`
+for live validation outside POST, PUT or PATCH.
+
 The default sends once. A marked 419 confirming rejection before dispatch in
 the same panel session refreshes the token for the next call. Opt into
 `retryOnCsrf: true` to repeat once with a reusable body. A one-shot stream,
@@ -456,6 +481,73 @@ application endpoints and [connect them explicitly](routing.md#connect-applicati
 Collection commands still require the
 [explicit retry rules](actions-and-data.md). When upgrading from RC.4,
 rebuild the server and custom client together to use these features.
+
+## Classify a request
+
+Import `classifyRequestOutcome` and the type `RequestOutcomeKind` from
+`@gratiflow/flint-react/controllers` or `@gratiflow/flint-vue/controllers`.
+Call `classifyRequestOutcome({ response, signal })` on a reply or
+`classifyRequestOutcome({ error, signal })` in the catch block. The function
+leaves the body unread. You can also pass `{ status, headers, data }`.
+
+| `kind` | Meaning |
+| --- | --- |
+| `ok` | HTTP 2xx. Verify any required confirmation in the body separately. |
+| `local_refusal` | The SDK refused this attempt before dispatch. |
+| `aborted` | The signal was aborted or the error was an `AbortError`. Cancellation takes precedence. |
+| `validation` | HTTP 422 |
+| `conflict` | HTTP 409 |
+| `session_changed` | 401, 419, a 403 with `X-CSRF-Error: token-mismatch`, or a rejection with `X-Flint-CSRF-Recovery: session-changed` |
+| `denied` | Ordinary 403 or 404 |
+| `error` | Other 4xx responses |
+| `unknown` | Network failure, opaque redirect, missing status, 5xx or another unconfirmed result |
+
+If a write is `unknown`, check the record before repeating it. A local
+refusal on an idempotent retry leaves the original phase `unknown` and
+keeps any `PendingWrite` lock. The write engine reports the retry's
+`outcome` as `local_refusal`. Command editors reuse the original body and
+`requestId`. Collection commands never replay Apply automatically on 419.
+
+## Refresh panel data
+
+Use `usePanelRequest<T>()` once per independent read. In Vue the state
+fields are refs. After `execute(url)`, inspect `outcome` and `lastSuccessAt`
+(time of the last success in milliseconds since the Unix epoch by default).
+
+- On a network failure or 5xx, `unavailable` is true. If a previous read
+  succeeded, `data` retains that result and `stale` is also true. A 422
+  exposes validation details in the returned result's `data` without
+  replacing a previous success.
+- A 401, 403, 404 or 419 clears the data and timestamp immediately. Call
+  `setScope(recordKey)` or pass `{ scope: recordKey }` to the hook when
+  switching records. A changed scope cancels old work and clears state.
+  Changing the URL alone does not reset this hook.
+- By default `empty` marks a successful `null`, `undefined`, empty string
+  or empty array. Both `0` and `false` are values. Supply `isEmpty` to
+  recognize an empty result in your own format.
+
+For polling, call `execute(url, { background: true })`. Concurrent background
+GETs with the same URL and signal share a request when they have no body
+or precognition. While hidden or after `setEditing(true)`, only the latest
+deferred refresh waits. It runs once the document is visible and editing
+has ended (`setEditing(false)`). Writes never coalesce. `abort()` cancels
+work and keeps the last result. `reset()` also clears it.
+
+## Protect a draft
+
+Import [`useDraftGuard(active, options)`](custom-pages.md#protect-an-editor-with-usedraftguard)
+from the package root. React takes a boolean and `DraftGuardOptions`.
+Vue accepts `MaybeRefOrGetter<boolean>` and `MaybeRefOrGetter<DraftGuardOptions>`
+so the options can change while the guard stays active. Supply `revision`
+to invalidate approval after an edit. Before closing a drawer locally,
+check `await guard.requestLeave()` on the returned guard.
+
+Declining a guarded Back or Forward keeps the draft and restores the
+editor's URL. Without the Navigation API, Flint resumes from the saved
+Inertia history position after a reload. If the position is missing or
+unchanged, the host handles the traversal with shared login. An independent
+session revalidates the page on the server, including when the browser
+restores it from the back/forward cache.
 
 ## Check compatibility
 

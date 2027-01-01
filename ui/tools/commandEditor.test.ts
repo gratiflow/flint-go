@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   createCommandEditorState, type CommandApplyRequest, type CommandEditorOptions,
 } from '../src/shared/commandEditor.ts'
+import { PanelFetchError } from '../src/shared/panelFetch.ts'
 
 const preview = async () => ({ status: 200, data: { version: 'opaque:1', summary: 'Update 2 entries' } })
 const applied = { status: 200, data: { applied: true } }
@@ -178,6 +179,75 @@ test('unknown writes lock input, only explicit idempotent retries reuse the exac
     }
   }
 })
+
+test('a refused first confirmation unlocks the draft for a new preview and apply', async () => {
+  const error = new PanelFetchError('invalid_target', 'Invalid command target')
+  const requests: CommandApplyRequest[] = []
+  const editor = createCommandEditorState({ count: 1 }, {
+    idempotent: true, preview,
+    apply: async request => {
+      requests.push(request)
+      if (requests.length === 1) throw error
+      return applied
+    },
+  })
+  await editor.preview()
+  await editor.confirm()
+  const state = editor.getState()
+  assert.equal(state.phase, 'error')
+  assert.equal(state.message, error.message)
+  assert.equal(state.locked, false)
+  assert.equal(state.canPreview, true)
+  assert.equal(state.canRetry, false)
+  await editor.retry()
+  editor.setValue('count', 2)
+  await editor.preview()
+  await editor.confirm()
+  assert.deepEqual(requests.map(request => request.values.count), [1, 2])
+  assert.notEqual(requests[0].requestId, requests[1].requestId)
+  assert.equal(editor.getState().applied, true)
+})
+
+for (const failure of ['500', 'network']) {
+  test(`a refused retry after ${failure} keeps the approved body and request ID until confirmed`, async () => {
+    const bodies: Omit<CommandApplyRequest, 'signal'>[] = []
+    const editor = createCommandEditorState({ count: 1 }, {
+      idempotent: true, preview,
+      apply: async ({ signal, ...body }) => {
+        bodies.push(structuredClone(body))
+        if (bodies.length === 1) {
+          if (failure === 'network') throw new TypeError('Failed to fetch')
+          return { status: 500 }
+        }
+        if (bodies.length === 2) throw new PanelFetchError('invalid_policy', 'Invalid panel fetch policy')
+        return applied
+      },
+    })
+    await editor.preview()
+    await editor.confirm()
+    assert.equal(editor.getState().phase, 'unknown')
+    assert.ok(bodies[0].requestId)
+    assert.deepEqual(bodies[0], { values: { count: 1 }, version: 'opaque:1', requestId: bodies[0].requestId })
+    const retry = editor.retry()
+    assert.equal(editor.getState().busy, true)
+    assert.equal(editor.getState().locked, true)
+    assert.equal(editor.getState().canRetry, false)
+    await retry
+    assert.deepEqual(bodies, [bodies[0], bodies[0]])
+    assert.equal(editor.getState().phase, 'unknown')
+    assert.equal(editor.getState().locked, true)
+    assert.equal(editor.getState().canPreview, false)
+    assert.equal(editor.getState().canRetry, true)
+    editor.setValue('count', 2)
+    editor.reset()
+    assert.equal(editor.getState().values.count, 1)
+    await editor.retry()
+    assert.deepEqual(bodies, [bodies[0], bodies[0], bodies[0]])
+    assert.equal(editor.getState().applied, true)
+    assert.equal(editor.getState().locked, false)
+    assert.equal(editor.getState().canRetry, false)
+  })
+}
 
 test('a rejected retry cannot erase an unresolved command or change its key', async () => {
   for (const status of [429, 403, 409, 422]) {

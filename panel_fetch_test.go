@@ -6,16 +6,169 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/access"
+	"github.com/gratiflow/flint-go/form"
 	"github.com/gratiflow/flint-go/resource"
 )
+
+type fetchNoteInput struct {
+	Title string `json:"title"`
+}
+
+func (input *fetchNoteInput) Rules() validation.Rules {
+	return validation.For(input, rule.Field(&input.Title, rule.Required, rule.Min(3)))
+}
+
+func fetchScreenConfig(base string) flint.Config {
+	cfg := panelConfig()
+	cfg.BasePath = base
+	files, _ := cfg.ClientFS.(fstest.MapFS)
+	manifest := files["flint-manifest.json"]
+	pages := `"Flint/Root", "` + flint.GridPage + `", "` + flint.FormPage + `"`
+	manifest.Data = []byte(strings.Replace(string(manifest.Data), `"Flint/Root"`, pages, 1))
+	return cfg
+}
+
+func fetchNoteGrid(action flint.GridAction) flint.Grid {
+	return flint.Grid{
+		Title:   "Notes",
+		Columns: []flint.GridColumn{{Key: "title", Label: "Title"}},
+		Rows: []flint.GridRow{{
+			ID: "7", Values: map[string]any{"title": "Draft"}, Actions: []flint.GridAction{action},
+		}},
+	}
+}
+
+func fetchNoteScreens() flint.Module {
+	list := flint.Get("/notes", func(r *web.Request) *web.Response {
+		action := flint.FetchTo(r, "host.archive", 7).Action("archive", "Archive")
+		action.Body = map[string]string{"title": "Archived"}
+		return flint.RenderGrid(r, fetchNoteGrid(action))
+	}).Menu("notes", "Notes").Renders(flint.GridPage)
+	edit := flint.Get("/notes/{id}/edit", func(r *web.Request) *web.Response {
+		return flint.FetchTo(r, "site.update", r.PathValue("id")).RenderForm(form.Form{
+			Fields: []form.Field{form.Text("title", "Title")},
+		})
+	}).Child("notes", "notes.edit", "Edit note").Renders(flint.FormPage)
+	return flint.Module{ID: "notes", Routes: []flint.Route{list, edit}}
+}
+
+func fetchNoteRoutes(panel *flint.Panel, update, archive web.Handler) laravel.Routes {
+	return laravel.Routes{
+		Web: func(r *routing.Router, _ *config.Config) {
+			r.Patch("/records/{id}", update).Where("id", routing.Number).Name("site.update").
+				Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+		},
+		API: func(r *routing.Router, _ *config.Config) {
+			r.Post("/records/{id}/archive", archive).Name("host.archive").Middleware(panel.FetchRoutes())
+		},
+	}
+}
+
+func TestPanelFetchStandaloneTargets(t *testing.T) {
+	for _, base := range []string{"/office", "/staff/desk", "/"} {
+		t.Run(base, func(t *testing.T) {
+			panel := flint.New(fetchScreenConfig(base), fetchNoteScreens())
+			var updated, archived string
+			update := func(r *web.Request) *web.Response {
+				input, err := r.Validate[fetchNoteInput]()
+				if err != nil {
+					return web.Fail(err)
+				}
+				updated = r.PathValue("id") + ":" + input.Title
+				return web.JSON(map[string]string{"updated": updated})
+			}
+			archive := func(r *web.Request) *web.Response {
+				input, err := r.Validate[fetchNoteInput]()
+				if err != nil {
+					return web.Fail(err)
+				}
+				archived = r.PathValue("id") + ":" + input.Title
+				return web.NoContent()
+			}
+			app := laraveltest.New(t, laravel.Options{
+				Packages: []laravel.Package{panel}, Routes: fetchNoteRoutes(panel, update, archive),
+			})
+			const saveURL, archiveURL = "/records/7", "/api/records/7/archive"
+			app.Get(panel.URL("/notes/7/edit")).AssertOK().AssertInertia(flint.FormPage).
+				AssertProp("form.method", "PATCH").AssertProp("form.url", saveURL).AssertProp("form.fetchScope", "site").
+				AssertProp("form.title", "Edit note").AssertProp("form.back.url", panel.URL("/notes"))
+			app.Get(panel.URL("/notes")).AssertOK().AssertInertia(flint.GridPage).
+				AssertProp("grid.rows.0.actions.0.method", "POST").AssertProp("grid.rows.0.actions.0.url", archiveURL).
+				AssertProp("grid.rows.0.actions.0.fetchScope", "host").AssertProp("grid.rows.0.actions.0.body.title", "Archived")
+
+			// Remove webtest's same-origin shortcut to exercise Laravel's real cookie/token check.
+			site := app.WithHeader("Sec-Fetch-Site", "").WithHeader("X-Flint-Fetch", "site").
+				WithHeader("X-Flint-Fetch-Method", "PATCH")
+			site.PatchJSON(saveURL, nil).AssertForbidden().AssertHeader("X-CSRF-Error", "token-mismatch")
+			token, ok := app.Cookie("XSRF-TOKEN")
+			if !ok {
+				t.Fatal("missing Laravel XSRF cookie")
+			}
+			site = site.WithHeader("X-XSRF-TOKEN", token)
+			site.WithHeader("X-Flint-Fetch", "host").PatchJSON(saveURL, nil).AssertForbidden()
+			site.WithHeader("X-Flint-Fetch-Method", "PUT").PatchJSON(saveURL, nil).AssertForbidden()
+			site.PatchJSON(saveURL, fetchNoteInput{Title: "ab"}).AssertUnprocessable().AssertInvalid("title")
+			host := app.WithHeader("X-Flint-Fetch", "host").WithHeader("X-Flint-Fetch-Method", "POST")
+			host.WithHeader("X-Flint-Fetch", "site").PostJSON(archiveURL, nil).AssertForbidden()
+			host.PostJSON(archiveURL, nil).AssertUnprocessable().AssertInvalid("title")
+			if updated != "" || archived != "" {
+				t.Fatalf("rejected requests performed writes: %q, %q", updated, archived)
+			}
+			site.PatchJSON(saveURL, fetchNoteInput{Title: "New"}).AssertOK().AssertJSONPath("updated", "7:New")
+			host.PostJSON(archiveURL, fetchNoteInput{Title: "Archived"}).AssertNoContent()
+			if updated != "7:New" || archived != "7:Archived" {
+				t.Fatalf("wrong handlers or route parameters: %q, %q", updated, archived)
+			}
+		})
+	}
+}
+
+func TestPanelFetchReadOnlyPreview(t *testing.T) {
+	cfg := fetchScreenConfig("/office")
+	owner := flint.Principal{Namespace: "test", Subject: "operator"}
+	source := &accessFixtureSource{snapshot: access.Snapshot{
+		Generation: 1, Members: []flint.Principal{owner}, Superusers: []flint.Principal{owner},
+		Roles: []access.Role{{ID: "reader", Name: "Reader", Permissions: []string{"notes.view"}}},
+	}}
+	links := flint.Get("/links", func(r *web.Request) *web.Response {
+		target := flint.FetchTo(r, "site.update", 7)
+		return web.JSON(map[string]string{"path": target.Path(), "url": target.URL()})
+	}).API()
+	screens := fetchNoteScreens()
+	screens.Routes = append(screens.Routes, links)
+	for i, route := range screens.Routes {
+		route.ReadOnlyView = true
+		screens.Routes[i] = route.Can("notes.view")
+	}
+	panel := flint.New(cfg, access.Module(access.Config{Headless: true, Source: source}), flint.RolePreview(), screens)
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel}, Routes: fetchNoteRoutes(panel, testRoute, testRoute),
+	})
+	if err := panel.Access().Start(app.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.Access().Stop)
+	waitForAccess(t, panel)
+	app.GetJSON("/office/links").AssertOK().AssertJSONPath("path", "/records/7").AssertJSONPath("url", "/records/7")
+	app.Get("/office/notes").AssertOK().AssertProp("grid.rows.0.actions.0.url", "/api/records/7/archive")
+	redirect := app.WithoutRedirects().Get("/office/access/preview?role=reader").AssertStatus(http.StatusFound)
+	preview := redirect.Header.Get("Location")
+	app.GetJSON(preview+"/links").AssertOK().AssertJSONPath("path", "").AssertJSONPath("url", "")
+	app.Get(preview + "/notes/7/edit").AssertForbidden()
+	app.Get(preview+"/notes").AssertOK().AssertProp("grid.rows.0.id", "7").AssertPropMissing("grid.rows.0.actions")
+}
 
 func TestPanelFetchRoutes(t *testing.T) {
 	for _, base := range []string{"/", "/office"} {

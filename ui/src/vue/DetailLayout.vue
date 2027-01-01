@@ -11,7 +11,7 @@ import HistoryPanel from './HistoryPanel.vue'
 import { historyTab } from '../shared/history.ts'
 
 const props = defineProps<{ layout?: FormLayout, fields: Field[], relationsUrl?: string, historyUrl?: string, refreshRecord: () => void }>()
-const { manages, refresh } = useRelations(props.relationsUrl)
+const { manages, refresh } = useRelations(() => props.relationsUrl)
 const { t, locale } = useLocale()
 const sections = computed(() => arrangeFields(props.fields, locale.value.language, props.layout))
 const selected = ref(sections.value[0]!.key)

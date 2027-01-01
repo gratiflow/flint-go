@@ -27,11 +27,12 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 - `@gratiflow/flint-react/controllers` (или `vue`): фабрики контроллеров без
   привязки к фреймворку (`createWriteState`, `createSectionEditorState`,
   `createCommandEditorState`, `createBatchEditor`, `createGalleryEditor`,
-  `createProfileForm`, `createTreePicker`), примитивы записи и фокуса
-  (`claimPendingWrite`, `classifyWriteReply`, `hasOverlappingWrite`,
-  `pendingWritesSnapshot`, `subscribePendingWrites`, `focusFirstInvalid`,
-  `restoreFocus`) и чистые вспомогательные функции (`batchEditRowLabel`,
-  `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
+  `createProfileForm`, `createTreePicker`), функции для запросов, записи
+  и управления фокусом
+  (`claimPendingWrite`, `classifyRequestOutcome`, `classifyWriteReply`,
+  `hasOverlappingWrite`, `pendingWritesSnapshot`, `subscribePendingWrites`,
+  `focusFirstInvalid`, `restoreFocus`) и чистые вспомогательные функции
+  (`batchEditRowLabel`, `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
   `groupProfileFields`, `buildVisibleTreeRows`, `selectedTreeIds`).
 - `@gratiflow/flint-react/form` (или `vue`): контролируемая `Form`.
 - `@gratiflow/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
@@ -227,8 +228,9 @@ function afterCommit(event: WidgetCommit, page: WidgetPageController) {
 ошибка или неизвестный исход не вызывают уведомления. Если чтение не удалось,
 можно повторить его без повторной команды. Вызов `useWidgetPage().refresh(key)`
 обновляет блок на текущей странице. Для неизвестного ключа он возвращает
-ошибку. Во время правки блок сохраняет черновик и объединяет запросы в одно
-чтение после сохранения или отмены.
+ошибку. Если вкладка скрыта или виджет редактируют, запросы на обновление
+объединяются в один. Он выполнится, когда вкладка снова будет видна и правка
+завершится. Повторное чтение после записи также может обновить виджет.
 
 ## Счётчики в виджете или слоте
 
@@ -384,6 +386,30 @@ async function download(url: string, signal: AbortSignal) {
 чтение, когда результат больше не нужен. Недопустимый адрес, отмена и сбой
 сети приводят к исключению. При потере ответа результат записи неизвестен.
 
+`panelFetch` возвращает `Promise<Response>`. Импортируйте `isPanelFetchError`,
+`PanelFetchError` и тип `PanelFetchErrorCode` из корня того же пакета.
+Только `PanelFetchError` (`extends TypeError`, `dispatched: false`)
+указывает, что SDK отклонил запрос до вызова `fetch`. При сбое сети
+`TypeError` возможен и после того, как сервер сохранил изменения.
+
+```ts
+async function archive(url: string) {
+  try {
+    return await panelFetch(url, { method: 'POST' })
+  } catch (error) {
+    if (!isPanelFetchError(error)) throw error
+    const code: PanelFetchErrorCode = error.code
+    return { dispatched: error.dispatched, code }
+  }
+}
+```
+
+Определяйте причину по полю `code`. Возможные значения — `missing_document`,
+`invalid_policy`, `invalid_target`, `route_not_enabled`, `conflicting_scope`,
+`invalid_method`, `method_override_forbidden` и `invalid_headers`.
+При проверке полей по мере ввода `panelRequest` возвращает ошибку с кодом
+`invalid_precognition_method`, если метод отличается от POST, PUT и PATCH.
+
 По умолчанию запрос отправляется один раз. Если Flint подтвердил отказ
 419 до запуска обработчика в той же сессии, SDK обновит токен для следующего
 вызова. С `retryOnCsrf: true` возможен один повтор с воспроизводимым телом.
@@ -401,6 +427,77 @@ Flint может открыть страницу входа.
 и вызывайте через `panelFetch`. Для команд коллекции
 действуют [правила явного повтора](actions-and-data.md). При обновлении с
 RC.4 для новых возможностей соберите согласованные версии сервера и клиента.
+
+## Как определить исход запроса
+
+Импортируйте `classifyRequestOutcome` и тип `RequestOutcomeKind` из
+`@gratiflow/flint-react/controllers` или `@gratiflow/flint-vue/controllers`.
+Передайте ответ в `classifyRequestOutcome({ response, signal })` или вызовите
+`classifyRequestOutcome({ error, signal })` в блоке `catch`. Функция оставит
+тело ответа непрочитанным. Можно также передать `{ status, headers, data }`.
+
+| `kind` | Значение |
+| --- | --- |
+| `ok` | HTTP 2xx. Если нужно подтверждение в теле ответа, проверьте его отдельно. |
+| `local_refusal` | SDK отклонил эту попытку до отправки запроса. |
+| `aborted` | Сработал сигнал отмены или возникла ошибка `AbortError`. Отмена имеет приоритет. |
+| `validation` | HTTP 422 |
+| `conflict` | HTTP 409 |
+| `session_changed` | 401, 419, ответ 403 с `X-CSRF-Error: token-mismatch` или отказ с `X-Flint-CSRF-Recovery: session-changed` |
+| `denied` | Обычный ответ 403 или 404 |
+| `error` | Остальные ответы 4xx |
+| `unknown` | Сбой сети, непрозрачное перенаправление, отсутствие статуса, ответ 5xx или другой неподтверждённый результат |
+
+При исходе `unknown` проверьте запись перед повтором. Если SDK отклонит
+повтор идемпотентной операции до отправки, исходная операция останется
+в фазе `unknown` и сохранит блокировку `PendingWrite`, если она была.
+Поле `outcome` контроллера записи покажет `local_refusal` для новой попытки.
+Редактор команд повторно использует исходное тело запроса и `requestId`.
+Команды коллекции после 419 не повторяют Apply автоматически.
+
+## Как обновлять данные панели
+
+Для каждого независимого запроса на чтение вызовите `usePanelRequest<T>()`
+один раз. В Vue поля состояния доступны через ref. После `execute(url)`
+проверьте `outcome` и `lastSuccessAt` (время последнего успешного запроса,
+по умолчанию в миллисекундах с начала эпохи Unix).
+
+- При сбое сети или ответе 5xx флаг `unavailable` равен `true`. Если
+  предыдущая загрузка прошла успешно, `data` сохраняет её результат,
+  а `stale` тоже равен `true`. При ответе 422 ошибки валидации доступны
+  в `data` результата вызова. Они не заменяют ранее загруженные данные.
+- При ответе 401, 403, 404 или 419 данные и время последнего успеха
+  сразу сбрасываются. При смене записи вызовите `setScope(recordKey)`
+  или передайте `{ scope: recordKey }` в хук. Смена `scope` отменяет
+  прежние запросы и очищает состояние. Одной смены URL для этого недостаточно.
+- По умолчанию `empty` отмечает успешный ответ с `null`, `undefined`,
+  пустой строкой или пустым массивом. Значения `0` и `false` считаются
+  данными. Для своего формата задайте проверку `isEmpty`.
+
+Для фонового обновления вызывайте `execute(url, { background: true })`.
+Одновременные фоновые GET с одинаковыми URL и сигналом отмены объединяются,
+если нет тела и проверки Precognition. Пока вкладка скрыта или действует
+`setEditing(true)`, сохраняется только последний отложенный запрос. Он
+выполнится, когда вкладка будет видна и правка завершится (`setEditing(false)`).
+Запросы на запись не объединяются. Вызов `abort()` отменяет запросы
+и сохраняет последний результат, а `reset()` также очищает его.
+
+## Как защитить черновик
+
+Импортируйте [`useDraftGuard(active, options)`](custom-pages.md#защита-редактора-через-usedraftguard)
+из корня пакета. В React передайте логическое значение и `DraftGuardOptions`.
+В Vue доступны `MaybeRefOrGetter<boolean>` и `MaybeRefOrGetter<DraftGuardOptions>`,
+поэтому параметры можно менять, пока защита активна. Задайте `revision`,
+чтобы новая правка отменяла прежнее согласие на переход. Сохраните результат
+вызова в `guard` и перед закрытием боковой панели проверьте
+`await guard.requestLeave()`.
+
+Если пользователь отклонит переход назад или вперёд, Flint сохранит черновик
+и восстановит URL редактора. Без Navigation API после перезагрузки Flint
+использует сохранённую позицию в истории Inertia. Если позиция неизвестна
+или не изменилась, при общем входе переходом управляет приложение.
+При независимом входе Flint заново проверяет доступ на сервере, в том числе
+при восстановлении страницы из кеша переходов назад и вперёд.
 
 ## Обновление SDK
 

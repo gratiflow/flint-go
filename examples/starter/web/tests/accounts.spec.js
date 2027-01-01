@@ -605,8 +605,36 @@ test('independent login, account settings and the public project brand', async (
     await expect(page).toHaveURL(/\/admin#history-check$/);
     await expect(binding).toHaveAttribute('content', previous);
 
+    const editor = await context.newPage();
     const second = await context.newPage();
     try {
+      const products = '/admin/demo-products';
+      const lamp = editor.getByRole('row').filter({ has: editor.getByRole('cell', { name: 'Signal Lamp', exact: true }) });
+      const name = editor.getByRole('textbox', { name: 'Product', exact: true });
+      const prompt = editor.getByRole('dialog', { name: 'Save changes before leaving?' });
+      const editorBinding = editor.locator('meta[name="flint-session-binding"]');
+      await test.step('declining Back preserves the independent product editor and its draft', async () => {
+        await editor.goto(products);
+        const edit = lamp.getByRole('link', { name: 'Edit', exact: true });
+        const editURL = await edit.getAttribute('href');
+        await edit.click();
+        await expect(editor).toHaveURL(editURL);
+        await expect(name).toHaveValue('Signal Lamp');
+        await name.fill('Unpublished lamp');
+        // Finish blur validation before rotating the session in the other tab.
+        // Otherwise opening the next dialog also starts a stale PATCH.
+        const validation = editor.waitForResponse(response => response.request().method() === 'PATCH' &&
+          response.request().headers().precognition === 'true');
+        await name.press('Tab');
+        expect((await validation).status()).toBe(204);
+        await editor.evaluate(() => history.back());
+        await prompt.getByRole('button', { name: 'Stay' }).click();
+        await expect(prompt).toBeHidden();
+        await expect(editor).toHaveURL(editURL);
+        await expect(name).toHaveValue('Unpublished lamp');
+        await expect(editorBinding).toHaveAttribute('content', previous);
+      });
+
       await second.goto('/admin');
       await second.locator('.flint-account summary').click();
       await second.getByRole('button', { name: 'Sign out' }).click();
@@ -618,6 +646,20 @@ test('independent login, account settings and the public project brand', async (
       const current = await second.locator('meta[name="flint-session-binding"]').getAttribute('content');
       expect(current).not.toBe(previous);
 
+      await test.step('approved Back revalidates the product list under the new session', async () => {
+        await expect(name).toHaveValue('Unpublished lamp');
+        await editor.evaluate(() => history.back());
+        await expect(prompt).toBeVisible();
+        const fresh = editor.waitForResponse(response => new URL(response.url()).pathname === products &&
+          response.request().method() === 'GET' && response.request().isNavigationRequest());
+        await prompt.getByRole('button', { name: 'Leave without saving' }).click();
+        expect((await fresh).status()).toBe(200);
+        await expect(editor).toHaveURL(products);
+        await expect(editorBinding).toHaveAttribute('content', current);
+        await expect(lamp).toBeVisible();
+        await expect(editor.locator('form#flint-page-editor')).toHaveCount(0);
+      });
+
       const refreshed = page.waitForRequest(request =>
         new URL(request.url()).pathname === '/admin' && request.method() === 'GET' && request.isNavigationRequest());
       await page.evaluate(() => window.history.back());
@@ -625,6 +667,7 @@ test('independent login, account settings and the public project brand', async (
       await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
       await expect(binding).toHaveAttribute('content', current);
     } finally {
+      await editor.close();
       await second.close();
     }
   });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { getEventListeners } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import test, { type TestContext } from 'node:test'
@@ -30,10 +31,11 @@ function list(widget: WidgetNode, ids = ['1', '2']): ListProps {
   }
 }
 
-async function setup(t: TestContext, callback?: WidgetPageProps['onCommitted']) {
-  const calls: string[] = []
-  const root = new EventTarget() as HTMLElement
-  const document = { querySelector: () => null }
+function environment(t: TestContext) {
+  const document = Object.assign(new EventTarget(), {
+    visibilityState: 'visible', querySelector: () => null,
+    head: { querySelector: (): { content: string } | null => null },
+  })
   const window = { location: { href: 'https://app.test/office/desk' } }
   for (const [key, value] of Object.entries({ document, window })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, key)
@@ -43,6 +45,13 @@ async function setup(t: TestContext, callback?: WidgetPageProps['onCommitted']) 
       else Reflect.deleteProperty(globalThis, key)
     })
   }
+  return document
+}
+
+async function setup(t: TestContext, callback?: WidgetPageProps['onCommitted']) {
+  const calls: string[] = []
+  const root = new EventTarget() as HTMLElement
+  environment(t)
   const visit = { scope: page.scope, positions: new Map() }
   const runtime = createWidgetPage(page, {}, visit, () => callback)
   const left = runtime.sources.get('left')!
@@ -83,6 +92,163 @@ async function setup(t: TestContext, callback?: WidgetPageProps['onCommitted']) 
   calls.length = 0
   return { left, right, calls, response, runtime, visit, first: stores[0].store, second: stores[1].store, stopFirst: stores[0].stop }
 }
+
+const metric = { kind: 'metric', key: 'm', title: 'M', span: 3 } as const
+const grid = { title: 'Grid', columns: [{ key: 'id', label: 'ID' }], rows: [], emptyLabel: '' }
+const contents = [
+  { field: 'widget', node: { ...metric, url: '/office/metric' }, full: { ...metric, value: '0' }, empty: metric },
+  { field: 'list', node: a, full: list(a), empty: list(a, []) },
+  { field: 'grid', node: { ...a, kind: 'grid' }, full: { grid: { ...grid, rows: [{ id: '1' }] } }, empty: { grid } },
+] as const
+
+async function mountSource(t: TestContext, node: WidgetNode, data: unknown) {
+  const document = environment(t)
+  const runtime = createWidgetPage({ ...page, widgets: [node] }, {}, { scope: page.scope, positions: new Map() }, () => undefined)
+  const source = runtime.sources.get(node.key)!
+  const transport = { read: async () => Response.json(data) }
+  const send = t.mock.method(globalThis, 'fetch', () => transport.read())
+  const unmount = source.mount(new EventTarget() as HTMLElement)
+  t.after(unmount)
+  await setImmediate()
+  assert.equal(send.mock.callCount(), 1)
+  assert.equal(source.getSnapshot().outcome, 'ok')
+  send.mock.resetCalls()
+  function visibility(state: 'visible' | 'hidden') {
+    document.visibilityState = state
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  return { document, source, transport, send, visibility, unmount }
+}
+
+test('a metric distinguishes a runtime null value from a measured zero', async t => {
+  const { source, transport } = await mountSource(t, contents[0].node, { ...metric, value: null as unknown as string })
+  assert.equal(source.getSnapshot().empty, true)
+  transport.read = async () => Response.json({ ...metric, value: '0' })
+  await source.refresh()
+  assert.equal(source.getSnapshot().empty, false)
+})
+
+for (const { field, node, full, empty } of contents) {
+  test(field + ' distinguishes a measured result, transient failures, recovery and an empty result', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 100 })
+    const { source, transport, send, document } = await mountSource(t, node, full)
+    const loaded = source.getSnapshot()
+    assert.ok(loaded[field])
+    if (field === 'widget') assert.equal(loaded.widget?.value, '0')
+    assert.equal(loaded.lastSuccessAt, 100)
+    assert.equal(loaded.stale, false)
+    assert.equal(loaded.unavailable, false)
+    assert.equal(loaded.empty, false)
+    t.mock.timers.tick(50)
+    const stale = { ...loaded, stale: true, unavailable: true, error: true, outcome: 'unknown' }
+    transport.read = async () => Response.json(empty, { status: 500 })
+    await assert.rejects(source.refresh(), /Unable to load widget/)
+    assert.deepEqual(source.getSnapshot(), stale)
+    transport.read = async () => { throw new Error('Offline') }
+    await assert.rejects(source.refresh(), /Offline/)
+    assert.deepEqual(source.getSnapshot(), stale)
+    document.head.querySelector = () => ({ content: 'invalid policy' })
+    await assert.rejects(source.refresh(), { name: 'PanelFetchError', dispatched: false })
+    assert.equal(send.mock.callCount(), 2)
+    assert.deepEqual(source.getSnapshot(), { ...stale, outcome: 'local_refusal' })
+    document.head.querySelector = () => null
+    transport.read = async () => Response.json(empty)
+    await source.refresh()
+    const recovered = source.getSnapshot()
+    assert.ok(recovered[field])
+    assert.equal(recovered.lastSuccessAt, 150)
+    assert.equal(recovered.empty, true)
+    assert.equal(recovered.stale, false)
+    assert.equal(recovered.unavailable, false)
+    assert.equal(recovered.error, false)
+    assert.equal(recovered.outcome, 'ok')
+  })
+
+  test(field + ' clears content, empty state and timestamp on access or session loss', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 100 })
+    const { source, transport } = await mountSource(t, node, full)
+    for (const [status, outcome, csrf] of [
+      [401, 'session_changed'], [403, 'denied'], [404, 'denied'], [419, 'session_changed'], [403, 'session_changed', true],
+    ] as const) {
+      assert.ok(source.getSnapshot()[field])
+      assert.equal(source.getSnapshot().lastSuccessAt, 100)
+      transport.read = async () => new Response(null, { status, headers: csrf ? { 'X-CSRF-Error': 'token-mismatch' } : {} })
+      await assert.rejects(source.refresh(), /Unable to load widget/)
+      assert.deepEqual(source.getSnapshot(), {
+        loading: false, error: true, outcome, pendingRefresh: false, stale: false, unavailable: true, empty: false,
+      })
+      transport.read = async () => Response.json(status === 419 ? empty : full)
+      await source.refresh()
+      assert.equal(source.getSnapshot().empty, status === 419)
+    }
+  })
+}
+
+for (const first of ['visible', 'not editing']) {
+  test('hidden and editing refreshes resume only once when ' + first + ' comes first', async t => {
+    const { source, send, visibility } = await mountSource(t, a, list(a))
+    visibility('hidden')
+    const pending = [source.refresh(), source.refresh()]
+    assert.equal(source.getSnapshot().pendingRefresh, true)
+    assert.equal(send.mock.callCount(), 0)
+    source.setEditing(true)
+    pending.push(source.refresh())
+    const show = () => visibility('visible')
+    const close = () => source.setEditing(false)
+    const [resume, finish] = first === 'visible' ? [show, close] : [close, show]
+    resume()
+    await Promise.resolve()
+    assert.equal(send.mock.callCount(), 0)
+    assert.equal(source.getSnapshot().pendingRefresh, true)
+    finish()
+    assert.equal(send.mock.callCount(), 0)
+    await Promise.resolve()
+    assert.equal(send.mock.callCount(), 1)
+    await Promise.all(pending)
+    assert.equal(source.getSnapshot().pendingRefresh, false)
+    assert.equal(send.mock.callCount(), 1)
+  })
+}
+
+test('unmount rejects a hidden refresh and removes the visibility listener', async t => {
+  const { source, send, document, visibility, unmount } = await mountSource(t, a, list(a))
+  visibility('hidden')
+  const pending = source.refresh()
+  assert.equal(getEventListeners(document, 'visibilitychange').length, 1)
+  unmount()
+  await assert.rejects(pending, { name: 'AbortError' })
+  assert.equal(getEventListeners(document, 'visibilitychange').length, 0)
+  visibility('visible')
+  await Promise.resolve()
+  assert.equal(send.mock.callCount(), 0)
+})
+
+test('a post-write reload supersedes an earlier read and satisfies a hidden refresh only after replacement', async t => {
+  const { source, send, transport, visibility } = await mountSource(t, a, list(a))
+  const old = Promise.withResolvers<Response>()
+  const fresh = Promise.withResolvers<Response>()
+  transport.read = () => old.promise
+  const earlier = source.refresh()
+  const confirmed = source.afterCurrentRead()
+  visibility('hidden')
+  source.setEditing(true)
+  const deferred = source.refresh()
+  transport.read = () => fresh.promise
+  const replacement = source.reload()
+  assert.equal(send.mock.callCount(), 2)
+  old.resolve(Response.json(list(a, ['old'])))
+  await assert.rejects(earlier, { name: 'AbortError' })
+  assert.equal(confirmed(), false)
+  fresh.resolve(Response.json(list(a, ['fresh'])))
+  await Promise.all([replacement, deferred])
+  assert.equal(confirmed(), true)
+  assert.equal(source.getSnapshot().list?.rows?.[0].id, 'fresh')
+  assert.equal(source.getSnapshot().pendingRefresh, false)
+  source.setEditing(false)
+  visibility('visible')
+  await Promise.resolve()
+  assert.equal(send.mock.callCount(), 2)
+})
 
 test('same resource, independent query, workspace key, selection, exporter and revocation', async t => {
   const { calls, first, second, left, right, response, runtime } = await setup(t)
@@ -347,6 +513,17 @@ test('personal views with the same name read and write separate keys and revisio
   ])
 })
 
+for (const scope of ['widgetScope', 'exportContext']) test('a different ' + scope + ' on the same query revokes the list', async t => {
+  const { source, transport } = await mountSource(t, a, { ...list(a), [scope]: 'A' })
+  assert.ok(source.getSnapshot().list)
+  assert.ok(source.getSnapshot().lastSuccessAt !== undefined)
+  transport.read = async () => Response.json({ ...list(a, ['other']), [scope]: 'B' })
+  await assert.rejects(source.refresh(), /Widget access changed/)
+  assert.deepEqual(source.getSnapshot(), {
+    loading: false, error: true, outcome: 'denied', pendingRefresh: false, stale: false, unavailable: true, empty: false,
+  })
+})
+
 for (const scope of ['widgetScope', 'exportContext']) test('load more rejects a different ' + scope + ' and retries from the first chunk', async t => {
   const { calls, left, first, response } = await setup(t)
   let context = 'A'
@@ -367,6 +544,10 @@ for (const scope of ['widgetScope', 'exportContext']) test('load more rejects a 
   await setImmediate()
   assert.equal(left.getSnapshot().error, true)
   assert.equal(left.getSnapshot().list, undefined)
+  assert.equal(left.getSnapshot().lastSuccessAt, undefined)
+  assert.equal(left.getSnapshot().stale, false)
+  assert.equal(left.getSnapshot().unavailable, true)
+  assert.equal(left.getSnapshot().empty, false)
   left.retry()
   await setImmediate()
   assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + a.url + '?cursor=2', 'GET ' + a.url])
@@ -382,12 +563,15 @@ test('load more appends unique rows and refresh reads only the first page', asyn
   })
   await left.refresh()
   first.getSnapshot().list.selection.selectLoaded()
+  const replaced = left.afterCurrentRead()
   first.getSnapshot().list.pager.loadMore!()
   await setImmediate()
+  assert.equal(replaced(), false)
   assert.deepEqual(first.getSnapshot().list.rows.map(row => row.id), ['1', '2', '3'])
   assert.deepEqual(first.getSnapshot().selected.map(row => row.id), ['1', '2'])
   assert.equal(first.getSnapshot().list.pager.loadMore, undefined)
   await left.refresh()
+  assert.equal(replaced(), true)
   assert.deepEqual(calls, ['GET ' + a.url, 'GET ' + a.url + '?cursor=2', 'GET ' + a.url])
   assert.deepEqual(first.getSnapshot().list.rows.map(row => row.id), ['1', '2'])
 })

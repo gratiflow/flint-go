@@ -2,10 +2,24 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 
-import { fetchResource, panelFetch, type PanelFetchOptions } from '../src/shared/panelFetch.ts'
+import {
+  fetchResource, isPanelFetchError, panelFetch, PanelFetchError, type PanelFetchErrorCode, type PanelFetchOptions,
+} from '../src/shared/panelFetch.ts'
 import { panelRequest, postPanelCommand } from '../src/shared/panelRequest.ts'
+import { sendStandaloneJSON } from '../src/shared/request.ts'
 
 type Rule = ['panel' | 'host' | 'site' | '', string, string, string]
+
+function refusal(code: PanelFetchErrorCode) {
+  return (error: unknown) => {
+    assert.ok(error instanceof PanelFetchError)
+    assert.ok(error instanceof TypeError)
+    assert.equal(isPanelFetchError(error), true)
+    assert.equal(error.dispatched, false)
+    assert.equal(error.code, code)
+    return true
+  }
+}
 
 function browser(t: TestContext, { base = '/office', independent = true, reverse = false, policy = true } = {}) {
   const panel = base === '/' ? '' : base
@@ -91,19 +105,24 @@ for (const base of ['/', '/office']) {
         ['https://app.test' + panel + '/write', 'PATCH', 'panel'],
       ]
       assert.deepEqual(sent, expected)
-      await assert.rejects(panelFetch('/reports/draft', { method: 'HEAD' }), TypeError)
-      for (const url of ['/reports/draft', '/reports/42', '/reports/%34%32', '/reports/93', '/reports/7/details', '/reports/recent/hidden', '/another',
-        '/unregistered', 'https://other.test/reports/7', '//other.test/reports/7', 'https://app.test:8443/reports/7',
-        'https://user@app.test/reports/7', '/reports/a%2Fb', '/reports/a%5Cb', '/reports/a%252Fb']) {
-        await assert.rejects(panelFetch(url), TypeError, url)
+      await assert.rejects(panelFetch('/reports/draft', { method: 'HEAD' }), refusal('conflicting_scope'))
+      for (const url of ['/reports/draft', '/reports/42', '/reports/%34%32', '/reports/93']) {
+        await assert.rejects(panelFetch(url), refusal('conflicting_scope'), url)
       }
-      await assert.rejects(panelFetch('/reports/7', { method: 'POST' }), TypeError)
-      await assert.rejects(panelFetch(panel + '/download', { method: 'DELETE' }), TypeError)
-      await assert.rejects(panelFetch(panel + '/write'), TypeError)
-      await assert.rejects(fetchResource('/reports/42'), TypeError)
+      for (const url of ['/reports/7/details', '/reports/recent/hidden', '/another', '/unregistered']) {
+        await assert.rejects(panelFetch(url), refusal('route_not_enabled'), url)
+      }
+      for (const url of ['https://other.test/reports/7', '//other.test/reports/7', 'https://app.test:8443/reports/7',
+        'https://user@app.test/reports/7', '/reports/a%2Fb', '/reports/a%5Cb', '/reports/a%252Fb']) {
+        await assert.rejects(panelFetch(url), refusal('invalid_target'), url)
+      }
+      await assert.rejects(panelFetch('/reports/7', { method: 'POST' }), refusal('conflicting_scope'))
+      await assert.rejects(panelFetch(panel + '/download', { method: 'DELETE' }), refusal('route_not_enabled'))
+      await assert.rejects(panelFetch(panel + '/write'), refusal('route_not_enabled'))
+      await assert.rejects(fetchResource('/reports/42'), refusal('conflicting_scope'))
       if (base !== '/') {
         location.href = 'https://app.test/office-old/dashboard'
-        await assert.rejects(panelFetch('/reports/7'), TypeError)
+        await assert.rejects(panelFetch('/reports/7'), refusal('invalid_target'))
       }
       assert.deepEqual(sent, expected, 'no disallowed request reached fetch, including the compatibility path')
     })
@@ -121,9 +140,9 @@ test('nested grants, Match and Any use the methods from the document without gra
   await panelFetch('/api/me', { method: 'HEAD' })
   await panelFetch('/api/me', { method: 'PATCH' })
   await panelFetch('/api/things', { method: 'DELETE' })
-  await assert.rejects(panelFetch('/api/me', { method: 'POST' }), TypeError)
-  await assert.rejects(panelFetch('/api/token'), TypeError)
-  await assert.rejects(panelFetch('/api/things', { method: 'GET POST' }), TypeError)
+  await assert.rejects(panelFetch('/api/me', { method: 'POST' }), refusal('route_not_enabled'))
+  await assert.rejects(panelFetch('/api/token'), refusal('route_not_enabled'))
+  await assert.rejects(panelFetch('/api/things', { method: 'GET POST' }), refusal('invalid_method'))
   assert.deepEqual(methods, ['GET', 'HEAD', 'PATCH', 'DELETE'])
 })
 
@@ -137,7 +156,7 @@ test('standalone resource reads do not give an ordinary HTML page access to pane
     assert.equal(new Headers(init.headers).has('X-CSRF-TOKEN'), false)
     return new Response('standalone')
   })
-  await assert.rejects(panelFetch('/office/download'), TypeError)
+  await assert.rejects(panelFetch('/office/download'), refusal('missing_document'))
   assert.equal(send.mock.callCount(), 0)
   assert.equal(await (await fetchResource('/data')).text(), 'standalone')
   assert.equal(send.mock.callCount(), 1)
@@ -146,11 +165,76 @@ test('standalone resource reads do not give an ordinary HTML page access to pane
 test('malformed manifest cannot select the standalone compatibility path', async t => {
   const { manifest } = browser(t)
   const send = t.mock.method(globalThis, 'fetch', async () => new Response(null))
-  manifest.content = '{"independent":true}'
-  await assert.rejects(fetchResource('/data'), TypeError)
-  await assert.rejects(panelFetch('/office/download'), TypeError)
+  for (const content of ['{bad', '{"independent":true}']) {
+    manifest.content = content
+    await assert.rejects(fetchResource('/data'), refusal('invalid_policy'))
+    await assert.rejects(panelFetch('/office/download'), refusal('invalid_policy'))
+  }
   assert.equal(send.mock.callCount(), 0)
 })
+
+test('invalid targets, disabled routes, ambiguous grants and invalid options refuse before fetch', async t => {
+  const { location } = browser(t)
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response(null))
+  for (const url of ['https://[bad', 'https://other.test/reports/7', '/reports/../office/download',
+    '/reports/%2e%2e/office/download', ...['%2f', '%5c', '%25', '%00', '%ZZ'].map(part => '/reports/' + part)]) {
+    await assert.rejects(panelFetch(url), refusal('invalid_target'), url)
+  }
+  await assert.rejects(panelRequest('/reports/7'), refusal('invalid_target'))
+  await assert.rejects(panelFetch('/unregistered'), refusal('route_not_enabled'))
+  await assert.rejects(panelFetch('/office/download', { method: 'DELETE' }), refusal('route_not_enabled'))
+  await assert.rejects(panelFetch('/reports/93'), refusal('conflicting_scope'))
+  await assert.rejects(panelFetch('/reports/7', { method: 'POST' }), refusal('conflicting_scope'))
+  await assert.rejects(panelFetch('/api/things', { method: 'GET POST' }), refusal('invalid_method'))
+  for (const headers of [{ 'bad name': 'value' }, { 'X-Test': 'bad\nvalue' }]) {
+    await assert.rejects(panelFetch('/office/download', { headers }), refusal('invalid_headers'))
+  }
+  location.href = 'https://app.test/office-old/dashboard'
+  await assert.rejects(panelFetch('/reports/7'), refusal('invalid_target'))
+  assert.equal(send.mock.callCount(), 0)
+})
+
+for (const base of ['/office', '/']) {
+  for (const independent of [true, false]) {
+    test(`explicit application scopes at ${base} isolate credentials (independent=${independent})`, async t => {
+      browser(t, { base, independent })
+      const sent: RequestInit[] = []
+      t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+        sent.push(init)
+        return Response.json({ saved: true })
+      })
+      for (const [scope, path] of [['host', '/public'], ['site', '/account']] as const) {
+        const { data } = await sendStandaloneJSON(path, { method: 'POST', body: { id: 7 } }, scope)
+        assert.deepEqual(data, { saved: true })
+        const init = sent.at(-1)!
+        const headers = new Headers(init.headers)
+        const omit = independent && scope === 'host'
+        assert.equal(init.credentials, omit ? 'omit' : 'same-origin')
+        assert.equal(headers.get('X-Flint-Fetch'), scope)
+        assert.equal(headers.get('X-Flint-Fetch-Method'), 'POST')
+        assert.equal(headers.get('X-XSRF-TOKEN'), omit ? null : 'site+token=')
+        assert.equal(headers.has('X-CSRF-Token'), false)
+        assert.equal(headers.has('X-Flint-Session-Binding'), false)
+      }
+      assert.equal(sent.length, 2)
+    })
+  }
+
+  for (const policy of [true, false]) {
+    test(`explicit targets at ${base} require a matching grant (policy=${policy})`, async t => {
+      const { panel } = browser(t, { base, policy })
+      const send = t.mock.method(globalThis, 'fetch', async () => Response.json({}))
+      for (const scope of ['host', 'site'] as const) {
+        const submit = (path: string) => sendStandaloneJSON(path, { method: 'POST' }, scope)
+        const other = scope === 'host' ? '/account' : '/public'
+        await assert.rejects(submit(other), refusal(policy ? 'conflicting_scope' : 'missing_document'))
+        await assert.rejects(submit(panel + '/write'), refusal(policy ? 'conflicting_scope' : 'missing_document'))
+        await assert.rejects(submit(panel + '/unregistered'), refusal(policy ? 'route_not_enabled' : 'missing_document'))
+      }
+      assert.equal(send.mock.callCount(), 0)
+    })
+  }
+}
 
 for (const independent of [false, true]) {
   const login = independent ? 'independent' : 'shared'
@@ -400,8 +484,24 @@ test('a signal cancels before dispatch and during a write without replaying it',
   assert.equal(send.mock.callCount(), 1)
   const reason = new Error('left page')
   controller.abort(reason)
-  await assert.rejects(pending, error => error === reason)
-  await assert.rejects(write(), error => error === reason)
+  await assert.rejects(pending, error => error === reason && !isPanelFetchError(error))
+  await assert.rejects(write(), error => error === reason && !isPanelFetchError(error))
+  assert.equal(send.mock.callCount(), 1)
+})
+
+test('native AbortError before and after dispatch is never a policy refusal', async t => {
+  browser(t)
+  const send = t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) =>
+    new Promise<Response>((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason))))
+  const controller = new AbortController()
+  const write = () => panelFetch('/office/write', { ...repeat, signal: controller.signal })
+  const pending = write()
+  assert.equal(send.mock.callCount(), 1)
+  controller.abort()
+  const cancelled = (error: unknown) =>
+    error instanceof DOMException && error.name === 'AbortError' && !isPanelFetchError(error)
+  await assert.rejects(pending, cancelled)
+  await assert.rejects(write(), cancelled)
   assert.equal(send.mock.callCount(), 1)
 })
 
@@ -468,10 +568,30 @@ test('ordinary rejections, server failures and a lost response after a write can
     const response = await panelFetch('/office/write', repeat)
     assert.equal(response.status, status)
   }
-  await assert.rejects(panelFetch('/office/write', repeat), error => error === lost)
+  await assert.rejects(panelFetch('/office/write', repeat), error => error === lost && !isPanelFetchError(error))
   assert.equal(send.mock.callCount(), 4)
   assert.equal(writes, 1)
   assert.equal(token.content, 'panel-before')
+})
+
+test('malformed error JSON preserves HTTP status and recovery headers, malformed success remains unconfirmed', async t => {
+  browser(t)
+  const headers = { 'Content-Type': 'application/json' }
+  const send = t.mock.method(globalThis, 'fetch', async () => new Response('{bad', { headers }))
+  for (const [status, name, value] of [
+    [403, 'X-CSRF-Error', 'token-mismatch'],
+    [401, 'X-Flint-CSRF-Recovery', 'session-changed'],
+    [419, 'X-Flint-CSRF-Recovery', 'session-changed'],
+  ] as const) {
+    send.mock.mockImplementationOnce(async () => new Response('{bad', { status, headers: { ...headers, [name]: value } }))
+    const { response, data } = await panelRequest('/office/write', { method: 'POST' })
+    assert.equal(response.status, status)
+    assert.equal(response.headers.get(name), value)
+    assert.equal(data, undefined)
+  }
+  await assert.rejects(panelRequest('/office/write', { method: 'POST' }),
+    error => error instanceof TypeError && !isPanelFetchError(error))
+  assert.equal(send.mock.callCount(), 4)
 })
 
 test('legacy JSON calls retain validation and replay while explicit commands only refresh the token', async t => {
@@ -499,7 +619,7 @@ test('legacy JSON calls retain validation and replay while explicit commands onl
   const saved = await panelRequest('/office/write', { method: 'POST', body })
   assert.equal(saved.response.status, 200)
   assert.deepEqual(saved.data, { saved: true })
-  await assert.rejects(panelRequest('/reports/7'), TypeError)
+  await assert.rejects(panelRequest('/reports/7'), refusal('invalid_target'))
   assert.deepEqual(requests, ['panel-before', 'panel-after', 'third'])
   assert.equal(writes, 1)
 })
@@ -514,7 +634,7 @@ for (const base of ['/', '/office']) {
       return Response.json({ error: 'denied' }, { status: 403 })
     })
     const url = panel + '/letters'
-    await assert.rejects(panelFetch(url), TypeError)
+    await assert.rejects(panelFetch(url), refusal('route_not_enabled'))
     assert.equal(send.mock.callCount(), 0)
     const result = await panelRequest(url)
     assert.equal(result.response.status, 403)
@@ -536,7 +656,7 @@ test('legacy JSON on a root mount respects host session grants and cannot recove
   for (const url of ['/api', '/public', '/account']) {
     assert.equal((await panelRequest(url, { method: 'POST' })).response.status, 419)
   }
-  await assert.rejects(panelRequest('/reports/42'), TypeError)
+  await assert.rejects(panelRequest('/reports/42'), refusal('conflicting_scope'))
   assert.deepEqual(credentials, ['omit', 'omit', 'same-origin'])
   assert.equal(token.content, 'panel-before')
 })
@@ -552,9 +672,10 @@ test('POST always uses the operation declared by its caller', async t => {
   const url = '/office/write'
   for (const options of [{ body: form }, { body: new URLSearchParams('_method=DELETE') },
     { headers: { 'X-HTTP-Method-Override': 'DELETE' } }]) {
-    await assert.rejects(panelFetch(url, { method: 'POST', ...options }), TypeError)
+    await assert.rejects(panelFetch(url, { method: 'POST', ...options }), refusal('method_override_forbidden'))
   }
-  await assert.rejects(panelFetch(url + '?_method=PATCH', { method: 'POST' }), TypeError)
+  await assert.rejects(panelFetch(url + '?_method=PATCH', { method: 'POST' }), refusal('method_override_forbidden'))
+  await assert.rejects(panelFetch(url + '?_method=', { method: 'POST' }), refusal('method_override_forbidden'))
   assert.equal(send.mock.callCount(), 0)
   await panelFetch(url, { method: 'POST', headers: { 'X-Flint-Fetch-Method': 'DELETE' } })
   assert.equal(send.mock.callCount(), 1)
