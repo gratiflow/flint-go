@@ -42,6 +42,8 @@ function launchDocument(binding: string, storage: Map<string, string>, opts: {
       querySelector: (selector: string) => ({ content: selector.includes('flint-base-path') ? base : binding }),
     },
     sessionStorage: {
+      get length() { return storage.size },
+      key: (index: number) => [...storage.keys()][index] ?? null,
       getItem: (name: string) => {
         if (storageBlocked) throw new Error('tab storage unavailable')
         return storage.get(name) ?? null
@@ -89,6 +91,29 @@ test('the first document and session changes clear Inertia keys and the matching
   assert.equal(storage.get('historyIv'), 'current')
   launchDocument('next', storage)
   assert.deepEqual([...storage], [['host', 'keep'], [marker, 'next'], ['flint:widget-return:/other/', 'untouched']])
+})
+
+test('binding rotation removes command attempts only for the exact mount, including root', () => {
+  const rootMarker = 'flint:history-session:/'
+  const root = 'flint:command-attempt:%2F::invite'
+  const staff = 'flint:command-attempt:%2Fstaff%2F:owner:remove'
+  const other = 'flint:command-attempt:%2Fother%2F::invite'
+  const storage = new Map([
+    ['host', 'keep'], [rootMarker, 'old'], [marker, 'old'], [root, 'one'],
+    [staff, 'two'], ['flint:command-attempt:%2Fstaff%2F::invite', 'three'], [other, 'four'],
+  ])
+  const original = [...storage]
+  launchDocument('old', storage)
+  assert.deepEqual([...storage], original)
+  launchDocument('new-root', storage, { base: '' })
+  assert.equal(storage.has(root), false)
+  assert.equal(storage.get(staff), 'two')
+  assert.equal(storage.get('flint:command-attempt:%2Fstaff%2F::invite'), 'three')
+  storage.set(root, 'new attempt')
+  launchDocument('new-staff', storage)
+  assert.deepEqual([...storage], [
+    ['host', 'keep'], [rootMarker, 'new-root'], [marker, 'new-staff'], [other, 'four'], [root, 'new attempt'],
+  ])
 })
 
 test('the module keeps host history and storage intact, and does not install twice for independent sessions', () => {

@@ -350,6 +350,8 @@ export const russianMessages: Record<string, string> = {
   'Confirm stock adjustment': 'Подтверждение изменения остатка',
   'Apply change': 'Применить изменение',
   'Preview change': 'Предпросмотр изменения',
+  'Check status': 'Проверить статус',
+  'The command is still in progress. Check again before retrying.': 'Команда ещё выполняется. Проверьте статус перед повторной попыткой.',
   'Table state': 'Состояние таблицы',
   'Records': 'Записи',
   'Empty table': 'Пустая таблица',

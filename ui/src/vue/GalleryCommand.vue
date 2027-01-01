@@ -10,12 +10,15 @@ import FormField from './FormField.vue'
 const props = defineProps<{ routes: GalleryRoutes; quantity: number }>()
 const emit = defineEmits<{ apply: [quantity: number] }>()
 const { t } = useLocale()
-const { state, setValue, preview, confirm } = useCommandEditor({ quantity: 25 }, galleryCommand(props.routes))
-const requested = computed(() => Number(state.value.values.quantity))
+const { state, setValue, preview, confirm, lookup } = useCommandEditor({ quantity: 25 },
+  () => galleryCommand(props.routes, committed => emit('apply', committed)))
+const requested = computed(() => state.value.reconciliation === 'committed' ? props.quantity : Number(state.value.values.quantity))
 const input = ref<HTMLInputElement>()
 const error = computed(() => state.value.errors.quantity)
 useDraftGuard(() => state.value.dirty || state.value.busy, { revision: () => state.value })
-watch(() => state.value.applied, applied => { if (applied) emit('apply', requested.value) })
+watch(() => state.value.applied, applied => {
+  if (applied && state.value.reconciliation !== 'committed') emit('apply', requested.value)
+})
 watch(error, invalid => { if (invalid) input.value?.focus() }, { flush: 'post' })
 async function cancel() {
   setValue('quantity', requested.value)
@@ -37,7 +40,9 @@ async function cancel() {
           @input="setValue('quantity', Number(($event.target as HTMLInputElement).value))" />
       </FormField>
       <p v-if="state.applied" role="status">{{ t('Sample table updated.') }}</p>
-      <Button v-else type="submit" aria-haspopup="dialog" :loading="state.busy" :disabled="!state.canPreview">{{ t('Preview change') }}</Button>
+      <Button v-else type="submit" aria-haspopup="dialog" :loading="state.busy && !state.checking" :disabled="!state.canPreview">{{ t('Preview change') }}</Button>
+      <Button v-if="state.canLookup || state.checking" variant="secondary" :disabled="state.busy" :loading="state.checking"
+        @click="lookup">{{ t('Check status') }}</Button>
     </div>
     <p v-if="state.message && !error" class="flint-alert" role="alert">{{ t(state.message) }}</p>
     <Modal :title="t('Confirm stock adjustment')" :open="!!state.confirmation" @close="cancel">

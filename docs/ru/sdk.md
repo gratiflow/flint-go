@@ -38,6 +38,11 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 - `@gratiflow/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.
 - `@gratiflow/flint-react/build` (или `vue`): Vite-плагин `flintBuild`.
 
+В `useCommandEditor` и `createCommandEditorState` можно
+[проверить результат команды при потере ответа](actions-and-data.md#как-проверить-результат-и-повторить-команду).
+Функция приложения `lookup` получает `CommandAttemptRef` и сигнал отмены
+и сообщает статус `CommandLookupStatus` без повторного выполнения команды.
+
 ## Как добавить инструмент к текстовому полю
 
 Штатное поле сохраняет валидацию, историю и экспорт. Отметьте доступное

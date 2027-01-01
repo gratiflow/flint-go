@@ -18,6 +18,11 @@
         sessionStorage.removeItem('historyKey');
         sessionStorage.removeItem('historyIv');
         sessionStorage.removeItem('flint:widget-return:' + scope);
+        const prefix = 'flint:command-attempt:' + encodeURIComponent(scope) + ':';
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const key = sessionStorage.key(i);
+          if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+        }
         sessionStorage.setItem(session, binding);
       }
     } catch {

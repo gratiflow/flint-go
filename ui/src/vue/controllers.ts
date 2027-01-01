@@ -30,5 +30,7 @@ export {
 } from '../shared/sectionEditor.ts'
 export {
   createCommandEditorState,
-  type CommandApplyRequest, type CommandConfirmation, type CommandEditorOptions, type CommandEditorState, type CommandPreviewRequest,
+  type CommandApplyRequest, type CommandAttemptRef, type CommandAttemptStorage, type CommandConfirmation,
+  type CommandEditorOptions, type CommandEditorState, type CommandLookupPayload, type CommandLookupRequest,
+  type CommandLookupStatus, type CommandPreviewRequest,
 } from '../shared/commandEditor.ts'

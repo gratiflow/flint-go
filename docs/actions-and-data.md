@@ -706,18 +706,30 @@ Use `useCommandEditor` for an action whose consequences must be shown
 before the user approves them. For independent editable fields, see
 [section drafts](resource-forms.md#independent-drafts-on-a-custom-page).
 
-In React and Vue, the host provides two handlers. Here `api` is the
-application’s own transport. Each method returns `{ status, data }`.
+In React and Vue, supply `preview` and `apply`. Add `target` and `lookup` to
+check the result if the response is lost. Here the host supplies `api` and
+an opaque `sessionScope` for its own login. The preview and apply methods
+return `{ status, headers, data }`. The server supplies `api.lookupURL` for
+this target. Import `panelRequest` and `CommandLookupPayload` from the SDK root.
 
 ```ts
-const command = useCommandEditor({ quantity: 1 }, {
+const command = useCommandEditor({ email: '' }, {
+  target: 'invite-team-7',
+  attemptScope: sessionScope,
   preview: ({ values, signal }) => api.preview(values, signal),
   apply: ({ values, version, requestId, signal }) =>
-    api.apply({ values, version, requestId }, signal),
+    api.apply({ ...values, version, requestId }, signal),
+  async lookup({ requestId, version, signal }) {
+    const query = new URLSearchParams({ requestId, version })
+    const { response, data } = await panelRequest<CommandLookupPayload>(
+      api.lookupURL + '?' + query, { signal },
+    )
+    return { status: response.status, headers: response.headers, data }
+  },
 })
 ```
 
-1. Update inputs with `command.setValue('quantity', 2)`. Call
+1. Update inputs with `command.setValue('email', address)`. Call
    `command.preview()` on user request. Preview must have no side effects.
    A 2xx response must include a nonempty text `summary` and opaque string
    `version`. Render `state.confirmation.summary` as text when available.
@@ -729,36 +741,113 @@ const command = useCommandEditor({ quantity: 1 }, {
    A successful apply must return a 2xx status with `{ applied: true }`.
 3. Render `state.errors` for 422 field errors and `state.message` for
    general problems. Show access failures using `state.denied`. A 409
-   sets `state.phase` to `conflict`. Review fresh data and preview again
-   before asking the user for approval.
+   on the initial apply sets `state.phase` to `conflict`. Review fresh
+   data and preview again before asking the user for approval.
 
 React reads `command.state` directly. Vue reads `command.state.value` in
-script. Combine dirty and busy flags in the page's single `useDraftGuard`.
-Mount a separate editor for each target. Use `reset(freshValues)` to
-replace a draft when switching inputs. A pending apply blocks reset.
+script and accepts `MaybeRefOrGetter<CommandEditorOptions>` for the options.
+Both recreate the controller when `target`, `attemptScope`, `idempotent`,
+`autoLookup` or `storage` changes, or when you add or remove `lookup`.
+Combine dirty and busy flags in the page's single `useDraftGuard`.
+Use `reset(freshValues)` to replace an unlocked draft.
 
 ### Unknown results and retries
 
-A lost response, 5xx or incomplete success leaves the write in
-`phase === 'unknown'`. The operation might have committed. Check the
-authoritative record before reopening the editor. Leaving the page
-discards the in-memory request ID.
+A lost apply response, 5xx or incomplete success leaves the editor locked
+in `phase === 'unknown'`. The command may have committed even if the request
+was aborted. When `state.canLookup` is true, offer a **Check status** button
+that calls `command.lookup()`. This read-only check never calls `apply`.
+On the first subscription after restoring an attempt, the editor checks
+automatically unless you set `autoLookup: false`.
 
-Enable `idempotent: true` only if the server durably deduplicates repeated
-requests for the same actor, target, operation and request ID, verifies
-the exact payload and returns the committed result for duplicates.
-When `state.canRetry` is true, a dedicated retry button may call
-`command.retry()`. It reuses the original values, version and request ID
-with a fresh abort signal. Keep the transport and target fixed and avoid
-adding new body fields on retry. A rejected retry keeps the original key
-and the editor locked until the original outcome is known. There is no
-automatic retry.
+Use a stable opaque `target` for this operation and record. With `lookup` and
+`target`, the editor can save a `CommandAttemptRef` in `sessionStorage` before
+dispatch. This requires a matching independent Flint session binding or,
+with host login, an explicit opaque `attemptScope` unique to the operator's
+session. Rotate that scope when the session changes. For independent login
+Flint automatically clears references for this panel mount on session rotation.
 
-The server owns access checks, validation, concurrency checks, atomic
-writes and side effects. On apply, check authorization again and verify
-that the approved preview covers these inputs at the current version.
-An abort signal cannot undo a committed operation.
+The stored value contains only `{ requestId, target, version }`. The request ID
+is 32 lowercase hexadecimal digits. Use nonempty strings without control
+characters or surrounding whitespace for `target` and `attemptScope` (up to
+256 characters each) and `version` (up to 512). Never put payloads, secrets,
+proofs or tokens in these fields, browser storage or history. The editor
+never writes to `window.history`. Without usable storage, recovery is limited
+to memory.
 
+Return a 2xx JSON response with a `status` of type `CommandLookupStatus`.
+Read the result in `state.reconciliation`.
+
+| Status | What the operator can do |
+| --- | --- |
+| `committed` | The editor clears the reference, unlocks and sets `applied` to true. Refresh the record. |
+| `not_executed` | The host proved the command did not run. The editor clears the reference and unlocks. With the original input still in memory, the operator can call `command.retry()` once. |
+| `pending` | Check again later. The editor stays locked with `canRetry: false` even with `idempotent: true`. |
+| `unknown` | The host lacks proof. The editor stays locked. Only an explicit idempotent retry is possible with the original input in memory. |
+
+A lookup that returns 401, 403, 404 or 419 never proves non-execution.
+The attempt stays unresolved and locked with `canRetry: false`, even for
+idempotent commands. **After reload, a restored attempt always has
+`canRetry: false`** because the editor never stores the input. After
+`not_executed`, enter the values again, preview and confirm.
+
+Enable `idempotent: true` only if the server durably deduplicates requests
+for the same actor, scope, target and request ID, verifies the exact payload
+and version, and returns the committed result for duplicates. Offer
+`command.retry()` only when `state.canRetry` is true. It reuses the original
+immutable values, version and request ID with a fresh abort signal. A refused
+idempotent replay leaves the original attempt locked. Retries are always manual.
+
+### Check the result on the server
+
+On apply, reauthorize the operator and check the preview version against
+the input and current revision atomically with the write. For an invitation,
+save the `committed` receipt and invitation in one Laravel Go transaction.
+The following example uses application types and methods. Each
+`GET /commands/{target}/lookup` checks current permission and matches the
+receipt by actor, scope, target, request ID and original version.
+
+```go
+func (h *host) invite(ctx context.Context, in invitation, receipt attempt) error {
+    return db.Transaction(ctx, func(tx context.Context) error {
+        if err := h.saveReceipt(tx, receipt); err != nil {
+            return err
+        }
+        return h.createInvitation(tx, in)
+    })
+}
+
+func (h *host) lookup(r *web.Request) *web.Response {
+    actor, ok := flint.PrincipalFrom(r.Context())
+    target := r.PathValue("target")
+    if !ok || !h.canCheck(r, actor, target) {
+        return web.Abort(http.StatusForbidden)
+    }
+    q := r.URL.Query()
+    a, found, err := h.receipt(r.Context(), actor, h.scope(r), target, q.Get("requestId"))
+    if err != nil {
+        return web.Fail(err)
+    }
+    if !found {
+        return web.Abort(http.StatusNotFound)
+    }
+    if a.Version != q.Get("version") {
+        return web.Abort(http.StatusConflict)
+    }
+    status := a.Status
+    if a.External && (status == "pending" || status == "unknown") {
+        status = h.provider.Lookup(r.Context(), a.RequestID)
+    }
+    return web.JSON(map[string]string{"status": status})
+}
+```
+
+For an external removal, record the attempt before dispatch. If the reply
+is lost, query the provider by request ID without sending another removal.
+Report `unknown` if the provider cannot confirm the result. A recorded failure
+before dispatch can prove `not_executed`. The host owns the receipts and
+external effects. Flint adds no attempt table. See the
+[invitation and removal handlers](../command_reconciliation_test.go).
 
 ## Batch Editing (`BatchEdit`)
 

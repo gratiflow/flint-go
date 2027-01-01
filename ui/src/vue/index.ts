@@ -106,7 +106,10 @@ export type { RecordDetailProps } from '../shared/recordDetail.ts'
 export type { ConfirmationRequest, FeedbackOptions, FlintMountOptions, Notification, NotificationAction } from '../shared/feedback.ts'
 export { registerSearchCommands, type SearchCommand } from '../shared/searchCommands.ts'
 export { default as Shell } from './Shell.vue'
-export type { CommandApplyRequest, CommandConfirmation, CommandEditorOptions, CommandEditorState, CommandPreviewRequest } from '../shared/commandEditor.ts'
+export type {
+  CommandApplyRequest, CommandAttemptRef, CommandAttemptStorage, CommandConfirmation, CommandEditorOptions,
+  CommandEditorState, CommandLookupPayload, CommandLookupRequest, CommandLookupStatus, CommandPreviewRequest,
+} from '../shared/commandEditor.ts'
 export { readGridWorkspace, saveGridWorkspace, type GridPreferences } from '../shared/gridViews.ts'
 export { default as ResourceListPage } from './IndexPage.vue'
 export type { ListProps as ResourceListProps } from '../shared/contracts.ts'
