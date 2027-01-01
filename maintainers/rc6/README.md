@@ -15,8 +15,8 @@ only when present on main. Release verification and publication are separate.
 | [14](stages/14-commands.md) | Reconcile uncertain commands via host lookup | 13 | [Merged in #49](https://github.com/gratiflow/flint-go/pull/49) |
 | [15](stages/15-forms-secrets.md) | Independent drafts, conflict views and public one-time secrets | 13 | [Merged in #50](https://github.com/gratiflow/flint-go/pull/50) |
 | [16](stages/16-workspaces.md) | Compose drawers, public history, attention widgets and upload flows | 12, 13 | [Merged in #51](https://github.com/gratiflow/flint-go/pull/51) |
-| [17](stages/17-background-operations.md) | Isolate recovery and expose personal external jobs | 14 | [Implemented](https://github.com/gratiflow/flint-go/pulls?q=is%3Apr+head%3Afeat%2Frc6-stage17) |
-| [18](stages/18-modularity.md) | Keep Go packages independent and isolate SSO stores | 11 | Open |
+| [17](stages/17-background-operations.md) | Isolate recovery and expose personal external jobs | 14 | [Merged in #52](https://github.com/gratiflow/flint-go/pull/52) |
+| [18](stages/18-modularity.md) | Keep Go packages independent, isolate SSO stores and improve [account security (18.4)](stages/18-modularity.md#184--account-security) | 11 | Open |
 | [19](stages/19-developer-experience.md) | Task index, doctor, gzip budgets, presets and upgrade checks | 15–18 | Open |
 | [20](stages/20-consumers.md) | Rehearse upgrades in affected applications | 19 | Open |
 | [21](stages/21-release-readiness.md) | Review the combined change and verify a clean candidate | 20 | Open |
@@ -26,7 +26,7 @@ flowchart LR
   A["09 Audit"] --> B["10 SSO"] --> C["11 Foundations"]
   C --> D["12 Tables & Monitor"]
   C --> E["13 SDK & Reads"]
-  C --> F["18 Packages & SSO"]
+  C --> F["18 Packages, SSO & Account Security"]
   E --> G["14 Command Lookup"] --> H["17 Background Ops"]
   E --> I["15 Forms & Secrets"]
   E --> J["16 Compositions & Uploads"]

@@ -1,4 +1,4 @@
-# 18 · Keep packages independent
+# 18 · Keep packages independent and improve account security
 
 ## 18.1 · Decouple `dashboard` from `mcp`
 
@@ -28,6 +28,58 @@
   SDK extension. Compare explicit composition with the corresponding preset
   and verify disable/restore without data loss.
 
+## 18.4 · Account security
+
+Keep [host sessions](../../../docs/host-application.md#host-session-two-factor-authentication)
+and [independent administrator accounts](../../../docs/admin-auth.md) separate.
+Use public Laravel Go v0.7.0 APIs and existing Flint modules. The host owns
+recovery policy, session storage and notifications.
+
+### Recover access and manage sessions
+
+- [ ] Offer “I lost my phone” and a way to replace an authenticator under
+  mandatory 2FA. Verify the owner before replacement. Keep the old factor
+  valid until the new one is confirmed, even on cancellation, expiry or
+  failure. If the host must handle replacement, link to its verified recovery
+  flow. Never temporarily disable required 2FA.
+- [ ] Warn when two or fewer recovery codes remain and offer regeneration.
+  Notify the owner through the host after a committed factor change. Keep
+  QR secrets, recovery codes and proofs out of notifications, Inertia props,
+  history, logs and persisted drafts.
+- [ ] Let host users confirm their password and sign out other devices via
+  `auth.LogoutOtherDevices`. Keep the current session and API tokens active.
+  Show active devices only when the host supplies them. Label SSO provider
+  logout separately so the menu describes what the provider can guarantee.
+- [ ] On a host password change, explain that existing personal API tokens
+  remain valid and offer “Revoke all my API tokens”. Report any revocation
+  failure separately from the password change. Preserve independent token
+  invalidation on account security version changes.
+
+### Confirm sensitive actions and limit access
+
+- [ ] Let the host require recent confirmation for role and permission
+  changes, administrator deletion, sensitive exports and custom actions.
+  Demonstrate `auth.RequirePassword` with a configurable window (for example,
+  15 minutes) and the equivalent policy for independent accounts. Keep existing
+  per-action checks. Recheck authorization on submission and never replay a
+  write automatically after confirmation.
+- [ ] Compare login and code limits in both modes. Document the scope and
+  retry time of each limit, verify the response when it is reached and
+  confirm that a pending second factor does not count as a bad password.
+- [ ] Default the starter to explicit scopes and finite token lifetimes in
+  both settings and `POST /api/tokens`. Keep the 30-day default. Allow
+  `*` and non-expiring tokens only by explicit host opt-in. Preserve existing
+  tokens and the library's configuration options.
+
+### Document host integration
+
+- [ ] Add runnable EN/RU examples for `auth.Attempt` and direct sign-in via
+  `auth.LoginWithTwoFactor`, including after password reset. Show when to
+  use browser sessions, scoped API tokens and separate revocation controls.
+- [ ] Explain in both languages how to set `ASSET_URL` at build time and
+  runtime for the host's Vite build. Show where the prebuilt panel loads
+  `/vendor/flint/` assets through `vendorAsset` and how to verify both URLs.
+
 ## Test allocation
 
 - **Go unit**: two panels in one process, request reuse, missing context and
@@ -37,3 +89,14 @@
 - **SQL matrix**: SQLite + disposable PostgreSQL + MySQL cases for
   `integrations/authhub` covering named `Connection`, `PostgresSchema`,
   `search_path` restoration and isolated ledgers.
+- **18.4 Go and shared TypeScript units** cover confirmation expiry, retry
+  limits, zero to three remaining codes, replacement cancellation, duplicate
+  submissions, notification timing and token defaults in both entry points.
+- **18.4 Laravel requests** verify that direct sign-in waits for an enrolled
+  user's second factor and that replacement retires the old codes. With two
+  sessions and a token, verify that signing out other devices preserves the
+  current session and token. Test both choices for token revocation and a
+  partial failure. Denied or expired confirmation must produce no mutation.
+  Check the documented host and panel asset URLs on a rendered page.
+- **18.4 React and Vue** extend `accounts.spec.js` and `api-tokens.spec.js`
+  for keyboard access, focus, EN/RU labels and secret removal on navigation.
