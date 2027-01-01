@@ -169,6 +169,20 @@ route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Route
   with `adminauth.Module` fails closed at startup because independent
   authentication supplies its own MFA (`TOTP`, email OTP, and owner recovery).
 
+### Replace a lost device
+
+Set `RecoveryURL` in both `flint.TwoFactorConfig` and
+`flint.TwoFactorChallengeOptions` to an existing local route such as
+`/account/recover`. In the starter use `FLINT_HOST_2FA_RECOVERY_URL`.
+The host must verify ownership and keep the old factor valid until a new
+one is confirmed. Leave the URL empty if the host offers no verified flow.
+Never put a proof, query string or fragment in this path.
+
+With two or fewer unused codes, choose **Regenerate recovery codes** in
+two-factor settings. Save the new codes immediately. The [starter listener](../examples/starter/bootstrap/factor_notifications.go)
+uses the personal inbox after commit and passes only the owner ID and
+change type. See the [limits for passwords and codes](admin-auth.md#login-and-verification-limits).
+
 ### Complete sign-in after a password reset
 
 Use a browser session for interactive work. In your web routes, validate the
@@ -231,7 +245,48 @@ the rendered HTML and both sign-in paths. Run them from the repository root.
 go test -count=1 -run '^(TestHostPasswordAndResetSignIn|TestHostAndPanelAssetURLs)$' .
 ```
 
+## Sign out other devices or change a password
+
+In the [starter](../examples/starter/bootstrap/host_security.go) with
+`FLINT_INDEPENDENT_AUTH=false`, open **Settings → Password and sessions**.
+Enter the current password and select **Sign out other devices**.
+`auth.LogoutOtherDevices` keeps this session and the user's personal API
+tokens active. The starter shows a device list only if the host provides
+it. Signing out of an SSO provider is a separate action. The provider
+determines which of its sessions end.
+
+To change a password, confirm the current one and enter the new one.
+**Change password** keeps personal API tokens valid. With the token module
+enabled you can also choose **Change password and revoke all my API tokens**.
+If revocation fails, the new password is already in effect. Open **Manage
+my API tokens** and retry revocation there. Independent administrator tokens
+are bound to the account's security version and follow [separate rules](admin-auth.md).
+
+## Require recent confirmation
+
+The [starter policy](../examples/starter/bootstrap/recent_confirmation.go)
+is off by default. Set `FLINT_CONFIRMATION_WINDOW=15m` to protect role,
+permission and assignment changes, administrator deletion, order exports,
+operation downloads and selected order and stock actions. At the end of
+the window, **Settings → Confirm your identity** is required again.
+
+For a custom panel, call `adminauth.RecentConfirmation(15 * time.Minute)`.
+Install the returned module alongside `flint.Settings()`. Apply the returned
+guard to selected routes with `route.WithMiddleware(guard)`. Host sessions
+use `auth.RequirePassword{Within: 15 * time.Minute}`. Independent panels
+use [account confirmation](admin-auth.md#confirm-sensitive-actions).
+A JSON request without current confirmation receives HTTP 423
+(`confirmation_required`). Confirm, review the action and submit it again.
+The server rechecks the action's permissions. It never replays the write.
+
 ## Personal access tokens (`apitokens`)
+
+The starter's host settings and `POST /api/tokens` default to 30 days,
+with 1–90 days available. Send `scopes` explicitly. Omitting it grants
+only `profile:read` for existing clients. An empty list is rejected.
+Only enable `FLINT_API_TOKENS_ALLOW_WILDCARD` for hosts that permit `*`,
+and `FLINT_API_TOKENS_ALLOW_NO_EXPIRY` for hosts that permit `days: 0`.
+These switches affect new host tokens only.
 
 When your Laravel Go application enables `m.Tokens = true` and runs
 `auth.CreateTokensTable` (`personal_access_tokens`), install the optional

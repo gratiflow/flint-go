@@ -40,15 +40,14 @@ const (
 func TestRecentConfirmationStarter(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
-	options, panel := BuildWithModules(config.NewEnv(map[string]string{
+	options, panel := Build(config.NewEnv(map[string]string{
 		"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "APP_URL": "http://127.0.0.1",
 		"BCRYPT_ROUNDS": "4", "APP_BASE_PATH": root, "DATABASE_URL": "sqlite:" + filepath.Join(root, "test.sqlite"),
 		"FLINT_BASE_PATH": confirmationBase, "FLINT_INDEPENDENT_AUTH": "true", "FLINT_DEMO_GALLERY": "true",
 		"FLINT_DEMO_MESSAGES": "false", "FLINT_DEMO_POSTS": "false", "FLINT_DEMO_API_TOKENS": "false",
 		"FLINT_DEMO_PRODUCT_UPLOADS": "false", "FLINT_DEMO_CLIENTS": "false", "FLINT_BACKGROUND_OPERATIONS": "true",
-	}), func(modules []flint.Module) []flint.Module {
-		return withRecentConfirmation(config.NewEnv(map[string]string{"FLINT_CONFIRMATION_WINDOW": "15m"}), modules)
-	})
+		"FLINT_CONFIRMATION_WINDOW": "15m",
+	}), DemoVideo{})
 	app := laraveltest.New(t, options)
 	app.Command("migrate --force").AssertSuccessful()
 	app.Command("db:seed demo-catalog").AssertSuccessful()

@@ -183,6 +183,44 @@ If all factors are lost, set an account-specific recovery token and open
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
 
+### Lost phone and recovery codes
+
+On the second-factor challenge, choose **I lost my phone** and enter one
+saved recovery code. In **Security**, choose **Replace verification method**.
+Confirm your password. For five minutes after a recovery-code login, the same
+session can replace the factor or regenerate codes without spending a second
+code. This also works with the last code. Other actions keep their own checks.
+
+Confirm the new authenticator before discarding the old one. Cancelling,
+letting setup expire or entering a wrong code leaves the old factor active.
+With two or fewer unused codes, select **Regenerate recovery codes** and
+store the new set when shown. Regeneration retires the previous set and
+invalidates sessions and tokens tied to the old security version. The
+configured mail service can notify the owner after the change commits.
+The message contains no codes or setup key.
+
+### Login and verification limits
+
+| Entry point | Scope and limit | When to retry |
+| --- | --- | --- |
+| Host password, `auth.Attempt` | Five checks per minute per normalized login and IP network | One slot every 12 seconds. A matching password clears the counter even when a second factor is pending. |
+| Host second factor | Five attempts per minute per account and purpose, separate for login and setup | One slot every 12 seconds. A login challenge lasts ten minutes. |
+| Independent sign-in and factor | Eight POSTs per minute **each**, keyed by IP network for a guest or by user ID when authenticated | One slot every 7.5 seconds per route. A pending code is an accepted password in the audit log. |
+| Independent login challenge | Five failed checks per challenge, valid for five minutes | After exhaustion or expiry, start a new login. The old challenge returns HTTP 422. |
+
+For a rate limit, wait the number of seconds in the HTTP 429 `Retry-After`
+header. Loading the form does not spend a POST attempt.
+
+### Confirm sensitive actions
+
+A host can require [recent confirmation](host-application.md#require-recent-confirmation)
+for selected routes. Open **Settings → Confirm your identity** and use your
+password and any required second factor. A qualifying SSO login must still
+be fresh. A social login alone does not count. Confirming again cannot
+extend the provider's window. Confirmation belongs to one account, session
+and security version. After confirmation, return to the action and submit
+it again. The action still requires its usual permissions.
+
 ## Profile, brand and saved sign-in
 
 Independent administrators can edit their display name in Profile. Account
@@ -586,6 +624,10 @@ login := adminauth.Module(adminauth.Config{
   outside `public`). After logout in `SignInSSOOnly`,
   the guest `/login` screen shows an explicit sign-in button without
   auto-redirecting back to the identity provider.
+
+With `LogoutChoice`, **Sign out on this device** ends the local panel session.
+**Sign out at the SSO provider** also requests logout from the provider.
+The provider decides which other sessions or applications this affects.
 
 ### Use OpenID Connect on its own
 

@@ -37,36 +37,36 @@ recovery policy, session storage and notifications.
 
 ### Recover access and manage sessions
 
-- [ ] Offer “I lost my phone” and a way to replace an authenticator under
+- [x] Offer “I lost my phone” and a way to replace an authenticator under
   mandatory 2FA. Verify the owner before replacement. Keep the old factor
   valid until the new one is confirmed, even on cancellation, expiry or
   failure. If the host must handle replacement, link to its verified recovery
   flow. Never temporarily disable required 2FA.
-- [ ] Warn when two or fewer recovery codes remain and offer regeneration.
+- [x] Warn when two or fewer recovery codes remain and offer regeneration.
   Notify the owner through the host after a committed factor change. Keep
   QR secrets, recovery codes and proofs out of notifications, Inertia props,
   history, logs and persisted drafts.
-- [ ] Let host users confirm their password and sign out other devices via
+- [x] Let host users confirm their password and sign out other devices via
   `auth.LogoutOtherDevices`. Keep the current session and API tokens active.
   Show active devices only when the host supplies them. Label SSO provider
   logout separately so the menu describes what the provider can guarantee.
-- [ ] On a host password change, explain that existing personal API tokens
+- [x] On a host password change, explain that existing personal API tokens
   remain valid and offer “Revoke all my API tokens”. Report any revocation
   failure separately from the password change. Preserve independent token
   invalidation on account security version changes.
 
 ### Confirm sensitive actions and limit access
 
-- [ ] Let the host require recent confirmation for role and permission
+- [x] Let the host require recent confirmation for role and permission
   changes, administrator deletion, sensitive exports and custom actions.
   Demonstrate `auth.RequirePassword` with a configurable window (for example,
   15 minutes) and the equivalent policy for independent accounts. Keep existing
   per-action checks. Recheck authorization on submission and never replay a
   write automatically after confirmation.
-- [ ] Compare login and code limits in both modes. Document the scope and
+- [x] Compare login and code limits in both modes. Document the scope and
   retry time of each limit, verify the response when it is reached and
   confirm that a pending second factor does not count as a bad password.
-- [ ] Default the starter to explicit scopes and finite token lifetimes in
+- [x] Default the starter to explicit scopes and finite token lifetimes in
   both settings and `POST /api/tokens`. Keep the 30-day default. Allow
   `*` and non-expiring tokens only by explicit host opt-in. Preserve existing
   tokens and the library's configuration options.
@@ -124,3 +124,29 @@ recovery policy, session storage and notifications.
   manifest and panel document distinguish the CDN from the request origin.
   `TestSharedSecurityPagePreservesRoutePolicies` registers independent owners
   of one component and checks access to each route.
+- `examples/starter/host_security_test.go` checks two sessions and an API
+  token across other-device logout, both password-change choices and a
+  separate revocation failure. `bootstrap/host_security_test.go` covers an
+  optional device directory and form constraints. `host_security_tokens_test.go`
+  exercises both issuance paths and the two independent policy switches.
+  `scripts/test-starter-token-upgrade.py` runs two real starter binaries to
+  verify the old token's owner, scope and revocation after migration.
+- `TestStarterHostTwoFactorFlow` mounts host security, 2FA and recent
+  confirmation together. A Laravel browser checks the recovery link on
+  both documents and reads the owner's inbox after enable and disable.
+  `TestFactorNotificationsAfterCommit` distinguishes commit from rollback
+  and checks that one activation produces one notification.
+- `internal/adminauth/factor_management_test.go`, `factor_view_test.go`
+  and `e2etest/admin_two_factor_test.go` cover the last code, warnings for
+  zero to two, expiry, cancellation, retry, replacement, regeneration,
+  session rotation and the owner recovery proof. `twofactor_limits_test.go`
+  and `TestIndependentPasswordAndCodeLimits` verify the [two rate policies](../../../docs/admin-auth.md#login-and-verification-limits).
+- `e2etest/recent_confirmation_test.go` exercises host and independent
+  accounts, MFA, SSO and account version changes. `TestRecentConfirmationStarter`
+  uses the [configured policy](../../../examples/starter/bootstrap/recent_confirmation.go)
+  to test the actual access, order, download and gallery routes.
+- `guest.test.ts` checks cleanup and safe restoration. `accounts.spec.js`
+  and `api-tokens.spec.js` need a browser for keyboard focus, language
+  changes, document navigation and back/forward history on both clients.
+  The latter supplies the optional SSO menu choice on one visit to a
+  password-authenticated host. The server still handles the settings form.

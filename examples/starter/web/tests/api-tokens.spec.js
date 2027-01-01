@@ -50,6 +50,10 @@ async function checkHostSecurity(page, settings) {
     await fulfillModified(route, response, { json: data });
   });
   await expect(page.getByRole('heading', { name: 'Active devices', exact: true })).toHaveCount(0);
+  await expectTokenPrivacy(page, false);
+  await test.info().attach('password-and-sessions', {
+    body: await page.screenshot({ animations: 'disabled', fullPage: true }), contentType: 'image/png',
+  });
   await checkLogoutLabels(page, 'Sign out on this device', 'Sign out at the SSO provider');
   const sessions = page.getByRole('form', { name: 'Other devices', exact: true });
   const current = sessions.getByLabel('Current password', { exact: true });

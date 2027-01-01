@@ -39,6 +39,12 @@ PasswordHasherFromEnv constructs an opt-in multi-algorithm PasswordHasher from p
 
 PasswordHasherFromLookup constructs an opt-in multi-algorithm PasswordHasher using getenv.
 
+### RecentConfirmation
+
+`func RecentConfirmation(within time.Duration) (flint.Module, web.Middleware)` · [Source](../../adminauth/recent_confirmation.go#L17)
+
+RecentConfirmation returns a personal setting and middleware for selected panel routes. Install the module alongside flint.Settings and attach the middleware with Route.WithMiddleware or Module.Middleware. The window must be positive. The setting uses the panel's independent account policy or the host's Laravel auth.Session. Confirmation never resubmits the protected request.
+
 ## Types
 
 ### Config

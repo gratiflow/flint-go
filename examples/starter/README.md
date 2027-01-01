@@ -923,6 +923,16 @@ loopback test services and does not need the starter's database, accounts,
 .env, or production workers. Configure the documented disposable SQL and S3
 fixtures to cover the full matrix.
 
+### Confirm sensitive changes
+
+Set `FLINT_CONFIRMATION_WINDOW=15m` to enable the [starter policy](bootstrap/recent_confirmation.go).
+It covers access changes, administrator deletion, order exports and result
+downloads, order cancellation, manifests and the gallery stock action.
+Open **Settings → Confirm your identity**, confirm and submit the action
+yourself. The server checks authorization again. Leave the variable unset
+to disable this extra check. See [host sessions](../../docs/host-application.md#require-recent-confirmation)
+and [independent accounts](../../docs/admin-auth.md#confirm-sensitive-actions).
+
 ### Demo API and Personal Access Tokens
 
 By default (`FLINT_DEMO_API_TOKENS=true`), the starter enables Laravel Go's
@@ -942,6 +952,19 @@ endpoints alongside Flint's `apitokens` UI:
   `/two-factor-challenge` screen (host login and `POST /api/tokens` still enforce
   Laravel Go 2FA for users who already have `users.two_factor` enrolled);
   `FLINT_HOST_2FA_REQUIRED=true` requires enrollment before opening other panel pages.
+
+For host accounts, **Settings → Password and sessions** lets you sign out
+other devices or change your password. Both keep your API tokens unless you
+explicitly choose to revoke them with the password change. If revocation
+fails, use **Manage my API tokens** without changing the password again.
+
+On the personal token screen and in `POST /api/tokens`, choose explicit
+scopes and a lifetime of 1–90 days (default 30). For compatibility, omitting
+`scopes` from the API request grants only `profile:read`. An empty list is
+rejected. New host tokens require separate opt-ins for full access
+(`FLINT_API_TOKENS_ALLOW_WILDCARD=true`) and no expiration
+(`FLINT_API_TOKENS_ALLOW_NO_EXPIRY=true`, `days: 0`). These options leave
+existing tokens and independent administrator token policies unchanged.
 
 Demo API routes (set `FLINT_DEMO_API_TOKENS=false` to disable):
 
