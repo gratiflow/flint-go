@@ -398,10 +398,13 @@ The source commit must be an ancestor of a newer candidate of the same series
 or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
 or verify publication.
 
-To rehearse the RC.5 to RC.6 upgrade, fetch both tags and run this command from the Flint repository root.
+Before publication, fetch the RC.5 tag and check out the clean RC.6 candidate
+in the Flint repository. Run the matrix from its root. The test archives the
+committed tree at `HEAD` and builds both SDK versions separately. Once RC.6 is
+published, fetch its tag and replace `HEAD` with `v1.0.0-rc.6`.
 
 ```sh
-FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.6 \
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=HEAD \
   FLINT_CANDIDATE_RC=6 FLINT_SDK_VERSION=1.0.0-rc.6 make test-upgrade-matrix
 ```
 
