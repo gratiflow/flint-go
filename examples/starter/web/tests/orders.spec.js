@@ -411,7 +411,13 @@ test('order desk isolates queues, carrier retries and the page URL', async ({ pa
     const url = new URL(request.url());
     if (request.method() === 'GET' && url.pathname.startsWith(base)) reads.push(url.pathname.slice(base.length));
   });
-  await page.route('**' + base + 'late', route => route.fulfill({ status: 503 }), { times: 1 });
+  // Keep interception stable while Chromium loads the desk fonts. Only
+  // the first carrier read fails. The retry and later visits use the server.
+  let carrierReads = 0;
+  await page.route('**' + base + 'late', route => {
+    carrierReads++;
+    return carrierReads === 1 ? route.fulfill({ status: 503 }) : route.continue();
+  });
   await page.setViewportSize({ width: 1440, height: 980 });
   await page.goto(desk);
   const a = block('confirmed');
@@ -431,6 +437,7 @@ test('order desk isolates queues, carrier retries and the page URL', async ({ pa
   reads.length = 0;
   await button(block('late'), 'Retry').click();
   await expect(block('late')).toContainText('Harbor to Central');
+  expect(carrierReads).toBe(2);
   expect(reads.splice(0)).toEqual(['late']);
   await expect(a).toContainText('2,600.00');
   await expect(b).toContainText('3,000.00');

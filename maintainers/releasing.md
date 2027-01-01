@@ -244,7 +244,7 @@ After RC.6 is published, verify all nine modules together.
 ```sh
 unset FLINT_CANDIDATE_RC FLINT_RC_REPORT
 export FLINT_SDK_VERSION=1.0.0-rc.6
-make ui-build
+make ui-build speech-pack
 make release-check FLINT_RELEASE_MODE=published \
   FLINT_RELEASE=v1.0.0-rc.6 \
   FLINT_GOUPLOADS_VERSION=v0.1.0-rc.6 \
@@ -259,7 +259,9 @@ make release-check FLINT_RELEASE_MODE=published \
 
 Before tagging, `make verify-release` performs the local rehearsal once.
 Use the [module rehearsal](#rehearse-the-module-set) only to investigate an installation.
-Use `make release-check` for the narrower release checks or published mode.
+For a standalone `make release-check`, build all five archives first with
+`make ui-build speech-pack` and the selected SDK version. The check rejects
+an older Speech package even when the four client packages match.
 
 The official-template install runs external `go get` for the tag. Separate
 consumers verify the published modules in empty caches without local proxy

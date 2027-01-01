@@ -334,10 +334,13 @@ make test-upgrade-matrix
 же серии или стабильного `v1.0.0`. Эта проверка не расширяет гарантии
 `upgradeFrom` и не проверяет публикацию пакетов.
 
-Чтобы проверить переход с RC.5 на RC.6, получите оба тега в репозитории Flint и выполните команду из его корня.
+До публикации получите тег RC.5 и перейдите на чистый коммит кандидата RC.6
+в репозитории Flint. Запустите проверку из корня репозитория. Тест выгрузит
+файлы из коммита `HEAD` и отдельно соберёт обе версии SDK. После публикации
+получите тег RC.6 и замените `HEAD` на `v1.0.0-rc.6`.
 
 ```sh
-FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.6 \
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=HEAD \
   FLINT_CANDIDATE_RC=6 FLINT_SDK_VERSION=1.0.0-rc.6 make test-upgrade-matrix
 ```
 
