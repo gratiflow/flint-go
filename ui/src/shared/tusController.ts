@@ -104,13 +104,16 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   let disposed = false
   const optionsSource = () => typeof source === 'function' ? source() : source
 
-  function checkOwner() {
+  function checkRuns(request: UploadRun | null) {
     // Revocation runs application abort handlers synchronously. An action
     // for the old file must not carry over to a replacement they start.
-    const request = currentRun
     request?.owner.current()
     for (const owner of cancelling) owner.current()
     return currentRun === request
+  }
+
+  function checkOwner() {
+    return checkRuns(currentRun)
   }
 
   function emit(patch?: Partial<TusUploadState>) {
@@ -233,10 +236,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     // Aborting a previous session can synchronously navigate or start a new file.
     if (disposed) return Promise.resolve(null)
     const base = globalThis.window?.location?.href ?? ''
-    const previous = currentRun
     const options = snapshotOptions(optionsSource())
-    checkOwner()
-    if (disposed || (currentRun && currentRun !== previous)) return Promise.resolve(null)
     const owner = tusOwner(() => optionsSource().ownerScope, !!options.client?.statusUrl || options.resumable !== false)
     owner.signal.addEventListener('abort', () => {
       if (currentRun?.owner === owner) reset()
@@ -249,8 +249,8 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     const previousAbort = activeAbort
     // Only resume() carries the previous session across the fingerprint lookup.
     // A new start can use the same File for a different draft or endpoint.
-    const resuming = request === currentRun
-    const previousOwner = currentRun?.owner
+    const previous = currentRun
+    const resuming = request === previous
     const controller = new AbortController()
     activeAbort = controller
     if (!resuming) {
@@ -269,7 +269,12 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       status: { name: file.name, step: 'uploading', percent: resuming && state.status ? state.status.percent : 0 },
     }
     stopMediaWatch('Superseded')
-    if (!resuming) previousOwner?.dispose()
+    if (!resuming) {
+      // Check and retire the old owner only after the new run holds its
+      // original login, owner, options and address as a single snapshot.
+      checkRuns(previous)
+      previous?.owner.dispose()
+    }
     if (previousAbort) {
       previousAbort.abort(new DOMException('Superseded', 'AbortError'))
     }

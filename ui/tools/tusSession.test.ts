@@ -1098,6 +1098,56 @@ for (const mode of ['custom', 'client']) {
     assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
   })
 
+  for (const change of ['owner', 'login', 'reset', 'cancel', 'pause', 'none'] as const) {
+    test(`Vue TUS ${mode}: start under a new owner with synchronous abort action ${change}`, async t => {
+      const { meta, tab, requests, storage } = transport(t, (method, url) => method === 'POST'
+        ? { status: 201, headers: { Location: url + '/one' } } : undefined)
+      if (change === 'login') tab.clear() // No durable marker to catch the stale login.
+      const scope = effectScope()
+      t.after(() => scope.stop())
+      const config = options()
+      const sessions: string[] = []
+      function select(id: string) {
+        config.ownerScope = id
+        config.target = id
+        if (config.client) config.client.endpoint = '/admin/' + id
+        else config.endpoint = '/admin/' + id
+      }
+      select('first')
+      config.onSession = ({ target }, signal) => {
+        sessions.push(target)
+        if (target !== 'first') return
+        signal!.addEventListener('abort', () => {
+          if (change === 'owner') select('third')
+          else if (change === 'login') {
+            meta.set('flint-session-binding', 'c'.repeat(64))
+            tab.set('flint:history-session:/admin/', 'c'.repeat(64))
+          } else if (change !== 'none') void upload[change]()
+        }, { once: true })
+      }
+      const upload = scope.run(() => useTusUpload(config))!
+      assert.ok(await upload.start(file))
+      select('second')
+      const saved = await upload.start(file)
+      if (change !== 'none') {
+        assert.equal(saved, null)
+        assert.deepEqual(requests, ['POST /admin/first', 'PATCH /admin/first/one'])
+        assert.deepEqual(sessions, ['first'])
+        assert.equal(storage.size, 0)
+        assert.equal(upload.state.value.uploading, false)
+        assert.equal(upload.state.value.paused, change === 'pause')
+        if (change !== 'pause') {
+          assert.equal(await upload.resume(), null)
+          assert.equal(upload.state.value.status, null)
+          return
+        }
+        assert.ok(await upload.resume())
+      } else assert.ok(saved)
+      assert.deepEqual(sessions, ['first', 'second'])
+      assert.deepEqual(requests.slice(2), ['POST /admin/second', 'PATCH /admin/second/one'])
+    })
+  }
+
   for (const action of ['pause', 'cancel', 'resume'] as const) {
     test(`Vue TUS ${mode}: ${action} cannot act on a file started while checking ownership`, async t => {
       const patch = deferred<void>()
