@@ -441,7 +441,12 @@ for (const scenario of ['active', 'paused', 'resuming', 'failed', 'remounted']) 
       }
     })
 
-    const controller = createTusUploadController({ endpoint })
+    let sessionA!: AbortSignal
+    const controller = createTusUploadController({ endpoint, onSession(_, signal) {
+      if (sessionA) return
+      sessionA = signal!
+      if (scenario === 'failed') sessionA.addEventListener('abort', controller.reset, { once: true })
+    } })
     const promiseA = controller.start(sameFile)
     await patchAPromise
 
@@ -456,6 +461,7 @@ for (const scenario of ['active', 'paused', 'resuming', 'failed', 'remounted']) 
     }
     const resumed = scenario === 'resuming' ? controller.resume() : null
     const cancelPromise = controller.cancel()
+    assert.equal(sessionA.aborted, true, 'cancel must retire the session without waiting for DELETE')
     await Promise.race([deleteAPromise, cancelPromise])
     assert.equal(typeof releaseDeleteA, 'function', 'cancel must terminate the previous upload')
     if (resumed) assert.equal(await resumed, null)

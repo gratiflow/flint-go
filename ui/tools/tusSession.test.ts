@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { runInNewContext } from 'node:vm'
+import { act, createElement, StrictMode, useLayoutEffect } from 'react'
+import { createRoot } from 'react-dom/client'
 import { defaultOptions, type HttpRequest } from 'tus-js-client'
 import { effectScope, ref } from 'vue'
 
@@ -9,6 +11,7 @@ import { materialLabels, materialUpload, type Attachment } from '../../examples/
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
 import { uploadFingerprint, uploadTusWithStatus, watchMediaProcessing } from '../src/shared/tusUpload.ts'
 import { useTusUpload } from '../src/vue/useTusUpload.ts'
+import { useTusUpload as useReactTusUpload } from '../src/react/useTusUpload.ts'
 import { createEditor } from '../src/shared/editor.ts'
 import { canSaveGallery, createGalleryDraftEditor, createGalleryEditor } from '../src/shared/galleryEditor.ts'
 import { trackHistoryCorrection } from '../src/shared/renderedPage.ts'
@@ -1080,6 +1083,71 @@ for (const mode of ['custom', 'client']) {
       assert.equal(controller.getState().status?.name, 'second.mp4')
       assert.equal(await controller.resume(), result)
     } else assert.equal(controller.getState().status, null)
+  })
+
+  for (const strict of [false, true]) test(`React TUS ${mode}: a child layout uses the committed file and destination (strict=${strict})`, async t => {
+    const { browser, requests, chunks } = transport(t, (method, url) => method === 'POST'
+      ? { status: 201, headers: { Location: url + '/one' } } : undefined)
+    // Both components render null. React DOM only needs a fragment for event delegation.
+    Object.assign(browser, { document, HTMLIFrameElement: class {} })
+    const fragment = Object.assign(new EventTarget(), { nodeType: 11, ownerDocument: document })
+    const root = createRoot(fragment as unknown as DocumentFragment)
+    const completed: string[] = []
+    const sessions: string[] = []
+    let upload!: Promise<string | null>
+    function Child({ start, input }: { start: ReturnType<typeof useReactTusUpload>['start'], input: File }) {
+      useLayoutEffect(() => { upload = start(input) }, [input, start])
+      return null
+    }
+    function Parent({ id, input }: { id: string, input: File }) {
+      const endpoint = '/admin/' + id
+      const { start } = useReactTusUpload({
+        ...mode === 'custom' ? { endpoint } : { client: { endpoint, statusUrl: endpoint + '/status', chunkSize: 64 } },
+        target: id,
+        onSession(session) { sessions.push(session.target) },
+        onComplete() { completed.push(id) },
+      })
+      return createElement(Child, { start, input })
+    }
+    const flag = 'IS_REACT_ACT_ENVIRONMENT'
+    const original = Object.getOwnPropertyDescriptor(globalThis, flag)
+    Object.defineProperty(globalThis, flag, { configurable: true, value: true })
+    try {
+      for (const id of ['first', 'second']) {
+        const element = createElement(Parent, { id, input: new File([id], id + '.mp4') })
+        await act(() => root.render(strict ? createElement(StrictMode, null, element) : element))
+        await act(async () => { assert.ok(await upload, id) })
+      }
+      assert.deepEqual(requests, ['POST /admin/first', 'PATCH /admin/first/one', 'POST /admin/second', 'PATCH /admin/second/one'])
+      assert.deepEqual(await Promise.all(chunks.map(chunk => chunk.text())), ['first', 'second'])
+      assert.deepEqual(sessions, ['first', 'second'])
+      assert.deepEqual(completed, ['first', 'second'])
+    } finally {
+      await act(() => root.unmount())
+      if (original) Object.defineProperty(globalThis, flag, original)
+      else Reflect.deleteProperty(globalThis, flag)
+    }
+  })
+
+  test(`TUS ${mode}: cancelling a settled upload retires its session before a new start`, async t => {
+    const { requests } = transport(t)
+    let first!: AbortSignal
+    const controller = createTusUploadController({ ...options(), onSession(_, signal) {
+      if (first) return
+      first = signal!
+      first.addEventListener('abort', controller.reset, { once: true })
+    } })
+    t.after(controller.dispose)
+    assert.equal(await controller.start(file), result)
+    assert.equal(first.aborted, false)
+    const cancel = controller.cancel()
+    const aborted = first.aborted
+    const next = controller.start(new File(['new'], 'next.mp4'))
+    await cancel
+    assert.equal(aborted, true)
+    assert.equal(await next, result)
+    assert.equal(controller.getState().receipt, result)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
   })
 
   test(`TUS ${mode}: layout replay can start a file before the store subscribes again`, async t => {

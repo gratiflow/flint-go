@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useInsertionEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createTusUploadController, type TusUploadController, type TusUploadState, type UseTusUploadOptions } from '../shared/tusController.ts'
 
 export type { TusUploadController, TusUploadState, UseTusUploadOptions }
@@ -14,12 +14,22 @@ export interface UseTusUploadResult extends TusUploadState {
 
 export function useTusUpload(options: UseTusUploadOptions): UseTusUploadResult {
   const optionsRef = useRef(options)
+  const inserted = useRef(false)
   const [controller] = useState(() => createTusUploadController(() => optionsRef.current))
-  useLayoutEffect(controller.mount, [controller])
-  useLayoutEffect(() => {
+  // Publish only committed options, before even a child's layout effect can start a file.
+  // No DOM access, notifications or state updates during insertion.
+  useInsertionEffect(() => {
     optionsRef.current = options
-    controller.checkOwner()
+    inserted.current = true
+    // Keep the last owner scope for a DELETE that outlives the component.
+    return () => { inserted.current = false }
   })
+  useLayoutEffect(() => () => {
+    controller.dispose()
+    // On layout replay the component is still inserted. Its children reconnect first.
+    if (inserted.current) controller.mount()
+  }, [controller])
+  useLayoutEffect(() => { controller.checkOwner() })
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
   return {
     ...state,

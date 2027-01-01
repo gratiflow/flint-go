@@ -95,6 +95,9 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
   const listeners = new Set<() => void>()
   const cancelling = new Set<TusOwner>()
+  // onSession may outlive the transfer, even after a failed PATCH. Keep its
+  // signal until pause, replacement, cancellation or disposal, independently
+  // of the login observer that must stay active through a pending DELETE.
   let activeAbort: AbortController | null = null
   let mediaWatchAbort: AbortController | null = null
   let currentRun: UploadRun | null = null
@@ -174,7 +177,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
         run.confirmedUrl = upload.url ?? undefined
       },
       onProgress(bytesUploaded, bytesTotal) {
-        if (!signal.aborted && isCurrent(controller)) {
+        if (!signal.aborted && isCurrent(controller) && state.uploading) {
           const percent = bytesTotal > 0 ? Math.floor((100 * bytesUploaded) / bytesTotal) : 0
           emit({ status: { name: file.name, step: 'uploading', percent } })
         }
@@ -346,8 +349,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       })
       if (isCurrent(controller)) options.onError?.(error)
       return null
-    } finally {
-      if (activeAbort === controller) activeAbort = null
     }
   }
 
