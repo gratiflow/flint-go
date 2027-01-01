@@ -19,6 +19,14 @@ Verify side effects such as zero dispatches or a missing callback. Exercise a
 critical regression against the broken snapshot or an isolated mutation and
 confirm it fails for the intended reason.
 
+Run shared TypeScript rules, automated translation-catalog audits and bundle
+budget checks once in `ui/tools/*.test.ts` (covered by `make check-fast`).
+Reserve SQL integration cases strictly for storage or dialect boundaries, and
+reserve Playwright for DOM geometry, focus, keyboard navigation, history
+traversal and multi-component composition by extending existing paired
+`examples/starter/web/tests/*.spec.js` files instead of creating new browser
+profiles. Every stage PR must justify each added integration or browser test.
+
 Use [the existing discovery and matrix rules](../../CONTRIBUTING.md#adding-tests).
 Register exact local and external cases in the SQL matrix. A missing required
 fixture, empty selection, stale stamp, skipped leaf or absent client cannot

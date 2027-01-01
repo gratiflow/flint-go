@@ -10,32 +10,32 @@ only when present on main. Release verification and publication are separate.
 | [09](stages/09-audit.md) | Compare CRUD and custom panels | RC.5 | Complete at `04d35c63` with follow-up consumer checks |
 | [10](stages/10-authhub.md) | Keep the host migration ledger isolated | 09 | [Merged in #45](https://github.com/gratiflow/flint-go/pull/45) |
 | [11](stages/11-architecture-access.md) | Reuse rules, verification cost and role templates | 10 | [Implemented](https://github.com/gratiflow/flint-go/pulls?q=is%3Apr+head%3Afeat%2Frc6-stage11) |
-| [12](stages/12-monitoring.md) | Readable tables, localization and source access | 11 | Open |
-| [13](stages/13-routing-sdk.md) | Reuse routes, classify requests and guard navigation | 11 | Open |
-| [14](stages/14-commands.md) | Confirm uncertain writes across reloads | 13 | Open |
-| [15](stages/15-forms-secrets.md) | Independent drafts, settings and one-time values | 13 | Open |
-| [16](stages/16-workspaces.md) | Compose lists, details, status and upload controls | 12, 13 | Open |
-| [17](stages/17-background-operations.md) | Isolate recovery and display external jobs | 14 | Open |
-| [18](stages/18-modularity.md) | Keep Go packages and stores independent | 11 | Open |
-| [19](stages/19-developer-experience.md) | Make extensions discoverable and upgrades verifiable | 15–18 | Open |
+| [12](stages/12-monitoring.md) | Readable tables, localization, i18n checks and source access | 11 | Open |
+| [13](stages/13-routing-sdk.md) | Reuse routes, classify requests, preserve reads and guard navigation | 11 | Open |
+| [14](stages/14-commands.md) | Reconcile uncertain commands via host lookup | 13 | Open |
+| [15](stages/15-forms-secrets.md) | Independent drafts, conflict views and public one-time secrets | 13 | Open |
+| [16](stages/16-workspaces.md) | Compose drawers, public history, attention widgets and upload flows | 12, 13 | Open |
+| [17](stages/17-background-operations.md) | Isolate recovery and expose personal external jobs | 14 | Open |
+| [18](stages/18-modularity.md) | Keep Go packages independent and isolate SSO stores | 11 | Open |
+| [19](stages/19-developer-experience.md) | Task index, doctor, gzip budgets, presets and upgrade checks | 15–18 | Open |
 | [20](stages/20-consumers.md) | Rehearse upgrades in affected applications | 19 | Open |
 | [21](stages/21-release-readiness.md) | Review the combined change and verify a clean candidate | 20 | Open |
 
 ```mermaid
 flowchart LR
-  A[09 Audit] --> B[10 SSO] --> C[11 Foundations]
-  C --> D[12 Monitoring]
-  C --> E[13 SDK]
-  C --> F[18 Packages]
-  E --> G[14 Commands] --> H[17 Operations]
-  E --> I[15 Forms]
-  E --> J[16 Work pages]
+  A["09 Audit"] --> B["10 SSO"] --> C["11 Foundations"]
+  C --> D["12 Tables & Monitor"]
+  C --> E["13 SDK & Reads"]
+  C --> F["18 Packages & SSO"]
+  E --> G["14 Command Lookup"] --> H["17 Background Ops"]
+  E --> I["15 Forms & Secrets"]
+  E --> J["16 Compositions & Uploads"]
   D --> J
-  F --> K[19 Developer tools]
+  F --> K["19 DX & Budgets"]
   H --> K
   I --> K
   J --> K
-  K --> L[20 Consumers] --> M[21 Verify RC.6]
+  K --> L["20 Consumers"] --> M["21 Verify RC.6"]
 ```
 
 ## Continue a stage
@@ -43,8 +43,10 @@ flowchart LR
 1. Read [principles](principles.md), [decisions](decisions.md) and the
    stage checklist. Confirm the smallest failing case or missing workflow.
 2. Use a feature branch for each independently reviewable change. Parallel
-   branches may proceed when they own separate concerns. Reconcile dependencies
-   with main before merging. Pilot affected workflows as they become available.
+   waves (`12`, `13`, `18`, then `14`–`17`) may proceed when they own separate
+   concerns. Reconcile dependencies with main before merging and stay on
+   public Laravel Go APIs so a future Laravel Go 1.0 review remains clean.
+   Pilot affected workflows as they become available.
 3. Follow [test selection](testing.md), [client parity](client-parity.md)
    and [verification](verification.md). Include the stage ID, the completed
    items, review outcome, checks, skips and any remaining blockers in the PR.
