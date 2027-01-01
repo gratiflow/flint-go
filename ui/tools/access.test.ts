@@ -118,6 +118,21 @@ test('a cancelled refresh or a save on another tab keeps every draft and sends n
   assert.deepEqual(editor.getState().drafts, ['members'])
 })
 
+test('access confirmation preserves the draft and prompts an explicit resubmission', async t => {
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { querySelector: () => null } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+  const requests = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ code: 'confirmation_required' }, { status: 423 }))
+  const editor = createAccessEditor(accessData)
+  editor.markDraft('members')
+  await editor.submit(change)
+  const state = editor.getState()
+  assert.equal(state.message?.text, 'Confirm your identity in Settings, then submit the action again.')
+  assert.deepEqual(state.drafts, ['members'])
+  assert.equal(state.busy || state.stale, false)
+  assert.equal(requests.mock.callCount(), 1)
+})
+
 test('conflict blocks another mutation until the editor reads the authoritative revision', async t => {
   Object.defineProperty(globalThis, 'document', {
     configurable: true, value: { querySelector: () => null },

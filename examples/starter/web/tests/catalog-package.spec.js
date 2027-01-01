@@ -170,6 +170,17 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
   test('catalog package enforces each host policy on direct visits and section saves', async ({ page }) => {
     await signIn(page, 'editor@example.test');
     const denied = host === 'shop';
+    // An upgrade rehearsal deliberately keeps the previously released module.
+    if (!process.env.FLINT_TEST_CATALOG_UPGRADE_FROM) {
+      const settings = await page.goto(base + '/settings/interface');
+      expect(settings.status()).toBe(200);
+      const manage = page.getByRole('link', { name: 'Manage catalog', exact: true });
+      if (denied) {
+        await expect(manage).toHaveCount(0);
+      } else {
+        await expect(manage).toHaveAttribute('href', base + '/catalog-desk');
+      }
+    }
     if (denied) {
       await page.goto(base);
       await expect(page.locator('[data-header-link="catalog.open"]')).toHaveCount(0);

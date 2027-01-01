@@ -51,3 +51,22 @@ func authHubProvider() *authhub.Provider {
 - **MFA & session checks:** Exposes `FactorSettingsURL()` pointing to
   `<Issuer>/sso/mfa` and validates active AuthHub sessions on HTTP and realtime
   requests.
+
+## Separate the SSO store from the web application
+
+Set `Connection` to a name in Laravel's `config.Database.Connections`. Use a
+separate provider instance for each store. Give each a distinct database or,
+on PostgreSQL, a distinct `PostgresSchema`. Two names pointing to the same
+tables do not isolate data. Allow at least two connections per pool.
+
+The adapter selects the writer through `db.From(db.Connection(ctx, name)).Writer()`
+for migration and runtime. A missing connection fails without falling back.
+Each named store has its own migration name and browser cookie, derived from
+the connection name and schema. The application's migrator still records
+completion in its own journal. Writes on different pools commit separately.
+After a failure, restore access and run the migration again.
+
+Leaving `Connection` empty keeps the original migration and cookie, including
+for an existing PostgreSQL schema. Changing the store does not copy sessions.
+See the [named store test](named_store_sql_integration_test.go) for two
+providers sharing an origin with an existing host session.

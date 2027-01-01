@@ -1,20 +1,19 @@
-import { Fragment, useEffect } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 
-import type { AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { Localized, ShellProps } from '../shared/contracts.ts'
+import { mountSecurityDocument, securitySections, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
 import { useLocale } from './locale.ts'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
-export function SecurityPage({ accountSecurity, accountSecurityMessages, accountSection, ...props }: ShellProps & {
-  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
-}) {
+export function SecurityPage({ accountSecurity, accountSecurityMessages, accountSection, ...props }: SecurityPageProps) {
   const { language } = useLocale()
   const message = localized(language, accountSecurity.message ?? '', accountSecurityMessages)
+  const content = useRef<HTMLElement>(null)
   useEffect(() => {
     if (window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
+    if (content.current) return mountSecurityDocument(content.current)
   }, [accountSecurity])
 
   return (
@@ -24,11 +23,11 @@ export function SecurityPage({ accountSecurity, accountSecurityMessages, account
       accountSection={accountSecurity.activeSettingsUrl ? undefined : (accountSection ?? 'security')}
       activeSettingsUrl={accountSecurity.activeSettingsUrl}
     >
-      <section className="flint-security-content" aria-labelledby="flint-settings-section">
+      <section ref={content} className="flint-security-content" aria-labelledby="flint-settings-section">
         <div className="security-account">
           {message && <p className="security-message" role="status">{message}</p>}
           {accountSecurity.lockedMessage && <p className="security-message">{accountSecurity.lockedMessage} <a href={accountSecurity.loginUrl}>{accountSecurity.loginLabel}</a></p>}
-          {accountSecurity.sections.map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
+          {securitySections(accountSecurity, props.accountSecurityCompleted).map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
             <h2 id={section.id}>{section.title}</h2>
             {section.text?.map((paragraph, index) => <p key={paragraph} className={section.id === 'security-email-heading' && index === 0 ? 'security-current-email' : undefined}>{paragraph}</p>)}
             {!!section.links?.length && <div className="security-links">

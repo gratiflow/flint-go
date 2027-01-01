@@ -48,6 +48,15 @@ func WithCountLink(widget DashboardWidget, link ResourceListLink) DashboardWidge
 	return widget
 }
 
+// CountResource counts visible records without applying a saved list selection.
+func CountResource(ctx context.Context, key string) (int, error) {
+	links := requestLinks(ctx)
+	if links == nil || links.count == nil {
+		return 0, resource.ErrForbidden
+	}
+	return links.count(ctx, key)
+}
+
 // CountMetric resolves the destination and the count from one authorized query.
 func CountMetric(ctx context.Context, link ResourceListLink) (WidgetData, error) {
 	to, q, err := link.resolve(ctx)

@@ -40,8 +40,7 @@ type handler[U auth.TwoFactorAuthenticatable] struct {
 }
 
 type settingsForm struct {
-	Action  string `json:"action"`
-	Current string `json:"current"`
+	Action string `json:"action"`
 }
 
 type setupForm struct {
@@ -67,11 +66,12 @@ type securityButton struct {
 }
 
 type securitySection struct {
-	ID      string           `json:"id"`
-	Title   string           `json:"title"`
-	Text    []string         `json:"text,omitempty"`
-	Inputs  []securityInput  `json:"inputs,omitempty"`
-	Buttons []securityButton `json:"buttons,omitempty"`
+	ID      string                           `json:"id"`
+	Title   string                           `json:"title"`
+	Text    []string                         `json:"text,omitempty"`
+	Links   []modadminauth.GuestDocumentLink `json:"links,omitempty"`
+	Inputs  []securityInput                  `json:"inputs,omitempty"`
+	Buttons []securityButton                 `json:"buttons,omitempty"`
 }
 
 type accountSecurityView struct {
@@ -214,7 +214,7 @@ func (h *handler[U]) settingsResponse(
 	}
 
 	currentPassword := securityInput{
-		Name:         "current",
+		Name:         modadminauth.CurrentPasswordField,
 		Label:        t("Current password"),
 		Type:         "password",
 		Autocomplete: "current-password",
@@ -229,12 +229,15 @@ func (h *handler[U]) settingsResponse(
 		if enabledAt := creds.EnabledAt(); !enabledAt.IsZero() {
 			statusLines = append(statusLines, strings.Replace(t("Enabled on %s."), "%s", enabledAt.UTC().Format("2006-01-02"), 1))
 		}
-		statusLines = append(statusLines, strings.Replace(t("Unused recovery codes remaining: %d."), "%d", strconv.Itoa(remaining), 1))
+		statusLines = append(statusLines, t.RecoveryCodeStatus(remaining)...)
 
 		recoverySection := securitySection{
 			ID:    "host-two-factor-recovery-heading",
 			Title: t("Recovery codes"),
 			Text:  statusLines,
+		}
+		if path := recoveryPath(h.cfg.RecoveryURL); path != "" {
+			recoverySection.Links = []modadminauth.GuestDocumentLink{{URL: path, Label: t("Replace authenticator")}}
 		}
 		if hasPassword {
 			recoverySection.Inputs = []securityInput{currentPassword}
@@ -302,7 +305,7 @@ func (h *handler[U]) settingsResponse(
 
 	items, _ := panelweb.RequestSettings(r)
 	props := inertia.Props{
-		"accountSecurity":          view,
+		"accountSecurity":          inertia.Always(view),
 		panelweb.SettingsItemsProp: items,
 	}
 	if message != "" {
@@ -326,6 +329,10 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
 	}
+	current, _, err := modadminauth.ReadSecurityPasswords(r)
+	if err != nil {
+		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
+	}
 	creds := (*user).TwoFactorCredentials()
 
 	switch form.Action {
@@ -334,13 +341,13 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	case actionCancel:
 		return h.handleCancel(r, user, creds)
 	case "enable":
-		return h.handleEnable(r, user, creds, form.Current)
+		return h.handleEnable(r, user, creds, current)
 	case "view_codes":
-		return h.handleViewCodes(r, user, creds, form.Current)
+		return h.handleViewCodes(r, user, creds, current)
 	case "regenerate_codes":
-		return h.handleRegenerateCodes(r, user, creds, form.Current)
+		return h.handleRegenerateCodes(r, user, creds, current)
 	case "disable":
-		return h.handleDisable(r, user, creds, form.Current)
+		return h.handleDisable(r, user, creds, current)
 	default:
 		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
 	}
@@ -388,7 +395,7 @@ func (h *handler[U]) handleEnable(
 func (h *handler[U]) handleViewCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	if creds == nil {
@@ -403,7 +410,7 @@ func (h *handler[U]) handleViewCodes(
 func (h *handler[U]) handleRegenerateCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	if creds == nil {
@@ -461,16 +468,6 @@ func (h *handler[U]) renderSettingsError(r *web.Request, user *U, err error) *we
 	}), tfErr.headers)
 }
 
-func rejectNonDocumentPost(r *web.Request) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
-		return web.Abort(http.StatusBadRequest).WithHeader("Cache-Control", "private, no-store")
-	}
-	if r.ExpectsJSON() {
-		return web.Abort(http.StatusNotAcceptable).WithHeader("Cache-Control", "private, no-store")
-	}
-	return nil
-}
-
 func (h *handler[U]) showSetup(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
@@ -507,7 +504,7 @@ func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
 	}
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	user, err := h.currentUser(r)

@@ -30,6 +30,60 @@
 - **`flint.BaseModules(opts...)`** — дефолт `flint:install --preset=base`: подключает `CRUD`, `Settings`, `PersonalTheme`, `Locale`, `Workspace`, `ProjectAppearance`, `Version` и `Inbox` (с `flint.WithIndependentAuth()` — также `MFAOptional`, `Access{Administrators: true}` и `RolePreview`). Работает сразу после `migrate` без почты и воркера.
 - **`flint.FullModules(opts...)`** — расширяет базовый набор модулями `operations.Module`, `monitor.Queues`, `monitor.Workflows` (с `monitor.AdminInvitationScenario()`) и приглашениями при настроенной почте. Любой модуль можно отключить через `flint.Without*()`, а SQL Inspector включить через `flint.WithSQLInspector(...)`.
 
+В [примере для Laravel Go v0.7.0](../../examples/laravel-driver) пакет
+`reports.Cache{}` регистрирует хранилище через `Registrar.CacheStore`.
+Приложение выбирает его через `CACHE_STORE=reports` и подключает страницу
+вызовом `flint.Shell(reports.Module(loadSummary))`. Для панели с ресурсами
+без центра уведомлений используйте `flint.BaseModules(flint.WithoutInbox())`.
+
+Для независимых администраторов укажите зарегистрированный в приложении
+почтовый канал. Пример использует пакеты `github.com/gratiflow/flint-go/adminauth`
+и `github.com/gratiflow/flint-go/authmail`.
+
+```go
+accounts := adminauth.Config{
+    Security: adminauth.SecurityConfig{Mail: authmail.Laravel("staff")},
+}
+modules := flint.FullModules(
+    flint.WithIndependentAuth(accounts),
+    flint.WithoutQueueMonitor(),
+    flint.WithoutWorkflowMonitor(),
+)
+panel := flint.New(cfg, modules...)
+```
+
+При наличии отправителя `FullModules` автоматически включает приглашения.
+Добавьте `flint.WithoutInvitations()`, чтобы отключить их автоматическую
+настройку и сохранить письма о безопасности. Для работы без почты опустите
+отправителя. Отключение мониторов сохраняет фоновые операции. Их можно
+отключить отдельно через `flint.WithoutOperations()`.
+[Тесты пресетов](../../presets_test.go) сравнивают методы и пути маршрутов
+с явной регистрацией модулей.
+
+### Один модуль для двух приложений
+
+[Магазин](../../examples/starter/web/testdata/catalog-hosts/shop/main.go)
+и [склад](../../examples/starter/web/testdata/catalog-hosts/warehouse/main.go)
+подключают [каталог](../../examples/starter/web/testdata/catalog/module.go)
+со своими моделями, подключением и правами. Вместе с `flint.Settings()`
+модуль добавляет ссылку «Управление каталогом» через `Setting.PanelPath`.
+Путь `/catalog-desk` получает префикс панели. Политика приложения действует
+и на ссылку, и на саму страницу. Команда `flint:doctor --json` проверяет
+столбцы таблиц `products` и `suppliers` в базе каталога без чтения записей.
+Обеим таблицам нужны `id` и числовой столбец `revision`. Для товаров также
+нужны `sku`, `title`, `tags`, `price` и `published`, для поставщиков — `vendor_code`.
+Магазин и склад фильтруют обе таблицы по `active`. Команда проверяет этот
+столбец только у моделей, в которых он объявлен.
+Расширения для [React](../../examples/starter/web/testdata/catalog/ui/react/index.mjs)
+и [Vue](../../examples/starter/web/testdata/catalog/ui/vue/index.mjs) регистрируют
+страницу и редакторы полей в SDK.
+
+Чтобы отключить модуль, удалите его из состава панели, сохранив таблицы.
+После повторного подключения данные снова доступны.
+[Тест приложения](../../examples/starter/web/testdata/consumer/module_resources_test.go)
+проверяет запрет прямых чтений и записей в отключённый ресурс и сохранность
+правок после повторной регистрации для обоих клиентов.
+
 ## Встроенные опциональные модули и разделы Настроек
 
 `flint.Shell()` подключает только дашборд, сайдбар, хлебные крошки и поиск по

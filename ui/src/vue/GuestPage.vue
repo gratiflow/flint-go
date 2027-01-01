@@ -2,11 +2,16 @@
 import { h, useTemplateRef, watch, type Component } from 'vue'
 import registry from 'virtual:flint-guest-slots'
 
+import { mountSecurityDocument } from '../shared/accountSecurity.ts'
 import { handleDisclosure } from '../shared/disclosure.ts'
 import { guestIcons, guestLocales, guestView } from '../shared/guest.ts'
 
 const layout = registry['flint.guest.layout'] as Component | undefined
-const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID } = guestView()
+const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID, clearSecrets } = guestView()
+const frame = useTemplateRef<HTMLElement>('frame')
+watch(frame, (element, _, cleanup) => {
+  if (element) cleanup(mountSecurityDocument(element, clearSecrets))
+})
 const light = doc.logoLight || doc.logoDark
 const dark = doc.logoDark || doc.logoLight
 const locales = guestLocales(screen.utilities)
@@ -42,7 +47,7 @@ const Icon = ({ name }: { name: string }) => h('svg', {
           <Icon :name="doc.mode" />
         </a>
       </nav>
-      <main class="auth-frame" :class="{ 'auth-frame--wide': screen.codes.length }" aria-labelledby="auth-title">
+      <main ref="frame" class="auth-frame" :class="{ 'auth-frame--wide': screen.codes.length }" aria-labelledby="auth-title">
         <header class="auth-heading">
           <div class="auth-brand">
             <template v-if="light"><img class="brand-logo brand-logo-light" :src="light" alt=""><img class="brand-logo brand-logo-dark" :src="dark" alt=""></template>

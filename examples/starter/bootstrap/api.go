@@ -162,14 +162,21 @@ func starterTokenManagement(hasAccess, independent bool) apitokens.ManagementCon
 	return cfg
 }
 
-func starterAPITokensModule(hasAccess bool) flint.Module {
+func starterAPITokenConfig(env *config.Env) apitokens.Config {
+	return apitokens.Config{
+		Scopes:              starterAPIScopes(),
+		DefaultLifetimeDays: defaultAPITokenDays,
+		MaxLifetimeDays:     maxAPITokenDays,
+		AllowWildcard:       env.Bool("FLINT_API_TOKENS_ALLOW_WILDCARD", false),
+		AllowNoExpiry:       env.Bool("FLINT_API_TOKENS_ALLOW_NO_EXPIRY", false),
+	}
+}
+
+func starterAPITokensModule(env *config.Env, hasAccess bool) flint.Module {
+	cfg := starterAPITokenConfig(env)
 	mgmt := starterTokenManagement(hasAccess, false)
-	return apitokens.Module[models.User](apitokens.Config{
-		Scopes:        starterAPIScopes(),
-		AllowWildcard: true,
-		AllowNoExpiry: true,
-		Management:    &mgmt,
-	})
+	cfg.Management = &mgmt
+	return apitokens.Module[models.User](cfg)
 }
 
 func starterAPITokenAdminModule(hasAccess bool) flint.Module {
@@ -177,12 +184,12 @@ func starterAPITokenAdminModule(hasAccess bool) flint.Module {
 }
 
 type apiTokenIssueRequest struct {
-	Email    string   `json:"email"`
-	Password string   `json:"password"`
-	Name     string   `json:"name"`
-	Scopes   []string `json:"scopes"`
-	Days     *int     `json:"days"`
-	Code     string   `json:"code"`
+	Email    string                         `json:"email"`
+	Password string                         `json:"password"`
+	Name     string                         `json:"name"`
+	Scopes   validation.Sometimes[[]string] `json:"scopes"`
+	Days     *int                           `json:"days"`
+	Code     string                         `json:"code"`
 }
 
 func (f *apiTokenIssueRequest) Rules() validation.Rules {
@@ -210,9 +217,9 @@ func (f *apiProductCreateRequest) Rules() validation.Rules {
 	)
 }
 
-func starterAPIRoutes(route *routing.Router, _ *config.Config) {
+func starterAPIRoutes(route *routing.Router, cfg apitokens.Config) {
 	// Issue a scoped personal access token with host credentials (supports 2FA).
-	route.Post("/tokens", apiIssueToken).
+	route.Post("/tokens", func(r *web.Request) *web.Response { return apiIssueToken(r, cfg) }).
 		Middleware(laravelmw.ThrottlePerMinute(20).WithBucket("starter.api.tokens"))
 
 	route.Middleware(auth.Authenticate{}).Group(func(authed *routing.Router) {
@@ -224,7 +231,7 @@ func starterAPIRoutes(route *routing.Router, _ *config.Config) {
 	})
 }
 
-func apiIssueToken(r *web.Request) *web.Response {
+func apiIssueToken(r *web.Request, cfg apitokens.Config) *web.Response {
 	form, err := r.Validate[apiTokenIssueRequest]()
 	if err != nil {
 		return web.Fail(err)
@@ -233,16 +240,19 @@ func apiIssueToken(r *web.Request) *web.Response {
 	if name == "" || utf8.RuneCountInString(name) > 80 {
 		return apiError(http.StatusUnprocessableEntity, "Token name must be 1 to 80 characters.")
 	}
-	scopes, ok := normalizeStarterAPIScopes(form.Scopes)
+	scopes, ok := normalizeStarterAPIScopes(form.Scopes, cfg)
 	if !ok {
 		return apiError(http.StatusUnprocessableEntity, "One or more requested scopes are not allowed.")
 	}
-	days := defaultAPITokenDays
+	days := cfg.DefaultLifetimeDays
 	if form.Days != nil {
 		days = *form.Days
 	}
-	if days < 0 || days > maxAPITokenDays {
-		return apiError(http.StatusUnprocessableEntity, "Token lifetime must be between 0 and 90 days.")
+	if days == 0 && !cfg.AllowNoExpiry {
+		return apiError(http.StatusUnprocessableEntity, "Non-expiring tokens are disabled.")
+	}
+	if days < 0 || days > cfg.MaxLifetimeDays {
+		return apiError(http.StatusUnprocessableEntity, "Choose a valid token lifetime.")
 	}
 
 	user, err := auth.Validate[models.User](r, form.Email, form.Password)
@@ -292,22 +302,23 @@ func requiresAdminCatalogScope(scopes []string) bool {
 	return false
 }
 
-func normalizeStarterAPIScopes(requested []string) ([]string, bool) {
-	if len(requested) == 0 {
-		return []string{scopeProfileRead}, true
+func normalizeStarterAPIScopes(input validation.Sometimes[[]string], cfg apitokens.Config) ([]string, bool) {
+	requested, present := input.Get()
+	if !present {
+		// Existing API clients may omit scopes for a profile-only token.
+		// An explicitly empty selection never grants a scope.
+		requested = []string{scopeProfileRead}
 	}
 	if slices.Contains(requested, "*") {
+		if !cfg.AllowWildcard {
+			return nil, false
+		}
 		return []string{"*"}, true
-	}
-	allowed := map[string]bool{
-		scopeProfileRead:  true,
-		scopeCatalogRead:  true,
-		scopeCatalogWrite: true,
 	}
 	out := make([]string, 0, len(requested))
 	for _, raw := range requested {
 		key := strings.TrimSpace(raw)
-		if !allowed[key] {
+		if !slices.ContainsFunc(cfg.Scopes, func(scope apitokens.Scope) bool { return scope.Key == key }) {
 			return nil, false
 		}
 		if !slices.Contains(out, key) {

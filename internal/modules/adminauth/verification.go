@@ -16,10 +16,11 @@ const (
 )
 
 type emailPending struct {
-	Account       adminauth.Account
-	Attempt       loginAttempt
-	MFA, Remember bool
-	Expires       int64
+	Account                  adminauth.Account
+	Attempt                  loginAttempt
+	MFA, Remember            bool
+	RecoveryLogin, LostPhone bool
+	Expires                  int64
 }
 
 func (h *Handler) verificationForm(r *web.Request, message string, status int) *web.Response {
@@ -91,6 +92,9 @@ func (h *Handler) verifyEmailSubmit(r *web.Request) *web.Response {
 	target := h.finishLogin(r, a, p.MFA, p.Remember, p.Attempt)
 	if external {
 		r.Session().Put(ssoSessionKey, binding)
+	}
+	if p.MFA && p.RecoveryLogin {
+		target = h.afterRecoveryLogin(r, a, p.LostPhone, target)
 	}
 	return Redirect(target)
 }

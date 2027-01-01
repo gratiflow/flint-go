@@ -1,7 +1,7 @@
 # Use a Laravel cache driver in a Flint module
 
 [reports.go](reports.go) adds a shared, read-only report to an existing
-Laravel Go v0.4.0 application. The host selects the cache driver and admits
+Laravel Go v0.7.0 application. The host selects the cache driver and admits
 staff. The Flint module owns its page and sidebar link.
 
 Run the example tests from the Flint repository root. They use in-memory
@@ -19,9 +19,8 @@ policy. Add the module alongside the other modules and register the cache
 package once in Laravel's package list.
 
 ```go
-panel := flint.New(panelConfig,
-    flint.Sidebar(), flint.Breadcrumbs(), reports.Module(loadSummary),
-)
+modules := flint.Shell(reports.Module(loadSummary))
+panel := flint.New(panelConfig, modules...)
 options.Packages = append(options.Packages, reports.Cache{}, panel)
 ```
 
@@ -39,6 +38,13 @@ embedded clients render the built-in `Flint/Info` page.
 on restart. `CACHE_STORE` selects the application-wide default. The handler
 uses `cache.Remember(r, ...)` so the request carries the host's configured
 cache into the module.
+
+To let the Flint module register its Laravel package, set
+`report.Package = reports.Cache{}` on the result of `reports.Module(loadSummary)`
+and pass the module to `flint.Shell(report)`. In that setup, register only
+the panel with Laravel. Before removing the package, select another cache
+store so Laravel can still start. The [tests](reports_test.go) cover both
+registration paths, selection and removal.
 
 ## Switch off either piece
 

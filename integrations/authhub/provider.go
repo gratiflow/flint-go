@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	browser "github.com/assurrussa/gossoclient"
 	"go.laravel.com/db"
@@ -33,6 +34,9 @@ type Config struct {
 	ReverseProxy                                          bool
 	// CAFile optionally points to a PEM CA bundle trusted when talking to the AuthHub issuer.
 	CAFile string
+	// Connection selects a named Laravel writer for the SDK tables. Leave empty
+	// to use the current database, original migration name and browser cookie.
+	Connection string
 	// PostgresSchema optionally isolates gossoclient tables into a dedicated PostgreSQL schema.
 	// Empty preserves the default search_path (v1.0.0-rc.1 compatible).
 	PostgresSchema string
@@ -80,8 +84,8 @@ func (p *Provider) ValidateCallback(origin, callbackPath string, requireMFA bool
 	if err != nil || len(key) != 32 || p.config.ClientID == "" || p.config.ClientSecret == "" {
 		return errors.New("flint AuthHub: configure client ID, secret and a base64 32-byte storage key")
 	}
-	if p.config.PostgresSchema != "" && !pgSchemaName.MatchString(p.config.PostgresSchema) {
-		return errors.New("flint AuthHub: invalid PostgreSQL schema identifier")
+	if err := p.config.validateStore(); err != nil {
+		return err
 	}
 	if strings.ContainsRune(p.config.CAFile, 0) {
 		return errors.New("flint AuthHub: invalid CAFile path")
@@ -115,10 +119,60 @@ func (p *Provider) FactorSettingsURL() string {
 	return strings.TrimRight(p.config.Issuer, "/") + "/sso/mfa"
 }
 
+func (c Config) validateStore() error {
+	if c.PostgresSchema != "" && !pgSchemaName.MatchString(c.PostgresSchema) {
+		return errors.New("flint AuthHub: invalid PostgreSQL schema identifier")
+	}
+	if strings.TrimSpace(c.Connection) != c.Connection || strings.IndexFunc(c.Connection, unicode.IsControl) >= 0 {
+		return errors.New("flint AuthHub: invalid database connection name")
+	}
+	return nil
+}
+
+// Keep the journal and browser binding stable across restarts and credential
+// rotation. The original, including schema-only, installations keep both names.
+func (c Config) storeSuffix() string {
+	if c.Connection == "" {
+		return ""
+	}
+	id := sha256.Sum256([]byte(c.Connection + "\x00" + c.PostgresSchema))
+	return "_" + hex.EncodeToString(id[:])
+}
+
+func (c Config) writer(ctx context.Context) (writer *db.DB, err error) {
+	if err := c.validateStore(); err != nil {
+		return nil, err
+	}
+	// db.Connection panics without an application or a configured name. Do not
+	// fall back to the host session database or expose configuration details.
+	defer func() {
+		if recover() != nil {
+			writer, err = nil, errors.New("flint AuthHub: database connection unavailable")
+		}
+	}()
+	if c.Connection != "" {
+		ctx = db.Connection(ctx, c.Connection)
+	}
+	writer = db.From(ctx).Writer()
+	if writer.Pool() == nil {
+		return nil, errors.New("flint AuthHub: database connection unavailable")
+	}
+	if c.Connection != "" && c.PostgresSchema != "" && writer.Dialect() != db.Postgres {
+		return nil, errors.New("flint AuthHub: named store schema requires PostgreSQL")
+	}
+	return writer, nil
+}
+
+// Migrations writes the SDK tables on the selected connection. The host
+// migrator records completion in its own journal, possibly on another pool.
 func (p *Provider) Migrations() []db.Migration {
 	schemaName := p.config.PostgresSchema
-	return []db.Migration{{Name: "2026_12_04_010009_flint_authhub_store", Run: func(ctx context.Context) error {
-		writer := db.From(ctx).Writer()
+	name := "2026_12_04_010009_flint_authhub_store" + p.config.storeSuffix()
+	return []db.Migration{{Name: name, Run: func(ctx context.Context) error {
+		writer, err := p.config.writer(ctx)
+		if err != nil {
+			return err
+		}
 		if writer.Dialect() == db.Postgres && schemaName != "" {
 			return migratePostgresSchema(ctx, writer, schemaName)
 		}
@@ -199,13 +253,15 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	if p.origin == "" {
 		return nil, adminauth.ErrSSOUnavailable
 	}
-	writer := db.From(ctx).Writer()
+	writer, err := p.config.writer(ctx)
+	if err != nil {
+		return nil, adminauth.ErrSSOUnavailable
+	}
 	pool := writer.Pool()
-	if pool == nil || pool.Stats().MaxOpenConnections == 1 {
+	if pool.Stats().MaxOpenConnections == 1 {
 		return nil, errors.New("flint AuthHub: at least two database connections are required")
 	}
 	var store browser.Store
-	var err error
 	switch writer.Dialect() {
 	case db.Postgres:
 		if p.config.PostgresSchema != "" {
@@ -227,7 +283,7 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	options := []browser.Option{
 		browser.WithIssuer(strings.TrimRight(p.config.Issuer, "/")), browser.WithOrigin(p.origin),
 		browser.WithClientID(p.config.ClientID), browser.WithClientSecret(p.config.ClientSecret),
-		browser.WithStorageKey(key), browser.WithStore(store), browser.WithCookieName(authhubCookieName),
+		browser.WithStorageKey(key), browser.WithStore(store), browser.WithCookieName(authhubCookieName + p.config.storeSuffix()),
 		browser.WithCallback(p.origin + p.callbackPath),
 	}
 	if p.config.CAFile != "" {
@@ -244,11 +300,12 @@ func (p *Provider) runtime(ctx context.Context) (*browser.Client, error) {
 	if p.requireMFA {
 		options = append(options, browser.WithRequiredAMR("mfa"))
 	}
-	p.client, err = browser.NewWithOptions(ctx, options...)
+	client, err := browser.NewWithOptions(ctx, options...)
 	if err != nil {
 		return nil, adminauth.ErrSSOUnavailable
 	}
-	return p.client, nil
+	p.client = client
+	return client, nil
 }
 
 func (p *Provider) Prepare(w http.ResponseWriter, r *http.Request) string {
@@ -376,7 +433,7 @@ func (p *Provider) Logout(
 	ctx context.Context, w http.ResponseWriter, _ *http.Request, proof adminauth.SSOProof, remote bool,
 ) (string, error) {
 	http.SetCookie(w, &http.Cookie{
-		Name: authhubCookieName, Value: "", Path: "/", MaxAge: -1,
+		Name: authhubCookieName + p.config.storeSuffix(), Value: "", Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	if !remote {

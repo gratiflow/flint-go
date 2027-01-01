@@ -2,6 +2,7 @@ package authhub_test
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -9,6 +10,45 @@ import (
 	"github.com/gratiflow/flint-go/adminauth"
 	"github.com/gratiflow/flint-go/integrations/authhub"
 )
+
+func TestNamedStoreIdentity(t *testing.T) {
+	const legacy = "2026_12_04_010009_flint_authhub_store"
+	config := authhub.Config{
+		Issuer: "https://identity.example.test", ClientID: "staff", ClientSecret: "fixture",
+		StorageKey: base64.StdEncoding.EncodeToString(make([]byte, 32)),
+	}
+	seen := map[string]bool{legacy: true}
+	for _, store := range []struct{ connection, schema string }{
+		{"staff", ""}, {"staff", "sales"}, {"Staff", "sales"}, {"staff_sales", ""}, {"ops", "sales"},
+	} {
+		config.Connection, config.PostgresSchema = store.connection, store.schema
+		p := authhub.New(config)
+		if err := p.Validate("https://staff.example.test", true); err != nil {
+			t.Fatal(err)
+		}
+		m := p.Migrations()[0]
+		if m.Name == "" || seen[m.Name] || authhub.New(config).Migrations()[0].Name != m.Name {
+			t.Fatalf("unstable or shared migration for %+v", store)
+		}
+		seen[m.Name] = true
+		if err := m.Run(t.Context()); err == nil {
+			t.Fatal("migration used a missing application")
+		}
+		if !errors.Is(p.Ready(t.Context()), adminauth.ErrSSOUnavailable) {
+			t.Fatal("named store unavailable without the configured application")
+		}
+	}
+	config.Connection = ""
+	if authhub.New(config).Migrations()[0].Name != legacy {
+		t.Fatal("schema-only users would repeat the migration")
+	}
+	for _, bad := range []string{" ", " staff", "staff ", "x\x00y", "x\ny"} {
+		config.Connection = bad
+		if authhub.New(config).Validate("https://staff.example.test", false) == nil {
+			t.Errorf("accepted name %q", bad)
+		}
+	}
+}
 
 func TestProviderBindsConfiguredCallback(t *testing.T) {
 	p := authhub.New(authhub.Config{

@@ -46,6 +46,37 @@ The same constructor accepts individually selected modules. Add
 [resumable uploads](../integrations/gouploads) through an optional module
 and declare fields on the resources that accept them.
 
+### Choose the initial modules
+
+Use `flint.Shell(reports.Module(loadSummary))` for the
+[Laravel Go v0.7.0 cache example](../examples/laravel-driver). It adds
+the report to Dashboard, Sidebar, Breadcrumbs and Search. The application
+keeps its existing login. For a resource panel, start with
+`flint.BaseModules(flint.WithoutInbox())` if you do not need notifications.
+
+For separate administrator accounts, choose a sender registered in the host.
+This example uses `github.com/gratiflow/flint-go/adminauth` and
+`github.com/gratiflow/flint-go/authmail`.
+
+```go
+accounts := adminauth.Config{
+    Security: adminauth.SecurityConfig{Mail: authmail.Laravel("staff")},
+}
+modules := flint.FullModules(
+    flint.WithIndependentAuth(accounts),
+    flint.WithoutQueueMonitor(),
+    flint.WithoutWorkflowMonitor(),
+)
+panel := flint.New(cfg, modules...)
+```
+
+With that sender, `FullModules` enables administrator invitations automatically.
+Add `flint.WithoutInvitations()` to omit the automatic setup while keeping
+security mail. Omit the sender to run without mail. Turning off the two
+monitors leaves background operations installed. Use `flint.WithoutOperations()`
+to omit them too. [Preset tests](../presets_test.go) compare the registered
+HTTP methods and paths with explicit composition.
+
 ### Choose what a module owns
 
 Give the module a stable `ID`. Declare `Requires` for other modules that
@@ -181,7 +212,7 @@ can keep using its optional lookup.
 
 #### Laravel Go driver entry points
 
-The following registrations use the Laravel Go `v0.5.0+`
+The following registrations use the Laravel Go `v0.7.0`
 [package registrar](https://laravel.com/go/docs/packages). Register the
 implementation in Go and select its name in the application environment.
 
@@ -788,7 +819,7 @@ The shared [test bootstrap](../examples/starter/web/testdata/catalog-hosts/host/
 creates a private fixture database. Real hosts pass their existing connection.
 
 ```go
-modules := append(flint.StandardModules(), catalog.Module(catalog.Config[Product, Supplier]{
+modules := append(flint.StandardModules(), flint.Settings(), catalog.Module(catalog.Config[Product, Supplier]{
     Connection: business,
     ProductScope: (Product{}).Active,
     SupplierScope: (Supplier{}).ActiveOnly,
@@ -798,9 +829,22 @@ modules := append(flint.StandardModules(), catalog.Module(catalog.Config[Product
 admin := flint.New(cfg, modules...)
 ```
 
-The example expects the product fields `sku`, `title`, `tags`, `price` and
-`published`, the supplier field `vendor_code` and numeric revisions.
+Both tables need `id` and a numeric `revision`. Products also need `sku`,
+`title`, `tags`, `price` and `published`. Suppliers need `vendor_code`.
+The shop and warehouse filter both tables by `active`. The diagnostic checks
+this column only for models that map it.
 Adapt this contract in your own package before distribution.
+
+The [catalog module](../examples/starter/web/testdata/catalog/module.go) links
+**Manage catalog** to `/catalog-desk` with `Setting.PanelPath`. The current
+panel prefix and the host's policy apply to the link and the page. Run
+`flint:doctor --json` to check the required columns in `products` and
+`suppliers` on the catalog connection. The check reads no records.
+Remove the module to withdraw its routes, settings and diagnostics. Keep
+the host tables and register the module again to restore access.
+The [consumer test](../examples/starter/web/testdata/consumer/module_resources_test.go)
+also verifies that disabled resources reject direct reads and writes and
+that a saved edit survives reinstallation on both clients.
 
 Build a tarball with `npm pack` in the UI directory. Install that archive in
 the prepared Flint client with `npm install /path/to/archive.tgz`.

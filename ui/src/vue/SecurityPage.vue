@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { computed, watchPostEffect } from 'vue'
+import { computed, useTemplateRef, watchPostEffect } from 'vue'
 
-import type { AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { Localized, ShellProps } from '../shared/contracts.ts'
+import { mountSecurityDocument, securitySections, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
 import { useLocale } from './locale.ts'
 import SettingsFrame from './SettingsFrame.vue'
 
-const props = defineProps<ShellProps & {
-  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
-}>()
+const props = defineProps<SecurityPageProps>()
 const { locale } = useLocale()
 const message = computed(() => localized(locale.value.language, props.accountSecurity.message ?? '', props.accountSecurityMessages))
+const sections = computed(() => securitySections(props.accountSecurity, props.accountSecurityCompleted))
 
-watchPostEffect(() => {
+const content = useTemplateRef<HTMLElement>('content')
+watchPostEffect(cleanup => {
   if (props.accountSecurity && window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
+  if (content.value) cleanup(mountSecurityDocument(content.value))
 })
 </script>
 
@@ -24,13 +24,13 @@ watchPostEffect(() => {
   <SettingsFrame v-bind="props" :title="accountSecurity.title || (accountSection === 'account' ? 'Account' : 'Security')"
                  :account-section="accountSecurity.activeSettingsUrl ? undefined : (accountSection ?? 'security')"
                  :active-settings-url="accountSecurity.activeSettingsUrl">
-    <section class="flint-security-content" aria-labelledby="flint-settings-section">
+    <section ref="content" class="flint-security-content" aria-labelledby="flint-settings-section">
       <div class="security-account">
         <p v-if="message" class="security-message" role="status">{{ message }}</p>
         <p v-if="accountSecurity.lockedMessage" class="security-message">{{ accountSecurity.lockedMessage }}
           <a :href="accountSecurity.loginUrl">{{ accountSecurity.loginLabel }}</a>
         </p>
-        <section v-for="section in accountSecurity.sections" :key="section.id" class="security-section" :aria-labelledby="section.id">
+        <section v-for="section in sections" :key="section.id" class="security-section" :aria-labelledby="section.id">
           <h2 :id="section.id">{{ section.title }}</h2>
           <p v-for="(paragraph, index) in section.text" :key="paragraph"
              :class="{ 'security-current-email': section.id === 'security-email-heading' && index === 0 }">{{ paragraph }}</p>

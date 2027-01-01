@@ -131,6 +131,10 @@ func TestModuleValidation(t *testing.T) {
 		{name: "second root route", modules: []flint.Module{{ID: "host.root", Routes: []flint.Route{{
 			Method: http.MethodGet, Path: "/", Handler: testRoute,
 		}}}}, want: "reserved route"},
+		{name: "private component still has one owner", modules: []flint.Module{
+			{ID: "host.first", Pages: []string{"Host/Private"}},
+			{ID: "host.second", Pages: []string{"Host/Private"}},
+		}, want: "duplicate page"},
 		{name: "optional path overlaps root", modules: []flint.Module{{ID: "host.root", Routes: []flint.Route{{
 			Method: http.MethodGet, Path: "/{item?}", Handler: testRoute,
 		}}}}, want: "invalid module routes"},

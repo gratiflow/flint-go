@@ -512,7 +512,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'access-security',
-                test: /\/(?:AccessPage|AdministratorsPage|APITokensPage|APITokensAdminPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|accountSecurity|apiTokens|invitationSettings|staffProfiles)\.(?:ts|js)$/,
+                test: /\/(?:AccessPage|AdministratorsPage|APITokensPage|APITokensAdminPage|InvitationSettingsPage|RolePermissions|SecurityPage|StaffProfilesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:access|accessPermissions|accessTabs|administrators|apiTokens|invitationSettings|staffProfiles)\.(?:ts|js)$/,
                 priority: 30,
               },
               {

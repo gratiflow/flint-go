@@ -12,7 +12,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/identifier"
-	"github.com/gratiflow/flint-go/internal/panelbridge"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/resource"
 )
@@ -237,11 +236,10 @@ func (s MetricSpec) Count() Widget {
 		return s.build(nil)
 	}
 	return s.Value(func(r *web.Request) (string, error) {
-		binding := panelbridge.Current()
-		if binding == nil || binding.CountResource == nil {
+		if r == nil || r.Request == nil {
 			return "", resource.ErrForbidden
 		}
-		total, err := binding.CountResource(r, key)
+		total, err := panelweb.CountResource(r, key)
 		// Hide the count widget when direct counting is unauthenticated.
 		if errors.Is(err, auth.ErrUnauthenticated) {
 			return "", resource.ErrForbidden

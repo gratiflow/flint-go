@@ -183,6 +183,48 @@ If all factors are lost, set an account-specific recovery token and open
 TOTP has been confirmed. At commit Flint revokes the old factors and sessions
 and permanently consumes that token. Keep the newly issued recovery codes.
 
+### Lost phone and recovery codes
+
+On the second-factor challenge, choose **I lost my phone** and enter one
+saved recovery code. In **Security**, choose **Replace verification method**.
+Confirm your password. For five minutes after a recovery-code login, the same
+session can replace the factor or regenerate codes without spending a second
+code. This also works with the last code and with a local second factor
+after Laravel Social sign-in. If the panel requires email verification,
+finish it first. Other actions keep their own checks.
+
+Confirm the new authenticator before discarding the old one. Cancelling,
+letting setup expire or entering a wrong code leaves the old factor active.
+With two or fewer unused codes, select **Regenerate recovery codes** and
+store the new set when shown. Regeneration retires the previous set and
+invalidates sessions and tokens tied to the old security version. The
+configured mail service can notify the owner after the change commits.
+The message contains no codes or setup key.
+
+### Login and verification limits
+
+| Entry point | Scope and limit | When to retry |
+| --- | --- | --- |
+| Host password, `auth.Attempt` | Five checks per minute per normalized login and IP network | One slot every 12 seconds. A matching password clears the counter even when a second factor is pending. |
+| Host second factor | Five attempts per minute per account and purpose, separate for login and setup | One slot every 12 seconds. A login challenge lasts ten minutes. |
+| Independent sign-in and factor | Eight POSTs per minute per IP network on **each** route, including factor changes from an independent session | One slot every 7.5 seconds per route. A pending code is an accepted password in the audit log. |
+| Independent factor challenge | Five failed checks per challenge, valid for five minutes | The fifth failure ends the challenge with HTTP 422. After expiry, return to sign-in or restart setup in Security. |
+| Independent email codes | Wait 60 seconds between sends for the same challenge. Up to three sends per challenge and three per recipient per five minutes | If the send limit is reached, wait for a new window. A refused resend leaves the current code usable until it expires. |
+
+Route throttling returns HTTP 429 with a `Retry-After` delay in seconds.
+The separate mail delivery limit returns HTTP 429 without this header.
+Loading the form does not spend a POST attempt.
+
+### Confirm sensitive actions
+
+A host can require [recent confirmation](host-application.md#require-recent-confirmation)
+for selected routes. Open **Settings → Confirm your identity** and use your
+password and any required second factor. A qualifying SSO login must still
+be fresh. A social login alone does not count. Confirming again cannot
+extend the provider's window. Confirmation belongs to one account, session
+and security version. After confirmation, return to the action and submit
+it again. The action still requires its usual permissions.
+
 ## Profile, brand and saved sign-in
 
 Independent administrators can edit their display name in Profile. Account
@@ -587,6 +629,12 @@ login := adminauth.Module(adminauth.Config{
   the guest `/login` screen shows an explicit sign-in button without
   auto-redirecting back to the identity provider.
 
+With `LogoutChoice`, **Sign out on this device** ends the local panel session.
+**Sign out at the SSO provider** also requests logout from the provider.
+With `LogoutProvider` and a provider that supports logout, only the latter
+action appears.
+The provider decides which other sessions or applications this affects.
+
 ### Use OpenID Connect on its own
 
 Use only the `work` entry to run without AuthHub. Configure `Issuer` with the
@@ -658,6 +706,23 @@ local enrollment governs password sign-in and AuthHub applies its own policy
 to SSO. If MFA has not been set up in AuthHub, configure it there and explicitly
 start a fresh sign-in.
 Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
+
+#### Isolate two SSO stores
+
+Create one `authhub.Provider` per registration. Set `authhub.Config.Connection`
+to a name in Laravel's `config.Database.Connections`, for example `staff` or
+`partners`. Use separate databases or separate PostgreSQL schemas. Two aliases
+of the same tables still share data. Under Laravel Go v0.7.0 the adapter uses
+`db.From(db.Connection(ctx, name)).Writer()` for both migration and runtime.
+An unknown name stops the operation. Discovery starts on first use and can
+be retried if the issuer was unavailable.
+
+The connection name and `PostgresSchema` distinguish migration entries and
+cookies. Local logout clears only that provider's cookie. The site's session
+and the other provider keep working. Leaving `Connection` empty preserves the
+original cookie and migration name. Changing stores does not move sessions.
+The host migrator writes its own journal. If the pools differ, the two writes
+commit separately. Fix the connection and rerun the migration after a failure.
 
 #### Check an existing PostgreSQL store
 

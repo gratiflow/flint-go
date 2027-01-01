@@ -7,9 +7,9 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 361 | 204 | 597 |
+| [`flint`](go/flint.md) | 361 | 204 | 599 |
 | [`flint/access`](go/access.md) | 60 | 33 | 79 |
-| [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
+| [`flint/adminauth`](go/adminauth.md) | 42 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
 | [`flint/api`](go/api.md) | 65 | 17 | 82 |
 | [`flint/api/cache`](go/api-cache.md) | 11 | 5 | 11 |
@@ -43,7 +43,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/telemetry`](go/telemetry.md) | 18 | 13 | 25 |
 | [`flint/workflows/admininvite`](go/workflows-admininvite.md) | 19 | 3 | 6 |
 | [`flint/integrations/analytics`](go/integrations-analytics.md) | 12 | 1 | 50 |
-| [`flint/integrations/authhub`](go/integrations-authhub.md) | 3 | 13 | 9 |
+| [`flint/integrations/authhub`](go/integrations-authhub.md) | 3 | 13 | 10 |
 | [`flint/integrations/gouploads`](go/integrations-gouploads.md) | 12 | 22 | 39 |
 | [`flint/integrations/locks`](go/integrations-locks.md) | 2 | 1 | 4 |
 | [`flint/integrations/mcp`](go/integrations-mcp.md) | 16 | 31 | 13 |

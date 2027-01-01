@@ -392,7 +392,7 @@ verify-docs: docs-check-links docs-check-api
 docs-test-examples: test-health test-analytics
 	$(GO) test -count=1 ./testdata/docs/office ./testdata/docs/orders ./testdata/docs/guides ./examples/minimal ./examples/laravel-resource ./internal/apicheck
 	$(GO) test -count=1 -run '^(TestMakeResource.*|TestResourceModules)$$' ./internal/commands
-	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
+	$(GO) test -count=1 -run '^(TestModelWithHostAuth|ExampleModel|TestHostPasswordAndResetSignIn|TestHostAndPanelAssetURLs|TestArtisanCLICommandsDiscoveryDoctorAndGeneratedCodeCompilation)$$' .
 	$(GO) -C examples/starter test -count=1 ./bootstrap ./posts
 	$(GO) -C examples/starter test -count=1 -run '^TestStarterFlintCLI' .
 	cd ui && node --test tools/api-contract.test.ts

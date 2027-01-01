@@ -40,8 +40,11 @@ func starterTOTP(t *testing.T, secret string, at time.Time) string {
 
 func TestStarterHostTwoFactorFlow(t *testing.T) {
 	t.Parallel()
+	const recovery = "/account/verified-recovery"
 	env := databaseEnv(t, "memory").With(map[string]string{
-		"FLINT_INDEPENDENT_AUTH": "false",
+		"FLINT_INDEPENDENT_AUTH":      "false",
+		"FLINT_HOST_2FA_RECOVERY_URL": recovery,
+		"FLINT_CONFIRMATION_WINDOW":   "15m",
 	})
 	app := laraveltest.New(t, bootstrap.Options(env))
 	app.Command("migrate --force").AssertSuccessful()
@@ -77,7 +80,7 @@ func TestStarterHostTwoFactorFlow(t *testing.T) {
 		t.Fatalf("parse setup doc: %v", err)
 	}
 	if !strings.HasPrefix(doc.View.QR, "data:image/png;base64,") || doc.View.Key == "" {
-		t.Fatalf("expected PNG QR and key, got qr=%q key=%q", doc.View.QR, doc.View.Key)
+		t.Fatal("expected a PNG QR code and a setup key")
 	}
 	csrf = setupRes.Request.Session().Token()
 
@@ -96,6 +99,13 @@ func TestStarterHostTwoFactorFlow(t *testing.T) {
 		t.Fatalf("expected 8 recovery codes, got %d", len(doc.View.Codes))
 	}
 	csrf = confirmRes.Request.Session().Token()
+	// All three settings routes use one client page with different policies.
+	client.Get("/admin/settings/security").AssertOK().AssertInertia("Flint/Settings/Security")
+	client.Get("/admin/settings/confirm").AssertOK().AssertInertia("Flint/Settings/Security")
+	client.Get("/admin/settings/two-factor").AssertOK().AssertProp("accountSecurity.sections.0.links.0.url", recovery)
+	const notices = "/admin/notifications/items"
+	client.GetJSON(notices).AssertOK().AssertJSONPath("unread", 1).
+		AssertJSONPath("items.0.title", "New recovery codes generated")
 
 	// Sign out and verify host login redirects to /two-factor-challenge.
 	client.Post("/logout", url.Values{"_token": {csrf}}).AssertRedirect("/login")
@@ -105,6 +115,7 @@ func TestStarterHostTwoFactorFlow(t *testing.T) {
 	}).AssertRedirect("/two-factor-challenge")
 
 	chPage := client.Get("/two-factor-challenge").AssertOK()
+	chPage.AssertSee(recovery)
 	csrf = chPage.Request.Session().Token()
 	client.Post("/two-factor-challenge", url.Values{
 		"_token": {csrf}, "code": {doc.View.Codes[0]},
@@ -115,6 +126,8 @@ func TestStarterHostTwoFactorFlow(t *testing.T) {
 	client.Post("/admin/settings/two-factor", url.Values{
 		"_token": {csrf}, "action": {"disable"}, "current": {seeders.DemoPassword},
 	}).AssertRedirect("/admin/settings/two-factor")
+	client.GetJSON(notices).AssertOK().AssertJSONPath("unread", 2).
+		AssertJSONPath("items.0.title", "Two-factor authentication disabled")
 }
 
 func TestStarterHostTwoFactorRequiredMode(t *testing.T) {

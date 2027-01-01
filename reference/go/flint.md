@@ -677,13 +677,13 @@ Translations maps each additional language to an explicit Laravel model column. 
 
 ### TwoFactor
 
-`func TwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) Module` · [Source](../../twofactor.go#L39)
+`func TwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) Module` · [Source](../../twofactor.go#L42)
 
 TwoFactor adds host-session two-factor authentication management (Settings -&#62; Two-factor authentication) backed by go.laravel.com/auth.
 
 ### TwoFactorChallenge
 
-`func TwoFactorChallenge[U auth.TwoFactorAuthenticatable](panel *Panel, opts ...TwoFactorChallengeOptions) TwoFactorChallengeHandlers` · [Source](../../twofactor.go#L57)
+`func TwoFactorChallenge[U auth.TwoFactorAuthenticatable](panel *Panel, opts ...TwoFactorChallengeOptions) TwoFactorChallengeHandlers` · [Source](../../twofactor.go#L60)
 
 TwoFactorChallenge creates branded Flint/Guest GET and POST handlers for the host application's "two-factor.challenge" route.
 
@@ -815,7 +815,7 @@ WithSiteSession allows the browser to use the site's session on this route even 
 
 ### WithTwoFactor
 
-`func WithTwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) PresetOption` · [Source](../../twofactor.go#L49)
+`func WithTwoFactor[U auth.TwoFactorAuthenticatable](cfg ...TwoFactorConfig) PresetOption` · [Source](../../twofactor.go#L52)
 
 WithTwoFactor enables host-session two-factor authentication inside &#91;BaseModules&#93; or &#91;FullModules&#93;.
 
@@ -2294,7 +2294,7 @@ ResourceListLink is an immutable selection of rows from a registered resource.
 | [`PerPage`](../../internal/panelweb/resource_link.go#L69) | `PerPage(size int) ResourceListLink` PerPage chooses a configured size and restarts pagination. |
 | [`ResourceKey`](../../internal/panelweb/resource_link.go#L30) | `ResourceKey() string` ResourceKey identifies the target resource. |
 | [`Sort`](../../internal/panelweb/resource_link.go#L48) | `Sort(order resource.Sort) ResourceListLink` Sort selects a registered sort key and restarts pagination. |
-| [`URL`](../../internal/panelweb/resource_link.go#L160) | `URL(ctx context.Context) (string, error)` URL resolves a panel-relative link for a verified request. Invalid or inaccessible selections return an error and never an unfiltered fallback. |
+| [`URL`](../../internal/panelweb/resource_link.go#L176) | `URL(ctx context.Context) (string, error)` URL resolves a panel-relative link for a verified request. Invalid or inaccessible selections return an error and never an unfiltered fallback. |
 
 ### ResourceOperation
 
@@ -2554,14 +2554,14 @@ Slot installs a client component in a panel position.
 
 ### TwoFactorChallengeHandlers
 
-`type TwoFactorChallengeHandlers struct` · [Source](../../twofactor.go#L32)
+`type TwoFactorChallengeHandlers struct` · [Source](../../twofactor.go#L35)
 
 TwoFactorChallengeHandlers provides GET and POST handlers for the host application's "two-factor.challenge" route.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Show`](../../internal/modules/hosttwofactor/challenge.go#L35) | `func(*web.Request) *web.Response` |
-| [`Submit`](../../internal/modules/hosttwofactor/challenge.go#L36) | `func(*web.Request) *web.Response` |
+| [`Show`](../../internal/modules/hosttwofactor/challenge.go#L46) | `func(*web.Request) *web.Response` |
+| [`Submit`](../../internal/modules/hosttwofactor/challenge.go#L47) | `func(*web.Request) *web.Response` |
 
 ### TwoFactorChallengeOptions
 
@@ -2573,6 +2573,7 @@ TwoFactorChallengeOptions customizes the branded login challenge handlers return
 | --- | --- |
 | [`RedirectTo`](../../twofactor.go#L24) | `string` RedirectTo is the fallback destination after completing the two-factor challenge when no intended URL is stored in the session. Defaults to the panel root URL. |
 | [`LoginURL`](../../twofactor.go#L27) | `string` LoginURL is the redirect destination when no active two-factor challenge is present or the challenge expired. Defaults to the panel's LoginURL. |
+| [`RecoveryURL`](../../twofactor.go#L30) | `string` RecoveryURL links to the host's verified recovery process. Supply a local absolute path without a query or fragment. Empty hides the link. |
 
 ### TwoFactorConfig
 
@@ -2583,6 +2584,7 @@ TwoFactorConfig configures host-session two-factor authentication in Flint.
 | Field | Type and behavior |
 | --- | --- |
 | [`Required`](../../internal/modules/hosttwofactor/module.go#L37) | `bool` Required forces authenticated host panel users without confirmed 2FA to complete enrollment before accessing other panel routes and blocks disabling 2FA from the panel settings screen. |
+| [`RecoveryURL`](../../internal/modules/hosttwofactor/module.go#L40) | `string` RecoveryURL is a local absolute path to the host's verified replacement process. Omit it when the application has no such route. |
 
 ### TypedSettingsConfig
 

@@ -5,6 +5,7 @@ import { currentAppearance, modes, nextMode } from '../shared/appearance.ts'
 import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localizedTitle, translate } from '../shared/locale.ts'
+import { logoutActions } from '../shared/logout.ts'
 import { accountLabel, closeDisclosure, groupedNavigation, handleDisclosure, initials, preventRepeatedEnter, type SidebarLink } from '../shared/navigation.ts'
 import { operationIndicator } from '../shared/operations.ts'
 import '../shared/operations.css'
@@ -138,14 +139,11 @@ export function Account({ profile, rolePreviewUrl }: ShellProps) {
           {profile.logoutUrl && (
             <form action={profile.logoutUrl} method="post" data-flint-exit>
               <input name="_token" type="hidden" value={csrfToken()} />
-              <button type="submit" name={profile.logoutChoice ? 'mode' : undefined} value={profile.logoutChoice ? 'local' : undefined}>
-                <Icon name="logout" />{t('Sign out')}
-              </button>
-              {profile.logoutChoice && (
-                <button type="submit" name="mode" value="provider">
-                  <Icon name="logout" />{t('Sign out everywhere')}
+              {logoutActions(profile).map(({ label, mode }) => (
+                <button key={label} type="submit" name={mode && 'mode'} value={mode}>
+                  <Icon name="logout" />{t(label)}
                 </button>
-              )}
+              ))}
             </form>
           )}
         </div>

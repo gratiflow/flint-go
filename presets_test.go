@@ -7,18 +7,26 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/crypt"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/adminauth"
+	"github.com/gratiflow/flint-go/authmail"
 	"github.com/gratiflow/flint-go/dashboard"
 	"github.com/gratiflow/flint-go/inbox"
 	"github.com/gratiflow/flint-go/inspector"
+	authmodule "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/monitor"
 	"github.com/gratiflow/flint-go/operations"
 	"github.com/gratiflow/flint-go/resource"
@@ -31,6 +39,110 @@ func moduleIDs(modules []flint.Module) []string {
 		ids = append(ids, m.ID)
 	}
 	return ids
+}
+
+func TestPresetInvitationPolicy(t *testing.T) {
+	t.Parallel()
+	sender := authmail.Laravel("staff")
+	withMail := flint.WithIndependentAuth(adminauth.Config{Security: adminauth.SecurityConfig{Mail: sender}})
+	for _, tc := range []struct {
+		name              string
+		modules           []flint.Module
+		mail, invitations bool
+	}{
+		{"base", flint.BaseModules(withMail), true, false},
+		{"no sender", flint.FullModules(flint.WithIndependentAuth()), false, false},
+		{"automatic", flint.FullModules(withMail), true, true},
+		{"opt out", flint.FullModules(withMail, flint.WithoutInvitations()), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			i := slices.Index(moduleIDs(tc.modules), adminauth.ModuleID)
+			if i < 0 {
+				t.Fatal("missing independent authentication")
+			}
+			feature, ok := panelweb.ModuleFeature(tc.modules[i]).(authmodule.Feature)
+			if !ok || feature.Err != nil || feature.Config.Invitations != tc.invitations ||
+				(feature.Config.Security.Mail != nil) != tc.mail || tc.mail && feature.Config.Security.Mail != sender {
+				t.Fatal("preset changed the selected sender or invitation policy")
+			}
+		})
+	}
+}
+
+// Laravel registration expands features into routes that aren't visible in module IDs.
+func TestPresetRouteParity(t *testing.T) {
+	shell := []flint.Module{flint.Dashboard(), flint.Sidebar(), flint.Breadcrumbs(), flint.Search()}
+	base := append(slices.Clone(shell), flint.CRUD(), flint.Settings(), flint.PersonalTheme(), flint.Locale(),
+		flint.Workspace(), flint.Version(), inbox.Module())
+	accessModule := access.Module(access.Config{SeedStarterRoles: true})
+	appearance := flint.ProjectAppearance(nil)
+	background := operations.Module(operations.Config{Connection: "database", Disk: "local", Retention: 24 * time.Hour})
+	operational := append(slices.Clone(base), accessModule, flint.RolePreview(), appearance, background)
+	journal := monitor.WorkflowConfig{
+		DefaultJournalSummary: true,
+		Scenarios: map[string]monitor.WorkflowScenario{
+			monitor.AdminInvitationWorkflowName: monitor.AdminInvitationScenario(),
+		},
+	}
+	workflows := monitor.Workflows(journal)
+	queues := monitor.Queues(monitor.QueueOptions{Targets: []monitor.QueueTarget{{
+		Title: "Default queue", DatabaseJobs: true, Workflows: &journal,
+	}}})
+	group := flint.Module{ID: "flint.monitoring", Navigation: []flint.Navigation{{
+		ID: "flint.monitoring", Title: "Monitoring", Group: true, Parent: flint.HomeDestination, Order: 84,
+	}}}
+	for _, module := range []*flint.Module{&workflows, &queues} {
+		for i, entry := range module.Navigation {
+			if entry.Parent == flint.HomeDestination {
+				module.Navigation[i].Parent = group.ID
+			}
+		}
+	}
+	for _, tc := range []struct {
+		name             string
+		preset, explicit []flint.Module
+	}{
+		{"shell", flint.Shell(), shell},
+		{"base", flint.BaseModules(), append(slices.Clone(base), appearance)},
+		{"full", flint.FullModules(), append(slices.Clone(operational), group, workflows, queues)},
+		{
+			"full without monitors", flint.FullModules(flint.WithoutQueueMonitor(), flint.WithoutWorkflowMonitor()),
+			operational,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, want := presetRoutes(t, tc.preset), presetRoutes(t, tc.explicit)
+			if len(want) == 0 || !slices.Equal(got, want) || !slices.Equal(moduleIDs(tc.preset), moduleIDs(tc.explicit)) {
+				t.Fatalf("preset routes %v, explicit routes %v", got, want)
+			}
+		})
+	}
+}
+
+func presetRoutes(t *testing.T, modules []flint.Module) []string {
+	t.Helper()
+	cfg := panelConfig()
+	cfg.ClientFS = nil
+	app, err := laravel.New(laravel.Options{
+		Env: config.NewEnv(map[string]string{
+			"APP_ENV": "testing", "APP_KEY": crypt.GenerateKey(crypt.AES256CBC), "DATABASE_URL": "sqlite::memory:",
+			"SESSION_DRIVER": "memory", "QUEUE_CONNECTION": "database", "CACHE_STORE": "memory",
+		}),
+		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{flint.New(cfg, modules...)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	var routes []string
+	for _, route := range app.Routes() {
+		if strings.HasPrefix(route.URI, "/admin") {
+			routes = append(routes, strings.Join(route.Methods, ",")+" "+route.URI+" "+route.Name)
+		}
+	}
+	slices.Sort(routes)
+	return routes
 }
 
 func TestBaseAndFullModulesPresets(t *testing.T) {

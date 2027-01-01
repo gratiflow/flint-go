@@ -149,8 +149,13 @@ func EnqueueTemplate(
 
 func securityChangeText(language, event string) string {
 	translations := map[string][2]string{
-		"factor_changed":           {"Your two-factor sign-in method changed.", "Изменён способ двухфакторного входа."},
-		"factor_disabled":          {"Two-factor sign-in was disabled.", "Двухфакторный вход отключён."},
+		"factor_changed":             {"Your two-factor sign-in method changed.", "Изменён способ двухфакторного входа."},
+		"factor_disabled":            {"Two-factor sign-in was disabled.", "Двухфакторный вход отключён."},
+		"recovery_codes_regenerated": {"New recovery codes were generated.", "Созданы новые резервные коды."},
+		"owner_recovery": {
+			"Your authenticator was replaced during account recovery.",
+			"При восстановлении доступа изменён способ подтверждения входа.",
+		},
 		"password_changed":         {"Your password changed.", "Ваш пароль изменён."},
 		"password_reset_completed": {"Your password was reset.", "Ваш пароль сброшен."},
 		"email_changed":            {"Your email address changed.", "Ваш адрес электронной почты изменён."},

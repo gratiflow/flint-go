@@ -25,6 +25,9 @@ type TwoFactorChallengeOptions struct {
 	// LoginURL is the redirect destination when no active two-factor challenge
 	// is present or the challenge expired. Defaults to the panel's LoginURL.
 	LoginURL string
+	// RecoveryURL links to the host's verified recovery process. Supply a
+	// local absolute path without a query or fragment. Empty hides the link.
+	RecoveryURL string
 }
 
 // TwoFactorChallengeHandlers provides GET and POST handlers for the host
@@ -62,8 +65,9 @@ func TwoFactorChallenge[U auth.TwoFactorAuthenticatable](
 		resolved = opts[0]
 	}
 	chOpts := hosttwofactor.ChallengeOptions{
-		RedirectTo: resolved.RedirectTo,
-		LoginURL:   resolved.LoginURL,
+		RedirectTo:  resolved.RedirectTo,
+		LoginURL:    resolved.LoginURL,
+		RecoveryURL: resolved.RecoveryURL,
 	}
 	if panel != nil {
 		chOpts.BasePath = panel.config.BasePath

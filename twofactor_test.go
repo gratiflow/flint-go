@@ -158,6 +158,14 @@ func parseGuestDocument(t *testing.T, body string) parsedGuestDocument {
 
 func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Module) (*laraveltest.Client, *flint.Panel) {
 	t.Helper()
+	opts, panel := twoFactorOptions(t, required, extraModules...)
+	app := laraveltest.New(t, opts)
+	app.Command("migrate --force").AssertSuccessful()
+	return app, panel
+}
+
+func twoFactorOptions(t *testing.T, required bool, extraModules ...flint.Module) (laravel.Options, *flint.Panel) {
+	t.Helper()
 	admit := func(ctx context.Context, _ flint.Principal) error {
 		user := auth.User[twoFactorUser](ctx)
 		if user == nil || !user.Admin {
@@ -168,8 +176,12 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 	locale := flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
 		"en": {"Two-factor authentication": "Security", "Security": "General settings"},
 	}})
+	cfg := flint.TwoFactorConfig{Required: required}
+	if required {
+		cfg.RecoveryURL = "/account/recover"
+	}
 	modules := append(
-		flint.Shell(flint.Settings(), locale, flint.TwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: required})),
+		flint.Shell(flint.Settings(), locale, flint.TwoFactor[twoFactorUser](cfg)),
 		extraModules...,
 	)
 	panel := flint.New(flint.Config{
@@ -218,10 +230,7 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 				if err := r.BindInto(&form); err != nil {
 					return web.Fail(err)
 				}
-				if err := auth.Attempt(r, form.Email, form.Password, false); err != nil {
-					return web.Fail(err)
-				}
-				return web.Redirect("/admin")
+				return signInWithPassword(r, form.Email, form.Password)
 			})
 			route.Post("/logout", func(r *web.Request) *web.Response {
 				if err := auth.Logout(r); err != nil {
@@ -230,8 +239,9 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 				return web.Redirect("/login")
 			})
 			challenge := flint.TwoFactorChallenge[twoFactorUser](panel, flint.TwoFactorChallengeOptions{
-				RedirectTo: "/admin",
-				LoginURL:   "/login",
+				RedirectTo:  "/admin",
+				LoginURL:    "/login",
+				RecoveryURL: cfg.RecoveryURL,
 			})
 			route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
 				guest.Get("/two-factor-challenge", challenge.Show).Name("two-factor.challenge")
@@ -239,9 +249,7 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 			})
 		}},
 	}
-	app := laraveltest.New(t, opts)
-	app.Command("migrate --force").AssertSuccessful()
-	return app, panel
+	return opts, panel
 }
 
 func seedTwoFactorUser(t *testing.T, ctx context.Context, email, password string, admin bool) twoFactorUser {
@@ -314,6 +322,23 @@ func TestTwoFactorConflictsWithIndependentAuthAndPresets(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Flint/Guest") {
 		t.Fatalf("expected missing Flint/Guest page error, got %v", err)
 	}
+}
+
+func TestSharedSecurityPagePreservesRoutePolicies(t *testing.T) {
+	const page = "Flint/Settings/Security"
+	module := func(id, path string, policy func(*web.Request) error) flint.Module {
+		return flint.Module{ID: id, Pages: []string{page}, Routes: []flint.Route{{
+			Method: http.MethodGet, Path: path, Page: page, Authorize: policy,
+			Handler: func(*web.Request) *web.Response { return web.NoContent() },
+		}}}
+	}
+	app, _ := newTwoFactorTestApp(t, false,
+		module("host.devices", "/devices", func(*web.Request) error { return nil }),
+		module("host.confirm", "/confirm", func(*web.Request) error { return resource.ErrForbidden }))
+	user := seedTwoFactorUser(t, app.Context(), "security@example.test", "a-strong-password", true)
+	client := app.ActingAs(&user)
+	client.Get("/admin/devices").AssertNoContent()
+	client.Get("/admin/confirm").AssertForbidden()
 }
 
 func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
@@ -433,6 +458,15 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	}
 
 	// 11. Regenerate recovery codes replaces all 8 codes.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"regenerate_codes"}, "current": {"wrong"},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+	stillValid := client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"view_codes"}, "current": {"secret-pass-123"},
+	}).AssertOK()
+	if !slices.Equal(parseGuestDocument(t, stillValid.Body).View.Codes, confirmDoc.View.Codes) {
+		t.Fatal("a rejected regeneration changed the saved codes")
+	}
 	regenRes := client.Post("/admin/settings/two-factor", url.Values{
 		"_token": {csrf}, "action": {"regenerate_codes"}, "current": {"secret-pass-123"},
 	}).AssertOK()
@@ -458,6 +492,9 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	csrf = challengePage.Request.Session().Token()
 
 	// Invalid challenge code returns 422.
+	client.Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {confirmDoc.View.Codes[0]},
+	}).AssertStatus(http.StatusUnprocessableEntity)
 	client.Post("/two-factor-challenge", url.Values{
 		"_token": {csrf}, "code": {"invalid-code"},
 	}).AssertStatus(http.StatusUnprocessableEntity)

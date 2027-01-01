@@ -128,6 +128,7 @@ func build(
 		independentCfg adminauth.Config
 		accessCfg      *flintaccess.Config
 		pilot          *categoryLivePilot
+		security       hostSecurity
 	)
 	if independent {
 		independentCfg, accessCfg, adminErr = configureIndependentAuth(env)
@@ -158,7 +159,7 @@ func build(
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env, accessCfg, pilot, signOut)
+		modules = append(hostModules(env, accessCfg, pilot, signOut), security.module())
 	}
 	modules = append(modules, auditModules...)
 	monitor, monitorErr := starterMonitor(env)
@@ -181,11 +182,13 @@ func build(
 	modules, inspectorErr := developerModules(raw, &panel, accessCfg != nil, modules)
 	apiTokens := env.Bool("FLINT_DEMO_API_TOKENS", true)
 	modules = compose(modules)
+	modules = withRecentConfirmation(env, modules)
+	security.bindTokenSettings(apiTokens, modules)
 	appPanel := flint.New(panel, modules...)
 	packages, apiErr := starterPackages(env, appPanel, modules, independent, accessCfg != nil)
 	routes := laravel.Routes{
 		Web: func(route *routing.Router, _ *config.Config) {
-			webRoutes(route, env.String("FLINT_TABLE_PREFIX", ""), appPanel, site, signIn, signOut)
+			webRoutes(route, env, appPanel, site, signIn, signOut)
 		},
 		Bare: func(route *routing.Router, _ *config.Config) {
 			route.Get("/healthz", func(r *web.Request) *web.Response {
@@ -194,7 +197,9 @@ func build(
 		},
 	}
 	if apiTokens {
-		routes.API = starterAPIRoutes
+		routes.API = func(route *routing.Router, _ *config.Config) {
+			starterAPIRoutes(route, starterAPITokenConfig(env))
+		}
 	}
 	options := laravel.Options{
 		Env:      env,
@@ -217,6 +222,7 @@ func build(
 			if err := validateDemoMedia(photoUploads, demoMessages, video, disks); err != nil {
 				return err
 			}
+			registerFactorNotifications(registrar, appPanel, modules)
 			root := env.String("APP_BASE_PATH", ".")
 			registrar.Assets("starter", os.DirFS(filepath.Join(root, "web", "dist")))
 			registrar.Bare(func(router *routing.Router, _ *config.Config) {
@@ -409,14 +415,15 @@ func hostModules(env *config.Env, accessCfg *flintaccess.Config, pilot *category
 	)
 	if env.Bool("FLINT_HOST_2FA", true) {
 		modules = append(modules, flint.TwoFactor[models.User](flint.TwoFactorConfig{
-			Required: env.Bool("FLINT_HOST_2FA_REQUIRED", false),
+			Required:    env.Bool("FLINT_HOST_2FA_REQUIRED", false),
+			RecoveryURL: env.String("FLINT_HOST_2FA_RECOVERY_URL", ""),
 		}))
 	}
 	if accessCfg != nil {
 		modules = append(modules, flintaccess.Module(*accessCfg))
 	}
 	if env.Bool("FLINT_DEMO_API_TOKENS", true) {
-		modules = append(modules, starterAPITokensModule(accessCfg != nil))
+		modules = append(modules, starterAPITokensModule(env, accessCfg != nil))
 	}
 	return modules
 }
@@ -486,7 +493,8 @@ func middleware(m *laravel.Middleware, panel *flint.Panel, demoMessages, apiToke
 	}
 }
 
-func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, signIn, signOut string) {
+func webRoutes(route *routing.Router, env *config.Env, panel *flint.Panel, site, signIn, signOut string) {
+	prefix := env.String("FLINT_TABLE_PREFIX", "")
 	route.Get(site, func(r *web.Request) *web.Response {
 		return inertia.Render("Host/Home", inertia.Props{
 			"signedIn": auth.User[models.User](r) != nil, "panelURL": panel.URL("/"), "signInURL": signIn,
@@ -497,8 +505,9 @@ func webRoutes(route *routing.Router, prefix string, panel *flint.Panel, site, s
 	route.Post(signOut, func(r *web.Request) *web.Response { return sessions.Destroy(r, signIn) })
 
 	challenge := flint.TwoFactorChallenge[models.User](panel, flint.TwoFactorChallengeOptions{
-		RedirectTo: site,
-		LoginURL:   signIn,
+		RedirectTo:  site,
+		LoginURL:    signIn,
+		RecoveryURL: env.String("FLINT_HOST_2FA_RECOVERY_URL", ""),
 	})
 	challengePath := "/two-factor-challenge"
 	if site == "/site" {

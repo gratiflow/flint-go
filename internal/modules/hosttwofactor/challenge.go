@@ -5,6 +5,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -22,11 +23,21 @@ import (
 type ChallengeOptions struct {
 	RedirectTo    string
 	LoginURL      string
+	RecoveryURL   string
 	BasePath      string
 	TablePrefix   func() string
 	HasAppearance func() bool
 	Locales       locale.Options
 	ViteTags      func(context.Context) (template.HTML, error)
+}
+
+// A recovery link is static configuration, never a proof or a return URL.
+func recoveryPath(path string) string {
+	u, err := url.Parse(path)
+	if err != nil || !panelweb.LocalURL(path) || !panelweb.LocalURL(u.Path) || u.EscapedPath() != path {
+		return ""
+	}
+	return path
 }
 
 // ChallengeHandlers exposes GET and POST handlers for the host's
@@ -113,6 +124,11 @@ func (h *challengeHandler[U]) render(r *web.Request, notice, message string, ret
 	if h.opts.ViteTags != nil {
 		viteTags, _ = h.opts.ViteTags(r.Context())
 	}
+	links := []modadminauth.GuestDocumentLink{}
+	if path := recoveryPath(h.opts.RecoveryURL); path != "" {
+		links = append(links, modadminauth.GuestDocumentLink{URL: path, Label: "I lost my phone"})
+	}
+	links = append(links, modadminauth.GuestDocumentLink{URL: h.resolveLoginURL(r), Label: "Back to sign in"})
 	return modadminauth.RenderGuestSecurityDocument(r, modadminauth.GuestDocumentOptions{
 		Title:             "Two-step verification",
 		Summary:           "Enter a verification code from your authenticator app or a saved recovery code.",
@@ -137,10 +153,7 @@ func (h *challengeHandler[U]) render(r *web.Request, notice, message string, ret
 				Max:   32,
 			}},
 		}},
-		Links: []modadminauth.GuestDocumentLink{{
-			URL:   h.resolveLoginURL(r),
-			Label: "Back to sign in",
-		}},
+		Links: links,
 	})
 }
 
@@ -174,7 +187,7 @@ func (h *challengeHandler[U]) show(r *web.Request) *web.Response {
 }
 
 func (h *challengeHandler[U]) submit(r *web.Request) *web.Response {
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	if _, failed := h.requireChallenged(r); failed != nil {

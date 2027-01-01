@@ -223,6 +223,14 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Reuse the declarations in a second application with the same keys and viewer.
+	other := flint.New(cfg, flint.Dashboard(), flint.CRUD(tasks), widgets)
+	second := laraveltest.New(t, appearanceAppOptions(t, other, "second_"))
+	if _, err := db.Exec(second.Context(),
+		"CREATE TABLE scope_review_records (id INTEGER PRIMARY KEY, target_team TEXT, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	second.WithHeader("X-Team", "A").Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "0")
 	client.WithHeader("X-Team", "A").Get("/office").AssertOK().
 		AssertProp("dashboardWidgets.0.value", "2").
 		AssertProp("dashboardWidgets.0.metricUrl", "/office/tasks").
@@ -237,4 +245,5 @@ func TestDashboardUsesViewerScopeAndCreatePolicy(t *testing.T) {
 		AssertPropMissing("dashboardWidgets.2")
 	// A create grant alone cannot expose a resource absent from navigation.
 	client.WithHeader("X-Team", "C").Get("/office").AssertOK().AssertPropMissing("dashboardWidgets.0")
+	second.WithHeader("X-Team", "A").Get("/office").AssertOK().AssertProp("dashboardWidgets.0.value", "0")
 }
