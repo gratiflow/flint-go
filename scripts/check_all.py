@@ -1,9 +1,12 @@
 """Run the Flint Make recipes in bounded, isolated stages."""
 import argparse
+from collections import Counter
 from contextlib import nullcontext
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import signal
@@ -14,15 +17,16 @@ import tempfile
 import time
 from urllib.parse import unquote, urlsplit
 
-from check_fast import MIN_FULL_UI, ensure_unfiltered_node, full_ui_count
+from check_fast import MIN_FULL_UI, ROOT, UI, ensure_unfiltered_node, full_ui_count, ui_count, ui_tests
 from fixture_env import fixture_environment
-from go_modules import ensure_unfiltered
+from go_modules import TEST_MODULES, ensure_unfiltered
 
 
 # Use the same inventory for the scheduler and the release evidence check.
 # Start long jobs first. Keep each individual Go/SQL suite and each browser
 # profile intact, including tests sharing a login or visiting the other client.
 PREFIX = 'check-browser-'
+WARM_TARGET = 360
 PROFILES = """
     TELEMETRY OPERATIONS MESSAGES POSTS ACTIONS ORDERS DIRECTORY
     RELATIONS ACCOUNTS REQUIRED EDITOR_ACCOUNTS TRANSLATIONS IMPORTS NOTIFICATIONS WIZARD
@@ -211,14 +215,11 @@ def run_batch(names, env, work, report, start, allocated):
                 if not runnable(name, running, report['jobs']):
                     continue
                 child = stage_env(env, name, work, allocated)
-                # The ordinary stage owns local fixtures only when this batch
-                # requires both stages to pass, including in serial mode.
-                target = name
-                if 'test' in names and 'test-integration-db' in names:
-                    if name == 'test':
-                        target = 'check-local-matrix'
-                    elif name == 'test-integration-db':
-                        target = 'test-sql'
+                # Both matrices verify the same isolated local tests. Narrow
+                # the external SQL command only alongside its local companion.
+                target = 'check-local-matrix' if name == 'test' else name
+                if name == 'test-integration-db' and 'test' in names:
+                    target = 'test-sql'
                 print('Starting stage', name, flush=True)
                 before = time.monotonic()
                 with (work / (name + '.log')).open('wb') as log:
@@ -248,6 +249,8 @@ def run_batch(names, env, work, report, start, allocated):
                     shutil.copyfileobj(log, sys.stdout)
                 report['stages'][name] = dict(startSeconds=round(before - start, 2),
                                               seconds=seconds, status=status)
+                if report.get('command') == 'make check':
+                    report['stages'][name]['exitCode'] = proc.returncode
                 print(f'\nStage {name} {status} {seconds:.2f}s', flush=True)
                 failed |= status == 'fail'
             if running:
@@ -257,7 +260,90 @@ def run_batch(names, env, work, report, start, allocated):
     return not failed
 
 
-def main(sql, docker=False):
+def check_inventory(work, stages):
+    # Reuse the release parser for the common profiles. Clean consumers run
+    # separately in the SQL matrix and are never credited to make check.
+    from release_evidence import (CONSUMER_SPECS, OPTIONAL, Invalid, alternatives, profile_inventory,
+                                  profile_runs, required_cases)
+
+    ui = ui_tests(UI)
+    passed = ui_count((work / 'test-ui.log').read_text(errors='replace'), ui)
+    go = re.findall(r'^Checked local Go: (\d+) modules, ([1-9]\d*) test packages, (\d+) classified skips$',
+                    (work / 'test.log').read_text(errors='replace'), re.M)
+    if not passed or len(go) != 1 or int(go[0][0]) != len(TEST_MODULES):
+        raise SystemExit('Incomplete Go or UI test inventory')
+    logs = {name: (work / (name + '.log')).read_text(errors='replace') for name in stages
+            if name.startswith(PREFIX) or name == 'test-browser-minimal'}
+    try:
+        cases, skipped, profiles = profile_runs(logs)
+    except Invalid as error:
+        raise SystemExit(str(error)) from error
+    expected = {name: clients for name, clients in profile_inventory().items() if name not in CONSUMER_SPECS}
+    actual = {name: {client: len(runs) for client, runs in clients.items()} for name, clients in profiles.items()}
+    if actual != expected or Counter(name for name, _ in skipped) - Counter(OPTIONAL['browser']):
+        raise SystemExit('Incomplete browser profiles or unexpected browser skips')
+    local_alternatives = [case for case in alternatives().values() if case['profile'] in expected]
+    for case in required_cases() + local_alternatives:
+        if cases[case['profile'], case['project'], case['spec'], case['title']] != 1:
+            raise SystemExit('Missing or duplicate browser case: ' + case['title'])
+    modules, packages, skips = map(int, go[0])
+    return dict(goModules=modules, goTestPackages=packages, goSkipped=skips, uiFiles=len(ui), uiPassed=passed,
+                browserPassed=sum(cases.values()), browserSkipped=len(skipped), browserProfiles=profiles)
+
+
+def metadata(env):
+    def read(*cmd):
+        try:
+            return subprocess.check_output(cmd, cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+    status = read('git', 'status', '--porcelain')
+    cache = env.get('FLINT_CHECK_CACHE', 'unknown')
+    return dict(sha=read('git', 'rev-parse', '--verify', 'HEAD'), dirty=None if status is None else bool(status),
+                cache=cache if cache in ('warm', 'cold') else 'unknown', os=platform.system(),
+                arch=platform.machine(), cpus=os.cpu_count(), python=platform.python_version(),
+                go=read(env.get('GO', 'go'), 'version'), node=read('node', '--version'),
+                npm=read(env.get('NPM', 'npm'), '--version'))
+
+
+def save_report(path, report):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as temp:
+        temp.write(json.dumps(report, indent=2) + '\n')
+    os.replace(temp.name, path)
+
+
+def main(sql, docker=False, *, build=False):
+    if not build:
+        return matrix(sql, docker, {}, None)
+    if sql or docker:
+        raise SystemExit('--build is only for make check')
+    start = time.monotonic()
+    report = dict(command='make check', status='running', stages={}, targetSeconds=WARM_TARGET,
+                  startedAt=datetime.now(timezone.utc).isoformat())
+    path = None
+    if os.getenv('FLINT_REPORT_DIR'):
+        directory = Path(os.environ['FLINT_REPORT_DIR']).resolve()
+        if directory.is_relative_to(ROOT):
+            raise SystemExit('Set FLINT_REPORT_DIR outside the checkout')
+        path = directory / 'check-timings.json'
+        save_report(path, report)  # Invalidate any previous success before preflight.
+    try:
+        report['status'] = 'fail'
+        if path:
+            report.update(metadata(os.environ))
+        matrix(False, False, report, start)
+        report['status'] = 'pass'
+    finally:
+        report['seconds'] = round(time.monotonic() - start, 2)
+        if path:
+            save_report(path, report)
+        if report['seconds'] > WARM_TARGET and os.getenv('FLINT_CHECK_CACHE') != 'cold':
+            print(f'Above the {WARM_TARGET}s warm target. Review stage timings and compare with main.', file=sys.stderr)
+
+
+def matrix(sql, docker, report, start):
     ensure_unfiltered_node(os.environ)
     if docker and not sql:
         raise SystemExit('--docker requires --sql')
@@ -276,21 +362,31 @@ def main(sql, docker=False):
         if sql:
             check_sql_isolation(env)
             env.update(FLINT_CHECK_VIDEO='1')
-        report = dict(jobs=jobs, stages={})
-        start = time.monotonic()
+        build = start is not None
+        report.update(jobs=jobs, stages={})
+        if not build:
+            start = time.monotonic()
+        batches = list(plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'))
+        if build:
+            batches.insert(0, ['ui-build'])
         with tempfile.TemporaryDirectory(prefix='flint-check-') as tmp:
             work = Path(tmp).resolve()
             ports = set()
-            for batch in plan(sql, env.get('FLINT_CHECK_VIDEO') == '1'):
+            for batch in batches:
                 if not run_batch(batch, env, work, report, start, ports):
                     break
             else:
+                if build:
+                    expected = [name for batch in batches for name in batch]
+                    if not expected or len(expected) != len(set(expected)) or set(expected) != report['stages'].keys():
+                        raise SystemExit('Incomplete or duplicate make check stages')
+                    report['tests'] = check_inventory(work, report['stages'])
                 if sql and env.get('FLINT_CHECK_SHARE'):
                     for name in ('starter', 'fixtures.test'):
                         shutil.copy2(work / name, Path(env['FLINT_CHECK_SHARE']) / name)
         report['seconds'] = round(time.monotonic() - start, 2)
         print(f"Checked {len(report['stages'])} stages in {report['seconds']:.2f}s with {jobs} jobs")
-        if env.get('FLINT_REPORT_DIR'):
+        if not build and env.get('FLINT_REPORT_DIR'):
             directory = Path(env['FLINT_REPORT_DIR'])
             directory.mkdir(parents=True, exist_ok=True)
             path = directory / ('check-all-timings.json' if sql else 'check-common-timings.json')
@@ -298,12 +394,15 @@ def main(sql, docker=False):
         failures = [name for name, row in report['stages'].items() if row['status'] != 'pass']
         if failures:
             raise SystemExit('Failed stages: ' + ', '.join(failures))
+        if build and 'tests' not in report:
+            raise SystemExit('Incomplete make check stages')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--build', action='store_true')
     parser.add_argument('--sql', action='store_true')
     parser.add_argument('--docker', action='store_true')
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     args = parser.parse_args()
-    main(args.sql, docker=args.docker)
+    main(args.sql, docker=args.docker, build=args.build)

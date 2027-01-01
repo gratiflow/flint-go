@@ -13,6 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import check_all
+import check_fast
 import go_modules
 import install_golangci_lint
 import parallel_browser
@@ -20,6 +21,73 @@ from release_modules import CORE
 
 
 class RunnerTest(unittest.TestCase):
+    def test_check_records_the_build_wall_time_and_invalidates_previous_success(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.dict(os.environ, {'FLINT_REPORT_DIR': folder, 'FLINT_CHECK_JOBS': '2'}, clear=True), \
+                patch('check_all.ensure_unfiltered') as preflight, \
+                patch('check_all.metadata', return_value=dict(sha='abc', dirty=True, cache='warm')), \
+                patch('check_all.plan', return_value=[['check-runners'], ['test', 'test-ui']]), \
+                patch('check_all.check_inventory', return_value={'uiPassed': 564}), \
+                patch('check_all.time.monotonic') as clock, patch('sys.stdout'), patch('sys.stderr', new_callable=io.StringIO) as err:
+            path = Path(folder) / 'check-timings.json'
+
+            def batch(names, _env, _work, report, *_):
+                self.assertEqual(json.loads(path.read_text())['status'], 'running')
+                for name in names:
+                    report['stages'][name] = dict(startSeconds=clock.return_value, seconds=100, status='pass')
+                clock.return_value += 100 if names == ['ui-build'] else 150
+                return True
+
+            clock.return_value = 0
+            with patch('check_all.run_batch', side_effect=batch) as run:
+                check_all.main(False, build=True)
+            self.assertEqual([call.args[0] for call in run.call_args_list],
+                             [['ui-build'], ['check-runners'], ['test', 'test-ui']])
+            report = json.loads(path.read_text())
+            self.assertEqual(report['status'], 'pass')
+            self.assertEqual(report['seconds'], 400)
+            self.assertEqual(report['jobs'], 2)
+            self.assertEqual(report['stages']['ui-build']['startSeconds'], 0)
+            self.assertEqual(report['sha'], 'abc')
+            self.assertTrue(report['dirty'])
+            self.assertIn('360s', err.getvalue())
+
+            for result in (True, False):
+                with patch('check_all.run_batch', return_value=result), self.assertRaises(SystemExit):
+                    check_all.main(False, build=True)
+                self.assertEqual(json.loads(path.read_text())['status'], 'fail')
+            for error in (KeyboardInterrupt(), SystemExit('filtered')):
+                preflight.side_effect = error
+                with self.assertRaises(type(error)):
+                    check_all.main(False, build=True)
+                self.assertEqual(json.loads(path.read_text())['status'], 'fail')
+
+    def test_common_matrix_requires_complete_go_ui_and_browser_inventories(self):
+        from test_release_check import browser_log
+        from release_evidence import stage_logs
+        logs = stage_logs(browser_log())
+        logs.pop('test-consumer-matrix')
+        logs['test'] = f'Checked local Go: {len(go_modules.TEST_MODULES)} modules, 85 test packages, 23 classified skips\n'
+        logs['test-ui'] = ('ℹ tests 564\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
+                           'Flint UI files [["tools/a.test.ts",564]]\n')
+        with tempfile.TemporaryDirectory() as folder, patch('check_all.ui_tests', return_value=['tools/a.test.ts']):
+            work = Path(folder)
+            for name, log in logs.items():
+                (work / (name + '.log')).write_text(log)
+            result = check_all.check_inventory(work, logs)
+            self.assertEqual(result['goTestPackages'], 85)
+            self.assertEqual(result['uiPassed'], check_fast.MIN_FULL_UI)
+            self.assertEqual(result['browserSkipped'], 19)
+            for name, replacement in (
+                    ('test', ''), ('test', logs['test'] * 2), ('test-ui', logs['test-ui'].replace('a.test', 'b.test')),
+                    ('check-browser-POSTS', ''), ('check-browser-POSTS', logs['check-browser-POSTS'].replace('[vue]', '[react]')),
+                    ('check-browser-REQUIRED', logs['check-browser-REQUIRED'].replace('admin@example.test', 'other'))):
+                path = work / (name + '.log')
+                path.write_text(replacement)
+                with self.subTest(stage=name), self.assertRaises(SystemExit):
+                    check_all.check_inventory(work, logs)
+                path.write_text(logs[name])
+
     def test_compile_benchmark_requires_complete_baseline(self):
         bench = runpy.run_path(str(Path(__file__).with_name('bench-compile-memory.py')))
         report = dict(meta=dict(sha='head', go='go1', goos='linux', goarch='amd64', cpus=2),
@@ -274,7 +342,7 @@ test "$2" != "$FAIL_TARGET"
             work = Path(folder)
             for names, fail, expected in (
                     (['test-integration-db'], 'test-integration-db', ['test-integration-db']),
-                    (['test'], 'test', ['test']),
+                    (['test'], 'check-local-matrix', ['check-local-matrix']),
                     (['test', 'test-integration-db'], 'check-local-matrix', ['check-local-matrix', 'test-sql']),
                     (['test-integration-db', 'test'], 'test-sql', ['test-sql', 'check-local-matrix'])):
                 calls = []
@@ -490,6 +558,31 @@ test "$2" != "$FAIL_TARGET"
             with self.subTest(bad=bad), patch('go_modules.run_step', return_value=(0, bad)):
                 rc, _ = go_modules.run_sql_cases(['go'], 1, [CORE], {(CORE, name): []}, {})
                 self.assertNotEqual(rc, 0)
+
+    def test_local_go_requires_fresh_events_for_each_discovered_package(self):
+        other = CORE + '/new'
+        first = self.go_events(CORE, 'TestOne')
+        second = self.go_events(other, 'TestTwo')
+        complete = first + '\n' + second
+        cached = json.dumps(dict(Package=CORE, Action='output', Output='ok\tpkg (cached)\n'))
+        empty = '\n'.join([first, second.splitlines()[0], second.splitlines()[-1]])
+        with patch('go_modules.TEST_MODULES', ('.',)), patch('go_modules.sql_matrix', return_value=(set(), {})), \
+                patch('subprocess.check_output', return_value=CORE + '\n' + other + '\n'), \
+                patch('go_modules.run_step') as run, patch('sys.stdout'):
+            for bad in (first, empty, complete + '\n' + cached, complete.rsplit('\n', 1)[0],
+                        complete.replace('TestTwo', 'TestTwo/only-subtest')):
+                run.return_value = (0, bad)
+                self.assertNotEqual(go_modules.cmd_test({}, 1, paired=True), 0)
+            run.return_value = (0, first + '\n' + self.go_events(other, 'TestTwo', 'skip'))
+            with self.assertRaisesRegex(ValueError, 'Unclassified skips'):
+                go_modules.cmd_test({}, 1, paired=True)
+            run.reset_mock()
+            run.return_value = (0, complete)
+            self.assertEqual(go_modules.cmd_test({}, 1, paired=True), 0)
+            run.assert_called_once()
+            command = run.call_args.args[0]
+            self.assertIn('-json', command)
+            self.assertIn('-count=1', command)
 
     def test_sql_repeated_runs_require_consistent_complete_events(self):
         name = 'TestTable/mysql'

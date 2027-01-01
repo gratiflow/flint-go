@@ -588,8 +588,8 @@ check-fast-go:
 check-fast-ui:
 	@NPM="$(NPM)" python3 -B scripts/check_fast.py ui
 
-check: ui-build
-	$(MAKE) check-common
+check:
+	@GO="$(GO)" NPM="$(NPM)" python3 -B scripts/check_all.py --build
 
 # The runner checks all SQL fixtures before starting writers. Each stage
 # invokes one recipe with its own log, ports and Playwright output directory.
