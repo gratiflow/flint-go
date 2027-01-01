@@ -222,6 +222,7 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 		"BCRYPT_ROUNDS": "4", "DATABASE_URL": dsn, "SESSION_DRIVER": "cookie",
 		"FLINT_INDEPENDENT_AUTH": "true", "FLINT_ACCESS": "true",
 		"FLINT_DEMO_API_TOKENS": "true",
+		allowWildcard:           "true", allowNoExpiry: "true",
 	})
 	options, panel := bootstrap.Build(env, bootstrap.DemoVideo{})
 	setup := laraveltest.New(t, options)
@@ -282,12 +283,24 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 
 	// Sign in as independent Flint admin, search host token by owner email, and revoke it via AdminModule.
 	browser.loginAdmin("")
+	browser.get(hostSecurityURL).wantStatus(t, http.StatusNotFound)
 	browser.send(http.MethodGet, sellersAPI, "", bearer).wantStatus(t, http.StatusUnauthorized)
 	personalPage := browser.get("/admin/settings/api-tokens")
 	personalPage.wantStatus(t, http.StatusOK)
 	personalHeaders := http.Header{
 		"Content-Type": {"application/json"}, "Accept": {"application/json"},
 		"X-CSRF-TOKEN": {csrfMeta(t, personalPage.body)},
+	}
+	// Host opt-ins never widen the independent administrator's issuing policy.
+	for _, invalid := range []map[string]any{
+		{}, {"scopes": []string{"catalog:read", "*"}}, {"scopes": []string{"catalog:read"}, "days": 0},
+	} {
+		invalid["name"], invalid["current"] = "Denied", independentSecret
+		body, err := json.Marshal(invalid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		browser.send(http.MethodPost, hostTokensURL, string(body), personalHeaders).wantStatus(t, http.StatusUnprocessableEntity)
 	}
 	adminBody, err := json.Marshal(map[string]any{
 		"name": "Independent reader", "scopes": []string{"catalog:read"}, "days": 7, "current": independentSecret,
@@ -340,6 +353,25 @@ func TestStarterIndependentAPITokensAndDemoAPI(t *testing.T) {
 	browser.send(http.MethodPost, "/admin/settings/admin-api-tokens/"+admin.Record.ID+"/revoke", "{}", personalHeaders).
 		wantStatus(t, http.StatusOK)
 	browser.send(http.MethodGet, sellersAPI, "", adminBearer).wantStatus(t, http.StatusUnauthorized)
+
+	defaultBody, err := json.Marshal(map[string]any{
+		"name": "Independent default", "scopes": []string{"catalog:read"}, "current": independentSecret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaultRes := browser.send(http.MethodPost, hostTokensURL, string(defaultBody), personalHeaders)
+	defaultRes.wantStatus(t, http.StatusCreated)
+	var defaults struct {
+		Record struct {
+			CreatedAt time.Time `json:"createdAt"`
+			ExpiresAt time.Time `json:"expiresAt"`
+		} `json:"record"`
+	}
+	if err := json.Unmarshal([]byte(defaultRes.body), &defaults); err != nil ||
+		defaults.Record.ExpiresAt.Sub(defaults.Record.CreatedAt) != 30*24*time.Hour {
+		t.Fatal("omitted administrator token lifetime must default to 30 days")
+	}
 
 	// Verify opt-out removes API token endpoints cleanly.
 	optOut := laraveltest.New(t, bootstrap.Options(databaseEnv(t, "memory").With(map[string]string{

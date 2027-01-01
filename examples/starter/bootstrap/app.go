@@ -128,6 +128,7 @@ func build(
 		independentCfg adminauth.Config
 		accessCfg      *flintaccess.Config
 		pilot          *categoryLivePilot
+		security       hostSecurity
 	)
 	if independent {
 		independentCfg, accessCfg, adminErr = configureIndependentAuth(env)
@@ -158,7 +159,7 @@ func build(
 		if env.Bool("FLINT_DIAGNOSTICS", false) {
 			panel.DiagnoseError = diagnoseStarterError
 		}
-		modules = hostModules(env, accessCfg, pilot, signOut)
+		modules = append(hostModules(env, accessCfg, pilot, signOut), security.module())
 	}
 	modules = append(modules, auditModules...)
 	monitor, monitorErr := starterMonitor(env)
@@ -181,6 +182,7 @@ func build(
 	modules, inspectorErr := developerModules(raw, &panel, accessCfg != nil, modules)
 	apiTokens := env.Bool("FLINT_DEMO_API_TOKENS", true)
 	modules = compose(modules)
+	security.bindTokenSettings(apiTokens, modules)
 	appPanel := flint.New(panel, modules...)
 	packages, apiErr := starterPackages(env, appPanel, modules, independent, accessCfg != nil)
 	routes := laravel.Routes{
@@ -194,7 +196,9 @@ func build(
 		},
 	}
 	if apiTokens {
-		routes.API = starterAPIRoutes
+		routes.API = func(route *routing.Router, _ *config.Config) {
+			starterAPIRoutes(route, starterAPITokenConfig(env))
+		}
 	}
 	options := laravel.Options{
 		Env:      env,
@@ -416,7 +420,7 @@ func hostModules(env *config.Env, accessCfg *flintaccess.Config, pilot *category
 		modules = append(modules, flintaccess.Module(*accessCfg))
 	}
 	if env.Bool("FLINT_DEMO_API_TOKENS", true) {
-		modules = append(modules, starterAPITokensModule(accessCfg != nil))
+		modules = append(modules, starterAPITokensModule(env, accessCfg != nil))
 	}
 	return modules
 }

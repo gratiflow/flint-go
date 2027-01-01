@@ -60,10 +60,10 @@ watch(details, (element, _, cleanup) => {
       <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post" data-flint-exit>
         <input name="_token" type="hidden" :value="csrfToken()">
         <button type="submit" :name="profile.logoutChoice ? 'mode' : undefined" :value="profile.logoutChoice ? 'local' : undefined">
-          <Icon name="logout" />{{ t('Sign out') }}
+          <Icon name="logout" />{{ t(profile.logoutChoice ? 'Sign out on this device' : 'Sign out') }}
         </button>
         <button v-if="profile.logoutChoice" type="submit" name="mode" value="provider">
-          <Icon name="logout" />{{ t('Sign out everywhere') }}
+          <Icon name="logout" />{{ t('Sign out at the SSO provider') }}
         </button>
       </form>
     </div>
