@@ -1,25 +1,76 @@
 package dashboard_test
 
 import (
+	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/dashboard"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/resource"
 )
 
-func TestCountFromRequiresPanelRequest(t *testing.T) {
-	widget := dashboard.Metric("orders", "Orders").CountFrom(flint.ResourceLink("orders"))
-	for _, r := range []*web.Request{nil, {}} {
-		if data, err := widget.Load(r); !errors.Is(err, resource.ErrForbidden) || data.Value != "" {
-			t.Fatalf("count without a panel request = %q, %v", data.Value, err)
+func TestCountsRequirePanelRequest(t *testing.T) {
+	metric := dashboard.Metric("orders", "Orders")
+	_ = flint.New(flint.Config{})
+	bare := web.NewRequest(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/admin", nil))
+	widgets := []dashboard.Widget{metric.CountFrom(flint.ResourceLink("orders")), metric.ForResource("orders").Count()}
+	for _, widget := range widgets {
+		for _, r := range []*web.Request{nil, {}, bare} {
+			if data, err := widget.Load(r); !errors.Is(err, resource.ErrForbidden) || data.Value != "" {
+				t.Fatalf("count without a panel request = %q, %v", data.Value, err)
+			}
 		}
+	}
+}
+
+func TestCountUsesCurrentRequestAndBoundOwner(t *testing.T) {
+	t.Parallel()
+	viewer := flint.Principal{Namespace: "staff", Subject: "anna"}
+	ctx := flint.WithPrincipal(t.Context(), viewer)
+	r := web.NewRequest(httptest.NewRequestWithContext(ctx, http.MethodGet, "/admin", nil))
+	widget := dashboard.Metric("count", "Orders").ForResource("orders").Count()
+	calls := 0
+	bind := func(n int, failure error) *web.Request {
+		return r.WithContext(panelweb.WithListLinks(ctx, func(current context.Context, key string) (int, error) {
+			calls++
+			if current.Err() != nil || key != "orders" {
+				t.Fatalf("unexpected request %q, %v", key, current.Err())
+			}
+			return n, failure
+		}, nil))
+	}
+	first, second := bind(3, nil), bind(0, nil)
+	for _, tc := range []struct {
+		request *web.Request
+		want    string
+	}{{first, "3"}, {second, "0"}, {first, "3"}} {
+		data, err := widget.Load(tc.request)
+		if err != nil || data.Value != tc.want || data.MetricURL() != "" {
+			t.Fatalf("count = %+v, %v, want %s without selection", data, err, tc.want)
+		}
+	}
+	other := flint.Principal{Namespace: "staff", Subject: "ben"}
+	for _, req := range []*web.Request{
+		first.WithContext(flint.WithPrincipal(first.Context(), other)),
+		first.WithContext(flint.WithPrincipal(first.Context(), flint.Principal{})),
+		bind(3, auth.ErrUnauthenticated),
+	} {
+		if data, err := widget.Load(req); !errors.Is(err, resource.ErrForbidden) || data.Value != "" {
+			t.Fatalf("unexpected count after denial: %+v, %v", data, err)
+		}
+	}
+	if calls != 4 {
+		t.Fatalf("got %d calls, want three fresh reads and one rejected by the service", calls)
 	}
 }
 

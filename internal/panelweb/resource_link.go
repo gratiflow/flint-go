@@ -128,16 +128,32 @@ type (
 	listLinksKey struct{}
 	listLinks    struct {
 		principal panel.Principal
+		count     func(context.Context, string) (int, error)
 		resolve   func(string) (string, laravelmodel.Compiled, error)
 		targets   sync.Map
 	}
 )
 
-// WithListLinks binds the destination policy to this request. A table of
-// links checks the target once, but validates every row's arguments.
-func WithListLinks(ctx context.Context, resolve func(string) (string, laravelmodel.Compiled, error)) context.Context {
+// WithListLinks binds the panel's record service and destination policy to
+// this request. Only link targets are cached, never counts or row arguments.
+func WithListLinks(
+	ctx context.Context, count func(context.Context, string) (int, error),
+	resolve func(string) (string, laravelmodel.Compiled, error),
+) context.Context {
 	principal, _ := VerifiedPrincipal(ctx)
-	return context.WithValue(ctx, listLinksKey{}, &listLinks{principal: principal, resolve: resolve})
+	return context.WithValue(ctx, listLinksKey{}, &listLinks{principal: principal, count: count, resolve: resolve})
+}
+
+func requestLinks(ctx context.Context) *listLinks {
+	if ctx == nil {
+		return nil
+	}
+	links, _ := ctx.Value(listLinksKey{}).(*listLinks)
+	principal, err := VerifiedPrincipal(ctx)
+	if links == nil || err != nil || links.principal != principal {
+		return nil
+	}
+	return links
 }
 
 func (s *listLinks) target(key string) (listTarget, error) {
@@ -166,12 +182,8 @@ func (l ResourceListLink) URL(ctx context.Context) (string, error) {
 }
 
 func (l ResourceListLink) resolve(ctx context.Context) (listTarget, resource.Query, error) {
-	if ctx == nil {
-		return listTarget{}, resource.Query{}, resource.ErrForbidden
-	}
-	links, ok := ctx.Value(listLinksKey{}).(*listLinks)
-	principal, err := VerifiedPrincipal(ctx)
-	if !ok || err != nil || links.principal != principal {
+	links := requestLinks(ctx)
+	if links == nil || links.resolve == nil {
 		return listTarget{}, resource.Query{}, resource.ErrForbidden
 	}
 	if l.invalid || l.key == "" {

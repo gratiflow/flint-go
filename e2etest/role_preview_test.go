@@ -250,6 +250,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 	)
 	source := &previewSwitchingSource{}
 	source.current.Store(&snapshot)
+	count := dashboard.Metric("count", "Visible records").ForResource("scoped").Count()
 	detail := flint.Module{ID: "example.detail", Routes: []flint.Route{{
 		Method: http.MethodGet, Path: "/detail", ReadOnlyView: true,
 		Handler: func(r *web.Request) *web.Response {
@@ -264,7 +265,11 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 			if err != nil {
 				return web.Fail(err)
 			}
-			return web.JSON(map[string]any{"name": record.Values["name"], "link": href})
+			data, err := count.Load(r)
+			if err != nil {
+				return web.Fail(err)
+			}
+			return web.JSON(map[string]any{"name": record.Values["name"], "link": href, "count": data.Value})
 		},
 	}}}
 	writes := 0
@@ -306,6 +311,7 @@ func runPreviewScopedCRUD(t *testing.T, dsn string, driver db.Driver) {
 		return "/admin/access/preview/view/" + role + "/" + base64.RawURLEncoding.EncodeToString([]byte("/admin"))
 	}
 	client.GetJSON(view("reader")+"/detail").AssertOK().AssertJSONPath("name", "visible row").
+		AssertJSONPath("count", "1").
 		AssertJSONPath("link", view("reader")+"/scoped")
 	client.GetJSON(view("editor") + "/detail").AssertStatus(http.StatusForbidden)
 	base := view("catalog-editor")

@@ -91,7 +91,7 @@ func ResourceLink(key string) ResourceListLink {
 }
 
 func (h *panelHandler) withResourceLinks(r *web.Request) *web.Request {
-	ctx := panelweb.WithListLinks(r.Context(), func(key string) (string, laravelmodel.Compiled, error) {
+	ctx := panelweb.WithListLinks(r.Context(), h.panel.Records().Count, func(key string) (string, laravelmodel.Compiled, error) {
 		compiled := h.operations.resources[key]
 		dest, ok := h.registry.NavByID[ResourceDestination(key)]
 		if !ok || compiled == nil || dest.Path == "" {

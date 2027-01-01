@@ -82,8 +82,5 @@ func registerPanelBridge() {
 				return ops, nil
 			})
 		},
-		CountResource: func(ctx context.Context, key string) (int, error) {
-			return From(ctx).Records().Count(ctx, key)
-		},
 	})
 }
