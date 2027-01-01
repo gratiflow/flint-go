@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
 import TableScroll from './TableScroll.vue'
 import type { SectionComparison } from '../shared/sectionFields.ts'
 import { useLocale } from './locale.ts'
 
-defineProps<{
+const props = defineProps<{
   rows: SectionComparison[]
   busy?: boolean
   useCurrentLabel?: string
@@ -11,6 +13,7 @@ defineProps<{
 }>()
 const emit = defineEmits<{ resolve: [keepDraft: boolean] }>()
 const { t } = useLocale()
+const hasOriginal = computed(() => props.rows.some(row => row.original !== undefined))
 </script>
 
 <template>
@@ -19,11 +22,15 @@ const { t } = useLocale()
     <TableScroll v-if="rows.length">
       <table class="flint-table">
         <thead><tr>
-          <th scope="col">{{ t('Field') }}</th><th scope="col">{{ t('Current value') }}</th><th scope="col">{{ t('Your change') }}</th>
+          <th scope="col">{{ t('Field') }}</th>
+          <th v-if="hasOriginal" scope="col">{{ t('Original value') }}</th>
+          <th scope="col">{{ t('Current value') }}</th><th scope="col">{{ t('Your change') }}</th>
         </tr></thead>
         <tbody>
           <tr v-for="row in rows" :key="row.key">
-            <th scope="row">{{ row.label }}</th><td>{{ row.current }}</td><td>{{ row.mine }}</td>
+            <th scope="row">{{ row.label }}</th>
+            <td v-if="hasOriginal">{{ row.original ?? '—' }}</td>
+            <td>{{ row.current }}</td><td>{{ row.mine }}</td>
           </tr>
         </tbody>
       </table>

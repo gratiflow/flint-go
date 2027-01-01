@@ -22,7 +22,13 @@ export interface SectionEditorProps {
   fields?: readonly SectionFieldSpec[]
   /** Use the host's write callback in place of the default HTTP request. */
   save?: StandaloneSectionOptions['save']
+  load?: StandaloneSectionOptions['load']
+  reloadAfterSave?: boolean
+  isEqual?: StandaloneSectionOptions['isEqual']
+  normalize?: StandaloneSectionOptions['normalize']
   saveLabel?: string
+  resetLabel?: string
+  reloadLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
   keepDraftLabel?: string
@@ -35,7 +41,12 @@ export function SectionEditor({
   section,
   fields,
   save: saveSection,
+  load: loadSection,
+  reloadAfterSave,
+  isEqual,
+  normalize,
   saveLabel,
+  reloadLabel,
   savedMessage = 'Section saved.',
   useCurrentLabel,
   keepDraftLabel,
@@ -44,8 +55,12 @@ export function SectionEditor({
   onRebased,
 }: SectionEditorProps) {
   const { language, t } = useLocale()
-  const { state, setValue, save, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(section, {
+  const { state, setValue, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(section, {
     save: saveSection,
+    load: loadSection,
+    reloadAfterSave,
+    isEqual,
+    normalize,
     stoppedMessage,
     onRebased,
     onSaved: (latest, result) => {
@@ -63,6 +78,10 @@ export function SectionEditor({
     if (state.validation) focusFirstInvalid(form.current)
   }, [state.validation])
   const { automatic, manual, generalError, conflict, inline } = sectionView(state, language, fields)
+
+  function cancel() {
+    if (!state.committed && !state.reloadFailed) sync(state.conflict ?? state.section)
+  }
 
   const controls = <>
       {automatic?.map(({ field, value, error, choices, searchUrl, disabled }) =>
@@ -143,7 +162,11 @@ export function SectionEditor({
           </FormField>
         )
       })}
-      {generalError && <Alert tone="error">{t(generalError)}</Alert>}
+      {state.committed && state.reloadFailed ? <Alert tone="warning" actions={state.canReload &&
+        <Button variant="secondary" loading={state.loading} onClick={() => void load()}>{reloadLabel ?? t('Reload')}</Button>
+      }>
+        {t(state.message || 'Changes were saved, but the latest values could not be reloaded.')}
+      </Alert> : generalError && <Alert tone="error">{t(generalError)}</Alert>}
       {conflict && <div className="flint-section-actions">
         <SectionConflict rows={conflict} useCurrentLabel={useCurrentLabel} keepDraftLabel={keepDraftLabel}
           onResolve={resolveConflict} />
@@ -156,8 +179,9 @@ export function SectionEditor({
     </>
   return (
     <form ref={form} className="flint-panel flint-form" onSubmit={event => { event.preventDefault(); void save() }}>
-      {inline ? <InlineSection {...inline} save={() => void save()} change={setValue}
-        cancel={() => sync(state.conflict ?? state.section)}>{controls}</InlineSection> : controls}
+      {inline ? <InlineSection {...inline} save={() => void save()} change={setValue} cancel={cancel}>
+        {controls}
+      </InlineSection> : controls}
     </form>
   )
 }

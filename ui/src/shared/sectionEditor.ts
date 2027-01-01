@@ -5,7 +5,7 @@ import { fieldEntry } from './formRules.ts'
 import { display } from './list.ts'
 import { localized, localizedError, type Language, type Parameters } from './locale.ts'
 import { panelRequest } from './panelRequest.ts'
-import { createWriteState, type WritePhase, type WriteReply } from './writeState.ts'
+import { createWriteState, type ClassifiedWriteOutcome, type WritePhase, type WriteReply } from './writeState.ts'
 
 interface Notice {
   message: string
@@ -55,6 +55,12 @@ export function sectionControls(state: EditorState, key: string, fields: Field[]
   if (!draft || !section || draft.stopped) return
   const notice = draft.notices.get(key)
   const conflict = draft.conflicts.get(key)
+  function storedValue(source: SectionDescriptor, field: Field) {
+    const value = source.values[field.key]
+    return fieldEntry(source.relations, field.key)
+      ? relationLabel(source, field.key, value, language) ?? '—'
+      : comparisonValue(value, language, field.currency)
+  }
   return {
     key,
     section,
@@ -64,9 +70,8 @@ export function sectionControls(state: EditorState, key: string, fields: Field[]
     conflict: conflict && fields.map(field => ({
       key: field.key, label: localized(language, field.label, field.labels),
       ...(fieldEntry(conflict.lockedRatings, field.key) && { locked: true }),
-      current: fieldEntry(conflict.relations, field.key)
-        ? relationLabel(conflict, field.key, conflict.values[field.key], language) ?? '—'
-        : comparisonValue(conflict.values[field.key], language, field.currency),
+      original: storedValue(section, field),
+      current: storedValue(conflict, field),
       mine: fieldEntry(section.relations, field.key)
         ? relationLabel(section, field.key, state.values[field.key], language)
           ?? relationLabel({ ...section, relationChoices: state.draft?.choices }, field.key, state.values[field.key], language) ?? '—'
@@ -182,10 +187,14 @@ export interface StandaloneSectionState {
   values: Values
   phase: WritePhase
   dirty: boolean
+  changedFields?: readonly string[]
   loading: boolean
   saving: boolean
   stopped: boolean
   canSave: boolean
+  committed?: boolean
+  reloadFailed?: boolean
+  canReload?: boolean
   conflict?: SectionDescriptor
   errors: Record<string, string>
   errorCodes: Record<string, string>
@@ -207,16 +216,23 @@ export interface SectionResponse extends SectionResult {
   targetKey?: string
   values?: Values
   version?: string
+  committed?: boolean
 }
 
 export interface StandaloneSectionOptions {
   load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
   save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>
+  isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean
+  normalize?: (key: string, value: EditorValue) => EditorValue
+  reloadAfterSave?: boolean
   onSaved?: (section: SectionDescriptor, result: SectionResult) => void
   /** The confirmed server values after resolving a conflict, excluding any retained draft. */
   onRebased?: (section: SectionDescriptor) => void
   stoppedMessage?: string
 }
+
+type SectionOperation = 'save' | 'load' | 'reload'
+const reloadError = 'Changes were saved, but the latest values could not be reloaded.'
 
 function copySection(section: SectionDescriptor) {
   return Object.freeze({ ...section, values: draftCopy(section.values) })
@@ -237,30 +253,60 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   const listeners = new Set<() => void>()
   let section = copySection(initial)
   let values: Values = section.values
-  // Preserve a deliberate return to the original value during a request or conflict.
+  // One set spans the write, its follow-up read and any retries. A deliberate
+  // reversal counts as an edit even when it compares equal to the old value.
   const editedDuringRequest = new Set<string>()
+  let active: { mode: SectionOperation } | undefined
+  let savedResult: SectionResponse | undefined
+  let reloadFailed = false
   let stopped = false
   let stopMessage = ''
   let snapshot = buildSnapshot()
-  engine.subscribe(publish)
+
+  function normalized(key: string, value: EditorValue) {
+    return options.normalize ? options.normalize(key, value) : value
+  }
+
+  function equalValue(key: string, left: EditorValue, right: EditorValue) {
+    const a = normalized(key, left)
+    const b = normalized(key, right)
+    return options.isEqual ? options.isEqual(a, b, key) : sameDraftValue(a, b)
+  }
+
+  function changedFields() {
+    return Object.keys(section.values).filter(key => !equalValue(key, section.values[key], values[key]))
+  }
 
   function isDirty() {
-    return Object.keys(section.values).some(key => !sameDraftValue(section.values[key], values[key]))
+    return changedFields().length > 0
+  }
+
+  function ready() {
+    const write = engine.getState()
+    return !active && !write.busy && !stopped && !write.stopped && !write.conflict
   }
 
   function buildSnapshot(): StandaloneSectionState {
     const write = engine.getState()
-    const dirty = !!write.conflict || isDirty()
+    const changed = Object.freeze(changedFields())
+    const dirty = !!write.conflict || changed.length > 0
     const isStopped = stopped || write.stopped
+    const phase = active
+      ? active.mode === 'save' ? 'saving' : 'previewing'
+      : reloadFailed ? 'error' : isStopped ? 'unknown' : write.phase
     return {
       section,
       values,
-      phase: isStopped ? 'unknown' : write.phase,
+      phase,
       dirty,
-      loading: write.phase === 'previewing',
-      saving: write.phase === 'saving',
+      changedFields: changed,
+      loading: phase === 'previewing',
+      saving: phase === 'saving',
       stopped: isStopped,
-      canSave: !!(options.save || section.saveUrl) && !write.busy && !isStopped && !write.conflict && dirty,
+      canSave: !!(options.save || section.saveUrl) && ready() && !savedResult && dirty,
+      committed: !!savedResult,
+      reloadFailed,
+      canReload: reloadFailed && !isStopped && typeof options.load === 'function',
       conflict: write.conflict,
       errors: write.errors,
       errorCodes: write.errorCodes,
@@ -275,44 +321,91 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     for (const fn of listeners) fn()
   }
 
-  function setValue(key: string, value: EditorValue) {
-    if (stopped || engine.getState().stopped || !Object.hasOwn(section.values, key)) return
-    if (engine.getState().busy || engine.getState().conflict) editedDuringRequest.add(key)
+  function updateField(key: string, value: EditorValue, resetting: boolean) {
+    const preserve = !!(active || savedResult || engine.getState().conflict)
+    if (preserve) editedDuringRequest.add(key)
     const next = { ...values, [key]: draftCopy(value) }
-    if (values[key] !== value) {
+    if (!equalValue(key, values[key], value)) {
       for (const [dep, drivers] of Object.entries(section.relations ?? {})) {
-        if (drivers.includes(key)) {
-          next[dep] = null
-          if (engine.getState().busy || engine.getState().conflict) editedDuringRequest.add(dep)
-          engine.clearError(dep)
-        }
+        if (dep === key || !Object.hasOwn(section.values, dep) || !drivers.includes(key)) continue
+        const restore = resetting && drivers.every(driver => Object.hasOwn(section.values, driver) &&
+          equalValue(driver, section.values[driver], next[driver]))
+        next[dep] = restore ? draftCopy(section.values[dep]) : null
+        if (preserve) editedDuringRequest.add(dep)
+        engine.clearError(dep)
       }
     }
     values = Object.freeze(next)
-    stopMessage = ''
-    if (engine.getState().busy || engine.getState().conflict || isDirty()) engine.markDirty(key)
+    if (preserve || isDirty()) engine.markDirty(key)
     else engine.markClean()
+    publish()
   }
 
-  async function request(loading: boolean) {
-    const state = engine.getState()
-    if (stopped || state.busy || state.stopped || state.conflict) return false
+  function setValue(key: string, value: EditorValue) {
+    if (stopped || engine.getState().stopped || !Object.hasOwn(section.values, key)) return
+    updateField(key, value, false)
+  }
+
+  function resetField(key: string) {
+    if (!ready() || savedResult || !Object.hasOwn(section.values, key)) return
+    updateField(key, section.values[key], true)
+  }
+
+  function reset() {
+    if (!ready() || savedResult) return
+    values = section.values
+    editedDuringRequest.clear()
+    stopMessage = ''
+    engine.markClean()
+    publish()
+  }
+
+  function failed(mode: SectionOperation, outcome?: ClassifiedWriteOutcome<SectionResponse>) {
+    if (mode === 'reload') {
+      // A read failure cannot turn a confirmed write into an unknown write,
+      // a conflict or a validation error on the current draft.
+      engine.markClean()
+      reloadFailed = true
+      stopped = outcome?.kind === 'denied' || typeof options.load !== 'function'
+      stopMessage = stopped ? options.stoppedMessage ?? reloadError : reloadError
+    } else if (outcome?.kind === 'validation' && outcome.data.errorCodes?._form === 'invalid_snapshot') {
+      stopped = true
+      stopMessage = options.stoppedMessage ?? 'Reopen the record before saving.'
+    } else if (outcome?.kind === 'denied' || (outcome?.kind === 'conflict' && !engine.getState().conflict) ||
+        (mode === 'save' && (!outcome || outcome.kind === 'unknown'))) {
+      stopped = true
+      stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+    }
+    publish()
+    return false
+  }
+
+  async function request(mode: SectionOperation): Promise<boolean> {
+    const loading = mode !== 'save'
+    const reloading = mode === 'reload'
+    if (!ready() || reloading !== !!savedResult) return false
     const transport = loading ? options.load : options.save
-    if (loading ? (!transport || isDirty()) : (!transport && !section.saveUrl)) return false
-    if (state.phase === 'unknown') engine.acknowledge()
-    const changed = sectionChanges(section, Object.fromEntries(
-      Object.entries(values).filter(([key, value]) => !sameDraftValue(section.values[key], value)),
-    ))
-    if (!loading && !Object.keys(changed).length) return false
+    if (loading && typeof transport !== 'function') return reloading ? failed(mode) : false
+    const keys = changedFields()
+    if (mode === 'load' && keys.length) return false
+    if (mode === 'save' && (!keys.length || (!transport && !section.saveUrl))) return false
+    if (engine.getState().phase === 'unknown') engine.acknowledge()
     const submitted = section
     const submittedValues = values
+    const outgoing = Object.freeze(Object.fromEntries(Object.keys(submitted.values)
+      .map(key => [key, draftCopy(normalized(key, submittedValues[key]))])))
+    const changed = Object.freeze(Object.fromEntries(keys.map(key => [key, outgoing[key]])))
+
+    function matches(data: SectionResponse) {
+      return (data.key === undefined || data.key === submitted.key) &&
+        (data.targetKey === undefined || data.targetKey === submitted.targetKey)
+    }
+
     function current(data: SectionResponse) {
-      const next = transport
+      const next = transport && (data.values !== undefined || !data.sectionState)
         ? { ...submitted, values: data.values, snapshot: data.version }
-        : data.sectionState?.sections?.[submitted.key]
-      if ((data.key !== undefined && data.key !== submitted.key) ||
-          (data.targetKey !== undefined && data.targetKey !== submitted.targetKey) ||
-          next?.key !== submitted.key || next.saveUrl !== submitted.saveUrl ||
+        : fieldEntry(data.sectionState?.sections, submitted.key)
+      if (!matches(data) || next?.key !== submitted.key || next.saveUrl !== submitted.saveUrl ||
           (next.targetKey !== undefined && next.targetKey !== submitted.targetKey) ||
           typeof next.snapshot !== 'string' || !next.snapshot.trim() ||
           !completeValues(submitted.values, next.values)) return
@@ -323,11 +416,18 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     }
 
     const run = loading ? engine.runPreview : engine.runWrite
-    editedDuringRequest.clear()
+    if (!reloading) editedDuringRequest.clear()
+    const operation = { mode }
+    active = operation
+    let latest: SectionDescriptor | undefined
     const outcome = await run<SectionResponse>(
       async signal => {
+        // Publish only coherent editor states. The engine becomes idle before
+        // we can adopt its result or start a required follow-up read.
+        publish()
+        if (signal.aborted) return { status: 0 }
         if (transport) return transport({
-          key: submitted.key, values: submittedValues, changes: Object.freeze(changed),
+          key: submitted.key, values: outgoing, changes: changed,
           ...(submitted.targetKey !== undefined && { targetKey: submitted.targetKey }),
           version: submitted.snapshot, signal,
         })
@@ -340,51 +440,40 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
       },
       {
         notifySuccess: false,
-        verify: data => !!current(data),
-        extractConflict: current,
-        onSuccess: (data, staleEdit) => {
-          const latest = current(data)!
-          section = latest
-          if (!staleEdit) values = latest.values
-          else {
-            const nextValues = { ...latest.values }
-            for (const key of Object.keys(values)) {
-              if (!sameDraftValue(submittedValues[key], values[key])) nextValues[key] = values[key]
-            }
-            values = Object.freeze(nextValues)
-          }
-          if (!loading) options.onSaved?.(latest, data)
-        },
-        onConflict: conflict => {
-          if (!conflict) {
-            stopped = true
-            stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
-          }
-        },
-        onValidation: data => {
-          if (data.errorCodes?._form === 'invalid_snapshot') {
-            stopped = true
-            stopMessage = options.stoppedMessage ?? 'Reopen the record before saving.'
-          }
-        },
-        onDenied: () => {
-          stopped = true
-          stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
-        },
-        onUnknown: () => {
-          if (loading) return
-          stopped = true
-          stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+        previewError: reloading ? reloadError : undefined,
+        extractConflict: reloading ? undefined : current,
+        verify: data => {
+          latest = current(data)
+          return !!latest || (!loading && data.committed === true && matches(data))
         },
       },
     )
-    // The transport may have committed even if navigation invalidated its reply.
-    if (!loading && !outcome && submitted === section) {
-      stopped = true
-      stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
+    if (active !== operation) return false
+    active = undefined
+    if (outcome?.kind !== 'ok') return failed(mode, outcome)
+
+    if (latest) {
+      const next = { ...latest.values }
+      for (const key of Object.keys(next)) {
+        if (editedDuringRequest.has(key) || !sameDraftValue(submittedValues[key], values[key])) next[key] = values[key]
+      }
+      section = latest
+      values = Object.freeze(next)
     }
+    if (!loading && (!latest || (options.reloadAfterSave === true && typeof options.load === 'function'))) {
+      savedResult = outcome.data
+      return request('reload')
+    }
+    const result = savedResult ?? (!loading ? outcome.data : undefined)
+    savedResult = undefined
+    reloadFailed = false
+    stopMessage = ''
+    if (isDirty()) engine.markDirty()
+    else engine.markClean()
+    const untouched = !editedDuringRequest.size
     publish()
-    return outcome?.kind === 'ok' && !snapshot.dirty && !snapshot.stopped && !editedDuringRequest.size
+    if (result && section === latest) options.onSaved?.(latest, result)
+    return section === latest && !active && untouched && !snapshot.dirty && !snapshot.stopped && !snapshot.reloadFailed
   }
 
   function resolveConflict(keepDraft: boolean) {
@@ -394,7 +483,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     if (keepDraft) {
       for (const key of Object.keys(values)) {
         if (fieldEntry(conflict.lockedRatings, key)) continue
-        if (editedDuringRequest.has(key) || !sameDraftValue(section.values[key], values[key])) rebased[key] = values[key]
+        if (editedDuringRequest.has(key) || !equalValue(key, section.values[key], values[key])) rebased[key] = values[key]
       }
     }
     editedDuringRequest.clear()
@@ -408,6 +497,9 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   }
 
   function sync(next: SectionDescriptor) {
+    active = undefined
+    savedResult = undefined
+    reloadFailed = false
     editedDuringRequest.clear()
     section = copySection(next)
     values = section.values
@@ -420,16 +512,23 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   return {
     getState: () => snapshot,
     setValue,
-    save: async () => { await request(false) },
-    saveForLeave: () => request(false),
-    load: async () => { await request(true) },
+    resetField,
+    reset,
+    save: async () => { await request('save') },
+    saveForLeave: () => request('save'),
+    load: async () => { await request(reloadFailed ? 'reload' : 'load') },
     resolveConflict,
     sync,
     subscribe(fn: () => void) {
       listeners.add(fn)
       return () => {
         listeners.delete(fn)
-        if (!listeners.size) engine.abort()
+        if (!listeners.size && active) {
+          const { mode } = active
+          active = undefined
+          engine.abort()
+          failed(mode)
+        }
       }
     },
   }

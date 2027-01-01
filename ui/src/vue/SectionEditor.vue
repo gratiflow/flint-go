@@ -25,7 +25,13 @@ const props = withDefaults(defineProps<{
   fields?: readonly SectionFieldSpec[]
   /** Use the host's write callback in place of the default HTTP request. */
   save?: StandaloneSectionOptions['save']
+  load?: StandaloneSectionOptions['load']
+  reloadAfterSave?: boolean
+  isEqual?: StandaloneSectionOptions['isEqual']
+  normalize?: StandaloneSectionOptions['normalize']
   saveLabel?: string
+  resetLabel?: string
+  reloadLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
   keepDraftLabel?: string
@@ -41,9 +47,13 @@ const emit = defineEmits<{
 const { locale, t } = useLocale()
 const baseId = useId()
 
-const { state, setValue, save, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(toRef(props, 'section'), {
+const { state, setValue, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(toRef(props, 'section'), {
   get save() { return props.save },
-  stoppedMessage: props.stoppedMessage,
+  get load() { return props.load },
+  get reloadAfterSave() { return props.reloadAfterSave },
+  get isEqual() { return props.isEqual },
+  get normalize() { return props.normalize },
+  get stoppedMessage() { return props.stoppedMessage },
   onRebased: latest => emit('rebased', latest),
   onSaved: (latest, result) => {
     if (props.savedMessage) notify({ type: 'success', message: t(props.savedMessage) })
@@ -61,6 +71,10 @@ watch(() => state.value.validation, validation => {
 }, { flush: 'post' })
 const view = computed(() => sectionView(state.value, locale.value.language, props.fields))
 
+function cancel() {
+  if (!state.value.committed && !state.value.reloadFailed) sync(state.value.conflict ?? state.value.section)
+}
+
 function manualKind(field: SectionFieldSpec) {
   return field.kind ?? (field.type === 'checkbox' ? 'checkbox' : field.type === 'date' ? 'date' : field.type === 'color' ? 'color' : 'text')
 }
@@ -76,7 +90,7 @@ function manualFieldStub(field: SectionFieldSpec): Field {
 <template>
   <form ref="form" class="flint-panel flint-form" @submit.prevent="save">
     <component :is="view.inline ? InlineSection : 'div'" v-bind="view.inline ?? { style: 'display: contents' }"
-               v-on="view.inline ? { change: setValue, save, cancel: () => sync(state.conflict ?? state.section) } : {}">
+               v-on="view.inline ? { change: setValue, save, cancel } : {}">
     <EditorField v-for="{ field, value, error, choices, searchUrl, disabled } in view.automatic" :key="field.key"
       :prefix="baseId + '-'" :field="field" :choices="choices" :model-value="value" :error="error"
       :disabled="disabled" :search-url="searchUrl" :read-only-file="false" @update:model-value="setValue(field.key, $event)" />
@@ -164,7 +178,13 @@ function manualFieldStub(field: SectionFieldSpec): Field {
         @input="setValue(field.key, ($event.target as HTMLInputElement).value)"
       >
     </FormField>
-    <Alert v-if="view.generalError" tone="error">{{ t(view.generalError) }}</Alert>
+    <Alert v-if="state.committed && state.reloadFailed" tone="warning">
+      {{ t(state.message || 'Changes were saved, but the latest values could not be reloaded.') }}
+      <template v-if="state.canReload" #actions>
+        <Button variant="secondary" :loading="state.loading" @click="load">{{ reloadLabel ?? t('Reload') }}</Button>
+      </template>
+    </Alert>
+    <Alert v-else-if="view.generalError" tone="error">{{ t(view.generalError) }}</Alert>
     <div v-if="view.conflict" class="flint-section-actions">
       <SectionConflict :rows="view.conflict" :use-current-label="useCurrentLabel" :keep-draft-label="keepDraftLabel"
                        @resolve="resolveConflict" />
