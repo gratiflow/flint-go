@@ -244,7 +244,8 @@ export function createActionButton() {
     if (outcome.kind === 'validation' || outcome.kind === 'local_refusal' || outcome.kind === 'error') {
       if (!approved && (!state.draft || formState.tracking() && !formState.matches(draft.control))) return update({ busy: false })
       const message = outcome.kind === 'local_refusal' ? outcome.message
-        : outcome.kind === 'error' ? outcome.notice?.message || data.message || 'The operation could not be completed.'
+        : outcome.kind === 'error' ? readNotification(data.notification)?.message || data.message ||
+          outcome.notice?.message || 'The operation could not be completed.'
         : actionError(data, currentLocale.getState().language, draft) || data.message || 'Check the submitted fields.'
       update(approved ? { busy: false, message } : { busy: false, draft: invalidActionDraft(draft, data, message) })
     } else if (outcome.kind === 'conflict') {

@@ -27,11 +27,12 @@ Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: 
 - `@gratiflow/flint-react/controllers` (или `vue`): фабрики контроллеров без
   привязки к фреймворку (`createWriteState`, `createSectionEditorState`,
   `createCommandEditorState`, `createBatchEditor`, `createGalleryEditor`,
-  `createProfileForm`, `createTreePicker`), примитивы записи и фокуса
-  (`claimPendingWrite`, `classifyWriteReply`, `hasOverlappingWrite`,
-  `pendingWritesSnapshot`, `subscribePendingWrites`, `focusFirstInvalid`,
-  `restoreFocus`) и чистые вспомогательные функции (`batchEditRowLabel`,
-  `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
+  `createProfileForm`, `createTreePicker`), функции для запросов, записи
+  и управления фокусом
+  (`claimPendingWrite`, `classifyRequestOutcome`, `classifyWriteReply`,
+  `hasOverlappingWrite`, `pendingWritesSnapshot`, `subscribePendingWrites`,
+  `focusFirstInvalid`, `restoreFocus`) и чистые вспомогательные функции
+  (`batchEditRowLabel`, `formatBatchValue`, `diffProfileValues`, `formatProfileValue`,
   `groupProfileFields`, `buildVisibleTreeRows`, `selectedTreeIds`).
 - `@gratiflow/flint-react/form` (или `vue`): контролируемая `Form`.
 - `@gratiflow/flint-react/datagrid` (или `vue`): презентационный рендерер `DataGrid`.

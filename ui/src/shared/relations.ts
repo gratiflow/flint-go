@@ -249,27 +249,35 @@ export function createRelationTable(url: string, saved: () => void) {
     if (state.busy || !listeners.size) return false
     cancel()
     show({ busy: true, writing: true, error: undefined, pivotErrors: undefined })
-    const outcome = await requestJSON<{ saved: boolean; errors?: Record<string, string>; notification?: unknown }>(
-      target, method, body,
-    ).catch(() => undefined)
+    let outcome
+    let error: unknown
+    try {
+      outcome = await requestJSON<{ saved: boolean; errors?: Record<string, string>; notification?: unknown }>(
+        target, method, body,
+      )
+    } catch (caught) {
+      error = caught
+    }
     if (!listeners.size) return false
     if (!outcome?.response.ok || !outcome.data.saved) {
-      const { kind } = classifyRequestOutcome({ response: outcome?.response })
-      const notice = rejectionNotice(outcome?.response.status ?? 0, outcome?.response.headers)
-      if (denied(kind)) {
-        clearPage(kind, notice?.message ?? 'The operation could not be completed.')
+      const result = classifyRequestOutcome({ response: outcome?.response, error })
+      const message = result.kind === 'local_refusal' ? result.message
+        : rejectionNotice(outcome?.response.status ?? 0, outcome?.response.headers)?.message ?? 'The operation could not be completed.'
+      if (denied(result.kind)) {
+        clearPage(result.kind, message)
         return false
       }
       const formErr = outcome?.data?.errors?._form
       show({
         busy: false, writing: false,
+        outcome: result.kind === 'ok' ? 'unknown' : result.kind,
         pivotErrors: outcome?.data?.errors,
-        error: formErr ?? (outcome?.data?.errors ? undefined : notice?.message ?? 'The operation could not be completed.'),
+        error: formErr ?? (outcome?.data?.errors ? undefined : message),
       })
       return false
     }
     notifyServer(outcome.data.notification)
-    show({ busy: false, writing: false, editingPivot: undefined, pivotErrors: undefined })
+    show({ busy: false, writing: false, outcome: 'ok', editingPivot: undefined, pivotErrors: undefined })
     if (method === 'POST') saved()
     else refresh()
     return true

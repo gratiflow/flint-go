@@ -6,7 +6,7 @@ import { rejectionNotice } from './request.ts'
 import type { WritePayload } from './writeState.ts'
 
 export interface RequestOutcomeInput<TData = WritePayload> {
-  response?: Pick<Response, 'status' | 'headers'> & { type?: ResponseType, redirected?: boolean }
+  response?: Pick<Response, 'status' | 'headers'> & { type?: ResponseType }
   status?: number
   headers?: Headers
   data?: TData

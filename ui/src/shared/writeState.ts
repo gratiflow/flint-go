@@ -224,25 +224,27 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     delete errors[key]
     delete errorCodes[key]
     delete errorParams[key]
-    const clearedAll = Object.keys(errors).length === 0 && state.code === 'check_fields'
+    const clearedAll = !state.stopped && Object.keys(errors).length === 0 && state.code === 'check_fields'
     return { errors, errorCodes, errorParams, ...(clearedAll && { message: '', code: undefined, params: undefined }) }
   }
 
   function markDirty(fieldKey?: string) {
     const patch = fieldKey ? clearFieldError(fieldKey) : {}
     const nextEdit = state.editEpoch + 1
+    const unconfirmed = state.stopped || state.phase === 'unknown'
     const nextPhase: WritePhase = state.busy ? state.phase
+      : unconfirmed ? 'unknown'
       : state.phase === 'conflict' ? 'conflict'
-      : state.phase === 'unknown' ? 'unknown'
       : 'dirty'
-    const clearGeneralError = state.phase === 'error' && (!fieldKey || Object.keys(patch.errors ?? state.errors).length === 0)
+    const clearGeneralError = !unconfirmed && state.phase === 'error' &&
+      (!fieldKey || Object.keys(patch.errors ?? state.errors).length === 0)
     setState({
       ...patch,
       dirty: true,
       editEpoch: nextEdit,
       confirmation: undefined,
       phase: nextPhase,
-      ...(!fieldKey && state.phase !== 'conflict' && state.phase !== 'unknown' && {
+      ...(!fieldKey && !unconfirmed && state.phase !== 'conflict' && {
         message: '', code: undefined, params: undefined, errors: {}, errorCodes: {}, errorParams: {},
       }),
       ...(clearGeneralError && { message: '', code: undefined, params: undefined }),
@@ -250,7 +252,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
   }
 
   function markClean() {
-    if (state.busy) return
+    if (state.busy || state.stopped) return
     setState({
       dirty: false,
       phase: 'idle',
@@ -279,7 +281,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
       message: '',
       code: undefined,
       params: undefined,
-      ...(state.phase === 'error' && { phase: state.dirty ? 'dirty' : 'idle' }),
+      ...(!state.stopped && state.phase === 'error' && { phase: state.dirty ? 'dirty' : 'idle' }),
     })
   }
 
@@ -361,10 +363,11 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     const classified = writeOutcome(outcome)
     const staleEdit = state.editEpoch !== submittedEdit
     const shouldNotify = options.notifyOnOutcome !== false
+    const errorPhase = wasUnknown ? 'unknown' : 'error'
     if (outcome.kind === 'local_refusal') {
       release(ownClaim)
       setState({
-        phase: wasUnknown ? 'unknown' : 'error', stopped: wasUnknown, outcome: outcome.kind,
+        phase: errorPhase, stopped: wasUnknown, outcome: outcome.kind,
         confirmation: undefined, code: wasUnknown ? 'unconfirmed_mutation' : outcome.code, message: outcome.message,
       })
       if (shouldNotify) notifyServer(outcome.notice)
@@ -418,7 +421,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     if (classified.kind === 'validation') {
       if (!staleEdit) {
         setState({
-          phase: 'error',
+          phase: errorPhase,
           outcome: 'validation',
           confirmation: undefined,
           errors: classified.data.errors ?? {},
@@ -430,7 +433,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
           validation: state.validation + 1,
         })
       } else {
-        setState({ phase: 'dirty', outcome: 'validation', confirmation: undefined })
+        setState({ phase: wasUnknown ? 'unknown' : 'dirty', outcome: 'validation', confirmation: undefined })
       }
       runOptions.onValidation?.(classified.data, staleEdit)
       return classified
@@ -439,7 +442,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     if (classified.kind === 'conflict') {
       const conflict = runOptions.extractConflict?.(classified.data)
       setState({
-        phase: 'conflict',
+        phase: wasUnknown ? 'unknown' : 'conflict',
         outcome: 'conflict',
         confirmation: undefined,
         conflict,
@@ -454,7 +457,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
 
     if (classified.kind === 'denied') {
       setState({
-        phase: 'error',
+        phase: errorPhase,
         outcome: outcome.kind,
         confirmation: undefined,
         denied: classified.status,
@@ -469,7 +472,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
 
     if (classified.kind === 'error') {
       setState({
-        phase: 'error',
+        phase: errorPhase,
         outcome: 'error',
         confirmation: undefined,
         message: classified.data.message ?? classified.notice?.message ?? 'The operation could not be completed.',
@@ -497,6 +500,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
   }
 
   function resolveConflict(keepDraft: boolean, apply?: () => void) {
+    if (state.stopped) return
     if (state.phase !== 'conflict' && !state.conflict) return
     apply?.()
     setState({

@@ -173,7 +173,6 @@ export function createPanelRequest<T>(update: (change: Partial<PanelRequestState
   }
 
   function setScope(scope: string | undefined) {
-    deferred?.cancel()
     if (scope === currentScope) return
     currentScope = scope
     reset()

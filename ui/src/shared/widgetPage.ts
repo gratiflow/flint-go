@@ -57,7 +57,7 @@ function isWidgetEmpty(node: WidgetNode, next: Snapshot) {
   if (node.kind === 'grid') return (next.grid?.rows?.length ?? 0) === 0
   if (node.kind === 'command') return false
   const widget = next.widget
-  if (widget?.value !== undefined && widget.value !== '') return false
+  if (widget?.value != null && widget.value !== '') return false
   if (widget?.items?.length || widget?.table?.rows?.length) return false
   if (widget?.chart?.series?.some(series => (series.points?.length ?? 0) > 0)) return false
   return widget?.data === undefined || widget.data === null
