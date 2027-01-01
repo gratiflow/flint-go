@@ -154,6 +154,15 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toContainText('Review details');
     await expect(reviewLink(page)).toHaveAttribute('aria-current', 'page');
     await expect(page.getByText('Alex Rivera · Pending')).toBeVisible();
+    const note = page.getByRole('textbox', { name: 'Moderator note' });
+    await note.fill('Check the author before publishing');
+    await page.evaluate(() => history.back());
+    const discard = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+    await discard.getByRole('button', { name: 'Cancel' }).click();
+    await expect(discard).toBeHidden();
+    await expect(page).toHaveURL(reviews + '/1');
+    await expect(note).toHaveValue('Check the author before publishing');
+    await note.clear();
     await page.getByRole('link', { name: 'Back to reviews' }).click();
     await expect(page).toHaveURL(reviews);
     expect((await page.request.get(reviews + '/3')).status()).toBe(404);

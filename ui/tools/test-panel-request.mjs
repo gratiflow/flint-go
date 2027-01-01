@@ -25,8 +25,9 @@ try {
     await page.evaluate(() => {
       // Let the test decide when a cancelled transport finishes, even out of order.
       window.calls = []
+      window.now = 100
       window.fetch = (_, { signal }) => new Promise((resolve, reject) => {
-        window.calls.push({ signal, reply: data => resolve(Response.json(data)), reject })
+        window.calls.push({ signal, reply: (data, status = 200) => resolve(Response.json(data, { status })), reject })
       })
       window.start = () => {
         const control = new AbortController()
@@ -35,11 +36,15 @@ try {
       }
     })
     const state = () => page.evaluate(() => {
-      const { loading, data, status, error } = window.request
-      return [loading, data, status, error]
+      const { loading, data, status, error, outcome, lastSuccessAt, stale, unavailable, empty } = window.request
+      return { loading, data, status, error, outcome, lastSuccessAt, stale, unavailable, empty }
     })
-    const idle = [false, undefined, undefined, '']
-    const loading = [true, undefined, undefined, '']
+    const idle = {
+      loading: false, data: undefined, status: undefined, error: '', outcome: undefined,
+      lastSuccessAt: undefined, stale: false, unavailable: false, empty: false,
+    }
+    const loading = { ...idle, loading: true }
+    const current = { ...idle, data: 'current', status: 200, outcome: 'ok', lastSuccessAt: 100 }
     await page.evaluate(() => { window.first = window.start() })
     await expect.poll(state).toEqual(loading)
     await page.evaluate(() => window.first.control.abort())
@@ -62,25 +67,52 @@ try {
       window.calls[2].reply('current')
       return window.latest.result.then(() => {})
     })
-    await expect.poll(state).toEqual([false, 'current', 200, ''])
+    await expect.poll(state).toEqual(current)
     await page.evaluate(() => window.request.execute('/testdata/result', { signal: AbortSignal.abort() }))
     assert.equal(await page.evaluate(() => window.calls.length), 3)
-    await expect.poll(state).toEqual([false, 'current', 200, ''])
-    await page.evaluate(() => {
-      window.start()
-      window.request.reset()
-      window.calls[3].reply('discarded')
+    await expect.poll(state).toEqual(current)
+
+    const read = (data, status = 200) => page.evaluate(async ({ data, status }) => {
+      window.now += 10
+      const { result } = window.start()
+      window.calls.at(-1).reply(data, status)
+      await result
+    }, { data, status })
+    await read({ message: 'Unavailable' }, 503)
+    await expect.poll(state).toEqual({
+      ...current, status: 503, outcome: 'unknown', error: 'Request failed with status 503', stale: true, unavailable: true,
     })
+    await read({ message: 'Access denied' }, 403)
+    await expect.poll(state).toEqual({
+      ...idle, status: 403, outcome: 'denied', error: 'Request failed with status 403', unavailable: true,
+    })
+    await read(0)
+    await expect.poll(state).toEqual({ ...current, data: 0, lastSuccessAt: 130 })
+    await read([])
+    await expect.poll(state).toEqual({ ...current, data: [], empty: true, lastSuccessAt: 140 })
+    await page.evaluate(() => window.request.setScope('another-record'))
     await expect.poll(state).toEqual(idle)
-    await page.evaluate(() => {
-      window.start()
+
+    await read('before reset')
+    await expect.poll(state).toEqual({ ...current, data: 'before reset', lastSuccessAt: 150 })
+    assert.equal(await page.evaluate(() => {
+      const { result } = window.start()
+      window.request.reset()
+      window.calls.at(-1).reply('discarded')
+      return result
+    }), undefined)
+    assert.equal(await page.evaluate(() => window.calls.at(-1).signal.aborted), true)
+    await expect.poll(state).toEqual(idle)
+    assert.equal(await page.evaluate(() => {
+      const { result } = window.start()
       window.unmount()
-      window.calls[4].reply('late')
-    })
-    assert.equal(await page.evaluate(() => window.calls[4].signal.aborted), true)
+      window.calls.at(-1).reply('late')
+      return result
+    }), undefined)
+    assert.equal(await page.evaluate(() => window.calls.at(-1).signal.aborted), true)
     assert.deepEqual(errors, [])
     await page.close()
-    console.log(`${client}: usePanelRequest cancellation and replacement passed`)
+    console.log(`${client}: usePanelRequest cancellation, replacement, freshness and scope checks passed`)
   }
 } finally {
   await browser?.close()
