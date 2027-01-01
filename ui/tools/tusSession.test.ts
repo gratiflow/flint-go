@@ -517,6 +517,45 @@ test('Editor: removing a previously observed login marker also retires a pending
   assert.equal(editor.pendingUpload('video'), undefined)
 })
 
+test('Editor: a queued login change in a busy observer prevents the receipt write', async t => {
+  const { reload, fetchStatus, local } = transport(t)
+  await reload()
+  const editor = createEditor(videoForm(), () => assert.fail('unexpected navigation'))
+  t.after(editor.subscribe(() => {
+    if (editor.getState().busy) local.delete('flint:tus-session:%2Fadmin%2F')
+  }))
+  editor.adoptPendingUpload('video')
+  await editor.submit('save')
+  assert.equal(fetchStatus.mock.callCount(), 0)
+  assert.equal(editor.getState().uploadsExpired, true)
+  assert.equal(editor.getState().busy, false)
+  assert.ok(!editor.getState().committed)
+})
+
+for (const action of ['navigate', 'nested', 'leave']) {
+  test(`Editor: a receipt commit observer can retire the login before ${action}`, async t => {
+    const { reload, fetchStatus, local, browser } = transport(t)
+    await reload()
+    fetchStatus.mock.mockImplementation(async () => Response.json({ saved: true, location: '/admin/lessons' }))
+    const navigate = t.mock.fn()
+    const saved = t.mock.fn()
+    const editor = createEditor(videoForm(), navigate, undefined, action === 'nested' ? { saved, dismiss() {} } : undefined)
+    t.after(editor.subscribe(() => {
+      if (!editor.getState().committed) return
+      const key = 'flint:tus-session:%2Fadmin%2F'
+      if (local.delete(key)) browser.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: null }))
+    }))
+    editor.adoptPendingUpload('video')
+    if (action === 'leave') assert.equal(await editor.leaveSave()!(), false)
+    else await editor.submit('save')
+    assert.equal(editor.getState().committed, true)
+    assert.equal(editor.getState().uploadsExpired, true)
+    assert.equal(navigate.mock.callCount(), 0)
+    assert.equal(saved.mock.callCount(), 0)
+    assert.equal(fetchStatus.mock.callCount(), 1)
+  })
+}
+
 for (const outcome of ['success', 'denied', 'conflict', 'native', 'correction', 'same login']) {
   test(`Editor: a delayed file save belongs to the login that submitted it (${outcome})`, async t => {
     const { reload, visitOtherTab, fetchStatus, local, browser } = transport(t)
@@ -833,6 +872,52 @@ for (const mode of ['multipart', 'tus'] as const) {
       assert.equal(state.revision, '1')
       assert.equal(state.conflictCurrent, undefined)
       assert.deepEqual(state.items.map(item => item.id), ['1', '2'])
+    })
+  }
+
+  for (const action of ['busy', 'reset', 'save', 'leave', 'reload', 'dispose', 'owner', 'saved', 'same']) {
+    test(`Gallery ${mode}: check for synchronous withdrawal while publishing a revision (${action})`, async t => {
+      const { reload, local, browser } = transport(t)
+      await reload()
+      const gallery = videoGallery()
+      const fresh = { ...gallery, revision: '2', items: [...gallery.items,
+        { ...gallery.items[1], id: '3', position: 3 }] }
+      const staged = deferred<void>()
+      function retire() {
+        const key = 'flint:tus-session:%2Fadmin%2F'
+        if (local.delete(key)) browser.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: null }))
+      }
+      const gallerySaved = t.mock.fn(() => { if (action === 'owner') retire() })
+      const onSaved = t.mock.fn(() => { if (action === 'saved') retire() })
+      const onComponentSaved = t.mock.fn()
+      const saveGallery = t.mock.fn(async () => ({ status: 200, data: { gallery: fresh } }))
+      const editor = createGalleryDraftEditor(gallery, {
+        onSaved,
+        async uploadFile() { return { receipt: 'staged', label: file.name, mime: file.type, size: file.size, kind: 'video' } },
+        saveGallery,
+        async loadGallery() { return fresh },
+      }, { gallerySaved }, onComponentSaved)
+      t.after(editor.dispose)
+      t.after(editor.subscribe(() => {
+        const state = editor.getState()
+        if (canSaveGallery(state)) staged.resolve()
+        if (action === 'same') return
+        if (action === 'busy' && state.write.busy) retire()
+        if (action === 'reset' && state.revision === '1' && state.write.epoch > 1 && state.write.phase === 'idle') retire()
+        if (state.revision !== '2') return
+        if (action === 'dispose') editor.dispose()
+        else if (action !== 'owner' && action !== 'saved') retire()
+      }))
+      editor.addFiles([file])
+      await staged.promise
+      const result = await (action === 'reload' ? editor.reload() : action === 'leave' ? editor.saveForLeave!() : editor.save())
+      assert.equal(saveGallery.mock.callCount(), Number(action !== 'busy' && action !== 'reload'))
+      assert.equal(editor.getState().revision, action === 'reset' || action === 'busy' ? '1' : '2')
+      if (action !== 'dispose') assert.equal(editor.getState().canSave, action === 'same')
+      assert.equal(gallerySaved.mock.callCount(), Number(['owner', 'saved', 'same'].includes(action)))
+      assert.equal(onSaved.mock.callCount(), Number(action === 'saved' || action === 'same'))
+      assert.equal(onComponentSaved.mock.callCount(), Number(action === 'same'))
+      if (action !== 'reload') assert.equal(result, action === 'same')
     })
   }
 

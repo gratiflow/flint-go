@@ -26,13 +26,7 @@ export function GalleryEditor({ id, label, gallery, disabled, options, onSaved }
 
   const draftGroup = useContext(FormDraftGroup)
   const controller = useMemo(
-    () => createGalleryDraftEditor(gallery, {
-      ...options,
-      onSaved: next => {
-        options?.onSaved?.(next)
-        onSaved?.(next)
-      },
-    }, draftGroup),
+    () => createGalleryDraftEditor(gallery, options, draftGroup, onSaved),
     [gallery.field, gallery.saveUrl, draftGroup],
   )
   const state = useSyncExternalStore(controller.subscribe, controller.getState)

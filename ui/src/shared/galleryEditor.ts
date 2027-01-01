@@ -171,7 +171,8 @@ export interface GalleryDraftOwner {
   gallerySaved(previous: GalleryState, saved: GalleryState): void
 }
 
-export function createGalleryDraftEditor(initial: GalleryState, options: GalleryEditorOptions = {}, owner?: GalleryDraftOwner) {
+export function createGalleryDraftEditor(initial: GalleryState, options: GalleryEditorOptions = {}, owner?: GalleryDraftOwner,
+  onSaved?: GalleryEditorOptions['onSaved']) {
   const uploadFn = options.uploadFile ?? ((url: string, file: File, signal: AbortSignal) =>
     defaultUploadFile(url, file, signal, baseline.upload))
   const saveFn = options.saveGallery ?? defaultSaveGallery
@@ -257,6 +258,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     baseline = next
     const mapped = toSavedItems(next.items)
     engine.reset()
+    if (!current() || baseline !== next) return false
     emit({
       field: next.field,
       revision: next.revision,
@@ -272,7 +274,8 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       conflictCurrent: undefined,
       announcement,
     })
-    return true
+    // Both reset and emit notify subscribers before returning.
+    return current() && baseline === next
   }
 
   function syncProp(next: GalleryState) {
@@ -430,6 +433,11 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     return canSaveGallery(state) && !state.items.some(item => item.removed)
   }
 
+  function publishSaved(saved: GalleryState) {
+    options.onSaved?.(saved)
+    if (current() && baseline === saved) onSaved?.(saved)
+  }
+
   async function save(leaving = false): Promise<boolean> {
     if (login) {
       await login.ready
@@ -452,6 +460,8 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     }
 
     const result = await engine.runWrite(signal => {
+      // Publishing the busy state can synchronously close the editor.
+      if (!current() || signal.aborted) throw new DOMException('Aborted', 'AbortError')
       const write = saveFn(baseline.saveUrl!, body, signal)
       // The marker can change before the browser delivers the storage event.
       // Abort before the write engine publishes a result for the old login.
@@ -487,8 +497,9 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       const previous = baseline
       if (!applyAuthoritative(saved, 'Gallery saved.')) return false
       owner?.gallerySaved(previous, saved)
-      if (!leaving) options.onSaved?.(saved)
-      return !state.dirty
+      if (!current() || baseline !== saved) return false
+      if (!leaving) publishSaved(saved)
+      return current() && !state.dirty
     }
     if (result?.kind === 'conflict') {
       emit({ conflictCurrent: result.data.current })
@@ -507,7 +518,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       if (ctrl.signal.aborted || state !== requested || !current()) return
       const fresh = await loadFn(baseline.loadUrl, ctrl.signal)
       if (ctrl.signal.aborted || state !== requested) return
-      if (applyAuthoritative(fresh, 'Reloaded current gallery.')) options.onSaved?.(fresh)
+      if (applyAuthoritative(fresh, 'Reloaded current gallery.')) publishSaved(fresh)
     } catch {
       if (!ctrl.signal.aborted && state === requested && current()) emit({ announcement: 'Could not reload gallery.' })
     }

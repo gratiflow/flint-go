@@ -350,7 +350,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L119)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L122)
 
 ### FileUpload
 
@@ -1398,7 +1398,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L546)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L557)
 
 ### controllers.GalleryEditorOptions
 

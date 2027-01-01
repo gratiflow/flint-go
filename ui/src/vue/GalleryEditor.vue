@@ -29,11 +29,8 @@ const dropActive = ref(false)
 const draftGroup = inject(formDraftGroup, undefined)
 const controller = createGalleryDraftEditor(props.gallery, {
   ...props.options,
-  onSaved: next => {
-    props.options?.onSaved?.(next)
-    emit('saved', next)
-  },
-}, draftGroup)
+  onSaved: next => props.options?.onSaved?.(next),
+}, draftGroup, next => emit('saved', next))
 const state = ref(controller.getState())
 const locked = computed(() => props.disabled || state.value.write.busy)
 const guard: DraftScope = {

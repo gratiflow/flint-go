@@ -24,6 +24,9 @@ import { resourceWizard, wizardInitial, wizardValues } from './wizard.ts'
 
 type Mutation = 'save' | 'delete'
 
+const reopenMessage = 'Reopen the record to edit the latest version.'
+const uncertainMessage = 'The result could not be confirmed. Check the record before retrying.'
+
 interface Conflict {
   operation: Mutation
   record: RecordData
@@ -425,7 +428,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     return async () => {
       if (!validate()) return false
       await submit('save', false, false, true)
-      return committed
+      return committed && !state.uploadsExpired
     }
   }
 
@@ -902,7 +905,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
     if (data.errorCodes?._form === 'invalid_snapshot' || [401, 403, 404, 419].includes(status)) {
       const stopped = status === 422 ? 'Reopen the record before saving.'
-        : rejectionNotice(status, reply?.response.headers)?.message ?? 'Reopen the record to edit the latest version.'
+        : rejectionNotice(status, reply?.response.headers)?.message ?? reopenMessage
       show({ section: { ...latest, stopped } })
       return
     }
@@ -920,8 +923,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       return
     }
     const stopped = saved && !data.sectionState ? 'Section saved. You can no longer edit this record.'
-      : status === 409 ? 'Reopen the record to edit the latest version.'
-        : 'The result could not be confirmed. Check the record before retrying.'
+      : status === 409 ? reopenMessage : uncertainMessage
     show({ section: { ...latest, stopped } })
   }
 
@@ -958,12 +960,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const source = typeof window === 'undefined' ? undefined : renderedPageHref()
     const submittedRevision = editRevision
     const ownsPage = () => source === undefined || (source === renderedPageHref() && subscribers.size > 0)
+    const current = () => !owner || owner.check()
     cancelValidation()
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })
 
     const finish = owner && beginProgress()
     let resultKnown = false
     try {
+      if (!current()) {
+        resultKnown = true
+        return
+      }
       const submitted = deleting ? {} : values
       const submittedPivot = deleting ? undefined : (props.mode === 'create' ? state.pivotValues : state.changedPivot)
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
@@ -982,8 +989,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
-      if (owner && !owner.check()) {
-        show({ message: 'Reopen the record to edit the latest version.', code: 'unconfirmed_mutation' })
+      if (!current()) {
+        show({ message: reopenMessage, code: 'unconfirmed_mutation' })
         return
       }
       const status = outcome?.status ?? 0
@@ -995,22 +1002,24 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const ok = status >= 200 && status < 300
       if (ok && (nested ? data.saved === true : native || typeof data.location === 'string' && data.location.trim())) {
         if (forLeave && (!active || submittedRevision !== editRevision)) {
-          show({ message: 'Reopen the record to edit the latest version.', code: 'unconfirmed_mutation' })
+          show({ message: reopenMessage, code: 'unconfirmed_mutation' })
           return
         }
         committed = true
         show({ committed: true })
+        // A subscriber or host notification can revoke this login synchronously.
+        if (!current()) return
         notifyServer(data.notification)
-        if (forLeave) return
+        if (!current() || forLeave) return
         if (native && outcome?.page) correctEmptyPage(outcome.page)
-        if (nested && active) nested.saved()
+        if (nested && ownsPage()) nested.saved()
         else if (!native && data.location && ownsPage()) {
           // Record the write immediately, but never start the follow-up GET
           // from a history entry that Back is still restoring.
           const correction = pendingHistoryCorrection()
           if (correction) {
             await correction
-            if (!subscribers.size || source !== window.location.href || (owner && !owner.check())) return
+            if (!subscribers.size || source !== window.location.href || !current()) return
           }
           visitDestination(data.location)
         }
@@ -1032,9 +1041,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           await wizard.unknownResult()
           return
         }
-        const fallback = 'The result could not be confirmed. Check the record before retrying.'
-        const notice = feedbackMessage(fallback)
-        show({ message: notice?.message ?? fallback, code: 'unconfirmed_mutation' })
+        const notice = feedbackMessage(uncertainMessage)
+        show({ message: notice?.message ?? uncertainMessage, code: 'unconfirmed_mutation' })
         if (ownsPage() || acceptedVisit) notifyServer(notice, details)
         return
       }
