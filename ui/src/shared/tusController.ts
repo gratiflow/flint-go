@@ -221,13 +221,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
 
     if (activeUpload === upload) activeUpload = null
     if (!upload.url) throw new UploadFailure('Missing upload location.')
-    const stored = await urlStorage.findUploadsByFingerprint(fp).catch(() => [])
-    await Promise.all(stored.filter(item => item.uploadUrl === upload.url)
-      .map(item => urlStorage.removeUpload(item.urlStorageKey).catch(() => {})))
-    signal.throwIfAborted()
-    if (isCurrent(controller)) {
-      emit({ status: { name: file.name, step: 'ready', percent: 100 } })
-    }
+    await owner.complete([fp], upload.url, signal)
     return upload.url
   }
 
@@ -321,7 +315,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
         receipt = await runCustomEndpoint(request, controller, base)
         controller.signal.throwIfAborted()
         if (!isCurrent(controller)) return null
-        emit({ receipt, uploading: false, paused: false })
+        emit({ status: { name: file.name, step: 'ready', percent: 100 }, receipt, uploading: false, paused: false })
       }
       if (!isCurrent(controller) || controller.signal.aborted) return null
       options.onComplete?.(receipt)
@@ -349,7 +343,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
 
   function pause() {
-    if (!checkOwner() || !activeAbort || !state.uploading) return
+    if (!checkOwner() || !activeAbort || !state.uploading || currentRun?.owner.completed) return
     const controller = activeAbort
     pauseRequested = true
     controller.abort(new DOMException('Paused', 'AbortError'))

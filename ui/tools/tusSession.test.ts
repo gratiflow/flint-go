@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import { act, createElement, StrictMode, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { defaultOptions, type HttpRequest } from 'tus-js-client'
-import { effectScope, ref } from 'vue'
+import { effectScope, ref, watch } from 'vue'
 
 import { materialLabels, materialUpload, type Attachment } from '../../examples/starter/web/testdata/consumer/trainingSchedule.ts'
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
@@ -955,6 +955,62 @@ for (const mode of ['custom', 'client']) {
     return mode === 'custom' ? { endpoint, target } : { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target }
   }
   const result = mode === 'custom' ? location : 'receipt'
+
+  for (const flush of ['pre', 'post', 'sync'] as const) {
+    test(`TUS ${mode}: ready is a single completed state for a Vue ${flush} watcher`, async t => {
+      const { requests, webStorage } = transport(t)
+      await webStorage()
+      const scope = effectScope()
+      t.after(() => scope.stop())
+      const completed: string[] = []
+      const snapshots: unknown[] = []
+      const upload = scope.run(() => {
+        const upload = useTusUpload({ ...options(), onComplete(receipt) { completed.push(receipt) } })
+        watch(upload.state, state => {
+          if (state.status?.step !== 'ready') return
+          snapshots.push([state.uploading, state.paused, state.receipt])
+          if (snapshots.length === 1) upload.pause()
+        }, { flush })
+        return upload
+      })!
+      const start = await upload.start(file)
+      await new Promise(resolve => setImmediate(resolve))
+      const resumed = await upload.resume()
+      assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+      assert.equal(start, result)
+      assert.equal(resumed, null)
+      assert.deepEqual(completed, [result])
+      assert.ok(snapshots.length > 0)
+      for (const snapshot of snapshots) assert.deepEqual(snapshot, [false, false, result])
+    })
+  }
+
+  test(`TUS ${mode}: pausing during completion cleanup cannot restart an accepted transfer`, async t => {
+    const { requests, webStorage } = transport(t)
+    await webStorage()
+    const removing = deferred<void>()
+    const release = deferred<void>()
+    const remove = defaultOptions.urlStorage.removeUpload.bind(defaultOptions.urlStorage)
+    t.mock.method(defaultOptions.urlStorage, 'removeUpload', async (key: string) => {
+      await remove(key)
+      removing.resolve()
+      await release.promise
+    })
+    const completed: string[] = []
+    const current = createTusUploadController({ ...options(), onComplete(receipt) { completed.push(receipt) } })
+    t.after(current.dispose)
+    const start = current.start(file)
+    await removing.promise
+    current.pause()
+    release.resolve()
+    const started = await start
+    const resumed = await current.resume()
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    assert.equal(started, result)
+    assert.equal(resumed, null)
+    assert.deepEqual(completed, [result])
+    assert.equal(current.getState().paused, false)
+  })
 
   test(`TUS ${mode}: pause during the first file read belongs to the original login`, async t => {
     const { requests, visitOtherTab } = transport(t)

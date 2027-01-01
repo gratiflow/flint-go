@@ -381,13 +381,7 @@ async function transferTus(
       owner.check()
       return post(statusURL.href, signal, { receipt })
     }, signal, live ? wake.pause : wait)
-    owner.check()
-    for (const key of [...fingerprints, ...legacyFingerprints]) {
-      await urlStorage.findUploadsByFingerprint(key).then(uploads => Promise.all(uploads.filter(upload => upload.uploadUrl === client.url)
-        .map(upload => urlStorage.removeUpload(upload.urlStorageKey)))).catch(() => {})
-    }
-    owner.check()
-    signal.throwIfAborted()
+    await owner.complete([...fingerprints, ...legacyFingerprints], client.url, signal)
     return { receipt, status }
   } finally {
     stopWatching?.()

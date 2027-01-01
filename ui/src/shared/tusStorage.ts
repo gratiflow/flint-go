@@ -16,6 +16,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   const marker = 'flint:tus-session:' + mount
   const prefix = 'flint-tus:' + mount + ':'
   let confirmedUrl: string | undefined
+  let completed = false
   let identity: string | undefined
   let session: string | undefined
   let login: string | undefined
@@ -191,8 +192,23 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
       }
     },
   }
+  // The server accepted this transfer. Deleting its resume record can
+  // yield, but a pause must never turn that cleanup into a second POST.
+  async function complete(keys: string[], url: string, transfer: AbortSignal) {
+    check()
+    transfer.throwIfAborted()
+    completed = true
+    for (const key of keys) {
+      const stored = await storage.findUploadsByFingerprint(key).catch(() => [])
+      await Promise.all(stored.filter(item => item.uploadUrl === url)
+        .map(item => storage.removeUpload(item.urlStorageKey).catch(() => {})))
+    }
+    check()
+    transfer.throwIfAborted()
+  }
   return {
-    storage, signal, ready, fingerprint, current, check, dispose,
+    storage, signal, ready, fingerprint, current, check, dispose, complete,
+    get completed() { return completed },
     confirm(url: string, previous?: TusCandidate) {
       confirmedUrl = url
       // tus-js-client skips addUpload after resuming an existing key. Keep
