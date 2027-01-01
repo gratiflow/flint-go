@@ -6,7 +6,11 @@ import { setImmediate } from 'node:timers/promises'
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
 import { firstInvalidSection, formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
-import { createSectionDraftEditor, createSectionEditorState, sectionControls, wholeFormBlocked } from '../src/shared/sectionEditor.ts'
+import {
+  createSectionDraftEditor, createSectionEditorState, sectionControls, type SectionRequest, type StandaloneSectionOptions,
+  wholeFormBlocked,
+} from '../src/shared/sectionEditor.ts'
+import { sectionView } from '../src/shared/sectionFields.ts'
 
 const path = '/office/orders/42'
 const url = (key: string) => path + '/sections/' + key
@@ -280,7 +284,9 @@ test('remote billing changes cannot inherit a fresh full-save revision under a l
   assert.equal(state.section?.conflicts.get('billing')?.values.account, 'Bob')
   const section = formSections(props, 'en', state.tus, state.values, state)[0]
   assert.ok(invalidSection(section, state))
-  assert.deepEqual(section.groups.at(-1)?.controls?.conflict, [{ key: 'account', label: 'account', current: 'Bob', mine: 'Carol' }])
+  assert.deepEqual(section.groups.at(-1)?.controls?.conflict, [
+    { key: 'account', label: 'account', original: 'Alice', current: 'Bob', mine: 'Carol' },
+  ])
   await editor.submit('save')
   await editor.submit('delete')
   await editor.saveSection('billing')
@@ -292,6 +298,10 @@ test('remote billing changes cannot inherit a fresh full-save revision under a l
   await editor.saveSection('billing')
   assert.deepEqual(requests[1].body, { snapshot: 'Bob', values: { account: 'Carol' } })
   assert.equal(editor.getState().section?.conflicts.get('billing')?.values.account, 'Dana')
+  const rebased = editor.getState()
+  assert.deepEqual(formSections(props, 'en', rebased.tus, rebased.values, rebased)[0].groups.at(-1)?.controls?.conflict, [
+    { key: 'account', label: 'account', original: 'Bob', current: 'Dana', mine: 'Carol' },
+  ])
   editor.set('notes', 'Keep')
   editor.resolveSection('billing', false)
   assert.equal(editor.getState().values.account, 'Dana')
@@ -383,7 +393,9 @@ test('a section and a reactive preview use the new full snapshot after saving, i
   await editor.saveSection('shipping')
   assert.deepEqual(editor.getState().changed, {})
   props.record!.snapshot = 'old-redirect'
-  await editor.search!('notes')!('term', new AbortController().signal)
+  const search = editor.search?.('notes')
+  assert.ok(typeof search === 'function')
+  await search('term', new AbortController().signal)
   assert.equal((requests[1].body as any).snapshot, 'full-new')
   editor.set('account', 'Bob')
   await editor.submit('save')
@@ -451,8 +463,8 @@ test('section comparison distinguishes empty text from null and preserves zero a
   const state = editor.getState()
   const tab = formSections(props, 'en', state.tus, state.values, state)[0]
   const rows = tab.groups.find(group => group.saveKey === 'shipping')?.controls?.conflict
-  assert.deepEqual(rows?.map(row => [row.current, row.mine]), [
-    ['—', '""'], ['""', '—'], ['0', '0'], ['No', 'No'],
+  assert.deepEqual(rows?.map(row => [row.original, row.current, row.mine]), [
+    ['Rome', '—', '""'], ['Park', '""', '—'], ['1', '0', '0'], ['Yes', 'No', 'No'],
   ])
 })
 
@@ -506,7 +518,8 @@ test('a late search for the prior revision cannot open a stale conflict after th
   const props = form()
   props.reactive = { url: path + '/preview', dependencies: ['notes'], initial: {} }
   const editor = createEditor(props, () => {})
-  const search = editor.search!('notes')!
+  const search = editor.search?.('notes')
+  assert.ok(typeof search === 'function')
   const pending = search('previous', new AbortController().signal)
   editor.set('city', 'Rome')
   await editor.saveSection('shipping')
@@ -586,4 +599,389 @@ test('a late section acknowledgement only approves leaving when no newer edit ex
   publicEditor.setValue('city', 'Rome')
   assert.equal(await publicEditor.save(), undefined)
   assert.equal(publicEditor.getState().dirty, false)
+})
+
+test('resetField clears only its own validation and reset discards the remaining draft', async () => {
+  const section = baseline().sections.shipping
+  const errors = { city: 'Required', address: 'Too long' }
+  const editor = createSectionEditorState(section, {
+    save: async () => ({ status: 422, data: {
+      errors, errorCodes: { city: 'required', address: 'max' }, errorParams: { city: {}, address: { max: 10 } },
+    } }),
+  })
+  assert.deepEqual(editor.getState().changedFields, [])
+  editor.setValue('city', '')
+  editor.setValue('address', 'New address')
+  await editor.save()
+  const rejected = editor.getState()
+  assert.deepEqual(rejected.errors, errors)
+  assert.deepEqual(rejected.changedFields, ['city', 'address'])
+  for (const key of ['absent', 'constructor', '__proto__']) editor.resetField(key)
+  assert.equal(editor.getState(), rejected)
+
+  editor.resetField('city')
+  const partial = editor.getState()
+  assert.deepEqual(partial.values, { city: 'Paris', address: 'New address' })
+  assert.deepEqual(partial.errors, { address: 'Too long' })
+  assert.deepEqual(partial.errorCodes, { address: 'max' })
+  assert.deepEqual(partial.errorParams, { address: { max: 10 } })
+  assert.deepEqual(partial.changedFields, ['address'])
+  assert.ok(partial.dirty && partial.canSave)
+  editor.setValue('city', 'Rome')
+  editor.reset()
+  const clean = editor.getState()
+  assert.deepEqual(clean.values, section.values)
+  assert.deepEqual(clean.changedFields, [])
+  assert.deepEqual(clean.errors, {})
+  assert.deepEqual(clean.errorCodes, {})
+  assert.deepEqual(clean.errorParams, {})
+  assert.equal(clean.phase, 'idle')
+  assert.equal(clean.dirty, false)
+  assert.equal(clean.canSave, false)
+})
+
+test('resetting a changed driver restores a dependent relation only when all drivers match the baseline', () => {
+  const editor = createSectionEditorState({
+    ...baseline().sections.shipping,
+    values: { country: 'FR', city: 'Paris', depot: '17', address: 'Market' },
+    relations: { depot: ['country', 'city'], omitted: ['city'] },
+  }, { normalize: (_, value) => typeof value === 'string' ? value.trim() : value })
+  editor.setValue('depot', '18')
+  editor.setValue('city', ' Paris ')
+  assert.deepEqual(editor.getState().changedFields, ['depot'])
+  editor.resetField('city')
+  assert.equal(editor.getState().values.depot, '18')
+  editor.setValue('country', 'IT')
+  assert.equal(editor.getState().values.depot, null)
+  editor.setValue('city', 'Rome')
+  editor.setValue('depot', '20')
+  editor.setValue('address', 'Piazza')
+  editor.resetField('city')
+  assert.deepEqual(editor.getState().values, { country: 'IT', city: 'Paris', depot: null, address: 'Piazza' })
+  editor.resetField('country')
+  assert.deepEqual(editor.getState().values, { country: 'FR', city: 'Paris', depot: '17', address: 'Piazza' })
+  assert.deepEqual(editor.getState().changedFields, ['address'])
+  editor.resetField('address')
+  assert.equal(editor.getState().dirty, false)
+})
+
+function assertResetsBlocked(editor: ReturnType<typeof createSectionEditorState>) {
+  const before = editor.getState()
+  editor.resetField('city')
+  assert.equal(editor.getState(), before)
+  editor.reset()
+  assert.equal(editor.getState(), before)
+}
+
+test('resets leave an active load, save or unresolved conflict intact', async () => {
+  const section = baseline().sections.shipping
+  const editor = createSectionEditorState(section, {
+    load: async () => ({ status: 200, data: { version: '2', values: section.values } }),
+    save: async () => ({ status: 409, data: { version: '3', values: { ...section.values, city: 'London' } } }),
+  })
+  const reading = editor.load()
+  editor.setValue('city', 'Rome')
+  assert.equal(editor.getState().loading, true)
+  assertResetsBlocked(editor)
+  await reading
+  assert.equal(editor.getState().values.city, 'Rome')
+  const writing = editor.save()
+  assert.equal(editor.getState().saving, true)
+  assertResetsBlocked(editor)
+  await writing
+  assert.equal(editor.getState().phase, 'conflict')
+  assertResetsBlocked(editor)
+  editor.resolveConflict(true)
+  assert.equal(editor.getState().values.city, 'Rome')
+  editor.resetField('city')
+  assert.equal(editor.getState().values.city, 'London')
+  assert.equal(editor.getState().dirty, false)
+})
+
+test('custom equality sees normalized operands while live input stays raw and both transports get frozen copies', async () => {
+  const initial = { ...baseline().sections.shipping, values: { city: ' PARIS ', tags: [' A ', 'B'], address: ' Market ' } }
+  const compared = new Map<string, unknown[]>()
+  const writes: SectionRequest[] = []
+  const reads: SectionRequest[] = []
+  const next = { city: 'rome', tags: ['b', 'c'], address: 'market' }
+  const editor = createSectionEditorState(initial, {
+    normalize: (key, value) => key === 'tags' && Array.isArray(value)
+      ? value.map(tag => String(tag).trim().toLowerCase()) : String(value).trim().toLowerCase(),
+    isEqual: (left, right, key) => {
+      compared.set(key, [left, right])
+      if (key !== 'tags' || !Array.isArray(left) || !Array.isArray(right)) return left === right
+      const a = new Set(left)
+      const b = new Set(right)
+      return a.size === b.size && [...a].every(value => b.has(value))
+    },
+    save: async request => {
+      writes.push(request)
+      return { status: 200, data: { committed: true } }
+    },
+    load: async request => {
+      reads.push(request)
+      return { status: 200, data: { version: '2', values: writes.length ? next : initial.values } }
+    },
+  })
+  const tags = [' B ', 'A', 'a']
+  editor.setValue('city', ' Paris  ')
+  editor.setValue('tags', tags)
+  const clean = editor.getState()
+  assert.deepEqual(clean.values, { city: ' Paris  ', tags, address: ' Market ' })
+  assert.equal(clean.dirty, false)
+  assert.deepEqual(clean.changedFields, [])
+  await editor.save()
+  assert.equal(writes.length, 0)
+  await editor.load()
+  assert.equal(reads.length, 1)
+  assert.deepEqual(reads[0].values, { city: 'paris', tags: ['b', 'a', 'a'], address: 'market' })
+  assert.deepEqual(reads[0].changes, {})
+  assert.ok(Object.isFrozen(reads[0].values) && Object.isFrozen(reads[0].values.tags) && Object.isFrozen(reads[0].changes))
+  editor.setValue('city', ' Rome ')
+  assert.deepEqual(editor.getState().changedFields, ['city'])
+  editor.setValue('tags', [' B ', 'C '])
+  assert.deepEqual(editor.getState().changedFields, ['city', 'tags'])
+  assert.ok(Object.isFrozen(editor.getState().changedFields))
+  assert.deepEqual(compared.get('city'), ['paris', 'rome'])
+  assert.deepEqual(compared.get('tags'), [['a', 'b'], ['b', 'c']])
+  const saving = editor.save()
+  assert.deepEqual(editor.getState().values, { city: ' Rome ', tags: [' B ', 'C '], address: ' Market ' })
+  await saving
+  assert.equal(writes.length, 1)
+  assert.equal(reads.length, 2)
+  for (const { values, changes } of [writes[0], reads[1]]) {
+    assert.deepEqual(values, next)
+    assert.deepEqual(changes, { city: 'rome', tags: ['b', 'c'] })
+    assert.ok(Object.isFrozen(values) && Object.isFrozen(values.tags))
+    assert.ok(Object.isFrozen(changes) && Object.isFrozen(changes.tags))
+  }
+  assert.equal(editor.getState().dirty, false)
+  assert.deepEqual(editor.getState().changedFields, [])
+})
+
+test('an explicit reversal survives a conflict even when normalized input matches the original', async () => {
+  const editor = createSectionEditorState(baseline().sections.shipping, {
+    normalize: (_, value) => String(value).trim().toLowerCase(),
+    save: async () => ({ status: 409, data: { version: '2', values: { city: 'Berlin', address: 'Park' } } }),
+  })
+  editor.setValue('address', ' market ')
+  editor.setValue('city', 'Rome')
+  const saving = editor.save()
+  editor.setValue('city', ' PARIS ')
+  assert.deepEqual(editor.getState().changedFields, [])
+  await saving
+  editor.resolveConflict(true)
+  assert.deepEqual(editor.getState().values, { city: ' PARIS ', address: 'Park' })
+  assert.deepEqual(editor.getState().changedFields, ['city'])
+})
+
+test('standalone comparisons use each revision’s authorized relation labels and only differing visible scalars', async () => {
+  const initial = {
+    ...baseline().sections.shipping, values: {
+      city: '1', speed: 'normal', depot: 'hidden-1', address: 'Market', tags: ['private'], note: 'omitted',
+    },
+    relations: { city: [], depot: [] },
+    relationChoices: { city: [{ value: '1', label: 'Paris' }, { value: '2', label: 'Rome' }] },
+  }
+  const remote = {
+    ...initial, snapshot: '2', relationChoices: { city: [{ value: '3', label: 'London' }] },
+    values: { city: '3', speed: 'express', depot: 'hidden-2', address: 'Park', tags: ['new'], note: 'private' },
+  }
+  const editor = createSectionEditorState(initial, {
+    save: async () => ({ status: 409, data: { sectionState: { sections: { shipping: remote }, remainderSnapshot: 'r' } } }),
+  })
+  editor.setValue('city', '2')
+  editor.setValue('speed', 'pickup')
+  editor.setValue('depot', 'hidden-3')
+  editor.setValue('address', 'Park')
+  await editor.save()
+  const rows = () => sectionView(editor.getState(), 'en', [
+    { key: 'city', label: 'City' },
+    { key: 'speed', label: 'Speed', kind: 'select', options: [
+      { value: 'normal', label: 'Standard' }, { value: 'express', label: 'Express' }, { value: 'pickup', label: 'Pickup' },
+    ] },
+    { key: 'depot', label: 'Depot' }, { key: 'address', label: 'Address' }, { key: 'tags', label: 'Tags' },
+  ]).conflict
+  assert.deepEqual(rows(), [
+    { key: 'city', label: 'City', original: 'Paris', current: 'London', mine: 'Rome' },
+    { key: 'speed', label: 'Speed', original: 'Standard', current: 'Express', mine: 'Pickup' },
+    { key: 'depot', label: 'Depot', original: '—', current: '—', mine: '—' },
+  ])
+  editor.setValue('city', '3')
+  assert.deepEqual(rows()?.map(row => row.key), ['speed', 'depot'])
+})
+
+const shipping = { ...baseline().sections.shipping, targetKey: '42' }
+const freshShipping = { ...shipping, snapshot: '3', values: { city: 'Rome', address: 'Park' } }
+const confirmed = { key: 'shipping', targetKey: '42', committed: true, changed: true }
+const fullSave = { key: 'shipping', targetKey: '42', version: '2', values: { city: 'Rome', address: 'Market' } }
+const freshRead = { status: 200, data: { version: freshShipping.snapshot, values: freshShipping.values } }
+
+test('save for leave waits for the read and rejects newer edits even if the latest values match', async () => {
+  for (const edit of ['none', 'save', 'reload']) {
+    const read = Promise.withResolvers<typeof freshRead>()
+    const editor = createSectionDraftEditor(shipping, {
+      save: async () => ({ status: 200, data: fullSave }), reloadAfterSave: true, load: () => read.promise,
+    })
+    editor.setValue('city', 'Rome')
+    const leaving = editor.saveForLeave()
+    if (edit === 'save') {
+      editor.setValue('address', 'New')
+      editor.setValue('address', 'Market')
+    }
+    await setImmediate()
+    assert.partialDeepStrictEqual(editor.getState(), { loading: true, committed: true, canSave: false })
+    if (edit === 'reload') editor.setValue('address', 'Park')
+    read.resolve(freshRead)
+    assert.equal(await leaving, edit === 'none')
+    const state = editor.getState()
+    assert.deepEqual(state.section, freshShipping)
+    assert.equal(state.values.address, edit === 'save' ? 'Market' : 'Park')
+    assert.equal(state.dirty, edit === 'save')
+  }
+})
+
+async function failedReply(failure: 503 | 'network' | 'malformed') {
+  if (failure === 'network') throw new TypeError('Offline')
+  if (failure === 'malformed') return { status: 200, data: { version: 'bad', values: { city: 'Partial' } } }
+  return { status: failure }
+}
+
+for (const failure of [503, 'network', 'malformed'] as const) {
+  for (const reloadAfterSave of [false, true]) {
+    const mode = reloadAfterSave ? 'reloadAfterSave' : 'explicit commit'
+    test(`${mode} keeps newer edits and retries only the read after a ${failure} failure`, async t => {
+      const result = reloadAfterSave ? fullSave : confirmed
+      const save = t.mock.fn(async () => ({ status: 200, data: result }))
+      const read = Promise.withResolvers<void>()
+      const load = t.mock.fn<NonNullable<StandaloneSectionOptions['load']>>(async () => freshRead)
+      load.mock.mockImplementationOnce(async () => {
+        await read.promise
+        return failedReply(failure)
+      })
+      const onSaved = t.mock.fn()
+      const editor = createSectionDraftEditor(shipping, { save, load, onSaved, reloadAfterSave })
+      const phases: string[] = []
+      t.after(editor.subscribe(() => phases.push(editor.getState().phase)))
+      editor.setValue('city', 'Rome')
+      const leaving = editor.saveForLeave()
+      editor.setValue('city', 'Berlin')
+      await setImmediate()
+      assert.partialDeepStrictEqual(editor.getState(), { committed: true, loading: true, saving: false, canSave: false })
+      assert.equal(editor.getState().section.snapshot, reloadAfterSave ? '2' : shipping.snapshot)
+      editor.setValue('address', 'New address')
+      assertResetsBlocked(editor)
+      await editor.save()
+      assert.equal(await editor.saveForLeave(), false)
+      read.resolve()
+      assert.equal(await leaving, false)
+      const failed = editor.getState()
+      assert.partialDeepStrictEqual(failed, {
+        phase: 'error', committed: true, reloadFailed: true, canReload: true, stopped: false, canSave: false,
+        loading: false, saving: false, dirty: true,
+      })
+      assert.deepEqual(failed.values, { city: 'Berlin', address: 'New address' })
+      assert.match(failed.message, /saved.*reload/i)
+      assertResetsBlocked(editor)
+      await editor.save()
+      assert.equal(await editor.saveForLeave(), false)
+      assert.equal(save.mock.callCount(), 1)
+      assert.equal(load.mock.callCount(), 1)
+      assert.equal(onSaved.mock.callCount(), 0)
+      const retry = editor.load()
+      assert.equal(editor.getState().loading, true)
+      await Promise.all([retry, editor.load(), editor.save()])
+      assert.equal(save.mock.callCount(), 1)
+      assert.equal(load.mock.callCount(), 2)
+      assert.equal(phases.includes('unknown'), false)
+      const recovered = editor.getState()
+      assert.deepEqual(recovered.section, freshShipping)
+      assert.deepEqual(recovered.values, { city: 'Berlin', address: 'New address' })
+      assert.deepEqual(recovered.changedFields, ['city', 'address'])
+      assert.partialDeepStrictEqual(recovered, {
+        phase: 'dirty', committed: false, reloadFailed: false, canReload: false, stopped: false, canSave: true, message: '',
+      })
+      assert.equal(onSaved.mock.callCount(), 1)
+      assert.deepEqual(onSaved.mock.calls[0].arguments, [freshShipping, result])
+      assert.equal(onSaved.mock.calls[0].arguments[1], result)
+      editor.reset()
+      assert.deepEqual(editor.getState().values, freshShipping.values)
+      await editor.load()
+      assert.equal(load.mock.callCount(), 3)
+      assert.equal(onSaved.mock.callCount(), 1)
+    })
+  }
+}
+
+for (const status of ['missing', 401, 403, 404, 419] as const) {
+  test(`a committed save with a ${status} read requires a fresh descriptor before writing again`, async t => {
+    const save = t.mock.fn(async () => ({ status: 200, data: { committed: true } }))
+    const load = t.mock.fn(async () => ({ status: Number(status) }))
+    const onSaved = t.mock.fn()
+    const editor = createSectionDraftEditor(shipping, { save, load: status === 'missing' ? undefined : load, onSaved })
+    editor.setValue('city', 'Rome')
+    assert.equal(await editor.saveForLeave(), false)
+    const stopped = editor.getState()
+    assert.partialDeepStrictEqual(stopped, {
+      phase: 'error', committed: true, reloadFailed: true, canReload: false, stopped: true, canSave: false,
+    })
+    assertResetsBlocked(editor)
+    editor.setValue('city', 'Berlin')
+    await editor.load()
+    await editor.save()
+    assert.equal(await editor.saveForLeave(), false)
+    assert.equal(editor.getState(), stopped)
+    assert.equal(load.mock.callCount(), status === 'missing' ? 0 : 1)
+    assert.equal(save.mock.callCount(), 1)
+    assert.equal(onSaved.mock.callCount(), 0)
+    editor.sync(freshShipping)
+    assert.partialDeepStrictEqual(editor.getState(), {
+      phase: 'idle', committed: false, reloadFailed: false, stopped: false, dirty: false,
+    })
+    editor.setValue('city', 'Berlin')
+    assert.equal(editor.getState().canSave, true)
+  })
+}
+
+for (const failure of [503, 'network', 'malformed', 'key', 'targetKey'] as const) {
+  test(`an unconfirmed save (${failure}) stops without scheduling a read`, async t => {
+    const save = t.mock.fn(async () => failure === 'key' || failure === 'targetKey'
+      ? { status: 200, data: { ...confirmed, [failure]: 'other' } }
+      : failedReply(failure))
+    const load = t.mock.fn(async () => freshRead)
+    const onSaved = t.mock.fn()
+    const editor = createSectionDraftEditor(shipping, { save, load, onSaved, reloadAfterSave: true })
+    editor.setValue('city', 'Rome')
+    assert.equal(await editor.saveForLeave(), false)
+    const state = editor.getState()
+    assert.partialDeepStrictEqual(state, { phase: 'unknown', stopped: true, canSave: false })
+    assert.ok(!state.committed && !state.reloadFailed && !state.canReload)
+    assert.deepEqual(state.section, shipping)
+    assert.equal(state.values.city, 'Rome')
+    assertResetsBlocked(editor)
+    await editor.load()
+    await editor.save()
+    assert.equal(save.mock.callCount(), 1)
+    assert.equal(load.mock.callCount(), 0)
+    assert.equal(onSaved.mock.callCount(), 0)
+  })
+}
+
+test('sync retires a committed read without reporting success for the wrong record', async t => {
+  const read = Promise.withResolvers<typeof freshRead>()
+  const load = t.mock.fn((_request: SectionRequest) => read.promise)
+  const onSaved = t.mock.fn()
+  const editor = createSectionDraftEditor(shipping, { save: async () => ({ status: 200, data: confirmed }), load, onSaved })
+  editor.setValue('city', 'Rome')
+  const leaving = editor.saveForLeave()
+  await setImmediate()
+  assert.equal(editor.getState().committed, true)
+  const other = { ...shipping, targetKey: '43' }
+  editor.sync(other)
+  assert.equal(load.mock.calls[0].arguments[0].signal.aborted, true)
+  read.resolve(freshRead)
+  assert.equal(await leaving, false)
+  assert.deepEqual(editor.getState().section, other)
+  assert.equal(editor.getState().committed, false)
+  assert.equal(onSaved.mock.callCount(), 0)
 })

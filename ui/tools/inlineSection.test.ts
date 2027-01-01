@@ -51,7 +51,7 @@ test('cancelling one inline edit restores only its own values and invalidated ch
   const name = { key: 'name', values: { name: 'Alex' }, saveUrl: '/office/clients/1/sections/name', snapshot: 'n1' }
   const props = {
     mode: 'edit', record: { id: '1', revision: '1', values: { ...card.values, ...name.values } },
-    resource: { key: 'clients', title: 'Clients', url: '/office/clients', fields: [field('name','text'), ...card.fields] },
+    resource: { key: 'clients', title: 'Clients', url: '/office/clients', canCreate: false, fields: [field('name', 'text'), ...card.fields] },
     submitUrl: '/office/clients/1', sectionState: { revision: '1', remainderSnapshot: 'other', sections: { car: card, name } },
   } as FormProps
   const editor = createEditor(props, () => {})
@@ -91,4 +91,49 @@ test('keeping a draft never restores a rating another user has locked', () => {
   resolveSectionConflict(draft, current, true, initial, mine)
   assert.deepEqual(initial, current.values)
   assert.deepEqual(mine, { note: 'My note' })
+})
+
+test('an inline conflict displays all three ratings but keeps only the unlocked note', async () => {
+  const review: SectionForm = {
+    key: 'review', inline: true, targetKey: '8', saveUrl: '/office/review', snapshot: 'v1',
+    fields: [field('quality'), field('note', 'text')], values: { quality: '0', note: '' },
+  }
+  const current = { ...review, snapshot: 'v2', values: { quality: '4', note: 'Remote' }, lockedRatings: { quality: true } }
+  const editor = createSectionEditorState(review, {
+    save: async () => ({ status: 409, data: { sectionState: { sections: { review: current }, remainderSnapshot: 'rest' } } }),
+  })
+  editor.setValue('quality', '1')
+  editor.setValue('note', 'My note')
+  await editor.save()
+  const view = sectionView(editor.getState(), 'en')
+  assert.equal(view.inline?.conflict, true)
+  assert.equal(view.automatic?.[0].disabled, true)
+  assert.deepEqual(view.conflict, [
+    { key: 'quality', label: 'quality', original: '0', current: '4', mine: '1', locked: true },
+    { key: 'note', label: 'note', original: '""', current: 'Remote', mine: 'My note' },
+  ])
+  editor.resolveConflict(true)
+  assert.deepEqual(editor.getState().values, { quality: '4', note: 'My note' })
+  assert.deepEqual(editor.getState().changedFields, ['note'])
+})
+
+test('a clean inline section stays locked after a committed save until the failed read succeeds', async t => {
+  const section = car()
+  const values = { ...section.values, year: '2022' }
+  const save = t.mock.fn(async () => ({ status: 200, data: { version: 'v2', values } }))
+  let reads = 0
+  const editor = createSectionEditorState(section, {
+    save, reloadAfterSave: true,
+    load: async () => ++reads === 1 ? { status: 503 } : { status: 200, data: { version: 'v3', values } },
+  })
+  const view = () => sectionView(editor.getState(), 'en').inline
+  editor.setValue('year', '2022')
+  await editor.save()
+  assert.partialDeepStrictEqual(view(), { dirty: false, stopped: true, failed: true, busy: false })
+  assert.equal(editor.getState().canReload, true)
+  await editor.load()
+  assert.partialDeepStrictEqual(view(), { dirty: false, stopped: false, failed: false, busy: false })
+  assert.equal(editor.getState().section.snapshot, 'v3')
+  assert.equal(reads, 2)
+  assert.equal(save.mock.callCount(), 1)
 })
