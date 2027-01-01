@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react'
-import { createContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRegistration } from '../shared/editorGuard.ts'
 import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
@@ -116,9 +116,21 @@ export function useDraftGuard(active: boolean, options: DraftGuardOptions = {}):
 
 export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
   const latest = useRef(options)
-  const editor = useMemo(() => createBoundCommandEditor(initial, options, () => latest.current),
-    commandEditorIdentity(options))
-  useLayoutEffect(() => { latest.current = options })
+  const identity = commandEditorIdentity(options)
+  const cache = useRef<{
+    identity: typeof identity
+    editor: ReturnType<typeof createBoundCommandEditor>
+  } | undefined>(undefined)
+  const previous = cache.current
+  const current = previous && identity.every((value, i) => Object.is(value, previous.identity[i]))
+    ? previous
+    : { identity, editor: createBoundCommandEditor(initial, options, () => latest.current) }
+  useLayoutEffect(() => {
+    // A discarded render must leave the active editor and its in-memory attempt intact.
+    latest.current = options
+    cache.current = current
+  })
+  const { editor } = current
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   return {
     state,

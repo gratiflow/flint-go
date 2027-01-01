@@ -153,7 +153,7 @@ func (s *galleryStockState) apply(r *web.Request) *web.Response {
 	if !galleryRequestID.MatchString(input.RequestID) {
 		return web.Abort(http.StatusBadRequest)
 	}
-	if input.Version != s.version(input) || !s.commit(input) {
+	if !hmac.Equal([]byte(input.Version), []byte(s.version(input))) || !s.commit(input) {
 		return web.JSON(map[string]bool{"applied": false}).WithStatus(http.StatusConflict)
 	}
 	return web.JSON(map[string]any{"applied": true, demoQuantityKey: input.Quantity})
@@ -202,7 +202,7 @@ func (s *galleryStockState) lookup(r *web.Request) *web.Response {
 		return web.JSON(result{Status: "unknown"})
 	case entry.actor != actor:
 		return web.Abort(http.StatusForbidden)
-	case entry.Version != version:
+	case !hmac.Equal([]byte(entry.Version), []byte(version)):
 		return web.Abort(http.StatusConflict)
 	default:
 		return web.JSON(result{Status: "committed", Quantity: entry.Quantity})

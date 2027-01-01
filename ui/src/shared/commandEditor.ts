@@ -332,7 +332,7 @@ export function createBoundCommandEditor(initial: Values, options: CommandEditor
     }
 
     autoChecked = true
-    lookupDenied = undefined
+    if (outcome.kind === 'ok') lookupDenied = undefined
     lastOutcome = outcome.kind
     const { status, message } = outcome.data
     if (outcome.kind === 'ok' && (status === 'committed' || status === 'not_executed')) {
@@ -359,7 +359,8 @@ export function createBoundCommandEditor(initial: Values, options: CommandEditor
       reconciliation = undefined
       lookupMessage = message ?? outcome.notice?.message ?? 'Access denied.'
     } else {
-      reconciliation = 'unknown'
+      // A failed check cannot lift a pending or denied attempt's retry lock.
+      if (reconciliation !== 'pending' && !lookupDenied) reconciliation = 'unknown'
       lookupMessage = outcome.kind === 'local_refusal' ? outcome.message
         : message ?? ('notice' in outcome ? outcome.notice?.message : undefined) ?? unconfirmed
     }
