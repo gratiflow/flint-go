@@ -120,6 +120,14 @@ async function mountSource(t: TestContext, node: WidgetNode, data: unknown) {
   return { document, source, transport, send, visibility, unmount }
 }
 
+test('a metric distinguishes a runtime null value from a measured zero', async t => {
+  const { source, transport } = await mountSource(t, contents[0].node, { ...metric, value: null as unknown as string })
+  assert.equal(source.getSnapshot().empty, true)
+  transport.read = async () => Response.json({ ...metric, value: '0' })
+  await source.refresh()
+  assert.equal(source.getSnapshot().empty, false)
+})
+
 for (const { field, node, full, empty } of contents) {
   test(field + ' distinguishes a measured result, transient failures, recovery and an empty result', async t => {
     t.mock.timers.enable({ apis: ['Date'], now: 100 })

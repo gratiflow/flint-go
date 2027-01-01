@@ -1,4 +1,4 @@
-import { ensureLocale } from '../src/shared/locale.ts'
+import { currentLocale, ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 
@@ -126,6 +126,34 @@ test('single action validation retains input and reports the server error on the
   button.cancel()
   assert.equal(button.getState().draft, undefined)
 })
+
+for (const status of [400, 429]) {
+  test(`${status} shows the server message unless the action supplies a notification`, async t => {
+    const router = { reload() {} }
+    const fallback = { type: 'error', title: 'Error', message: 'Generic action failure.' } as const
+    currentLocale.initialize(router, {
+      locale: 'en', localeRevision: '1', feedbackMessages: { 'The operation could not be completed.': fallback },
+    })
+    t.after(() => currentLocale.initialize(router, { locale: 'en' }))
+    const message = 'Queue temporarily unavailable.'
+    const notification = { type: 'error', title: 'Move failed', message: 'Choose a different queue.' }
+    const { button, requests } = setup(t,
+      Response.json({ message }, { status }),
+      Response.json({ message, notification }, { status }),
+      Response.json({}, { status }),
+    )
+    const props = { action: descriptor, recordId: '2', onRefresh: async () => assert.fail() }
+    button.begin(props, trigger)
+    button.change('queue', 'support')
+    await button.submit(props)
+    assert.equal(button.getState().draft?.message, message)
+    await button.submit(props)
+    assert.equal(button.getState().draft?.message, notification.message)
+    await button.submit(props)
+    assert.equal(button.getState().draft?.message, fallback.message)
+    assert.equal(requests.length, 3)
+  })
+}
 
 test('a single-record confirmation cannot submit the previous record after the button is reused', async t => {
   const { button, requests } = setup(t, Response.json({ location: collectionUrl }))

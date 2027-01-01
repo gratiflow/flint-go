@@ -856,7 +856,14 @@ test('declining Back and Forward keeps the category URL and draft, including the
   await expect(name).toHaveValue('');
   await page.reload();
   await expect(name).toHaveValue('');
-  await page.goBack();
+  await name.fill('Cold reload draft');
+  await page.evaluate(() => history.back());
+  await prompt.getByRole('button', { name: 'Stay' }).click();
+  await expect(prompt).toBeHidden();
+  await expect(page).toHaveURL(create);
+  await expect(name).toHaveValue('Cold reload draft');
+  await page.evaluate(() => history.back());
+  await prompt.getByRole('button', { name: 'Leave without saving' }).click();
   await expect(page).toHaveURL(list);
   await expect(page.getByRole('heading', { name: 'Categories' })).toBeVisible();
 });

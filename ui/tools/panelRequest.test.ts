@@ -225,6 +225,31 @@ test('background reads keep only the latest URL and wait for both visibility and
   }
 })
 
+for (const reason of ['hidden', 'editing']) {
+  test(`reapplying the same scope preserves the coalesced background GET while ${reason}`, async t => {
+    const { visibility, listeners } = setup(t)
+    const send = t.mock.method(globalThis, 'fetch', async (url: string, _init: RequestInit) => Response.json(url))
+    const update = t.mock.fn()
+    const request = createPanelRequest(update, { scope: 'orders' })
+    const pause = reason === 'editing' ? request.setEditing : (active: boolean) => visibility(active ? 'hidden' : 'visible')
+    pause(true)
+    const first = request.execute('/office/old', { background: true })
+    const latest = request.execute('/office/latest', { background: true })
+    assert.equal(await first, undefined)
+    assert.equal(listeners(), 1)
+    const [listener] = getEventListeners(document, 'visibilitychange')
+    request.setScope('orders')
+    assert.deepEqual(getEventListeners(document, 'visibilitychange'), [listener])
+    assert.equal(update.mock.callCount(), 0)
+    assert.equal(send.mock.callCount(), 0)
+    pause(false)
+    assert.equal((await latest)?.data, 'https://example.test/office/latest')
+    assert.equal(send.mock.callCount(), 1)
+    assert.equal(send.mock.calls[0].arguments[1]?.method, 'GET')
+    assert.equal(listeners(), 0)
+  })
+}
+
 test('in-flight background GETs share a read only with the same cancellation signal', async t => {
   setup(t)
   const old = Promise.withResolvers<Response>()

@@ -181,6 +181,27 @@ test('candidate picker keeps permitted selections across pages and posts only th
   release()
 })
 
+test('a locally refused pivot write reports the policy error without dispatching or closing the editor', async t => {
+  const head = { querySelector: () => ({ content: 'invalid policy' }) }
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { head } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  const send = t.mock.method(globalThis, 'fetch', async () => Response.json({ saved: true }))
+  const saved = t.mock.fn()
+  const table = createRelationTable(url, saved)
+  t.after(table.subscribe(() => {}))
+  const row = picker.rows[0]
+  await table.action(row, 'pivot')
+  assert.equal(await table.updatePivot(row.pivotUrl, { quantity: 2 }), false)
+  const state = table.getState()
+  assert.equal(send.mock.callCount(), 0)
+  assert.equal(saved.mock.callCount(), 0)
+  assert.equal(state.outcome, 'local_refusal')
+  assert.equal(state.error, 'Invalid panel fetch policy')
+  assert.equal(state.busy, false)
+  assert.equal(state.writing, false)
+  assert.deepEqual(state.editingPivot, row)
+})
+
 test('filter submit and sort stay on the current relation, without changing a sibling', async t => {
   const requests: string[] = []
   t.mock.method(globalThis, 'fetch', async (target: string) => {

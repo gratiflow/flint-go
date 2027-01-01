@@ -170,6 +170,69 @@ for (const failure of ['local_refusal', 'aborted', 'cancelled'] as const) {
   })
 }
 
+for (const [status, kind, recovery] of [
+  [403, 'denied', 'acknowledge'],
+  [422, 'validation', 'reset'],
+  [409, 'conflict', 'retry'],
+] as const) {
+  test(`a ${status} retry reports ${kind} without unlocking the unconfirmed write`, async t => {
+    const { engine } = rowWriter(t)
+    await engine.runWrite(async () => ({ status: 500 }))
+    const claim = pendingWritesSnapshot()[0]
+    function assertLocked() {
+      assert.equal(engine.getState().phase, 'unknown')
+      assert.equal(engine.getState().stopped, true)
+      assert.equal(engine.getState().busy, false)
+      assert.equal(hasOverlappingWrite(orders, ['1']), true)
+      assert.equal(pendingWritesSnapshot()[0], claim)
+    }
+    assertLocked()
+
+    const data = {
+      message: `Retry rejected with ${status}`,
+      errors: status === 422 ? { quantity: 'Too many' } : undefined,
+      conflict: status === 409 ? { revision: '2' } : undefined,
+    }
+    const callbacks: unknown[] = []
+    const result = await engine.runWrite(async () => ({ status, data }), {
+      retry: true,
+      extractConflict: reply => reply.conflict,
+      onDenied: (code, reply) => callbacks.push(['denied', code, reply]),
+      onValidation: (reply, stale) => callbacks.push(['validation', reply, stale]),
+      onConflict: (conflict, reply) => callbacks.push(['conflict', conflict, reply]),
+    })
+    assertLocked()
+    assert.equal(result?.kind, kind)
+    const state = engine.getState()
+    assert.equal(state.outcome, kind)
+    assert.equal(state.message, data.message)
+    assert.equal(state.denied, status === 403 ? 403 : undefined)
+    assert.deepEqual(state.errors, data.errors ?? {})
+    assert.deepEqual(state.conflict, data.conflict)
+    assert.deepEqual(callbacks, [status === 403 ? ['denied', 403, data]
+      : status === 422 ? ['validation', data, false] : ['conflict', data.conflict, data]])
+
+    engine.markDirty()
+    assertLocked()
+    engine.clearError()
+    assertLocked()
+    engine.markClean()
+    assertLocked()
+    engine.resolveConflict(false, () => assert.fail('an unconfirmed conflict cannot be applied'))
+    assertLocked()
+    const write = t.mock.fn(async () => ({ status: 200 }))
+    await engine.runWrite(write)
+    assert.equal(write.mock.callCount(), 0)
+    assertLocked()
+
+    if (recovery === 'retry') assert.equal((await engine.runWrite(write, { retry: true }))?.kind, 'ok')
+    else engine[recovery]()
+    assert.notEqual(engine.getState().phase, 'unknown')
+    assert.equal(engine.getState().stopped, false)
+    assert.equal(hasOverlappingWrite(orders, ['1']), false)
+  })
+}
+
 for (const rejected of [false, true]) {
   test(`a late ${rejected ? 'rejection' : 'success'} after abort cannot release a replacement write`, async t => {
     const { engine } = rowWriter(t)
