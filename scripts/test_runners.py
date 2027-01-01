@@ -63,10 +63,24 @@ class RunnerTest(unittest.TestCase):
                 self.assertEqual(json.loads(path.read_text())['status'], 'fail')
 
     def test_common_matrix_requires_complete_go_ui_and_browser_inventories(self):
-        from test_release_check import browser_log
+        from test_release_check import analytics_log, browser_log, extension_stages, publication_lines, video_log
         from release_evidence import stage_logs
+
+        def run(rows):
+            return '\n'.join([f'Running {len(rows)} tests using 2 workers', *rows, f'  {len(rows)} passed (1s)'])
+
         logs = stage_logs(browser_log())
         logs.pop('test-consumer-matrix')
+        for stage, text in extension_stages().items():
+            if stage == 'check-browser-TELEMETRY':
+                logs[stage] += '\n' + text
+            else:
+                logs[stage] = run(text.splitlines())
+        logs['test-analytics'] = analytics_log()
+        logs['check-browser-ACCOUNTS'] += '\n' + '\n'.join(publication_lines())
+        logs['check-browser-SECTIONS'] += ('\n=== Flint SQL Matrix Summary (suite: sections) ===\n'
+                                           'sqlite | PASS (7/7) | PASS (7/7)\n'
+                                           'Result: 2/2 selected cells passed (0 failed, 0 not run, 4 unselected).\n')
         logs['test'] = f'Checked local Go: {len(go_modules.TEST_MODULES)} modules, 85 test packages, 23 classified skips\n'
         logs['test-ui'] = ('ℹ tests 564\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
                            'Flint UI files [["tools/a.test.ts",564]]\n')
@@ -78,15 +92,35 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(result['goTestPackages'], 85)
             self.assertEqual(result['uiPassed'], check_fast.MIN_FULL_UI)
             self.assertEqual(result['browserSkipped'], 19)
+            drafts = logs['check-browser-WIZARD_DRAFTS'].splitlines()
+            filtered = run([line for line in drafts if 'restores one staff draft' in line])
+            self.assertIn('Running 2 tests', filtered)
+            accounts = logs['check-browser-ACCOUNTS']
             for name, replacement in (
                     ('test', ''), ('test', logs['test'] * 2), ('test-ui', logs['test-ui'].replace('a.test', 'b.test')),
                     ('check-browser-POSTS', ''), ('check-browser-POSTS', logs['check-browser-POSTS'].replace('[vue]', '[react]')),
+                    ('check-browser-WIZARD_DRAFTS', filtered),
+                    ('check-browser-WIZARD', logs['check-browser-WIZARD'].replace('memory-only steps', 'other')),
+                    ('check-browser-INSPECTOR', logs['check-browser-INSPECTOR'].replace('inspect page', 'other', 1)),
+                    ('check-browser-MODEL_FIELDS', logs['check-browser-MODEL_FIELDS'].replace('Back denies', 'other', 1)),
+                    ('check-browser-TELEMETRY', logs['check-browser-TELEMETRY'].replace('mode=basic', 'mode=off')),
+                    ('check-browser-SECTIONS', logs['check-browser-SECTIONS'].replace('7/7', '8/8')),
+                    ('check-browser-ACCOUNTS', accounts.replace('vue/independent/ru', 'other')),
+                    ('check-browser-ACCOUNTS', accounts.replace('independent login,', 'another case,', 1)),
+                    ('test-analytics', logs['test-analytics'].replace('TestReportRestart/vue', 'other')),
                     ('check-browser-REQUIRED', logs['check-browser-REQUIRED'].replace('admin@example.test', 'other'))):
                 path = work / (name + '.log')
                 path.write_text(replacement)
                 with self.subTest(stage=name), self.assertRaises(SystemExit):
                     check_all.check_inventory(work, logs)
                 path.write_text(logs[name])
+            logs['check-browser-VIDEO'] = video_log()
+            video = work / 'check-browser-VIDEO.log'
+            video.write_text(logs['check-browser-VIDEO'])
+            self.assertEqual(check_all.check_inventory(work, logs), result)
+            video.write_text(logs['check-browser-VIDEO'].replace('sellers/vue', 'products/vue'))
+            with self.assertRaisesRegex(SystemExit, 'Missing video restart'):
+                check_all.check_inventory(work, logs)
 
     def test_compile_benchmark_requires_complete_baseline(self):
         bench = runpy.run_path(str(Path(__file__).with_name('bench-compile-memory.py')))
@@ -186,6 +220,32 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
 
+    def test_browser_reports_keep_list_format_with_ci_and_colors(self):
+        env = check_all.matrix_environment(dict(PATH=os.environ['PATH'], CI='true', FORCE_COLOR='1', PLAYWRIGHT_FORCE_TTY='1',
+                                                PLAYWRIGHT_REPORTER='dot', PW_TEST_REPORTER='stale'))
+        with tempfile.TemporaryDirectory() as folder, patch('check_all.free_port', return_value='1'):
+            # Load the actual config objects without an installed browser or npm dependencies.
+            root = Path(folder)
+            stub = root / 'node_modules/@playwright/test'
+            stub.mkdir(parents=True)
+            (stub / 'index.js').write_text('exports.defineConfig = config => config')
+            for name in ('check-browser-STANDARD', 'check-browser-ACCOUNTS', 'test-browser-minimal'):
+                child = check_all.stage_env(env, name, Path('/work'), set())
+                with self.subTest(stage=name):
+                    self.assertEqual(child['CI'], 'true')
+                    self.assertEqual(child['FORCE_COLOR'], '0')
+                    self.assertEqual(child['PLAYWRIGHT_FORCE_TTY'], '0')
+                    self.assertNotIn('PLAYWRIGHT_REPORTER', child)
+                    self.assertNotIn('PW_TEST_REPORTER', child)
+                    self.assertTrue(child['FLINT_CHECK_PROFILE'])
+                    if name != 'check-browser-ACCOUNTS':
+                        config = 'playwright.minimal.config.js' if name == 'test-browser-minimal' else 'playwright.config.js'
+                        (root / 'config.mjs').write_bytes((check_fast.ROOT / 'examples/starter/web' / config).read_bytes())
+                        script = "import config from './config.mjs'; console.log(config.reporter)"
+                        output = subprocess.check_output(['node', '--input-type=module', '-e', script], text=True,
+                                                         cwd=root, env=child)
+                        self.assertEqual(output.strip(), 'list')
+
     def test_sql_batch_keeps_short_jobs_for_the_database_and_consumer(self):
         # Stagger completions so waiting for an exclusive job can drain all
         # short tasks before the database and consumer stages can start.
@@ -282,6 +342,40 @@ npm() {
                             self.assertEqual(child[key], value)
                         else:
                             self.assertNotIn(key, child)
+
+    def test_ordinary_matrix_cannot_reuse_a_stale_starter_build(self):
+        flags = dict(FLINT_CHECK_SHARE='/missing', FLINT_CHECK_WEB_BUILT='1', FLINT_CHECK_DIR='/old',
+                     FLINT_CHECK_PROFILE='old', FLINT_TEST_BROWSER_ASSETS_READY='1',
+                     FLINT_TEST_STARTER_BIN='stale', FLINT_TEST_FIXTURE_BIN='stale')
+        with patch.dict(os.environ, flags, clear=True), patch('check_all.ensure_unfiltered'), \
+                patch('check_all.run_batch', return_value=False) as run, patch('sys.stdout'):
+            for build in (False, True):
+                with self.subTest(build=build):
+                    if build:
+                        with self.assertRaises(SystemExit):
+                            check_all.main(False, build=True)
+                    else:
+                        check_all.main(False)
+                    env = run.call_args.args[1]
+                    self.assertFalse(flags.keys() & env.keys())
+                    starter = check_all.stage_env(env, 'check-starter', Path('/new'), set())
+                    self.assertEqual(starter['FLINT_CHECK_DIR'], '/new')
+                    self.assertNotIn('FLINT_CHECK_WEB_BUILT', starter)
+
+    def test_sql_sharing_requires_a_fresh_release_directory(self):
+        flags = dict(FLINT_CHECK_WEB_BUILT='1')
+        self.assertNotIn('FLINT_CHECK_WEB_BUILT', check_all.matrix_environment(flags, sql=True))
+        with tempfile.TemporaryDirectory() as folder:
+            shared = Path(folder) / 'shared'
+            flags['FLINT_CHECK_SHARE'] = str(shared)
+            with self.assertRaisesRegex(SystemExit, 'FLINT_CHECK_SHARE'):
+                check_all.matrix_environment(flags, sql=True)
+            shared.mkdir()
+            self.assertEqual(check_all.matrix_environment(flags, sql=True), flags)
+            self.assertFalse(check_all.matrix_environment(flags))
+            (shared / 'starter').touch()
+            with self.assertRaisesRegex(SystemExit, 'FLINT_CHECK_SHARE'):
+                check_all.matrix_environment(flags, sql=True)
 
     def test_docker_flag_requires_sql_and_injects_disposable_fixtures(self):
         with self.assertRaisesRegex(SystemExit, '--docker requires --sql'):

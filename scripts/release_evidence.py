@@ -113,6 +113,8 @@ DIRECTORY_CASES = {
 def required_cases():
     cases = [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
              for client, spec, title in sorted(REQUIRED)]
+    cases.extend(browser_case('accounts', client, 'accounts',
+                              'independent login, account settings and the public project brand') for client in CLIENTS)
     for profile, (spec, titles) in DIRECTORY_CASES.items():
         cases.extend(browser_case(profile, client, spec, title) for client in CLIENTS for title in titles)
     return cases
@@ -488,16 +490,19 @@ def verify_full_browser(result):
             'Incomplete video or Analytics browser evidence')
     require(all(type(result.get(k)) is int and result[k] == len(CLIENTS) for k in ('sections', 'actionForms'))
             and result.get('actionFormClients') == list(CLIENTS), 'Incomplete client browser evidence')
-    extensions = result.get('extensions')
+    verify_panel_profiles(result['browser']['profiles'], result.get('extensions'), result.get('sectionPasses'))
+
+
+def verify_panel_profiles(profiles, extensions, section_passes):
+    """Cross-check named cases and per-client counts for the shared browser stages."""
     require(isinstance(extensions, dict) and extensions.get('telemetry') == TELEMETRY
             and extensions.get('inspector') == {client: list(INSPECTOR) for client in CLIENTS}
             and extensions.get('modelFields') == {client: ['revocationOnBack'] for client in CLIENTS}
             and extensions.get('wizard') == {client: ['memory', 'drafts'] for client in CLIENTS},
             'Incomplete browser profiles')
-    profiles = result['browser']['profiles']
     sections = {client: profiles['check-browser-SECTIONS'][client][0] for client in CLIENTS}
     require(len(set(sections.values())) == 1 and min(sections.values()) >= 7
-            and result.get('sectionPasses') == sections, 'Inconsistent browser sections counts')
+            and section_passes == sections, 'Inconsistent browser sections counts')
     counts = extensions.get('browser')
     require(isinstance(counts, dict) and counts.keys() == MIN_PROFILE_CASES.keys(), 'Missing browser profiles')
     for profile, minimum in MIN_PROFILE_CASES.items():

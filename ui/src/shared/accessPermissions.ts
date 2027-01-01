@@ -60,10 +60,16 @@ export type PermissionTemplate = { id: string; label: string; keys: string[] }
 export function permissionTemplates(
   assignable: readonly string[], supplied: readonly PermissionTemplate[] | null | undefined, t: Translate,
 ): PermissionTemplate[] {
-  if (!supplied?.length || new Set(supplied.map(item => item.id)).size !== supplied.length) return []
+  if (!Array.isArray(supplied) || !supplied.length) return []
+  const ids = new Set<string>()
+  for (const item of supplied) {
+    if (typeof item?.id !== 'string' || !item.id.trim() || ids.has(item.id) ||
+      typeof item.label !== 'string' || !item.label.trim() || !Array.isArray(item.keys)) return []
+    ids.add(item.id)
+  }
   const allowed = new Set(assignable)
-  return supplied.filter(({ id, label, keys }) =>
-    id.trim() && label.trim() && keys.length && new Set(keys).size === keys.length && keys.every(key => allowed.has(key)),
+  return supplied.filter(({ keys }: PermissionTemplate) =>
+    keys.length && new Set(keys).size === keys.length && keys.every(key => allowed.has(key)),
   ).map(item => {
     switch (item.id) {
       case 'readonly': return { ...item, label: t('Read-only') }

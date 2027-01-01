@@ -101,8 +101,8 @@ def full_ui_suite():
     """Shared entry point for local matrices, CI builds and tag verification."""
     ensure_unfiltered_node(os.environ)
     tests = ui_tests(UI)
-    env = dict(os.environ)
-    env['NODE_OPTIONS'] = ' '.join([env.get('NODE_OPTIONS', ''), *reporters('spec')])
+    # npm may replace NODE_OPTIONS with the user's node-options setting.
+    env = dict(os.environ, FLINT_UI_FILE_REPORTER=FILE_REPORTER.as_uri())
     proc = subprocess.run([os.getenv('NPM', 'npm'), '--prefix', 'ui', 'run', 'check'],
                           cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(proc.stdout, end='', flush=True)
@@ -155,15 +155,16 @@ def ui_suite(ui=UI):
         lambda: timed(f'UI ({len(tests)} files)', ['node', '--test', '--test-isolation=none',
                                                   *reporters('tap'), *tests], ui, node_tests=tests),
     ])
-    if not status and tests != ui_tests(ui, source=True):
-        print('UI test files changed during the run.', file=sys.stderr)
+    if status:
+        return status
+    if tests != ui_tests(ui, source=True) or fingerprint(ui, node, tests) != key:
+        print('UI inputs changed during the run.', file=sys.stderr)
         return 1
-    if not status and fingerprint(ui, node, tests) == key:
-        cache.mkdir(exist_ok=True)
-        with tempfile.NamedTemporaryFile('w', dir=cache, delete=False) as stream:
-            stream.write(key)
-        os.replace(stream.name, stamp)
-    return status
+    cache.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', dir=cache, delete=False) as stream:
+        stream.write(key)
+    os.replace(stream.name, stamp)
+    return 0
 
 
 def main():

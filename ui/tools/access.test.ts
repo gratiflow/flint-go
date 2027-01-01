@@ -41,6 +41,10 @@ test('templates fail closed on missing, empty, duplicate, unavailable or revoked
   assert.deepEqual(permissionTemplates(available, [], t), [])
   assert.deepEqual(permissionTemplates([], [editorial], t), [])
   assert.deepEqual(permissionTemplates(available, [editorial, editorial], t), [])
+  for (const body of ['{}', '"invalid"', '[null]', '[{"label":"Support","keys":["tickets.list"]}]',
+    '[{"id":"support","keys":["tickets.list"]}]', '[{"id":"support","label":"Support","keys":null}]']) {
+    assert.deepEqual(permissionTemplates(available, JSON.parse(body), t), [])
+  }
   for (const invalid of [
     { id: '' }, { label: ' ' }, { keys: [] }, { keys: ['tickets.list', 'tickets.list'] }, { keys: ['tickets.list', 'unknown.key'] },
   ]) {

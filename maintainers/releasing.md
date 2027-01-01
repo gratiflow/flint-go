@@ -197,7 +197,8 @@ decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
 Up to 19 configuration-specific skips are allowed. In `check-all.json`,
-inspect `result.browser.required` for all 24 required Playwright cases and
+inspect `result.browser.required` for all 26 required Playwright cases,
+including the independent account and role scenario on React and Vue. Check
 `result.browser.alternatePasses` for all 13 distinct alternatives, even when
 there are no skips. Each entry in `result.browser.alternatives` pairs an
 actual skip with a pass and records each profile, project, spec and title.

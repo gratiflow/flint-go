@@ -128,15 +128,26 @@ def free_port(allocated):
     raise RuntimeError('Unable to allocate an independent browser port')
 
 
-def matrix_environment(base):
+def matrix_environment(base, *, sql=False):
     # Each profile owns its selection. Keep fixture addresses and scheduling
     # controls, even for the externally provisioned SQL matrix.
-    return {k: v for k, v in base.items()
-            if (not k.startswith('FLINT_TEST_') or k.endswith('_URL')
-                or k in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SERIAL'))
-            and k not in ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS',
-                          'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT',
-                          'FLINT_MODULES', 'FLINT_UI_INCREMENTAL_TS', 'FLINT_CONSUMER_INCLUDE_UI_FEATURES')}
+    env = {k: v for k, v in base.items()
+           if (not k.startswith('FLINT_TEST_') or k.endswith('_URL')
+               or k in ('FLINT_TEST_REDIS_SOCKET', 'FLINT_TEST_SERIAL'))
+           and k not in ('MAKEFLAGS', 'GNUMAKEFLAGS', 'MAKEOVERRIDES', 'MFLAGS',
+                         'PLAYWRIGHT_GREP', 'PLAYWRIGHT_GREP_INVERT', 'PLAYWRIGHT_REPORTER', 'PW_TEST_REPORTER',
+                         'FLINT_CHECK_DIR', 'FLINT_CHECK_PROFILE', 'FLINT_CHECK_SHARE', 'FLINT_CHECK_WEB_BUILT',
+                         'FLINT_MODULES', 'FLINT_UI_INCREMENTAL_TS', 'FLINT_CONSUMER_INCLUDE_UI_FEATURES')}
+    # Only the release scheduler shares binaries with later checks. It creates
+    # a new private directory for this SQL matrix before launching any jobs.
+    if sql and base.get('FLINT_CHECK_SHARE'):
+        shared = Path(base['FLINT_CHECK_SHARE'])
+        if shared.is_symlink() or not shared.is_dir() or any(shared.iterdir()):
+            raise SystemExit('Expected a new empty FLINT_CHECK_SHARE directory')
+        env['FLINT_CHECK_SHARE'] = str(shared)
+        if base.get('FLINT_CHECK_WEB_BUILT') == '1':
+            env['FLINT_CHECK_WEB_BUILT'] = '1'
+    return env
 
 
 def stage_env(base, name, work, allocated):
@@ -160,6 +171,9 @@ def stage_env(base, name, work, allocated):
                    FLINT_TEST_FIXTURE_BIN=str(work / 'fixtures.test'))
     if name.startswith(PREFIX) or name == 'test-consumer-matrix':
         env.update({key: free_port(allocated) for key in PORTS})
+    if name.startswith(PREFIX) or name in ('test-consumer-matrix', 'test-browser-minimal'):
+        env.pop('NO_COLOR', None)
+        env.update(FORCE_COLOR='0', PLAYWRIGHT_FORCE_TTY='0')
         env['FLINT_CHECK_PROFILE'] = work.name + '-' + name
     return env
 
@@ -263,8 +277,9 @@ def run_batch(names, env, work, report, start, allocated):
 def check_inventory(work, stages):
     # Reuse the release parser for the common profiles. Clean consumers run
     # separately in the SQL matrix and are never credited to make check.
-    from release_evidence import (CONSUMER_SPECS, OPTIONAL, Invalid, alternatives, profile_inventory,
-                                  profile_runs, required_cases)
+    from release_evidence import (CONSUMER_SPECS, OPTIONAL, Invalid, alternatives, analytics_restart,
+                                  panel_extensions, profile_inventory, profile_runs, publication_cases,
+                                  required_cases, section_counts, verify_panel_profiles, video_restarts)
 
     ui = ui_tests(UI)
     passed = ui_count((work / 'test-ui.log').read_text(errors='replace'), ui)
@@ -273,15 +288,20 @@ def check_inventory(work, stages):
     if not passed or len(go) != 1 or int(go[0][0]) != len(TEST_MODULES):
         raise SystemExit('Incomplete Go or UI test inventory')
     logs = {name: (work / (name + '.log')).read_text(errors='replace') for name in stages
-            if name.startswith(PREFIX) or name == 'test-browser-minimal'}
+            if name.startswith(PREFIX) or name in ('test-browser-minimal', 'test-analytics')}
     try:
         cases, skipped, profiles = profile_runs(logs)
+        expected = {name: clients for name, clients in profile_inventory().items() if name not in CONSUMER_SPECS}
+        actual = {name: {client: len(runs) for client, runs in clients.items()} for name, clients in profiles.items()}
+        if actual != expected or Counter(name for name, _ in skipped) - Counter(OPTIONAL['browser']):
+            raise SystemExit('Incomplete browser profiles or unexpected browser skips')
+        verify_panel_profiles(profiles, panel_extensions(logs), section_counts(logs[PREFIX + 'SECTIONS']))
+        publication_cases(logs)
+        analytics_restart(logs.get('test-analytics', ''))
+        if PREFIX + 'VIDEO' in logs:
+            video_restarts(logs[PREFIX + 'VIDEO'])
     except Invalid as error:
         raise SystemExit(str(error)) from error
-    expected = {name: clients for name, clients in profile_inventory().items() if name not in CONSUMER_SPECS}
-    actual = {name: {client: len(runs) for client, runs in clients.items()} for name, clients in profiles.items()}
-    if actual != expected or Counter(name for name, _ in skipped) - Counter(OPTIONAL['browser']):
-        raise SystemExit('Incomplete browser profiles or unexpected browser skips')
     local_alternatives = [case for case in alternatives().values() if case['profile'] in expected]
     for case in required_cases() + local_alternatives:
         if cases[case['profile'], case['project'], case['spec'], case['title']] != 1:
@@ -348,7 +368,7 @@ def matrix(sql, docker, report, start):
     if docker and not sql:
         raise SystemExit('--docker requires --sql')
     ensure_unfiltered(os.environ)
-    env = matrix_environment(os.environ)
+    env = matrix_environment(os.environ, sql=sql)
     jobs = concurrency(env)
     if jobs > 1:
         env.setdefault('GOMAXPROCS', str(max(2, (os.cpu_count() or 1) // min(jobs, 3))))
