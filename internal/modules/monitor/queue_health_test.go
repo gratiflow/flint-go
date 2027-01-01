@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/inertia"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/queue"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -291,6 +292,47 @@ func healthProjectionSources(hidden monitor.QueueSnapshotSource, hiddenReads *at
 		{ID: "late", Read: func(context.Context) ([]monitor.HealthCheckResult, error) {
 			return nil, context.DeadlineExceeded
 		}},
+	}
+}
+
+type failingQueueDriver struct {
+	queue.Driver
+	err error
+}
+
+func (d failingQueueDriver) Sizes(context.Context, string) (queue.Sizes, error) {
+	return queue.Sizes{}, d.err
+}
+
+func TestNativeQueueHealthLocalizesTimeout(t *testing.T) {
+	t.Parallel()
+	// queue.From needs an application context. Only the driver reports a timeout.
+	client := laraveltest.New(t, laravel.Options{
+		QueueConnections: map[string]queue.Connection{
+			"slow":   {Driver: failingQueueDriver{queue.DiscardDriver, context.DeadlineExceeded}},
+			"broken": {Driver: failingQueueDriver{queue.DiscardDriver, errors.New("private error")}},
+		},
+	})
+	src := monitor.QueueHealthSource(monitor.QueueHealthConfig{
+		Targets: []monitor.QueueMonitorTarget{{Connection: "slow"}, {Connection: "broken"}},
+	})
+	for _, tc := range []struct {
+		locale string
+		want   []string
+	}{
+		{"en", []string{"Check timed out", "Queue status unavailable"}},
+		{"ru", []string{"Время проверки истекло", "Состояние очереди недоступно"}},
+	} {
+		ctx := panelweb.WithNoticeLocaleContext(client.Context(), tc.locale)
+		got, err := src.Read(ctx)
+		if err != nil || len(got) != len(tc.want) {
+			t.Fatalf("%s: native queue checks = %+v, %v", tc.locale, got, err)
+		}
+		for i, want := range tc.want {
+			if got[i].Status != monitor.HealthFailed || got[i].Summary != want {
+				t.Errorf("%s: %s = %s/%q, want failed/%q", tc.locale, got[i].Name, got[i].Status, got[i].Summary, want)
+			}
+		}
 	}
 }
 

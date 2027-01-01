@@ -8,7 +8,9 @@ import (
 	"slices"
 	"testing"
 
+	"go.laravel.com/inertia"
 	"go.laravel.com/web"
+	"go.laravel.com/webtest"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
 	"github.com/gratiflow/flint-go/internal/panel"
@@ -118,6 +120,48 @@ func TestExternalQueueSourcePermissions(t *testing.T) {
 				t.Fatalf("callbacks = %+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestQueuesEmptyWhenAllSourcesDenied(t *testing.T) {
+	t.Parallel()
+	var checks, reads int
+	deny := func(context.Context, monitor.QueueAction) error {
+		checks++
+		return resource.ErrForbidden
+	}
+	read := func(context.Context) (monitor.QueueSnapshot, error) {
+		reads++
+		return monitor.QueueSnapshot{}, nil
+	}
+	mod := monitor.Queues(monitor.QueueOptions{
+		Targets: []monitor.QueueTarget{{
+			Title: "Native", Policy: &monitor.QueuePolicy{Authorize: deny},
+		}},
+		Snapshots: []monitor.QueueSnapshotSource{{
+			Backend: "Host", Title: "Warehouse", Read: read,
+			Authorize: func(context.Context) error {
+				checks++
+				return resource.ErrForbidden
+			},
+		}},
+		Adapters: []monitor.ExternalQueueAdapter{{
+			ID: "outbox", Title: "Outbox", Summary: read, Authorize: deny,
+		}},
+	})
+	// The bare kernel has no queue manager, so even looking up the hidden native queue would fail.
+	handler := mod.Routes[0].Handler.Through(inertia.Middleware{Version: func(*web.Request) string { return "" }})
+	client := webtest.New(t, &web.Kernel{Handler: handler}).WithContext(func(ctx context.Context) context.Context {
+		ctx = panel.WithPrincipal(ctx, panel.Principal{Namespace: "staff", Subject: "operator"})
+		return accesscheck.Bind(ctx, monitorAccess{})
+	})
+	client.WithHeader("X-Inertia", "true").Get("/queues").AssertOK().
+		AssertInertia("Flint/Monitor/Queues").
+		AssertProp("monitor.empty", "No queues available.").
+		AssertProp("monitor.rows", []any{}).
+		AssertPropMissing("monitor.snapshots")
+	if checks != 3 || reads != 0 {
+		t.Fatalf("source checks = %d, reads = %d, want 3 checks and no reads", checks, reads)
 	}
 }
 

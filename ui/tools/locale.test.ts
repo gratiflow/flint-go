@@ -16,9 +16,9 @@ test('Russian messages cover built-in client literals and monitor keys sent by G
     'No health checks reported.', 'Permission templates', 'Resource editor', 'Team administrator',
     'Retry queued task', 'Schedule another attempt for this task?', 'Confirm action', 'The task has changed.',
     'The task has changed. Nothing was removed.', 'The operation could not be completed.',
-    'Attempt history', 'Pending', 'Remove queued wake-up',
+    'Attempt history', 'Pending', 'Remove queued wake-up', 'No queues available.',
   ])
-  for (const dir of ['shared', 'react', 'vue']) {
+  for (const dir of ['shared', 'react', 'vue', 'datagrid']) {
     const root = new URL('../src/' + dir + '/', import.meta.url)
     for (const file of readdirSync(root, { recursive: true })) {
       // Guest pages receive a separate dictionary from the server with private document data.
