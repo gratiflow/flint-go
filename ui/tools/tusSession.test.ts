@@ -286,6 +286,38 @@ for (const stage of ['offered', 'adopted', 'failed', 'ready', 'processing', 'pro
   })
 }
 
+for (const change of ['remove', 'replace']) for (const status of [202, 403, 409]) {
+  test(`Editor: a queued login change retires processing retry replies (${change}, ${status})`, async t => {
+    const { reload, fetchStatus, local } = transport(t)
+    await reload()
+    const props = videoForm()
+    props.fileProcessing = { video: { statusUrl: '/processing', retryUrl: '/retry' } }
+    const retryable = deferred<void>()
+    const calls: string[] = []
+    fetchStatus.mock.mockImplementation(async (url: string) => {
+      calls.push(new URL(url, origin).pathname)
+      if (url === '/retry') {
+        if (change === 'remove') local.delete('flint:tus-session:%2Fadmin%2F')
+        else local.set('flint:tus-session:%2Fadmin%2F', 'c'.repeat(64) + ':-')
+        return Response.json({}, { status })
+      }
+      return Response.json({ processing: 'failed', retryable: true })
+    })
+    const editor = createEditor(props, () => {})
+    t.after(editor.subscribe(() => {
+      if (editor.getState().savedProcessing.video?.retryable) retryable.resolve()
+    }))
+    await retryable.promise
+    await editor.retrySavedProcessing('video')
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(calls, ['/processing', '/retry'])
+    assert.deepEqual(editor.getState().savedProcessing, {})
+    assert.equal(editor.getState().uploadsExpired, true)
+    await editor.retrySavedProcessing('video')
+    assert.deepEqual(calls, ['/processing', '/retry'])
+  })
+}
+
 test('Editor: removing a previously observed login marker also retires a pending upload', async t => {
   const { local, browser, reload } = transport(t)
   await reload()
@@ -999,6 +1031,97 @@ for (const mode of ['custom', 'client']) {
     assert.deepEqual(completed, [result])
     controller.dispose()
   })
+
+  test(`TUS ${mode}: second start binds its destination before the old onSession abort handler`, async t => {
+    const { browser, requests, fetchStatus } = transport(t, (method, url) => method === 'POST'
+      ? { status: 201, headers: { Location: url + '/one' } } : undefined)
+    browser.location.href = origin + '/admin/first/edit'
+    const config: UseTusUploadOptions = mode === 'custom'
+      ? { endpoint: 'uploads' } : { client: { endpoint: 'uploads', statusUrl: 'status', chunkSize: 64 } }
+    config.target = 'first'
+    config.onSession = (session, signal) => {
+      if (session.target === 'first') signal!.addEventListener('abort', () => {
+        browser.location.href = origin + '/admin/after-abort/edit'
+      }, { once: true })
+    }
+    const controller = createTusUploadController(config)
+    t.after(controller.dispose)
+    assert.ok(await controller.start(file))
+    await new Promise(resolve => setImmediate(resolve))
+    config.target = 'second'
+    browser.location.href = origin + '/admin/second/edit'
+    const offset = fetchStatus.mock.callCount()
+    assert.ok(await controller.start(file))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(browser.location.href, origin + '/admin/after-abort/edit')
+    const paths = fetchStatus.mock.calls.slice(offset).map(call => new URL(call.arguments[0], origin).pathname)
+    assert.deepEqual([...requests, ...paths], ['POST /admin/first/uploads', 'PATCH /admin/first/uploads/one',
+      'POST /admin/second/uploads', 'PATCH /admin/second/uploads/one',
+      ...(config.client ? ['/admin/second/uploads/one/complete', '/admin/second/status', '/admin/second/status'] : [])])
+  })
+
+  for (const action of ['reset', 'pause'] as const) test(`TUS ${mode}: ${action} from the prior handler affects the new file`, async t => {
+    const { requests } = transport(t)
+    const config = options()
+    config.target = 'first'
+    config.onSession = (session, signal) => {
+      if (session.target === 'first') signal!.addEventListener('abort', controller[action], { once: true })
+    }
+    const controller = createTusUploadController(config)
+    t.after(controller.dispose)
+    assert.ok(await controller.start(file))
+    await new Promise(resolve => setImmediate(resolve))
+    config.target = 'second'
+    assert.equal(await controller.start(new File([file], 'second.mp4', { type: file.type })), null)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    assert.equal(controller.getState().uploading, false)
+    assert.equal(controller.getState().paused, action === 'pause')
+    if (action === 'pause') {
+      assert.equal(controller.getState().status?.name, 'second.mp4')
+      assert.equal(await controller.resume(), result)
+    } else assert.equal(controller.getState().status, null)
+  })
+
+  for (const action of ['pause', 'reset', 'cancel', 'replace', 'dispose'] as const) {
+    test(`TUS ${mode}: a new upload started from an abort handler respects ${action}`, async t => {
+      const { requests } = transport(t)
+      const config = options()
+      let next: Promise<string | null> | undefined
+      let cancelled: Promise<void> | undefined
+      let immediate: ReturnType<typeof controller.getState> | undefined
+      config.onSession = (session, signal) => {
+        if (session.target !== target) return
+        signal!.addEventListener('abort', () => {
+          config.target = 'latest'
+          next = controller.start(new File([file], 'latest.mp4', { type: file.type }))
+        }, { once: true })
+        if (action === 'replace') {
+          config.target = 'intermediate'
+          cancelled = controller.start(file).then(value => { assert.equal(value, null) })
+        } else if (action === 'cancel') cancelled = controller.cancel()
+        else controller[action]()
+        immediate = controller.getState()
+      }
+      const controller = createTusUploadController(config)
+      t.after(controller.dispose)
+      assert.equal(await controller.start(file), null)
+      await cancelled
+      assert.ok(next)
+      const saved = await next
+      assert.equal(immediate?.paused, false)
+      if (action === 'dispose') {
+        assert.equal(immediate?.status, null)
+        assert.equal(saved, null)
+        assert.deepEqual(requests, ['POST /admin/uploads'])
+      } else {
+        assert.equal(immediate?.status?.name, 'latest.mp4')
+        assert.equal(immediate?.uploading, true)
+        assert.equal(saved, result)
+        assert.equal(controller.getState().receipt, result)
+        assert.equal(requests.filter(request => request === 'POST /admin/uploads').length, 2)
+      }
+    })
+  }
 
   test(`TUS ${mode}: the first render and immediate pause cannot change the relative destination`, async t => {
     const { requests, fetchStatus, browser } = transport(t)

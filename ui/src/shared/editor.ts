@@ -731,9 +731,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function retrySavedProcessing(key: string) {
-    if (login) {
-      await login.ready
-      if (!login?.check()) return
+    const owner = login
+    if (owner) {
+      await owner.ready
+      if (login !== owner || !owner.check()) return
     }
     const config = props.fileProcessing?.[key]
     const previous = state.savedProcessing[key]
@@ -742,7 +743,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
         state.busy || state.files[key] || state.tus[key] || state.changed[key] === null) return
     setSavedProcessing(key, { state: 'pending' })
     const result = await requestJSON(config.retryUrl, 'POST', {}, undefined, signal).catch(() => undefined)
-    if (signal.aborted) return
+    const current = () => !signal.aborted && (!owner || owner.check())
+    if (!current()) return
     const status = result?.response.status
     if (status !== 202) {
       setSavedProcessing(key, previous)
@@ -752,7 +754,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
     }
     void import('./tusUpload.ts').then(({ watchMediaProcessing }) => {
-      if (!signal.aborted) return watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
+      if (current()) return watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
         status => setSavedProcessing(key, status))
     })
   }

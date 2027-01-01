@@ -58,7 +58,7 @@ export interface TusUploadController {
 // when another controller looks up the same file, even after unmount.
 const terminatingUploads = new Set<Upload>()
 
-type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, owner: TusOwner, base?: URL, confirmedUrl?: string }
+type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, owner: TusOwner, base: string, confirmedUrl?: string }
 
 // A component may switch drafts while a file is being hashed or paused.
 function snapshotOptions(source: UseTusUploadOptions): UseTusUploadOptions {
@@ -98,6 +98,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   let lastFingerprint: string | null = null
   let activeUpload: Upload | null = null
   let pauseRequested = false
+  let disposed = false
   const optionsSource = () => typeof source === 'function' ? source() : source
 
   function checkOwner() {
@@ -105,8 +106,8 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     for (const owner of cancelling) owner.current()
   }
 
-  function emit(patch: Partial<TusUploadState>) {
-    state = { ...state, ...patch }
+  function emit(patch?: Partial<TusUploadState>) {
+    if (patch) state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
 
@@ -222,13 +223,18 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
 
   function start(file: File, runOptions?: { processing?: boolean }): Promise<string | null> {
-    checkOwner()
+    // Aborting a previous session can synchronously navigate or start a new file.
+    if (disposed) return Promise.resolve(null)
+    const base = globalThis.window?.location?.href ?? ''
+    const previous = currentRun
     const options = snapshotOptions(optionsSource())
+    checkOwner()
+    if (disposed || (currentRun && currentRun !== previous)) return Promise.resolve(null)
     const owner = tusOwner(() => optionsSource().ownerScope, !!options.client?.statusUrl || options.resumable !== false)
     owner.signal.addEventListener('abort', () => {
       if (currentRun?.owner === owner) reset()
     }, { once: true })
-    return run({ file, processing: Boolean(runOptions?.processing), options, owner })
+    return run({ file, processing: Boolean(runOptions?.processing), options, owner, base })
   }
 
   async function run(request: UploadRun): Promise<string | null> {
@@ -238,7 +244,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     // A new start can use the same File for a different draft or endpoint.
     const resuming = request === currentRun
     const previousOwner = currentRun?.owner
-    stopMediaWatch('Superseded')
     const controller = new AbortController()
     activeAbort = controller
     if (!resuming) {
@@ -246,21 +251,25 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       lastFingerprint = null
     }
     currentRun = request
-    if (!resuming) previousOwner?.dispose()
     pauseRequested = false
+    // Install the new state before an old abort handler can pause or reset it.
+    // Publish only if that handler hasn't already superseded this start.
+    state = {
+      uploading: true,
+      paused: false,
+      error: null,
+      receipt: null,
+      status: { name: file.name, step: 'uploading', percent: resuming && state.status ? state.status.percent : 0 },
+    }
+    stopMediaWatch('Superseded')
+    if (!resuming) previousOwner?.dispose()
     if (previousAbort) {
       previousAbort.abort(new DOMException('Superseded', 'AbortError'))
     }
     try {
-      // Capture relative destinations before even a synchronous subscriber can navigate.
-      const base = request.base ??= new URL(window.location.href)
-      emit({
-        uploading: true,
-        paused: false,
-        error: null,
-        receipt: null,
-        status: { name: file.name, step: 'uploading', percent: resuming && state.status ? state.status.percent : 0 },
-      })
+      if (!isCurrent(controller)) return null
+      const base = new URL(request.base)
+      if (!controller.signal.aborted) emit()
       // Pausing the very first file read must not pause login observation.
       await owner.ready()
       owner.check()
@@ -333,9 +342,10 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   function pause() {
     checkOwner()
     if (!activeAbort || !state.uploading) return
+    const controller = activeAbort
     pauseRequested = true
-    activeAbort.abort(new DOMException('Paused', 'AbortError'))
-    emit({ uploading: false, paused: true })
+    controller.abort(new DOMException('Paused', 'AbortError'))
+    if (activeAbort === controller) emit({ uploading: false, paused: true })
   }
 
   async function resume(): Promise<string | null> {
@@ -368,7 +378,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     try {
       const termination = uploadToAbort?.abort(true).catch(() => {})
       abortToCancel?.abort(new DOMException('Cancelled', 'AbortError'))
-      emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+      if (!currentRun) emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
       await termination
       // The fingerprint can have multiple entries. Only remove this upload.
       if (!fingerprintToClear || !targetUrl || !owner?.current()) return
@@ -387,20 +397,20 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
 
   function reset() {
     const owner = currentRun?.owner
+    const controller = activeAbort
     pauseRequested = false
     activeUpload = null
     lastFingerprint = null
-    stopMediaWatch('Reset')
-    if (activeAbort) {
-      activeAbort.abort(new DOMException('Reset', 'AbortError'))
-      activeAbort = null
-    }
+    activeAbort = null
     currentRun = null
+    stopMediaWatch('Reset')
+    controller?.abort(new DOMException('Reset', 'AbortError'))
     owner?.dispose()
-    emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
+    if (!currentRun) emit({ status: null, uploading: false, paused: false, error: null, receipt: null })
   }
 
   function dispose() {
+    disposed = true
     listeners.clear()
     reset()
   }
@@ -412,6 +422,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     },
     checkOwner,
     subscribe(listener) {
+      disposed = false
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
