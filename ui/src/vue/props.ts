@@ -1,3 +1,5 @@
+import type { InjectionKey } from 'vue'
+
 import type {
   BatchEditDescriptor, EditorValue, Field, FieldChoice, GalleryState, PendingUpload, ProfileField,
   ProfileFormDescriptor, ProfileSection, ProfileValues, RichTextImageOption, RichTextUpload,
@@ -7,7 +9,7 @@ import type { ChoiceSource } from '../shared/choiceSearch.ts'
 import type { BatchEditRefreshReason, BatchEditRowMeta, BatchEditorRequestFn } from '../shared/batchEditor.ts'
 import type { FileRemoval } from '../shared/editor.ts'
 import type { FileFieldConfig } from '../shared/fileField.ts'
-import type { GalleryEditorOptions } from '../shared/galleryEditor.ts'
+import type { GalleryDraftOwner, GalleryEditorOptions } from '../shared/galleryEditor.ts'
 import type { IconName } from '../shared/icons.ts'
 import type { StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import type { SectionFieldSpec } from '../shared/sectionFields.ts'
@@ -70,6 +72,9 @@ export interface RichTextEditorProps {
   preset?: Field['richTextPreset']
 }
 
+// Forms provide this key even when the optional gallery and its composables stay lazy.
+export const formDraftGroup: InjectionKey<GalleryDraftOwner> = Symbol('formDraftGroup')
+
 export interface GalleryEditorProps {
   id: string
   label: string
@@ -105,7 +110,13 @@ export interface SectionEditorProps {
   section: SectionDescriptor | SectionForm
   fields?: readonly SectionFieldSpec[]
   save?: StandaloneSectionOptions['save']
+  load?: StandaloneSectionOptions['load']
+  reloadAfterSave?: boolean
+  isEqual?: StandaloneSectionOptions['isEqual']
+  normalize?: StandaloneSectionOptions['normalize']
   saveLabel?: string
+  resetLabel?: string
+  reloadLabel?: string
   savedMessage?: string
   useCurrentLabel?: string
   keepDraftLabel?: string

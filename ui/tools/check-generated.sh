@@ -48,6 +48,7 @@ for client in react vue; do
   mkdir -p "$components"
   tar -xzf "$stage/sdk/flint-$client-components.tgz" -C "$components" --strip-components=1
   cat > "$stage/consumer/$client-public.ts" <<TS
+import { OneTimeSecret, useOneTimeSecret, type OneTimeSecretProps } from '@gratiflow/flint-$client'
 import type {
   AlertProps, BadgeProps, ButtonProps, DialogSurfaceProps, FormFieldProps,
   FormGroup, FormLayout, When, GridView, ProfilePageProps, FieldChoice,
@@ -59,6 +60,7 @@ import {
   createBatchEditor,
   createCommandEditorState,
   createGalleryEditor,
+  createOneTimeSecret,
   createProfileForm,
   createSectionEditorState,
   createTreePicker,
@@ -69,6 +71,7 @@ import {
   type ClassifiedWriteOutcome,
   type FocusTarget,
   type GalleryEditorController,
+  type OneTimeSecretController,
   type PendingWrite,
   type ProfileFormController,
   type TreePickerController,
@@ -80,6 +83,11 @@ import { Button as StandaloneButton, Modal as StandaloneModal } from '@gratiflow
 const values: FormValues = { title: 'Draft', published: false }
 const form: FormProps = { fields: [{ kind: 'text', key: 'title', label: 'Title' }], values }
 const writeEngine: WriteEngine = createWriteState({ notifyOnOutcome: false })
+const secret: OneTimeSecretController = createOneTimeSecret({ concealable: true })
+const secretProps: OneTimeSecretProps = {
+  state: secret.getState(), onCopy: secret.copy, onClose: secret.close, onToggleConcealed: secret.toggleConcealed,
+}
+void [OneTimeSecret, useOneTimeSecret, secretProps]
 const writeOutcome: ClassifiedWriteOutcome = classifyWriteReply({ status: 200, data: { message: 'Saved' } })
 const treePicker: TreePickerController = createTreePicker()
 const treeIds = selectedTreeIds(['1'], true)
@@ -174,6 +182,8 @@ for client in react vue; do
 import assert from 'node:assert/strict'
 const client = process.argv[2]
 const mod = await import(`@gratiflow/flint-${client}/controllers`)
+const secret = mod.createOneTimeSecret()
+assert.equal(secret.getState().visible, false)
 const engine = mod.createWriteState({ notifyOnOutcome: false })
 assert.equal(engine.getState().phase, 'idle')
 assert.equal(mod.classifyWriteReply({ status: 200, data: { message: 'Saved' } }).kind, 'ok')

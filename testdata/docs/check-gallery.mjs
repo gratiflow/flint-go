@@ -501,6 +501,29 @@ async function exercise(page, name) {
     case 'MetricCard':
       await expect(demo).toContainText('Monthly revenue')
       return expect(demo).toContainText('$48,200')
+    case 'OneTimeSecret': {
+      const token = 'flint_demo_once_9f2a'
+      const trigger = button('Create demo secret')
+      const plaintext = demo.getByText(token, { exact: true })
+      // Include hidden text, the preview's own attributes and all descendant markup.
+      const containsToken = () => demo.evaluate((el, value) =>
+        el.textContent.includes(value) || el.outerHTML.includes(value), token)
+      await trigger.click()
+      await expect(plaintext).toBeVisible()
+      await expect(button('Copy secret')).toBeFocused()
+      await button('Hide secret').press('Enter')
+      await expect(demo.locator('[data-concealed="true"]')).toBeVisible()
+      assert.equal(await containsToken(), false)
+      await button('Show secret').press('Space')
+      await expect(plaintext).toBeVisible()
+      await button('Copy secret').click()
+      await expect(demo.getByRole('status')).toHaveText('Secret copied.')
+      await button('Close').click()
+      await expect(trigger).toBeVisible()
+      await expect(trigger).toBeFocused()
+      assert.equal(await containsToken(), false)
+      return
+    }
     case 'PageHeader':
       await button('Add draft').click()
       return expect(demo).toContainText('3 drafts')

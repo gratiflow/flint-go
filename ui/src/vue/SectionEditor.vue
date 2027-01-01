@@ -47,7 +47,7 @@ const emit = defineEmits<{
 const { locale, t } = useLocale()
 const baseId = useId()
 
-const { state, setValue, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(toRef(props, 'section'), {
+const { state, setValue, reset, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(toRef(props, 'section'), {
   get save() { return props.save },
   get load() { return props.load },
   get reloadAfterSave() { return props.reloadAfterSave },
@@ -192,6 +192,10 @@ function manualFieldStub(field: SectionFieldSpec): Field {
     <footer class="flint-actions">
       <Button type="submit" :disabled="!state.canSave" :loading="state.saving">
         {{ saveLabel ?? t('Save') }}
+      </Button>
+      <Button v-if="resetLabel" variant="secondary" @click="reset"
+        :disabled="!state.dirty || state.saving || state.loading || state.stopped || !!state.conflict || state.reloadFailed">
+        {{ resetLabel }}
       </Button>
     </footer>
     </component>

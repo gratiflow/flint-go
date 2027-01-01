@@ -1,14 +1,15 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue'
+import { onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, watch, type MaybeRefOrGetter } from 'vue'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
 import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
-import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { EditorValue, SectionDescriptor, Values } from '../shared/contracts.ts'
+import { createOneTimeSecret, type OneTimeSecretOptions } from '../shared/oneTimeSecret.ts'
 import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
+export { formDraftGroup } from './props.ts'
 
 export type { PanelRequestResult } from '../shared/panelRequest.ts'
 
@@ -50,19 +51,60 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
   }
 }
 
-export function useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
+export function useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {}) {
+  const controller = createOneTimeSecret({
+    ...toValue(options),
+    onClear: reason => toValue(options).onClear?.(reason),
+  })
+  const state = shallowRef(controller.getState())
+  onScopeDispose(controller.subscribe(() => { state.value = controller.getState() }))
+  onScopeDispose(controller.start(router))
+  watch(() => {
+    const current = toValue(options)
+    return [current, current.scope, current.target, current.owner, current.authorized,
+      current.concealable, current.defaultConcealed, current.expiresInMs] as const
+  }, ([current]) => controller.sync(current), { deep: false, flush: 'sync' })
+  return {
+    state,
+    begin: controller.begin,
+    reveal: controller.reveal,
+    copy: controller.copy,
+    toggleConcealed: controller.toggleConcealed,
+    setConcealed: controller.setConcealed,
+    close: controller.close,
+    clear: controller.clear,
+    sync: controller.sync,
+  }
+}
+
+export function useSectionEditor(
+  initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>,
+) {
   const { saveForLeave: _save, ...editor } = useSectionDraftEditor(initial, options)
   return editor
 }
 
-export function useSectionDraftEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions) {
-  const editor = createSectionDraftEditor(unref(initial), options)
+export function useSectionDraftEditor(
+  initial: MaybeRefOrGetter<SectionDescriptor>, options: MaybeRefOrGetter<StandaloneSectionOptions> = {},
+) {
+  const editor = createSectionDraftEditor(toValue(initial), {
+    get load() { return toValue(options).load },
+    get save() { return toValue(options).save },
+    get isEqual() { return toValue(options).isEqual },
+    get normalize() { return toValue(options).normalize },
+    get reloadAfterSave() { return toValue(options).reloadAfterSave },
+    get stoppedMessage() { return toValue(options).stoppedMessage },
+    get onSaved() { return toValue(options).onSaved },
+    get onRebased() { return toValue(options).onRebased },
+  })
   const state = shallowRef(editor.getState())
   onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
-  watch(() => sectionIdentity(unref(initial)), () => editor.sync(unref(initial)), { flush: 'sync' })
+  watch(() => sectionIdentity(toValue(initial)), () => editor.sync(toValue(initial)), { flush: 'sync' })
   return {
     state,
     setValue: editor.setValue,
+    resetField: editor.resetField,
+    reset: editor.reset,
     load: editor.load,
     save: editor.save,
     saveForLeave: editor.saveForLeave,
@@ -70,8 +112,6 @@ export function useSectionDraftEditor(initial: SectionDescriptor | Ref<SectionDe
     sync: editor.sync,
   }
 }
-
-export const formDraftGroup: InjectionKey<GalleryDraftOwner> = Symbol('formDraftGroup')
 
 export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard {
   const release = guardEditor(router, { active: () => false })

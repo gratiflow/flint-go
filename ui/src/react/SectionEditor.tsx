@@ -46,6 +46,7 @@ export function SectionEditor({
   isEqual,
   normalize,
   saveLabel,
+  resetLabel,
   reloadLabel,
   savedMessage = 'Section saved.',
   useCurrentLabel,
@@ -55,7 +56,7 @@ export function SectionEditor({
   onRebased,
 }: SectionEditorProps) {
   const { language, t } = useLocale()
-  const { state, setValue, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(section, {
+  const { state, setValue, reset, save, load, saveForLeave, resolveConflict, sync } = useSectionDraftEditor(section, {
     save: saveSection,
     load: loadSection,
     reloadAfterSave,
@@ -175,6 +176,10 @@ export function SectionEditor({
         <Button type="submit" disabled={!state.canSave} loading={state.saving}>
           {saveLabel ?? t('Save')}
         </Button>
+        {resetLabel && <Button variant="secondary" onClick={reset}
+          disabled={!state.dirty || state.saving || state.loading || state.stopped || !!state.conflict || state.reloadFailed}>
+          {resetLabel}
+        </Button>}
       </footer>
     </>
   return (
