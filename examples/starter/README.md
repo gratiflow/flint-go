@@ -414,6 +414,14 @@ requires the independent login, Access and `FLINT_DEMO_CATALOG=true`. Setting
 `FLINT_BACKGROUND_OPERATIONS=true` checks these prerequisites at startup.
 Set it to `false` to keep only synchronous exports and imports.
 
+For examples of jobs owned by the application, also set
+`FLINT_DEMO_PERSONAL_JOBS=true`. Open **My operations** as the demo owner.
+Follow the order report to **Demo orders**, cancel it, then retry the failed
+inventory sync. A member with only the order reports role sees a separate
+report and cannot run the inventory sync. These two examples store their
+state in the web process and reset when it restarts. The exports and
+imports below use the Laravel queue and survive a restart.
+
 After `go run . migrate`, start `go run . queue:work` in another terminal
 from the same starter directory. Keep both processes on the same database,
 application key and private local disk. In **Demo orders → Export**, choose

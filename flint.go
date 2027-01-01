@@ -43,6 +43,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/modules/dashboard"
 	"github.com/gratiflow/flint-go/internal/modules/hosttwofactor"
 	"github.com/gratiflow/flint-go/internal/modules/notifprefs"
+	opsmod "github.com/gratiflow/flint-go/internal/modules/operations"
 	"github.com/gratiflow/flint-go/internal/modules/projectappearance"
 	"github.com/gratiflow/flint-go/internal/modules/search"
 	"github.com/gratiflow/flint-go/internal/modules/sidebar"
@@ -1009,7 +1010,7 @@ func runBuiltinBeforeCompile(ctx *compileContext) error {
 		return compileAccessBefore(ctx)
 	case independentAuthModuleID:
 		return compileIndependentBefore(ctx)
-	case "flint.operations":
+	case opsmod.ModuleID:
 		return compileBackgroundBefore(ctx)
 	case "flint.audit":
 		return compileAuditBefore(ctx)
@@ -1062,31 +1063,8 @@ func runAfterCompileHooks(ctx *compileContext) error {
 			ctx.operations.serverRuntimes = append(ctx.operations.serverRuntimes, module.ServerRuntime)
 		}
 		ctx.module = module
-		switch module.ID {
-		case "flint.mcp-dev":
-			if err := compileDeveloperAfter(ctx); err != nil {
-				return err
-			}
-		case accessModuleID:
-			if err := compileAccessAfter(ctx); err != nil {
-				return err
-			}
-		case independentAuthModuleID:
-			if err := compileIndependentAfter(ctx); err != nil {
-				return err
-			}
-		case "flint.inbox":
-			if err := compileInboxAfter(ctx); err != nil {
-				return err
-			}
-		case hosttwofactor.ModuleID:
-			if err := compileHostTwoFactorAfter(ctx); err != nil {
-				return err
-			}
-		case apitokens.ModuleID, apitokens.AdminModuleID:
-			if err := compileAPITokensAfter(ctx); err != nil {
-				return err
-			}
+		if err := runBuiltinAfterCompile(ctx); err != nil {
+			return err
 		}
 		if hook := panelweb.ModuleAfterCompile(module); hook != nil {
 			if err := hook(ctx); err != nil {
@@ -1095,4 +1073,25 @@ func runAfterCompileHooks(ctx *compileContext) error {
 		}
 	}
 	return nil
+}
+
+func runBuiltinAfterCompile(ctx *compileContext) error {
+	switch ctx.module.ID {
+	case "flint.mcp-dev":
+		return compileDeveloperAfter(ctx)
+	case accessModuleID:
+		return compileAccessAfter(ctx)
+	case independentAuthModuleID:
+		return compileIndependentAfter(ctx)
+	case opsmod.ModuleID:
+		return compileBackgroundAfter(ctx)
+	case "flint.inbox":
+		return compileInboxAfter(ctx)
+	case hosttwofactor.ModuleID:
+		return compileHostTwoFactorAfter(ctx)
+	case apitokens.ModuleID, apitokens.AdminModuleID:
+		return compileAPITokensAfter(ctx)
+	default:
+		return nil
+	}
 }

@@ -8,6 +8,9 @@ const button = (scope, name) => scope.getByRole('button', { name, exact: true })
 const link = (scope, name) => scope.getByRole('link', { name, exact: true });
 const checkbox = (scope, name) => scope.getByRole('checkbox', { name, exact: true });
 const openOperations = page => link(page, 'My operations').and(page.locator('.flint-operations-link')).click();
+const personalJob = (page, title) => page.locator('li[data-operation-id]').filter({
+  has: page.getByRole('heading', { name: title, exact: true }),
+});
 
 async function queued(page, path, action) {
   const pending = page.waitForResponse(response => response.request().method() === 'POST' &&
@@ -98,6 +101,36 @@ test('queued order exports survive reload and worker replacement', async ({ page
     await expect(row).toHaveCount(0);
     expect((await page.request.get(downloadURL)).ok()).toBe(true);
   }
+
+  await test.step('Control personal jobs alongside native exports', async () => {
+    const report = personalJob(page, 'Daily order report');
+    const sync = personalJob(page, 'Inventory sync');
+    await expect(report).toHaveAttribute('data-status', 'queued');
+    await expect(sync).toHaveAttribute('data-status', 'failed');
+    await expect(report.getByRole('link')).toHaveAttribute('href', orders);
+    await expect(sync.getByRole('link')).toHaveAttribute('href', products);
+    const cancel = button(report, 'Cancel operation');
+    await cancel.focus();
+    // A real poll must preserve keyboard focus and the row's identity.
+    const id = await report.getAttribute('data-operation-id');
+    await page.waitForResponse(response => response.url().endsWith('/panel/operations?list=1'));
+    await expect(report).toHaveAttribute('data-operation-id', id);
+    await expect(cancel).toBeFocused();
+    await cancel.press('Enter');
+    await expect(report).toHaveCount(0);
+    await button(sync, 'Retry operation').press('Enter');
+    await expect(sync).toHaveAttribute('data-status', 'ready');
+    await expect(sync.getByRole('button')).toHaveCount(0);
+    await sync.getByRole('link').click();
+    await expect(page).toHaveURL(/\/panel\/demo-products$/);
+    await page.goBack();
+    await expect(sync).toHaveAttribute('data-status', 'ready');
+    await expect(sync.getByRole('button')).toHaveCount(0);
+    await expect(report).toHaveCount(0);
+    await page.reload();
+    await expect(report).toHaveCount(0);
+    await expect(sync).toHaveAttribute('data-status', 'ready');
+  });
 });
 
 async function prepareQueuedImport(page, { reload, waitForJob }) {
@@ -358,6 +391,15 @@ test('a report reader owns the file and loses access when the grant is revoked',
     const row = await queued(reader, orders + '/export/queue', () => button(reader, 'Queue CSV').click());
     await openOperations(reader);
     await ready(row);
+    const report = personalJob(reader, 'Daily order report');
+    await expect(report).toHaveAttribute('data-status', 'queued');
+    await expect(personalJob(reader, 'Inventory sync')).toHaveCount(0);
+    const reportId = await report.getAttribute('data-operation-id');
+    const list = await reader.request.get('/panel/operations?list=1', { headers });
+    expect(list.status()).toBe(200);
+    const cancel = (await list.json()).items.find(item => item.id === reportId).cancelUrl;
+    expect(cancel).toMatch(/^\/panel\/operations\/[^/]+\/cancel$/);
+    const readerHeaders = { ...headers, 'X-CSRF-TOKEN': await reader.locator('meta[name="csrf-token"]').getAttribute('content') };
     const url = await link(row, 'Download CSV').getAttribute('href');
     expect((await reader.request.get(url, { headers })).status()).toBe(200);
     expect((await page.request.get(url, { headers })).status()).toBe(404);
@@ -367,12 +409,17 @@ test('a report reader owns the file and loses access when the grant is revoked',
     await button(role, 'Revoke role').click();
     await button(page.getByRole('dialog'), 'Revoke role').click();
     await expect(role).toHaveCount(0);
+    const refused = await reader.request.post(cancel, { headers: readerHeaders, data: {}, maxRedirects: 0 });
+    expect([403, 404]).toContain(refused.status());
     expect((await reader.request.get(url, { headers })).status()).toBe(403);
     expect((await reader.request.get(widgetURL, { headers })).status()).toBe(403);
     // Downloads use the writer. Wait for the ordinary list to observe the
     // published access snapshot before checking its widget projection.
     await expect.poll(listStatus).toBe(403);
     expect((await reader.request.get('/panel/order-desk/_widgets/confirmed', { headers, maxRedirects: 0 })).status()).toBe(403);
+    await reader.reload();
+    await expect(reader.getByRole('heading', { name: 'My operations' })).toBeVisible();
+    await expect(report).toHaveCount(0);
   } finally {
     await reader.close();
   }

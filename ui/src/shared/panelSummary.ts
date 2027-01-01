@@ -7,6 +7,8 @@ export interface OperationSummary {
   readonly url: string
   readonly active: number
   readonly unread: number
+  /** One or more sources could not contribute to these counts. */
+  readonly partial?: boolean
 }
 
 // Inertia can restore old props. Scope rejections affect one center, but a
@@ -49,6 +51,6 @@ export interface SummarySource<T> {
   subscribe(listener: () => void): () => void
 }
 
-export function operationSnapshot({ url, active, unread }: OperationSummary): OperationSummary {
-  return Object.freeze({ url, active, unread })
+export function operationSnapshot({ url, active, unread, partial }: OperationSummary): OperationSummary {
+  return Object.freeze({ url, active, unread, ...(partial && { partial: true }) })
 }

@@ -58,6 +58,7 @@ func TestDoctorClientMetadata(t *testing.T) {
 		t.Fatalf("unexpected legacy client diagnostics: %s (%v)", raw, err)
 	}
 	bundle.SlugEditor = true
+	bundle.ExternalOperations = true
 	bundle.SDKVersion = "0.2.0"
 	bundle.SDKFingerprint = strings.Repeat("a", 64)
 	s := snapshot()
@@ -70,14 +71,17 @@ func TestDoctorClientMetadata(t *testing.T) {
 	}
 	info := report.Info
 	if info.Contract != 9 || info.GoModuleVersion != s.GoModuleVersion || info.SDKVersion != bundle.SDKVersion ||
-		info.SDKFingerprint != bundle.SDKFingerprint || !slices.Equal(info.Capabilities, []string{"slugEditor", "treePicker"}) {
+		info.SDKFingerprint != bundle.SDKFingerprint ||
+		!slices.Equal(info.Capabilities, []string{"externalOperations", "slugEditor", "treePicker"}) {
 		t.Fatalf("unexpected bundle metadata: %+v", info)
 	}
 	text, err := runCommand(t, commands.DoctorCommand(s))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{s.GoModuleVersion, bundle.SDKVersion, bundle.SDKFingerprint, "slugEditor", "treePicker"} {
+	for _, want := range []string{
+		s.GoModuleVersion, bundle.SDKVersion, bundle.SDKFingerprint, "externalOperations", "slugEditor", "treePicker",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in text diagnostics: %s", want, text)
 		}

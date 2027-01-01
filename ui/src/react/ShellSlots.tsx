@@ -6,7 +6,7 @@ import type { ShellProps, SlotProps } from '../shared/contracts.ts'
 import { modeIcons } from '../shared/icons.ts'
 import { currentLocale, localizedTitle, translate } from '../shared/locale.ts'
 import { accountLabel, closeDisclosure, groupedNavigation, handleDisclosure, initials, preventRepeatedEnter, type SidebarLink } from '../shared/navigation.ts'
-import { operationSummary } from '../shared/operations.ts'
+import { operationIndicator } from '../shared/operations.ts'
 import '../shared/operations.css'
 import { favorites, toggleFavorite, watchFavorites } from '../shared/recordNavigation.ts'
 import '../shared/navigation.css'
@@ -19,15 +19,14 @@ import { useLocale } from './locale.ts'
 export { Search } from './Search.tsx'
 
 export function OperationIndicator() {
-  const { t, language } = useLocale()
+  const { language } = useLocale()
   const state = useOperationSummary()
   if (!state) return null
-  const hint = operationSummary(state, language)
+  const { title, hint, label, badge } = operationIndicator(state, language)
   return <Link href={state.url} className="flint-icon-button flint-operations-link"
-    aria-label={t('My operations')} aria-description={hint} title={hint}>
-    <Icon name="queue" /><span className="flint-operations-label">{t('My operations')}</span>
-    {!!state.unread && <strong>{state.unread}</strong>}
-    {!state.unread && !!state.active && <span className="flint-operations-active" />}
+    aria-label={label} aria-description={state.partial ? undefined : hint} title={hint}>
+    <Icon name="queue" /><span className="flint-operations-label">{title}</span>
+    {badge ? <strong>{badge}</strong> : !!state.active && <span className="flint-operations-active" />}
   </Link>
 }
 

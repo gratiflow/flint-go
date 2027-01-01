@@ -1,24 +1,28 @@
-import { beginProgress, dismissOperationNotice, notify, readNotification } from './feedback.ts'
+import { beginProgress, dismissOperationNotice, notify } from './feedback.ts'
 import type { Localized } from './contracts.ts'
-import { currentLocale, localized, translate, type Language } from './locale.ts'
+import { currentLocale, translate, type Language } from './locale.ts'
 import {
   expireCenterSession, expiredMessage, onCenterSessionExpired, operationSnapshot, reloadReason, requireReload,
   type OperationSummary, type SummarySource,
 } from './panelSummary.ts'
-import { monitorTime } from './monitor.ts'
-import { rejectionNotice, requestJSON } from './request.ts'
+import { rejectionNotice, requestJSON, sendJSON } from './request.ts'
+import { classifyRequestOutcome } from './requestOutcome.ts'
 
 export interface OperationCenter {
   scope?: string
   url: string
   active: number
   unread: number
+  partial?: boolean
 }
+
+const nativeKinds = ['mcp.update', 'export', 'import.preview', 'import.apply'] as const
+const statuses = ['queued', 'running', 'ready', 'failed', 'expired'] as const
 
 export interface Operation {
   id: string
-  kind: 'mcp.update' | 'export' | 'import.preview' | 'import.apply'
-  status: 'queued' | 'running' | 'ready' | 'failed' | 'expired'
+  kind: typeof nativeKinds[number]
+  status: typeof statuses[number]
   resource: string
   title?: string
   titles?: Localized
@@ -42,112 +46,44 @@ export interface Operation {
   reportUrl?: string
 }
 
+export type OperationRow = Operation | (Omit<Operation, 'kind'> & {
+  kind: 'external'
+  title: string
+  detailUrl?: string
+  cancelUrl?: string
+  retryUrl?: string
+})
+
 export interface OperationPage extends OperationCenter {
-  items: Operation[]
+  items: OperationRow[]
   next?: string
-}
-
-const names = { 'mcp.update': 'MCP update', export: 'Export', 'import.preview': 'Import preview', 'import.apply': 'Import' }
-const status = { queued: 'Queued', running: 'Running', ready: 'Ready', failed: 'Failed', expired: 'Expired' }
-const tones = { queued: 'neutral', running: 'info', ready: 'success', failed: 'danger', expired: 'neutral' }
-const errors = new Map([
-  ['mcp_stopped', 'Stopped. Completed batches were kept.'],
-  ['mcp_stale', 'A record changed. Completed batches were kept.'],
-  ['selection_empty', 'No records are available. Refresh your selection.'],
-  ['export_stale', 'The selection has changed. Run a new export.'],
-  ['import_stale', 'Preview the file again before applying it.'],
-  ['forbidden', 'Access denied.'],
-  ['export_limit', 'Narrow your filters and run the export again.'],
-  ['import_limit', 'The import exceeds the configured limits.'],
-  ['invalid_import', 'Check the file and preview it again.'],
-  ['failed', 'The operation could not be completed.'],
-])
-
-// Row counts describe work in progress. Only the server can confirm a commit,
-// and a committed import outlives its private report.
-function importPhase(op: Operation) {
-  if (op.kind !== 'import.apply') return
-  if (op.status === 'running') {
-    if (op.code === 'reconciling') {
-      return { label: 'Checking import result', tone: 'info', detail: 'The status will update automatically.' }
-    }
-    if (op.total && op.processed >= op.total) return { label: 'Finalizing import', tone: 'info' }
-  }
-  if (op.status === 'expired' && op.code === 'applied_report_expired') {
-    return { label: 'Import applied', tone: 'success', detail: 'The report has expired.' }
-  }
-  if (op.status === 'ready' && op.code === 'applied_report_unavailable') {
-    return { label: 'Import applied', tone: 'success', detail: 'The report is unavailable.' }
-  }
-}
-
-export function operationView(op: Operation, language: Language) {
-  const t = (key: string, args?: Record<string, number | string>) => translate(language, key, args)
-  const count = (value: number) => value.toLocaleString(language)
-  const phase = importPhase(op)
-  const ready = op.status === 'ready' && !phase
-  const detail = phase?.detail ?? errors.get(op.code ?? '')
-  const progress = op.total == null
-    ? t(op.processed === 1 ? 'Processed one row' : 'Processed {count} rows', { count: count(op.processed) })
-    : t('{processed} of {total}', { processed: count(op.processed), total: count(op.total) })
-  const format = op.format.toUpperCase()
-  return {
-    title: [t(names[op.kind]), localized(language, op.title || op.resource, op.titles), format].filter(Boolean).join(' · '),
-    status: op.code === 'mcp_stopped' ? t('Stopped') : phase ? t(phase.label) : language === 'ru' && ready ? 'Готово' : t(status[op.status]),
-    tone: op.code === 'mcp_stopped' ? 'neutral' : phase?.tone ?? tones[op.status],
-    progress: phase && !op.processed ? undefined
-      : op.skipped ? progress + ' · ' + t('Skipped {count}', { count: count(op.skipped) }) : progress,
-    showProgressBar: (op.status === 'running' || op.status === 'queued' && op.kind === 'mcp.update') && !!op.total && !phase,
-    canOpen: ready && (op.kind === 'import.preview' ? !!op.previewUrl : op.kind === 'import.apply' && !!op.reportUrl),
-    started: monitorTime(op.createdAt, true, language),
-    expires: op.expiresAt && ready && t('Available until {time}', { time: monitorTime(op.expiresAt, true, language) }),
-    reason: detail && t(detail),
-    download: t('Download {format}', { format }),
-  }
 }
 
 type AcceptedOperation = Pick<Operation, 'id' | 'status'>
 
-function accepted(op: Partial<Operation>): op is AcceptedOperation {
-  return typeof op?.id === 'string' && !!op.id && !!op.kind && Object.hasOwn(names, op.kind) &&
-    !!op.status && Object.hasOwn(status, op.status) && typeof op.resource === 'string' && typeof op.format === 'string'
+function identified(op: Partial<OperationRow>) {
+  return typeof op?.id === 'string' && !!op.id && !!op.status && statuses.includes(op.status) &&
+    typeof op.resource === 'string' && typeof op.format === 'string'
+}
+
+// Only a native operation can acknowledge a queued import, export or MCP command.
+export function acceptedNative(op: Partial<Operation>): op is AcceptedOperation {
+  return identified(op) && !!op.kind && nativeKinds.includes(op.kind)
+}
+
+const count = (value: number | undefined): value is number => value !== undefined && Number.isSafeInteger(value) && value >= 0
+
+function listed(op: OperationRow) {
+  return typeof op?.createdAt === 'string' && count(op.processed) && (op.kind === 'external'
+    ? identified(op) && typeof op.title === 'string' && !!op.title.trim() && typeof op.unread === 'boolean' &&
+      (op.total === undefined || count(op.total) && op.processed <= op.total)
+    : acceptedNative(op))
 }
 
 const queued = new Set<(op: AcceptedOperation) => void>()
 
-// One key per user action. Retain it while the result is uncertain, including
-// across a CSRF retry. The dialog resets it on file or mapping changes.
-export function queueCommand() {
-  let previous: { url: string, signature: string, key: string } | undefined
-  return async (url: string, body: URLSearchParams | FormData | object, signal: AbortSignal) => {
-    const signature = body instanceof URLSearchParams ? body.toString() : JSON.stringify(body)
-    if (!previous || previous.url !== url || previous.signature !== signature) {
-      const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-      previous = { url, signature, key }
-    }
-    const { response, data } = await requestJSON<Operation>(url, 'POST', body, { 'Idempotency-Key': previous.key }, signal)
-    if (signal.aborted) return
-    if (response.status === 401) expireCenterSession()
-    const { language } = currentLocale.getState()
-    if (response.status !== 202 || response.redirected || !accepted(data)) {
-      const fallback = response.status === 413 ? 'The import exceeds the configured limits.'
-        : rejectionNotice(response.status, response.headers)?.message ?? 'Could not queue the operation. Retry the request.'
-      return {
-        status: response.status,
-        code: data.code,
-        message: readNotification(data.notification)?.message ?? translate(language, errors.get(data.code ?? '') ?? fallback),
-        uncertain: response.ok || response.redirected || response.status >= 500 || [408, 429].includes(response.status),
-      }
-    }
-    previous = undefined
-    // An idempotent replay also returns 202, even after the worker has finished.
-    if (data.status === 'queued') {
-      notify({ type: 'info', operationId: data.id, message: translate(language, 'Queued. Follow progress in My operations.') })
-    } else {
-      dismissOperationNotice(data.id)
-    }
-    for (const refresh of queued) refresh(data)
-  }
+export function announceQueued(op: AcceptedOperation) {
+  for (const refresh of queued) refresh(op)
 }
 
 const scopeChanged = 'Your operations changed. Reload the page.'
@@ -157,21 +93,37 @@ interface State {
   page: OperationPage
   previous: boolean
   error?: string
+  pending?: 'writing' | 'checking'
+  uncertain?: boolean
 }
+
+function pageCursor(page: Pick<OperationPage, 'next' | 'partial'>, center: string) {
+  if (!page.partial && typeof page.next === 'string' && page.next.startsWith(center + '?')) return page.next
+}
+
+// Inertia can remount a copy of the original props after a poll or command
+// replaced the list. Remember only which scopes were shown, never their rows.
+const presented = new WeakMap<Document, Set<string>>()
 
 // A mounted shell owns one timer. On the operations page the same controller
 // also supplies the current rows, so a poll never replaces unrelated form data.
-export function createOperations(center: OperationCenter, initial?: OperationPage) {
+export function createOperations(center: OperationCenter, initial?: OperationPage,
+  externalURL?: (op: OperationRow) => string | undefined) {
   const scope = center.scope ?? initial?.scope
   const headers = scope === undefined ? undefined : { 'X-Flint-Operation-Scope': scope }
   const empty = { url: center.url, items: [], unread: 0, active: 0 }
-  const mismatch = initial !== undefined && initial.scope !== scope
+  const mismatch = initial !== undefined && (initial.scope !== scope || initial.url !== center.url)
   const stale = reloadReason(center.url, scopeChanged) ?? (mismatch ? scopeChanged : undefined)
+  const page = initial ?? { ...center, items: [] }
+  const key = initial?.items.some(op => op.kind === 'external') ? JSON.stringify([center.url, scope]) : undefined
+  const restored = key && typeof document !== 'undefined' && presented.get(document)?.has(key)
   let state: State = stale
     ? { page: empty, denied: true, previous: false, error: stale }
-    : { page: { ...center, ...initial, items: initial?.items ?? [] }, previous: false }
+    : restored ? { page: empty, pending: 'checking', previous: false }
+      : { page: { ...page, next: pageCursor(page, center.url) }, previous: false }
   let summary = state.denied ? null : operationSnapshot(state.page)
   let request: AbortController | undefined
+  let commandError: string | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   const pages = [center.url + '?list=1']
@@ -181,10 +133,11 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   let clockOffset = 0
   let lastDue = -Infinity
   let rechecks = 0
+  let checkedPartial = false
 
   function reconcile(page: OperationPage) {
     for (const item of page.items) {
-      if (initial || (item.status !== 'queued' && item.status !== 'running')) dismissOperationNotice(item.id)
+      if (item.kind !== 'external' && (initial || (item.status !== 'queued' && item.status !== 'running'))) dismissOperationNotice(item.id)
     }
   }
 
@@ -192,17 +145,18 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     reconcile(next.page)
     state = next
     if (state.denied) summary = null
-    else if (summary?.active !== state.page.active || summary.unread !== state.page.unread) summary = operationSnapshot(state.page)
+    else if (summary?.active !== state.page.active || summary.unread !== state.page.unread ||
+        !!summary.partial !== !!state.page.partial) summary = operationSnapshot(state.page)
     for (const listener of listeners) listener()
   }
 
   function schedule() {
     clearTimeout(timer)
-    if (!lifetime || document.hidden) return
+    if (!lifetime || document.hidden || state.pending === 'writing') return
     // A completion can fall between the page read and the aggregate counts.
     if (state.page.active || state.page.items.some(op => op.status === 'queued' || op.status === 'running')) {
       timer = setTimeout(() => void load(), state.error ? 8000 : 2500)
-    } else if (initial) {
+    } else if (initial || state.page.partial) {
       // Expiry is server-authoritative even if cleanup has not run yet.
       const now = Date.now() + clockOffset
       const due = state.page.items.flatMap(op => op.status === 'ready' && op.expiresAt ? [Date.parse(op.expiresAt)] : [])
@@ -212,6 +166,12 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
         rechecks = 0
       }
       let delay = Math.min(...due.filter(time => time > now)) - now + 500
+      // Recheck an idle, incomplete snapshot once. Refresh and tab activation
+      // remain available if a source stays offline.
+      if (state.page.partial && !checkedPartial) {
+        delay = Math.min(delay, 8000)
+        checkedPartial = true
+      }
       // A failed refresh must not strand the last download. Bound retries
       // even if the server keeps returning ready with a past deadline.
       if (Number.isFinite(elapsed) && rechecks < 3) {
@@ -240,8 +200,8 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     if (changed && !initial) notify({ type: 'error', message: translate(currentLocale.getState().language, error) })
   }
 
-  async function load(target = index, url = pages[target], commandError?: string) {
-    if (!url || !lifetime || document.hidden) return
+  async function load(target = index, url = pages[target]) {
+    if (!url || !lifetime || document.hidden || state.pending === 'writing') return
     clearTimeout(timer)
     request?.abort()
     const controller = request = new AbortController()
@@ -249,34 +209,54 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       const { response, data } = await requestJSON<OperationPage & { code?: string }>(url, 'GET', undefined, headers, controller.signal)
       if (controller.signal.aborted) return
       const changed = response.status === 403 && data.code === 'operation_scope_changed' ||
-        response.ok && scope !== undefined && scope !== data.scope
+        response.ok && (scope !== undefined && scope !== data.scope || data.url !== undefined && data.url !== center.url)
       if (changed || response.redirected || [401, 403, 404, 419].includes(response.status)) {
         deny(response, changed)
         return
       }
-      if (!response.ok || !Array.isArray(data.items) ||
-          !data.items.every(op => accepted(op) && typeof op.processed === 'number' && typeof op.createdAt === 'string') ||
-          typeof data.active !== 'number' || !Number.isSafeInteger(data.active) || data.active < 0 ||
-          typeof data.unread !== 'number' || !Number.isSafeInteger(data.unread) || data.unread < 0) {
+      // Changing the configured sources invalidates the old cursor. Discard
+      // the entire chain before the one fallback read, even if it also fails.
+      if (target > 0 && response.status === 422) {
+        index = 0
+        pages.length = 1
+        update({ ...state, page: empty, pending: 'checking', previous: false })
+        if (!controller.signal.aborted) await load(0)
+        return
+      }
+      if (response.status !== 200 || !Array.isArray(data.items) || !data.items.every(listed) ||
+          !count(data.active) || !count(data.unread) || data.partial !== undefined && typeof data.partial !== 'boolean') {
         throw new Error('Invalid operations response')
       }
       const serverTime = Date.parse(response.headers.get('Date') ?? '')
       if (Number.isFinite(serverTime)) clockOffset = serverTime - Date.now()
       // On the first page the live status and unread marker already announce
       // the result. A second toast could cover the new download button.
-      if ((!initial || target > 0) && data.unread > state.page.unread) {
+      if ((!initial || target > 0) && !data.partial && !state.page.partial && data.unread > state.page.unread) {
         notify({ type: 'info', message: translate(currentLocale.getState().language, 'New results in My operations.') })
       }
-      index = target
-      pages[index] = url
-      update({ page: { url: center.url, active: data.active, unread: data.unread, items: data.items, next: data.next },
-        previous: index > 0, error: commandError })
+      // No cursor from an incomplete merge can safely resume the full list.
+      if (data.partial) {
+        index = 0
+        pages.length = 1
+      } else {
+        checkedPartial = false
+        index = target
+        pages[index] = url
+      }
+      const error = commandError
+      commandError = undefined
+      update({ page: { url: center.url, scope, active: data.active, unread: data.unread, items: data.items,
+        partial: data.partial, next: pageCursor(data, center.url) },
+        previous: index > 0, error, uncertain: state.pending && state.uncertain })
     } catch {
-      if (!controller.signal.aborted) update({ ...state, error: 'Could not refresh operations.' })
+      if (!controller.signal.aborted) {
+        commandError = undefined
+        update({ ...state, error: 'Could not refresh operations.' })
+      }
     } finally {
       if (request === controller) {
         request = undefined
-        schedule()
+        if (!controller.signal.aborted) schedule()
       }
     }
   }
@@ -295,35 +275,53 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     void load(0)
   }
 
-  async function command(url: string | undefined, error: string, firstPage = false) {
-    if (!lifetime || !url) return
+  async function command(op: OperationRow, url: string | undefined, error: string, mode?: 'dismiss' | 'external') {
+    const external = mode === 'external'
+    if (!lifetime || !url || state.pending || external !== (op.kind === 'external') ||
+        (initial ? !state.page.items.includes(op) : external)) return
     const { signal } = lifetime
-    let refused = false
+    clearTimeout(timer)
+    request?.abort()
+    update({ ...state, pending: 'writing', error: undefined, uncertain: false })
+    let refused = false, uncertain = false
     // Keep progress visible for the user's write, but not the background refresh.
     const finish = beginProgress()
     try {
-      const { response, data } = await requestJSON<{ code?: string }>(url, 'POST', {}, undefined, signal)
+      const { response, payload } = await sendJSON(url, 'POST', {}, headers, signal, external ? 'command' : 'json')
       if (signal.aborted) return
-      const changed = response.status === 403 && data.code === 'operation_scope_changed'
-      if (changed || response.redirected || response.status === 401 || response.status === 419) {
+      const data = payload as { code?: string, ok?: boolean } | undefined
+      const changed = response.status === 403 && data?.code === 'operation_scope_changed'
+      if (changed || !external && response.redirected || response.status === 401 || response.status === 419) {
         deny(response, changed)
         return
       }
-      // The row may have disappeared or lost a permission while the list
-      // remains accessible. Recheck the current page with its original scope.
-      refused = response.status === 403 || response.status === 404
-      if (!response.ok && !refused) throw new Error(error)
-    } catch {
-      if (!signal.aborted) update({ ...state, error })
-      return
+      if (external) {
+        const { kind } = classifyRequestOutcome({ response })
+        uncertain = response.redirected || kind === 'unknown' || response.status === 408 ||
+          kind === 'ok' && (response.status !== 200 || data?.ok !== true)
+        refused = !uncertain && kind !== 'ok'
+      } else {
+        refused = response.status === 403 || response.status === 404
+        if (!response.ok && !refused) throw new Error(error)
+      }
+    } catch (cause) {
+      if (signal.aborted) return
+      if (!external) {
+        update({ ...state, pending: undefined, error })
+        schedule()
+        return
+      }
+      refused = classifyRequestOutcome({ error: cause }).kind === 'local_refusal'
+      uncertain = !refused
     } finally {
       finish()
     }
     if (signal.aborted) return
-    if (refused) {
-      update({ ...state, error })
-      await load(index, pages[index], error)
-    } else await load(firstPage ? 0 : index)
+    // Never replay a command. Keep the last snapshot read-only until a fresh
+    // scoped list confirms which rows and actions are still available.
+    commandError = refused ? error : undefined
+    update({ ...state, pending: 'checking', error: commandError, uncertain })
+    if (!signal.aborted) await load(mode === 'dismiss' && !refused ? 0 : index)
   }
 
   function disconnect() {
@@ -334,6 +332,8 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
     document.removeEventListener('visibilitychange', refresh)
     clearTimeout(timer)
     request?.abort()
+    checkedPartial = false
+    if (state.pending === 'writing') state = { ...state, pending: 'checking', uncertain: true }
   }
 
   return {
@@ -345,23 +345,29 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       if (mismatch) requireReload(center.url)
       listeners.add(listener)
       if (listeners.size === 1 && !state.denied) {
+        if (key) {
+          const seen = presented.get(document) ?? new Set<string>()
+          presented.set(document, seen.add(key))
+        }
         lifetime = new AbortController()
         reconcile(state.page)
         queued.add(first)
         document.addEventListener('visibilitychange', refresh)
         stopWatching = onCenterSessionExpired(() => clear(expiredMessage))
-        schedule()
+        if (initial && state.pending) void load()
+        else schedule()
       }
       return () => {
         if (listeners.delete(listener) && !listeners.size) disconnect()
       }
     },
     refresh,
-    markRead: (op: Operation) => command(op.unread ? op.readUrl : undefined, 'Could not mark the operation as read.'),
-    stop: (op: Operation) => command(op.stopUrl, 'Could not stop the MCP update.'),
-    dismiss: (op: Operation) => command(op.dismissUrl, 'Could not remove the operation from history.', true),
-    next() { if (state.page.next) void load(index + 1, state.page.next) },
-    previous() { if (index) void load(index - 1) },
+    markRead: (op: OperationRow) => command(op, op.unread ? op.readUrl : undefined, 'Could not mark the operation as read.'),
+    stop: (op: OperationRow) => command(op, op.stopUrl, 'Could not stop the MCP update.'),
+    dismiss: (op: OperationRow) => command(op, op.dismissUrl, 'Could not remove the operation from history.', 'dismiss'),
+    runExternal: (op: OperationRow) => command(op, externalURL?.(op), 'The operation could not be completed.', 'external'),
+    next() { if (!state.pending && state.page.next) void load(index + 1, state.page.next) },
+    previous() { if (!state.pending && index) void load(index - 1) },
   }
 }
 
@@ -375,10 +381,26 @@ export function operationSource(center?: OperationCenter, current?: OperationCen
   }
 }
 
+export function operationCounts(center: OperationCenter, language: Language, showZero = true) {
+  return [
+    (showZero || center.unread) && translate(language, 'Unread results · {count}', { count: center.unread }),
+    (showZero || center.active) && translate(language, 'Active operations · {count}', { count: center.active }),
+  ].filter(Boolean).join(' · ')
+}
+
 export function operationSummary(center: OperationCenter, language: Language) {
   return [
     translate(language, 'My operations'),
-    center.unread && translate(language, 'Unread results · {count}', { count: center.unread }),
-    center.active && translate(language, 'Active operations · {count}', { count: center.active }),
+    operationCounts(center, language, !!center.partial),
+    center.partial && translate(language, 'Counts are incomplete.'),
   ].filter(Boolean).join(' · ')
+}
+
+export function operationIndicator(center: OperationCenter, language: Language) {
+  const title = translate(language, 'My operations')
+  const hint = operationSummary(center, language)
+  return {
+    title, hint, label: center.partial ? hint : title,
+    badge: center.partial ? center.unread ? center.unread + '+' : '!' : center.unread || undefined,
+  }
 }

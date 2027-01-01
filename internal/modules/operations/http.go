@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -44,6 +45,9 @@ func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compil
 	if !host.HasAuthPolicy() {
 		return m, nil, errors.New("flint: background operations require Config.Authorize or Access")
 	}
+	if err := validateExternalSources(pkg.cfg.ExternalSources); err != nil {
+		return m, nil, err
+	}
 	p := &Service{cfg: pkg.cfg, host: host, resources: resources}
 	pkg.service = p
 	m.Package = pkg
@@ -76,7 +80,7 @@ func Bind(m panelweb.Module, host Host, resources map[string]laravelmodel.Compil
 }
 
 func (p *Service) operationRoutes() []panelweb.Route {
-	return []panelweb.Route{
+	routes := []panelweb.Route{
 		(panelweb.Route{
 			Method: http.MethodGet, Path: operationsPath, Page: operationsPage, Handler: p.operationsIndex,
 			Authorize: func(r *web.Request) error { _, err := p.operationOwner(r.Context()); return err },
@@ -95,38 +99,71 @@ func (p *Service) operationRoutes() []panelweb.Route {
 		{Method: http.MethodPost, Path: operationDetail + "/remap", Handler: p.remapCommand},
 		{Method: http.MethodPost, Path: operationDetail + "/apply", Handler: p.applyCommand},
 	}
+	if len(p.cfg.ExternalSources) > 0 {
+		panelweb.PrepareRoute(&routes[0], prepareCenter)
+		routes = append(routes, p.externalRoutes()...)
+	}
+	return routes
 }
 
 func (p *Service) shareOperations(r *web.Request, state *panelweb.PanelState) error {
+	if request, ok := r.Context().Value(centerKey{}).(*centerRequest); ok {
+		// Share the exact same counts, including missing sources, as the
+		// document. Never issue a second provider read for this request.
+		request.available = panelweb.StateData(state).Destinations
+		request.data, request.failure = p.centerData(r, request)
+		if request.failure == nil && r.URL.Query().Get("list") != "1" {
+			state.Props[panelweb.OperationCenterProp] = request.summary
+		}
+		return nil
+	}
 	// List requests read their own counts after the scope check in operationsIndex.
 	if state.Destination == ModuleID && r.URL.Query().Get("list") == "1" {
 		return nil
 	}
-	owner, err := p.operationOwner(r.Context())
+	ctx := r.Context()
+	var owner operationOwner
+	var err error
+	if len(p.cfg.ExternalSources) == 0 {
+		owner, err = p.operationOwner(ctx)
+	} else {
+		ctx, owner, err = p.operationActor(ctx)
+	}
 	if panelweb.UnavailableOwner(err) || err != nil && p.cfg.Scope != nil {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	active, unread, err := operationCounts(panelstore.OperationWriter(r.Context()), owner)
+	active, unread, err := operationCounts(panelstore.OperationWriter(ctx), owner)
 	if err != nil {
 		return err
 	}
-	scope := operationScopeTag(r.Context(), owner)
-	state.Props[panelweb.OperationCenterProp] = operationCenter(p.host.URL(operationsPath), scope, active, unread)
+	counts := centerCounts{active: active, unread: unread}
+	for _, source := range p.cfg.ExternalSources {
+		counts.read(ctx, source, owner.externalActor(), ExternalQuery{})
+	}
+	state.Props[panelweb.OperationCenterProp] = counts.props(p.host.URL(operationsPath), operationScopeTag(ctx, owner))
 	return nil
 }
 
 // Detect stale tabs without exposing the principal or partition. The tag never grants access.
 func operationScopeTag(ctx context.Context, owner operationOwner) string {
+	return operationTag(ctx, "flint/operations/v1/"+owner.key)
+}
+
+func operationTag(ctx context.Context, key string) string {
 	mac := hmac.New(sha256.New, []byte(config.From(ctx).App.Key))
-	_, _ = mac.Write([]byte("flint/operations/v1/" + owner.key))
+	_, _ = mac.Write([]byte(key))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func operationCenter(url, scope string, active, unread int) inertia.Props {
-	return inertia.Props{opURL: url, "scope": scope, "active": active, opUnread: unread}
+func (c centerCounts) props(url, scope string) inertia.Props {
+	data := inertia.Props{opURL: url, "scope": scope, "active": c.active, opUnread: c.unread}
+	if c.partial {
+		data["partial"] = true
+	}
+	return data
 }
 
 type operationView struct {
@@ -134,13 +171,16 @@ type operationView struct {
 	Operation
 	Title       string            `json:"title,omitempty"`
 	Titles      map[string]string `json:"titles,omitempty"`
-	ReadURL     string            `json:"readUrl"`
+	ReadURL     string            `json:"readUrl,omitempty"`
 	DismissURL  string            `json:"dismissUrl,omitempty"`
 	DownloadURL string            `json:"downloadUrl,omitempty"`
 	PreviewURL  string            `json:"previewUrl,omitempty"`
 	RemapURL    string            `json:"remapUrl,omitempty"`
 	ApplyURL    string            `json:"applyUrl,omitempty"`
 	ReportURL   string            `json:"reportUrl,omitempty"`
+	DetailURL   string            `json:"detailUrl,omitempty"`
+	CancelURL   string            `json:"cancelUrl,omitempty"`
+	RetryURL    string            `json:"retryUrl,omitempty"`
 }
 
 func (p *Service) operationView(op Operation) operationView {
@@ -186,34 +226,54 @@ func (p *Service) operationView(op Operation) operationView {
 }
 
 func (p *Service) operationsIndex(r *web.Request) *web.Response {
-	ctx, owner, err := p.operationActor(r.Context())
-	if err != nil {
-		return operationError(err)
+	request, ok := r.Context().Value(centerKey{}).(*centerRequest)
+	if !ok {
+		request = &centerRequest{}
 	}
-	scope := operationScopeTag(ctx, owner)
-	query := r.URL.Query()
-	list := query.Get("list") == "1"
-	if values, present := r.Header[operationScopeHeader]; list && present && (len(values) != 1 || values[0] != scope) {
+	if request.data == nil && request.failure == nil {
+		request.data, request.failure = p.centerData(r, request)
+	}
+	if request.failure != nil {
+		return request.failure
+	}
+	if r.URL.Query().Get("list") == "1" {
+		return operationJSON(request.data)
+	}
+	return inertia.Render(operationsPage, inertia.Props{"operations": request.data})
+}
+
+func scopeFailure(r *web.Request, scope string) *web.Response {
+	if values, present := r.Header[operationScopeHeader]; present && (len(values) != 1 || values[0] != scope) {
 		return operationJSON(map[string]string{opCode: "operation_scope_changed"}).WithStatus(http.StatusForbidden)
 	}
-	page, err := listOperations(ctx, owner, OperationQuery{After: query.Get("after")})
+	return nil
+}
+
+func (p *Service) centerData(r *web.Request, request *centerRequest) (inertia.Props, *web.Response) {
+	ctx, owner, err := p.operationActor(r.Context())
 	if err != nil {
-		return operationError(err)
+		return nil, operationError(err)
 	}
-	items := make([]operationView, len(page.Items))
-	for i, op := range page.Items {
-		items[i] = p.operationView(op)
+	scope := operationScopeTag(ctx, owner)
+	query, queryErr := url.ParseQuery(r.URL.RawQuery)
+	if failure := scopeFailure(r, scope); failure != nil && query.Get("list") == "1" {
+		return nil, failure
 	}
-	url := p.host.URL(operationsPath)
-	data := operationCenter(url, scope, page.Active, page.Unread)
-	data["items"] = items
-	if page.Next != "" {
-		data["next"] = url + "?list=1&after=" + page.Next
+	if len(p.cfg.ExternalSources) > 0 && (queryErr != nil || len(query["after"]) > 1) {
+		return nil, operationError(resource.ErrInvalidQuery)
 	}
-	if list {
-		return operationJSON(data)
+	page, err := p.readCenter(ctx, owner, query.Get("after"), request)
+	if err != nil {
+		return nil, operationError(err)
 	}
-	return inertia.Render(operationsPage, inertia.Props{"operations": data})
+	centerURL := p.host.URL(operationsPath)
+	request.summary = page.counts.props(centerURL, scope)
+	data := maps.Clone(request.summary)
+	data["items"] = page.items
+	if page.next != "" {
+		data["next"] = centerURL + "?list=1&after=" + url.QueryEscape(page.next)
+	}
+	return data, nil
 }
 
 func (p *Service) singleOperation(r *web.Request) *web.Response {

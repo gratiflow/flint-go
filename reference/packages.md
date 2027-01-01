@@ -7,7 +7,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 361 | 204 | 595 |
+| [`flint`](go/flint.md) | 361 | 204 | 597 |
 | [`flint/access`](go/access.md) | 60 | 33 | 79 |
 | [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |
@@ -32,7 +32,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/inspector`](go/inspector.md) | 12 | 6 | 19 |
 | [`flint/mcp`](go/mcp.md) | 44 | 29 | 190 |
 | [`flint/monitor`](go/monitor.md) | 36 | 0 | 63 |
-| [`flint/operations`](go/operations.md) | 46 | 47 | 105 |
+| [`flint/operations`](go/operations.md) | 51 | 48 | 131 |
 | [`flint/otp`](go/otp.md) | 11 | 8 | 18 |
 | [`flint/profile`](go/profile.md) | 29 | 7 | 80 |
 | [`flint/realtime`](go/realtime.md) | 17 | 10 | 47 |

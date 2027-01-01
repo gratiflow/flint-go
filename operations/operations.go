@@ -59,6 +59,16 @@ type (
 	Scope = panel.OperationScope
 	// Config uses a durable Laravel queue and a private disk shared by web and workers.
 	Config = opsmod.Config
+	// ExternalSource contributes personal host jobs to the web operations center.
+	ExternalSource = opsmod.ExternalSource
+	// ExternalActor carries the verified principal and current host partition.
+	ExternalActor = opsmod.ExternalActor
+	// ExternalQuery selects a bounded window or requests only owner-wide counts.
+	ExternalQuery = opsmod.ExternalQuery
+	// ExternalPage reports authorized items and counts for the entire owner partition.
+	ExternalPage = opsmod.ExternalPage
+	// ExternalOperation is the safe projection of one host-owned job.
+	ExternalOperation = opsmod.ExternalOperation
 	// Operation never exposes the file key, source, filters, row IDs or credentials.
 	Operation = opsmod.Operation
 	// Query selects a bounded page, newest first.

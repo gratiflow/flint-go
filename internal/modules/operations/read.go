@@ -9,6 +9,8 @@ import (
 	"github.com/gratiflow/flint-go/resource"
 )
 
+const operationPageSize = 25
+
 // ReadOperation returns one safe status summary for the current owner and partition.
 func (p *Service) ReadOperation(ctx context.Context, id string) (Operation, error) {
 	ctx, owner, err := p.operationActor(ctx)
@@ -87,7 +89,7 @@ func listOperations(ctx context.Context, owner operationOwner, query OperationQu
 		return OperationPage{}, resource.ErrInvalidQuery
 	}
 	if query.Limit == 0 {
-		query.Limit = 25
+		query.Limit = operationPageSize
 	}
 	q := operationTable(ctx).WhereEq(opOwner, owner.key).WhereEq(opDismissed, 0)
 	if query.After != "" {

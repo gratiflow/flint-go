@@ -71,6 +71,50 @@ Flint publishes the result after the catalogue transaction commits.
   delivery through Laravel Notifications. A channel failure only retries
   delivery.
 
+## Show jobs from your application
+
+Use **My operations** when a person needs to follow their own jobs.
+Use [queue monitoring](monitoring-and-observability.md) for a system-wide
+view of workers and failed deliveries.
+
+Register `operations.ExternalSource` values in `operations.Config.ExternalSources`.
+Before enabling the first source, rebuild the React or Vue panel with an
+SDK that declares `externalOperations` in `flint-manifest.json`. A native-only
+center continues to work with the previous client.
+The [starter](../examples/starter/bootstrap/personal_jobs.go) shows a queued
+order report and a failed inventory sync. With the editable catalogue and
+database queue enabled, set `FLINT_DEMO_PERSONAL_JOBS=true` to try them.
+Cancel the report or retry the sync, then reload the page. The examples
+keep each person's state in the web process. Restarting it resets the demo.
+
+Give each source a unique, stable ID. A panel accepts up to eight sources.
+Use the verified `ExternalActor.Principal` and `Partition` in every query
+and command. Return `resource.ErrForbidden` from `Authorize` when the
+source is hidden. A provider outage leaves other results visible and
+marks the counts as incomplete. Refresh from the first page after recovery.
+
+- `List` returns the actor's active and unread counts across all pages.
+  When `ExternalQuery.Limit` is zero, return counts only. Otherwise select
+  at most that many authorized jobs, newest first. Break ties by descending
+  ID in byte order. Apply the exclusive boundary with `query.Includes` or
+  the equivalent in your datastore. Keep each job's ID and creation time
+  stable. A short first page must account for both counts in full.
+  Use a nil `Total` if the amount of work is unknown.
+- Use `flint.PanelURLFromContext` for `DetailURL`. Choose an authorized
+  page registered in this panel's navigation, including hidden entries.
+  A query or fragment can select the record. The destination must check
+  access again. Flint omits invalid links. Use a display-safe title.
+- To offer cancellation or retry, supply `Read` and the matching `Cancel`
+  or `Retry` callback. Set `CanCancel` on eligible queued or running jobs,
+  or `CanRetry` on a failed job. Flint reloads the job on submission.
+  The host must check access and current state as part of the write and
+  own execution, deduplication and recovery. An uncertain reply triggers
+  a read to reconcile the result. The client never resends the command.
+
+The web page and its header indicator combine the sources. The Go methods
+`panel.Operations().List` and `Read` continue to return Flint jobs only.
+External jobs do not acquire native downloads or dismissal actions.
+
 ## Embedded background workers (single-binary mode)
 
 Running `queue:work` and `schedule:work` as separate processes remains the
@@ -94,7 +138,7 @@ bg := flint.WithEmbeddedBackground(flint.EmbeddedBackgroundConfig{
 })
 ```
 
-At startup, Flint immediately runs a recovery pass in a background goroutine.
+By default, Flint immediately runs a recovery pass in one background goroutine.
 HTTP serving and queue workers can process requests and jobs during recovery.
 Each pass runs the enabled tasks in the following order.
 
@@ -112,6 +156,18 @@ After the first pass, Flint starts a ticker at `RecoveryInterval` (one minute
 by default). The same goroutine repeats the sequence without overlapping
 passes. A task error produces a warning and an `embedded_recovery` telemetry
 event with outcome `error`. The remaining enabled tasks still run.
+
+If a slow invitation provider could delay workflow recovery or cleanup,
+set `IsolatedRecovery: true` in the same configuration. Each enabled task
+starts immediately in its own goroutine and waits one `RecoveryInterval`
+after returning before it runs again. At most three loops run. Each task
+has only one invocation in progress, even if it misses several intervals.
+
+Set `RecoveryTaskTimeout: 30 * time.Second`, for example, to give each
+invocation its own deadline in either mode. Zero leaves the task without
+a separate deadline. Pass the context through to storage and network calls.
+A deadline requests cancellation. A task that ignores it can still delay
+shutdown, since Flint waits for the task to return before closing the app.
 
 Recovery can defer or repeat work. On queue connections that support delayed
 jobs, Laravel skips `pending` and `waiting` workflows for the first 15 minutes

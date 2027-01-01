@@ -255,6 +255,7 @@ func clientMetadata(m clientbundle.Manifest) ClientMetadata {
 	info, _ := debug.ReadBuildInfo()
 	flags := map[string]bool{
 		"independentApiTokens": m.IndependentAPITokens,
+		"externalOperations":   m.ExternalOperations,
 		"actionEffects":        m.ActionEffects, "collectionActions": m.CollectionActions, "dashboardTables": m.DashboardTables,
 		"collectionActionPlans": m.CollectionActionPlans,
 		"actionFormState":       m.ActionFormState,

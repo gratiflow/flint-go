@@ -51,6 +51,8 @@ type Manifest struct {
 	Slots                 []string        `json:"slots"`
 	// Independent administrators require the confirmation and token directory controls.
 	IndependentAPITokens bool `json:"independentApiTokens,omitempty"`
+	// Older operations pages only support native rows.
+	ExternalOperations bool `json:"externalOperations,omitempty"`
 	// Older contract-9 builds predate the per-file inventory.
 	AssetHashes map[string]string `json:"assetHashes,omitempty"`
 	// Optional build metadata for diagnostics. Never used for authorization.
@@ -99,6 +101,7 @@ func Dev(client panelweb.Client) Bundle {
 			LogoutChoice:          true,
 
 			IndependentAPITokens: true,
+			ExternalOperations:   true,
 		},
 		Version: "flint:dev:" + string(client),
 		DevHMR:  true,

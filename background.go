@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
@@ -31,9 +32,9 @@ type EmbeddedQueueWorker struct {
 type EmbeddedBackgroundConfig struct {
 	// Queues configures optional in-process Laravel queue workers.
 	Queues []EmbeddedQueueWorker
-	// RecoveryInterval sets the ticker period for all enabled recovery and
-	// maintenance tasks. The ticker starts after the initial pass. Zero defaults
-	// to one minute.
+	// RecoveryInterval sets the ticker period after the initial sequential pass.
+	// With IsolatedRecovery, each task waits this long after it returns.
+	// Zero defaults to one minute.
 	RecoveryInterval time.Duration
 	// InviteRecovery enables administrator invitation recovery at startup and on each tick.
 	// Nil defaults to true whenever administrator invitations are enabled on the panel.
@@ -51,17 +52,27 @@ type EmbeddedBackgroundConfig struct {
 	// shutdown before Flint cancels their context and waits for them to return.
 	// Zero defaults to 15 seconds.
 	DrainTimeout time.Duration
+	// IsolatedRecovery runs each enabled recovery or maintenance task in its
+	// own loop. A slow task never overlaps itself or holds up the other loops.
+	// The default is one sequential loop.
+	IsolatedRecovery bool
+	// RecoveryTaskTimeout gives each recovery or maintenance invocation its
+	// own context deadline in either mode. Zero adds no deadline. Cancellation
+	// is cooperative. Flint waits for the task to return before running it
+	// again or closing the application. Queue jobs keep their own timeouts.
+	RecoveryTaskTimeout time.Duration
 }
 
 // WithEmbeddedBackground runs Laravel queue workers and recovery only during
 // HTTP serving via [Panel.Run] or [Panel.RunServerRuntime]. Ordinary CLI
 // commands such as migrate and flint:doctor do not start them.
 //
-// At startup one goroutine immediately runs administrator invitation recovery,
+// By default one goroutine immediately runs administrator invitation recovery,
 // Laravel workflow recovery, then operations maintenance. It skips disabled
 // tasks and repeats the sequence on each RecoveryInterval tick.
-// Passes in this goroutine never overlap. HTTP serving and queue workers do
-// not wait for the first pass to finish.
+// Passes in this goroutine never overlap. With IsolatedRecovery the enabled
+// tasks start independently. HTTP serving and queue workers do not wait for
+// the first pass to finish in either mode.
 //
 // If the host needs a database lock before workers or recovery start, register
 // a readiness [Module] and append its ID to the returned module's Requires.
@@ -84,6 +95,8 @@ func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module {
 		WorkflowRecovery:      cfg.WorkflowRecovery,
 		OperationsMaintenance: cfg.OperationsMaintenance,
 		DrainTimeout:          cfg.DrainTimeout,
+		IsolatedRecovery:      cfg.IsolatedRecovery,
+		RecoveryTaskTimeout:   cfg.RecoveryTaskTimeout,
 	}, embeddedbg.Host{
 		Observer: func(ctx context.Context) telemetry.Observer {
 			if p, ok := PanelFromContext(ctx); ok && p != nil {
@@ -136,6 +149,14 @@ func compileBackgroundBefore(ctx *compileContext) error {
 		return err
 	}
 	ctx.modules[ctx.index], ops.background = m, service
+	return nil
+}
+
+func compileBackgroundAfter(ctx *compileContext) error {
+	if !ctx.bundle.DevHMR && !ctx.bundle.ExternalOperations && ctx.operations.background.HasExternalSources() {
+		return errors.New("flint: operations.Config.ExternalSources requires externalOperations capability in the selected client. " +
+			"Rebuild the client with the bundled SDK")
+	}
 	return nil
 }
 
