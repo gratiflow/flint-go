@@ -21,13 +21,17 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   let login: string | undefined
   let prior: string | null | undefined
   try { prior = browser.localStorage.getItem(marker) } catch { /* Memory only. */ }
+  let observed = !!prior
   let memory: (TusCandidate & { saved?: boolean }) | undefined
 
   function replacedBy(value: string | null) {
     if (login) return value !== login
     // A first transfer in the same login can promote the document marker to
     // an owner-specific one without invalidating in-memory work.
-    return !!session && (value ? !value.startsWith(session + ':') : !!prior)
+    if (!session) return false
+    if (!value) return observed
+    observed = true
+    return !value.startsWith(session + ':')
   }
 
   function current() {
@@ -85,9 +89,11 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   async function prepare() {
     check()
     const { binding, credential, stored } = initial
-    if (!mount || prior === undefined || !credential?.trim() || !globalThis.crypto?.subtle) return
+    if (!mount || !credential?.trim() || !globalThis.crypto?.subtle) return
+    // An initially blocked store can become readable during a paused upload.
+    // Its login still owns this run even when the URL is only held in memory.
     session = await uploadHash((binding ? 'panel:' : 'host:') + credential)
-    if (!persist ||
+    if (!persist || prior === undefined ||
         (binding !== undefined && stored !== binding) || (!binding && !owner) ||
         (owner !== undefined && (!owner || owner.trim() !== owner))) {
       check()

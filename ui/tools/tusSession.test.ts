@@ -1136,6 +1136,36 @@ for (const mode of ['custom', 'client']) {
     })
   }
 
+  for (const change of ['same', 'switched', 'removed']) {
+    test(`TUS ${mode}: a login observed after storage becomes readable still owns the pause (${change})`, async t => {
+      const { browser, requests, storage, reload, visitOtherTab, local } = transport(t)
+      await reload()
+      const read = t.mock.method(browser.localStorage, 'getItem', () => { throw new DOMException('Unavailable', 'SecurityError') })
+      const current = createTusUploadController({ ...options(), onSession(session) {
+        if (session.kind === 'created') current.pause()
+      } })
+      t.after(current.dispose)
+      await current.start(file)
+      assert.equal(current.getState().paused, true)
+      assert.equal(storage.size, 0)
+      read.mock.restore()
+      await visitOtherTab(change !== 'switched')
+      if (change === 'removed') {
+        browser.dispatchEvent(new Event('flint:history-change'))
+        assert.ok(current.getState().paused)
+        assert.ok(local.delete('flint:tus-session:%2Fadmin%2F'))
+      }
+      if (change === 'same') {
+        assert.equal(await current.resume(), result)
+        assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one'])
+      } else {
+        assert.equal(await current.resume(), null)
+        assert.equal(current.getState().status, null)
+        assert.deepEqual(requests, ['POST /admin/uploads'])
+      }
+    })
+  }
+
   test(`TUS ${mode}: storage failures keep only this run resumable`, async t => {
     const { requests } = transport(t)
     const unavailable = () => { throw new Error('private-storage') }
