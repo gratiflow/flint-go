@@ -196,6 +196,7 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
   let concealed = false
   let expired = false
   let copyStatus: SecretState['copyStatus'] = 'idle'
+  let copySeq = 0
   let revealedAt = 0
   let expiresAt: number | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -250,11 +251,12 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
     publish(hadWork || expired ? reason : undefined)
   }
 
-  function checkSession(event?: StorageEvent) {
+  function checkSession(event?: StorageEvent, ticketConsumed = false) {
     const current = currentSessionBinding()
     if (session?.mismatch || current?.mismatch || session?.key !== current?.key || session?.binding !== current?.binding ||
       (event && session && event.key === session.key)) {
-      clear('owner')
+      if (ticketConsumed) publish('owner')
+      else clear('owner')
       return false
     }
     return true
@@ -294,10 +296,19 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
   }
 
   function reveal(token: string, expectedGeneration?: number) {
-    if (disposed || !checkSession() || settings.authorized === false || typeof token !== 'string' || !token.trim()) return false
-    if (expectedGeneration !== undefined && (expectedGeneration !== pendingTicket || expectedGeneration !== generation)) return false
-    const replaced = expectedGeneration === undefined && retire()
-    pendingTicket = undefined
+    if (disposed) return false
+    const reserved = expectedGeneration !== undefined
+    if (reserved) {
+      if (expectedGeneration !== pendingTicket || expectedGeneration !== generation) return false
+      // The first matching completion consumes the ticket even when its payload is rejected.
+      retire()
+    }
+    if (!checkSession(undefined, reserved)) return false
+    if (settings.authorized === false || typeof token !== 'string' || !token.trim()) {
+      if (reserved) publish()
+      return false
+    }
+    const replaced = !reserved && retire()
     activeToken = token
     concealed = !!(settings.concealable && settings.defaultConcealed)
     revealedAt = Date.now()
@@ -307,9 +318,10 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
   }
 
   async function copy() {
-    if (disposed || !checkSession() || !activeToken || settings.authorized === false || !checkExpiry()) return
-    const ticket = generation
+    const seq = ++copySeq
+    const activeGeneration = generation
     const token = activeToken
+    if (disposed || !checkSession() || !token || settings.authorized === false || !checkExpiry()) return
     let status: SecretState['copyStatus']
     try {
       await navigator.clipboard.writeText(token)
@@ -317,7 +329,8 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
     } catch {
       status = 'fallback'
     }
-    if (disposed || generation !== ticket || activeToken !== token || !checkSession() || !checkExpiry()) return
+    if (disposed || seq !== copySeq || generation !== activeGeneration || activeToken !== token ||
+        !checkSession() || !checkExpiry()) return
     copyStatus = status
     publish()
   }
@@ -333,7 +346,7 @@ export function createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTime
     const previous = settings
     settings = { ...next }
     if (!activeToken && pendingTicket === undefined) return
-    if (settings.authorized === false || previous.authorized === false) return clear('unauthorized')
+    if (settings.authorized === false || !Object.is(settings.authorized, previous.authorized)) return clear('unauthorized')
     if (!checkSession()) return
     if (settings.owner !== previous.owner) return clear('owner')
     if (settings.scope !== previous.scope) return clear('scope')

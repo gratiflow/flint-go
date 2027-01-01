@@ -244,7 +244,7 @@ export function sectionIdentity({ key, saveUrl, targetKey }: SectionDescriptor) 
 }
 
 export function createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
-  const { saveForLeave: _save, ...editor } = createSectionDraftEditor(initial, options)
+  const { saveForLeave: _save, refresh: _refresh, ...editor } = createSectionDraftEditor(initial, options)
   return editor
 }
 
@@ -289,24 +289,29 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   function buildSnapshot(): StandaloneSectionState {
     const write = engine.getState()
     const changed = Object.freeze(changedFields())
-    const dirty = !!write.conflict || changed.length > 0
+    const committed = !!savedResult
+    const recovering = committed || reloadFailed
+    const dirty = !!write.conflict || changed.length > 0 || (recovering && editedDuringRequest.size > 0)
     const isStopped = stopped || write.stopped
-    const phase = active
+    let phase: WritePhase = active
       ? active.mode === 'save' ? 'saving' : 'previewing'
       : reloadFailed ? 'error' : isStopped ? 'unknown' : write.phase
+    if (phase === 'idle' || phase === 'dirty') phase = dirty ? 'dirty' : 'idle'
+    const loading = phase === 'previewing'
+    const saving = phase === 'saving'
     return {
       section,
       values,
       phase,
       dirty,
       changedFields: changed,
-      loading: phase === 'previewing',
-      saving: phase === 'saving',
+      loading,
+      saving,
       stopped: isStopped,
-      canSave: !!(options.save || section.saveUrl) && ready() && !savedResult && dirty,
-      committed: !!savedResult,
+      canSave: !!(options.save || section.saveUrl) && ready() && !recovering && dirty,
+      committed,
       reloadFailed,
-      canReload: reloadFailed && !isStopped && typeof options.load === 'function',
+      canReload: reloadFailed && !loading && !saving && !isStopped && typeof options.load === 'function',
       conflict: write.conflict,
       errors: write.errors,
       errorCodes: write.errorCodes,
@@ -316,9 +321,25 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     }
   }
 
-  function publish() {
-    snapshot = buildSnapshot()
+  function publish(next = buildSnapshot()) {
+    snapshot = next
     for (const fn of listeners) fn()
+  }
+
+  // Hosts can recreate equivalent option callbacks on every render.
+  function refresh() {
+    const next = buildSnapshot()
+    const fields = snapshot.changedFields ?? []
+    if (next.dirty === snapshot.dirty && next.canSave === snapshot.canSave && next.canReload === snapshot.canReload &&
+        next.changedFields?.length === fields.length && next.changedFields.every((key, i) => key === fields[i])) return
+    publish(next)
+  }
+
+  function resetValue(key: string, current: Values) {
+    const drivers = fieldEntry(section.relations, key)
+    if (drivers?.some(driver => !Object.hasOwn(section.values, driver) ||
+        !equalValue(driver, section.values[driver], current[driver]))) return null
+    return section.values[key]
   }
 
   function updateField(key: string, value: EditorValue, resetting: boolean) {
@@ -328,9 +349,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     if (!equalValue(key, values[key], value)) {
       for (const [dep, drivers] of Object.entries(section.relations ?? {})) {
         if (dep === key || !Object.hasOwn(section.values, dep) || !drivers.includes(key)) continue
-        const restore = resetting && drivers.every(driver => Object.hasOwn(section.values, driver) &&
-          equalValue(driver, section.values[driver], next[driver]))
-        next[dep] = restore ? draftCopy(section.values[dep]) : null
+        next[dep] = resetting ? draftCopy(resetValue(dep, next)) : null
         if (preserve) editedDuringRequest.add(dep)
         engine.clearError(dep)
       }
@@ -348,7 +367,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
 
   function resetField(key: string) {
     if (!ready() || savedResult || !Object.hasOwn(section.values, key)) return
-    updateField(key, section.values[key], true)
+    updateField(key, resetValue(key, values), true)
   }
 
   function reset() {
@@ -402,13 +421,16 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     }
 
     function current(data: SectionResponse) {
-      const next = transport && (data.values !== undefined || !data.sectionState)
-        ? { ...submitted, values: data.values, snapshot: data.version }
-        : fieldEntry(data.sectionState?.sections, submitted.key)
+      const next = data.sectionState !== undefined
+        ? fieldEntry(data.sectionState?.sections, submitted.key)
+        : transport && { ...submitted, values: data.values, snapshot: data.version }
       if (!matches(data) || next?.key !== submitted.key || next.saveUrl !== submitted.saveUrl ||
           (next.targetKey !== undefined && next.targetKey !== submitted.targetKey) ||
           typeof next.snapshot !== 'string' || !next.snapshot.trim() ||
           !completeValues(submitted.values, next.values)) return
+      // When both response shapes are supplied they must describe the same revision.
+      if (data.sectionState && (data.values !== undefined || data.version !== undefined) &&
+          (data.version !== next.snapshot || !data.values || !sameDraftValue(data.values, next.values))) return
       const { lockedRatings: _locks, relationChoices: _choices, ...definition } = submitted
       return copySection({ ...definition, snapshot: next.snapshot, values: next.values,
         ...(next.lockedRatings && { lockedRatings: next.lockedRatings }),
@@ -443,8 +465,12 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
         previewError: reloading ? reloadError : undefined,
         extractConflict: reloading ? undefined : current,
         verify: data => {
+          // A commit-only acknowledgement cannot rescue an invalid descriptor.
+          if (data.sectionState === undefined && data.values === undefined && data.version === undefined) {
+            return !loading && data.committed === true && matches(data)
+          }
           latest = current(data)
-          return !!latest || (!loading && data.committed === true && matches(data))
+          return !!latest
         },
       },
     )
@@ -511,6 +537,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
 
   return {
     getState: () => snapshot,
+    refresh,
     setValue,
     resetField,
     reset,

@@ -88,18 +88,22 @@ export function useSectionDraftEditor(
   initial: MaybeRefOrGetter<SectionDescriptor>, options: MaybeRefOrGetter<StandaloneSectionOptions> = {},
 ) {
   const editor = createSectionDraftEditor(toValue(initial), {
-    get load() { return toValue(options).load },
-    get save() { return toValue(options).save },
-    get isEqual() { return toValue(options).isEqual },
-    get normalize() { return toValue(options).normalize },
-    get reloadAfterSave() { return toValue(options).reloadAfterSave },
-    get stoppedMessage() { return toValue(options).stoppedMessage },
-    get onSaved() { return toValue(options).onSaved },
-    get onRebased() { return toValue(options).onRebased },
+    get load() { return toValue(options)?.load },
+    get save() { return toValue(options)?.save },
+    get isEqual() { return toValue(options)?.isEqual },
+    get normalize() { return toValue(options)?.normalize },
+    get reloadAfterSave() { return toValue(options)?.reloadAfterSave },
+    get stoppedMessage() { return toValue(options)?.stoppedMessage },
+    get onSaved() { return toValue(options)?.onSaved },
+    get onRebased() { return toValue(options)?.onRebased },
   })
   const state = shallowRef(editor.getState())
   onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
   watch(() => sectionIdentity(toValue(initial)), () => editor.sync(toValue(initial)), { flush: 'sync' })
+  watch(() => {
+    const current = toValue(options)
+    return [current?.isEqual, current?.normalize, Boolean(current?.save), Boolean(current?.load), current?.reloadAfterSave] as const
+  }, editor.refresh, { flush: 'sync' })
   return {
     state,
     setValue: editor.setValue,

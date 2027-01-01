@@ -630,10 +630,12 @@ again. Copy reports success or prompts the user to copy manually.
   after reveal. Keep the component mounted for `state.expired` to show the
   expiry message. The host controls the key's actual lifetime.
 - Pass current `scope`, `target`, `owner` and `authorized` options (a getter
-  in Vue for changing values). Changing scope, target or owner, setting
-  `authorized: false` or detecting a rotated session binding immediately
-  clears the secret and invalidates pending tickets. The same happens on
-  close, unmount, Inertia `navigate`, `popstate`, `pagehide` and when Flint
+  in Vue for changing values). Changing any of these options immediately
+  clears the secret and invalidates pending tickets. This includes adding
+  or removing `authorized: true`. Both states allow new reveals. Set
+  `authorized: false` to block them. Flint also clears the secret and
+  invalidates tickets when it detects a rotated session binding, on close,
+  unmount, Inertia `navigate`, `popstate`, `pagehide` and when Flint
   dispatches `new CustomEvent('flint:history-change')`.
 
 For a framework-free controller, import `createOneTimeSecret` from the

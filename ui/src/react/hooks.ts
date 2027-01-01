@@ -107,6 +107,8 @@ export function useSectionDraftEditor(initial: SectionDescriptor, options?: Stan
     if (identity.current !== nextIdentity) {
       identity.current = nextIdentity
       editor.sync(initial)
+    } else {
+      editor.refresh()
     }
   })
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
