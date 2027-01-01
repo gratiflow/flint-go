@@ -503,6 +503,9 @@ def verify_full_browser(result):
 
 def verify_panel_profiles(profiles, extensions, section_passes):
     """Cross-check named cases and per-client counts for the shared browser stages."""
+    common = sum(sum(counts) for name, clients in profiles.items() if name not in CONSUMER_SPECS
+                 for counts in clients.values())
+    require(common >= 453, 'Incomplete common browser suite')
     # RC.5 main runs 89 cases per client with five configuration-specific skips.
     require(all(profiles['main'][client][0] >= 84 for client in CLIENTS), 'Incomplete main browser profile')
     require(isinstance(extensions, dict) and extensions.get('telemetry') == TELEMETRY

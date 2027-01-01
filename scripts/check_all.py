@@ -297,9 +297,6 @@ def check_inventory(work, stages):
         omitted = [name for name, _ in skipped]
         if actual != expected or Counter(omitted) - Counter(OPTIONAL['browser']):
             raise SystemExit('Incomplete browser profiles or unexpected browser skips')
-        # The common RC.5 matrix has 453 passing cases, before clean consumers.
-        if sum(cases.values()) < 453:
-            raise SystemExit('Incomplete common browser suite')
         alternate = alternatives()
         verify_skip_profiles(omitted, skip_pairs(skipped, alternate), alternate)
         verify_panel_profiles(profiles, panel_extensions(logs), section_counts(logs[PREFIX + 'SECTIONS']))

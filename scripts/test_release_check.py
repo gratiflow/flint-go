@@ -860,6 +860,21 @@ class ReleaseTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(Invalid, 'Incomplete consumer counts'):
                 evidence.verify_matrix(result)
 
+    def test_consumers_cannot_mask_missing_common_browser_cases(self):
+        result = json.loads(json.dumps(self.full))
+        data = result['browser']
+        consumers = sum(sum(counts) for name in evidence.CONSUMER_SPECS
+                        for counts in data['profiles'][name].values())
+        extra = data['passed'] - consumers - 453
+        self.assertGreater(extra, 0)
+        data['profiles']['main']['react'][0] -= extra
+        data['passed'] -= extra
+        evidence.verify_matrix(result)
+        data['profiles']['main']['react'][0] -= 1
+        data['passed'] -= 1
+        with self.assertRaisesRegex(Invalid, 'Incomplete common browser suite'):
+            evidence.verify_matrix(result)
+
     def test_primary_log_requires_distinct_cases_and_each_profile(self):
         log = browser_log(0)
         for before, after in [('Browser profile main\n', ''), ('Browser profile missing', 'Browser profile required'),
