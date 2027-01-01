@@ -80,6 +80,12 @@ The ordinary checks do not download speech models or need audio hardware.
 
 ## Submit a change
 
+Explain the task for staff and what application code the change removes.
+For a shared API, show two independent uses and which existing Laravel Go
+or Flint extension points you tried. A reproducible defect is sufficient
+for a fix. Use [the design criteria](maintainers/rc6/principles.md) to choose
+between a guide, a reusable component, an adapter and a core change.
+
 Run `make check-fast` after `make deps`. The Go and UI halves run concurrently.
 A focused package or browser run can reproduce a defect. Run `make check`
 before submitting the change. For storage changes also run the disposable
@@ -111,6 +117,14 @@ require manual dispatch. [Package publication](maintainers/local-release.md)
 requires an explicit local command on macOS.
 
 ### Adding tests
+
+Aim to cover 90–95% of new behavior with Go and TypeScript units. Count the
+rules exercised, without turning a percentage into a quota for test functions.
+Use small in-process integration fixtures where real framework wiring matters.
+Reserve browser checks for observable behavior that lower layers cannot
+establish. Extend the existing shared React and Vue case first. See the
+[test selection guide](maintainers/rc6/testing.md) and
+[client parity checklist](maintainers/rc6/client-parity.md).
 
 - Go discovers ordinary tests across the core, functional Starter packages,
   Health and all eight adapters. Use `internal/flinttest.New` for isolated
@@ -399,6 +413,7 @@ Context7 publishes its own benchmark score.
 
 ## Maintainer notes
 
+- [RC.6 stages and next task](maintainers/rc6/README.md)
 - [Admin migration roadmap](maintainers/admin-roadmap.md)
 - [API compatibility](maintainers/api-compatibility.md)
 - [Measuring bulk history](maintainers/bulk-audit-study.md)

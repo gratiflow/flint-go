@@ -1,5 +1,8 @@
 # Admin migration roadmap
 
+For ongoing work, see the [RC.6 plan and acceptance evidence](rc6/README.md).
+The resource API stages below describe a separate migration sequence.
+
 Start with an operation a member of staff needs to finish. Identify the
 records they can read, the changes they can make and the effects that must
 survive a retry. Keep business rules, existing identifiers, staff policies,
