@@ -37,6 +37,36 @@ An incompatible client can prevent startup. In that case run the
 [standalone preparation tool](installation.md#match-a-custom-client-to-the-registered-resources)
 before trying the host command again. Doctor never runs migrations.
 
+## Check an upgrade
+
+Set `SDK_SHA256` from the trusted SDK build record. Select only the checks
+your host needs. These names come from the [request fixture](https://github.com/gratiflow/flint-go/blob/main/panel_fetch_test.go).
+
+```sh
+go run . flint:doctor --strict --json \
+  --expect-go=v1.0.0-rc.6 --expect-sdk=1.0.0-rc.6 \
+  --expect-fingerprint="$SDK_SHA256" --require-capability=slugEditor \
+  --require-route=GET:probe --require-fetch=site:PATCH:site.update \
+  --require-fetch=host:POST:host.archive
+```
+
+Each argument is checked, including repeated requirements. An unknown
+version, absent fingerprint or mismatch fails its explicit check with exit 1.
+Local Go replacements may have no recorded version. Run `--fields` separately.
+
+- Compare `info.contract` (9), `requiredCapabilities` and `capabilities`.
+  `assetStatus` distinguishes verified manifest hashes (`verifiedAssets` counts them),
+  a `legacy` manifest without hashes, local HMR (`development`) and an
+  `unavailable` client. The SDK fingerprint identifies the SDK source.
+  It cannot replace asset verification.
+- `client.translations` warns about missing shared host messages by locale,
+  accounting for base-language fallback. Client catalogs and Laravel translations
+  need their own checks. No configured dictionary means no keys were checked.
+- `registry.routes` counts explicitly named panel routes and named host or site
+  fetch declarations with a supported method. Only application requests exercise
+  path parameters, overlapping matches, sessions, CSRF, policy and record scope.
+  Check the allowed role, denial for another role and absence of writes on denial.
+
 ## Check the leading columns of an index
 
 If an order list stays slow, check the composite index used to filter

@@ -17,6 +17,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/buildversion"
 	"github.com/gratiflow/flint-go/internal/clientbundle"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
+	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/panelregistry"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbacsql"
@@ -25,6 +26,9 @@ import (
 
 // DoctorConfig describes the selected panel and its optional migration sources.
 type DoctorConfig struct {
+	Locales                                   locale.Options
+	FetchRoutes                               func() []string
+	RequiredCapabilities                      []string
 	AuditSources                              map[string]*db.DB
 	Journal                                   *audit.Journal
 	Client                                    panelweb.Client
@@ -66,6 +70,17 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 			})
 		}
 	}
+	status := "legacy"
+	switch {
+	case bundle.DevHMR:
+		bundle = clientbundle.Bundle{}
+		status = development
+		if cfg.BundleError != "" {
+			status = "unavailable"
+		}
+	case len(bundle.AssetHashes) > 0:
+		status = "verified"
+	}
 	resSnap := snapshotResources(cfg.Journal != nil, journalMigrations, bundle, models)
 	histories = append(histories, resSnap.histories...)
 
@@ -83,8 +98,28 @@ func Snapshot(cfg DoctorConfig, registry *panelregistry.Registry, bundle clientb
 		viteHotFile = cfg.Vite.HotFile
 	}
 
+	meta := clientMetadata(bundle.Manifest)
+	meta.AssetStatus = status
+	if registry.Requirements().DashboardTables {
+		cfg.RequiredCapabilities = append(slices.Clone(cfg.RequiredCapabilities), "dashboardTables")
+	}
+	for _, name := range cfg.RequiredCapabilities {
+		resSnap.required[name] = true
+		if !slices.Contains(meta.Capabilities, name) {
+			resSnap.capabilityErrors = append(resSnap.capabilityErrors, "Missing capability "+name)
+		}
+	}
+	meta.RequiredCapabilities = slices.Sorted(maps.Keys(resSnap.required))
+	routes := make([]string, 0, len(registry.Routes))
+	for _, route := range registry.Routes {
+		if name := panelweb.RouteName(route.Route); name != "" {
+			routes = append(routes, route.Method+":"+name)
+		}
+	}
 	return DoctorSnapshot{
-		ClientMetadata:         clientMetadata(bundle.Manifest),
+		ClientMetadata: meta,
+		routes:         routes, fetchRoutes: cfg.FetchRoutes,
+		translations:           checkTranslations(cfg.Locales),
 		models:                 maps.Clone(models),
 		capabilityErrors:       resSnap.capabilityErrors,
 		ssoReady:               maps.Clone(cfg.SSOReady),
@@ -164,6 +199,7 @@ func snapshotUnguardedWidgets(hasAccess bool, registry *panelregistry.Registry) 
 }
 
 type resourceSnapshot struct {
+	required         map[string]bool
 	resources        []DoctorResource
 	histories        []auditTarget
 	imports          []importTarget
@@ -177,10 +213,11 @@ func snapshotResources(
 	bundle clientbundle.Bundle,
 	models map[string]laravelmodel.Compiled,
 ) resourceSnapshot {
-	snap := resourceSnapshot{resources: make([]DoctorResource, 0, len(models))}
+	snap := resourceSnapshot{required: make(map[string]bool), resources: make([]DoctorResource, 0, len(models))}
 	seenCheckers := map[any]bool{}
 	for _, key := range slices.Sorted(maps.Keys(models)) {
 		def := models[key].Definition()
+		clientbundle.CollectRequirements(def, snap.required)
 		if err := bundle.CheckCapabilities(def); err != nil {
 			snap.capabilityErrors = append(snap.capabilityErrors, err.Error())
 		}

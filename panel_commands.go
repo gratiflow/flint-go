@@ -13,6 +13,7 @@ import (
 	"github.com/gratiflow/flint-go/internal/commands"
 	"github.com/gratiflow/flint-go/internal/embeddedbg"
 	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
+	inttokens "github.com/gratiflow/flint-go/internal/modules/apitokens"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbaccache"
 	"github.com/gratiflow/flint-go/internal/rbacsql"
@@ -48,7 +49,9 @@ func (p *Panel) registerCommands(
 		slices.ContainsFunc(p.modules, func(m Module) bool { return m.ServerRuntime != nil })
 	opsTarget, embeddedOpsMaintenance, embeddedOpsErr := inspectOperationsRuntime(appCfg, handler, p.modules)
 	doctor := commands.Snapshot(commands.DoctorConfig{
-		Journal: p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
+		Locales: handler.config.locales, FetchRoutes: handler.doctorFetchRoutes,
+		RequiredCapabilities: handler.moduleCapabilities(),
+		Journal:              p.config.Journal, AuditSources: handler.operations.auditLog.Databases(),
 		Client: p.config.Client, CustomClient: p.config.ClientFS != nil, BasePath: p.config.BasePath, TablePrefix: prefix,
 		AppEnv: string(appCfg.App.Env), AppURL: appCfg.App.URL,
 		QueueDefault: appCfg.Queue.Default, WorkflowStore: appCfg.Workflow.Store,
@@ -100,6 +103,36 @@ func (p *Panel) registerCommands(
 	recovery := invitation.RecoveryCommand()
 	registrar.Commands(commands.Require(recovery, invitation != nil,
 		"enable AdminInvitations (FLINT_ADMIN_INVITATIONS=true in the starter)"))
+}
+
+func (h *panelHandler) moduleCapabilities() []string {
+	var required []string
+	if h.config.independentAuth && h.config.adminLogoutMode == modadminauth.LogoutChoice {
+		required = append(required, "logoutChoice")
+	}
+	if service := h.operations.background; service != nil && service.HasExternalSources() {
+		required = append(required, "externalOperations")
+	}
+	for _, m := range h.registry.Ordered {
+		if feature, ok := panelweb.ModuleFeature(m).(inttokens.Feature); ok && feature.Independent {
+			required = append(required, "independentApiTokens")
+		}
+	}
+	return required
+}
+
+// Laravel registers application routes after package commands. Read the
+// projection at invocation time, without executing handlers or policies.
+func (h *panelHandler) doctorFetchRoutes() []string {
+	var declarations []string
+	if h.fetchRoutes != nil {
+		for _, route := range h.fetchRoutes() {
+			if method := route.targetMethod(); method != "" && route.name != "" {
+				declarations = append(declarations, route.scope+":"+method+":"+route.name)
+			}
+		}
+	}
+	return declarations
 }
 
 func (p *Panel) accessBootstrapCommand(prefix string) laravel.Command {
