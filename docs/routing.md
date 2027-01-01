@@ -163,7 +163,8 @@ application. The `flint.` namespace is reserved.
 | Panel handler or shared props | `flint.PanelURL(r, "/sales")` |
 | Request-bound callback with only a context | `flint.PanelURLFromContext(ctx, "/sales")` |
 | Authorized mutation link in a custom page | `flint.PanelMutationURL(r, "/posts")` |
-| Standalone grid action or `RenderForm` target | Pass the panel-relative path directly |
+| Standalone grid action or form targeting a panel route | Pass a panel-relative path or use `flint.To` |
+| Named application route enabled by [`panel.FetchRoutes()`](#connect-application-routes-to-panelfetch) | `flint.FetchTo(r, name, params...)` |
 
 The request-bound helpers respect a narrowed role preview. A mutation URL
 is empty in read-only mode. Omit that control and still authorize the request
@@ -337,3 +338,42 @@ Flint checks the route Laravel selected before allowing the SDK call to
 continue, including a match on a fallback. Normal application requests
 keep their existing middleware. Refresh the document after changing routes
 or grants. See the [request example](sdk.md#panelfetch).
+
+### Target named application routes with FetchTo
+
+Name the existing Laravel Go routes and attach the grant to each. Keep the
+original handlers, validators and access checks. No duplicate panel routes
+are needed.
+
+```go
+r.Patch("/orders/{id}", update).Name("orders.update").
+    Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+r.Post("/orders/{id}/archive", archive).Name("orders.archive").
+    Middleware(panel.FetchRoutes())
+```
+
+In a panel handler, `flint.FetchTo(r, name, params...)` keeps the application
+path. With `BasePath` set to `/staff/desk` and `id` equal to 7, the targets are
+the same as on the site.
+
+| Use in the panel | Request |
+| --- | --- |
+| Return `flint.FetchTo(r, "orders.update", id).RenderForm(f)` from the edit page | `PATCH /orders/7` |
+| Add `flint.FetchTo(r, "orders.archive", id).Action("archive", "Archive")` to `GridRow.Actions` | `POST /orders/7/archive` |
+
+The named route must be the only matching pattern for the method, host and
+path on the same origin. Even two overlapping `host` routes give an empty
+target. Flint rejects it before dispatch without relying on route order or
+`Where` constraints.
+
+Use `.Action(...)` only for writes. For GET, pass the nonempty `.URL()` to
+`panelFetch` on the client. Changing the bound `GridAction.Path` or `Method`
+causes grid rendering and JSON encoding to fail. In read-only role preview,
+write paths and URLs are empty, the grid omits commands and the edit form
+returns 403.
+
+The form and row command carry `fetchScope` (`site` and `host` respectively
+above). Even at `/`, the client requires the `flint-fetch` document policy
+to match that scope for the URL and method. With independent login, only
+`site` sends site credentials. A missing policy or mismatched scope stops
+the request before dispatch.

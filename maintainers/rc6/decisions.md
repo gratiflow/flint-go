@@ -14,6 +14,7 @@
 | Keep Stage 14 command reconciliation host-owned | Extend `CommandEditor` with an opaque session-scoped attempt reference and server-reauthorized `lookup` callback instead of adding a new Flint database table and GC lifecycle. Rejected a core attempt ledger table because hosts already own authoritative domain state across SQL dialects and workflows. |
 | Export read-only-capable `HistoryPanel` and `createHistory` | Expose `HistoryPanel` (reactively reloading and aborting stale fetches on `url` change, with optional `onRefresh`) in both SDKs so custom pages can reuse record timelines without `flint.Model`. Rejected keeping history UI private when most audited applications build custom screens. |
 | Separate operator queues from personal host jobs | Keep system queue monitoring and dead-letter retries in `monitor.Queues` (`ExternalQueueAdapter`), and restrict `operations.ExternalSource` to actor- and scope-bound personal operations. Rejected merging infrastructure queues into the personal operations inbox. |
+| [13.1](stages/13-routing-sdk.md) · Bind `flint.FetchTo` to one named application route | A standalone edit form and a grid row command under nested mounts both needed the original Laravel handler. Require an unambiguous `FetchRoutes` binding and verify `fetchScope` on the client. Widening `flint.To` or `panelRequest` to arbitrary host URLs would lose the panel boundary. |
 
 Append material decisions with the rejected alternative, observed trade-off
 and evidence in the owning PR. Keep deployment-specific decisions in the host.
