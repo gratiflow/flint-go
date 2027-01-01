@@ -1,6 +1,6 @@
 import { useWidget } from './widgetContext.ts'
 import { Link, router } from '@inertiajs/react'
-import { Fragment, useLayoutEffect, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 
 import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
@@ -22,6 +22,8 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   const widget = useWidget()
   const { language, t } = useLocale()
   const [mode, setMode] = useState(() => initialGridMode(grid))
+  const modeRef = useRef(mode)
+  const readMode = () => modeRef.current
   const [state, setState] = useState<GridState>({ busy: false })
   const [actions] = useState(() => gridActions(router, setState, widget))
   useLayoutEffect(() => actions.dispose, [actions])
@@ -30,9 +32,9 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   useLayoutEffect(() => restoreToolbarFocus(grid), [grid])
   const navigate = (url: string, control?: ToolbarControl, index?: number) => {
     if (widget) return widget.navigate(url)
-    if (!state.busy) visitGrid(router, url, mode, control, index)
+    if (!state.busy) visitGrid(router, url, readMode, control, index)
   }
-  const refresh = () => actions.refresh(mode)
+  const refresh = () => actions.refresh(readMode)
   const reset = () => navigate(controls.filterURL(), 'filters')
   const table = gridProps(grid, language, t)
 
@@ -65,7 +67,10 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
           navigate(controls.filterURL(new FormData(event.currentTarget)))
         }} />}
       <DataGrid {...table} busy={state.busy} onNavigate={navigate} onSort={sort => navigate(controls.sortURL(sort))}
-        narrowMode={mode} onNarrowModeChange={setMode}
+        narrowMode={mode} onNarrowModeChange={next => {
+          modeRef.current = next
+          setMode(next)
+        }}
         renderActions={table.rows.some(row => row.actions?.length) ? row =>
           <div className="flint-list-actions">
             {rowControlGroups(row, t).map(({ overflow, controls }) => {

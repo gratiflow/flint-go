@@ -26,6 +26,7 @@ const props = defineProps<ShellProps & { grid: StandaloneGrid }>()
 const widget = useWidget()
 const { locale, t } = useLocale()
 const mode = shallowRef(initialGridMode(toRaw(props.grid)))
+const readMode = () => mode.value
 const state = shallowRef<GridState>({ busy: false })
 const actions = gridActions(router, next => { state.value = next }, widget)
 onScopeDispose(actions.dispose)
@@ -36,7 +37,11 @@ onMounted(() => restoreToolbarFocus(toRaw(props.grid)))
 
 function navigate(url: string, control?: ToolbarControl, index?: number) {
   if (widget) return widget.navigate(url)
-  if (!state.value.busy) visitGrid(router, url, mode.value, control, index)
+  if (!state.value.busy) visitGrid(router, url, readMode, control, index)
+}
+
+function refresh() {
+  actions.refresh(readMode)
 }
 
 function reset() {
@@ -60,7 +65,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
     <section class="flint-panel flint-list flint-standalone-grid" :aria-label="table.label">
       <Alert v-if="state.error" :tone="state.saved ? 'warning' : 'error'">
         {{ state.error }}
-        <template #actions><Button variant="secondary" @click="actions.refresh(mode)">{{ t('Refresh list') }}</Button></template>
+        <template #actions><Button variant="secondary" @click="refresh">{{ t('Refresh list') }}</Button></template>
       </Alert>
       <div v-if="grid.searchable || controls.fields.length" class="flint-list-toolbar">
         <ListSearch v-if="grid.searchable" :key="controls.search" :label="t('Search')" :value="controls.search"
@@ -68,7 +73,7 @@ const table = computed(() => gridProps(props.grid, locale.value.language, t))
         <ListFiltersButton v-if="controls.fields.length" :open="filtersOpen" :count="controls.applied.length"
                            @toggle="filtersOpen = !filtersOpen" />
         <button v-if="!state.error" class="flint-button flint-button-secondary flint-list-tool" type="button" :disabled="state.busy"
-                :aria-label="t('Refresh')" :title="t('Refresh')" @click="actions.refresh(mode)">
+                :aria-label="t('Refresh')" :title="t('Refresh')" @click="refresh">
           <Icon name="refresh" /><span>{{ t('Refresh') }}</span>
         </button>
       </div>

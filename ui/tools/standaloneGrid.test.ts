@@ -3,7 +3,7 @@ import test, { type TestContext } from 'node:test'
 
 import type { ReloadOptions, Router } from '@inertiajs/core'
 
-import { actionContext, gridRenderer } from '../src/datagrid/contract.ts'
+import { actionContext, gridRenderer, type GridNarrowMode } from '../src/datagrid/contract.ts'
 import { gridActions, gridControls, gridLinks, gridProps, initialGridMode, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
 import { restoreToolbarFocus } from '../src/shared/toolbarFocus.ts'
 
@@ -193,6 +193,28 @@ test('only the accepted response of the same grid inherits the layout, including
   refresh.onBeforeUpdate({ component: 'Flint/Grid', url: fresh.selection.url, props: { grid: fresh } })
   assert.equal(initialGridMode(fresh), 'table')
 })
+
+for (const request of ['sort', 'refresh']) {
+  for (const [from, to] of [['table', 'summary'], ['summary', 'table']] as const) {
+    test(`a pending grid ${request} keeps a switch from ${from} to ${to}`, t => {
+      const { actions, visit } = setup(t)
+      const url = request === 'sort' ? '/admin/posts?sort=title' : '/admin/posts?trash=1'
+      const grid = { title: 'Posts', columns: [], rows: [], emptyLabel: 'Empty', selection: { url } }
+      let mode: GridNarrowMode = from
+      const readMode = t.mock.fn(() => mode)
+      if (request === 'sort') visitGrid({ visit }, url, readMode)
+      else actions.refresh(readMode)
+
+      const options = visit.mock.calls[0].arguments[1]
+      assert.equal(options.preserveState, undefined)
+      assert.equal(readMode.mock.callCount(), 0)
+      mode = to
+      options.onBeforeUpdate({ component: 'Flint/Grid', url, props: { grid } })
+      assert.equal(readMode.mock.callCount(), 1)
+      assert.equal(initialGridMode(grid), to)
+    })
+  }
+}
 
 test('a grid reset restores focus once and only on its own response', t => {
   const body = {}
