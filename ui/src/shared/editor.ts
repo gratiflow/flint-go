@@ -18,10 +18,14 @@ import {
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
 } from './sectionEditor.ts'
 import type { MediaProcessingStatus, UploadStatus } from './tusUpload.ts'
+import { watchUploadLogin } from './uploadLogin.ts'
 
 import { resourceWizard, wizardInitial, wizardValues } from './wizard.ts'
 
 type Mutation = 'save' | 'delete'
+
+const reopenMessage = 'Reopen the record to edit the latest version.'
+const uncertainMessage = 'The result could not be confirmed. Check the record before retrying.'
 
 interface Conflict {
   operation: Mutation
@@ -37,6 +41,7 @@ export interface EditorState {
   files: Record<string, File>
   tus: Record<string, UploadStatus>
   savedProcessing: Record<string, MediaProcessingStatus>
+  uploadsExpired?: boolean
   values: Values
   changed: Values
   pivotValues: PivotMap
@@ -378,7 +383,24 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
+  const tusKeys = Object.keys(props.tusUploads ?? {})
   const multipartProcessing = new Set<string>()
+  let login: ReturnType<typeof watchUploadLogin>
+
+  function watchFiles() {
+    if (state.uploadsExpired) return false
+    login ??= watchUploadLogin(() => {
+      editRevision++
+      savedWatch?.abort()
+      uploads.forEach(upload => upload.controller.abort())
+      uploads.clear()
+      // Removal is also a file edit. Once the control locks, it can no
+      // longer be undone alongside the text the operator may still save.
+      for (const key of tusKeys) if (edited[key] === null) delete edited[key]
+      show({ ...draftValues(), tus: {}, savedProcessing: {}, uploadsExpired: true })
+    })
+    return login?.check() ?? true
+  }
 
   function shouldGuardExit() {
     // Empty create forms may be submitted, but have no draft to discard.
@@ -409,8 +431,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
     return async () => {
       if (!validate()) return false
+      const revision = editRevision
       await submit('save', false, false, true)
-      return committed
+      return committed && revision === editRevision
     }
   }
 
@@ -651,6 +674,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function toggleFileRemoval(field: Field) {
+    if (field.upload?.mode === 'tus' && !watchFiles()) return
     const removal = fileRemovalState(field)
     if (removal) set(field.key, removal === 'staged' ? initial[field.key] ?? null : null)
   }
@@ -659,6 +683,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     editRevision++
     const field = fields.find(field => field.key === key)?.upload
     if (field?.mode === 'tus') {
+      if (!watchFiles()) return
       uploads.get(key)?.controller.abort()
       uploads.delete(key)
       const tus = { ...state.tus }
@@ -715,14 +740,20 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function retrySavedProcessing(key: string) {
+    const owner = login
+    if (owner) {
+      await owner.ready
+      if (login !== owner || !owner.check()) return
+    }
     const config = props.fileProcessing?.[key]
     const previous = state.savedProcessing[key]
     const signal = savedWatch?.signal
     if (!config?.retryUrl || previous?.state !== 'failed' || !previous.retryable || !signal || signal.aborted ||
         state.busy || state.files[key] || state.tus[key] || state.changed[key] === null) return
     setSavedProcessing(key, { state: 'pending' })
-    const result = await requestJSON(config.retryUrl, 'POST', {}).catch(() => undefined)
-    if (signal.aborted) return
+    const result = await requestJSON(config.retryUrl, 'POST', {}, undefined, signal).catch(() => undefined)
+    const current = () => !signal.aborted && (!owner || owner.check())
+    if (!current()) return
     const status = result?.response.status
     if (status !== 202) {
       setSavedProcessing(key, previous)
@@ -732,19 +763,19 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       }
     }
     void import('./tusUpload.ts').then(({ watchMediaProcessing }) => {
-      if (!signal.aborted) return watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
+      if (current()) return watchMediaProcessing({ ...config, live: props.tusUploads?.[key]?.live }, signal,
         status => setSavedProcessing(key, status))
     })
   }
 
   function pendingUpload(key: string) {
     const pending = props.tusUploads?.[key]?.pending
-    if (props.mode !== 'edit' || !props.submitUrl || state.tus[key] || !pending?.receipt || !pending.name) return
+    if (state.uploadsExpired || props.mode !== 'edit' || !props.submitUrl || state.tus[key] || !pending?.receipt || !pending.name) return
     if (Date.parse(pending.expiresAt) > Date.now()) return pending
   }
 
   function adoptPendingUpload(key: string) {
-    if (state.busy) return
+    if (state.busy || !watchFiles()) return
     editRevision++
     const pending = pendingUpload(key)
     if (!pending) {
@@ -880,7 +911,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
     if (data.errorCodes?._form === 'invalid_snapshot' || [401, 403, 404, 419].includes(status)) {
       const stopped = status === 422 ? 'Reopen the record before saving.'
-        : rejectionNotice(status, reply?.response.headers)?.message ?? 'Reopen the record to edit the latest version.'
+        : rejectionNotice(status, reply?.response.headers)?.message ?? reopenMessage
       show({ section: { ...latest, stopped } })
       return
     }
@@ -898,12 +929,16 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       return
     }
     const stopped = saved && !data.sectionState ? 'Section saved. You can no longer edit this record.'
-      : status === 409 ? 'Reopen the record to edit the latest version.'
-        : 'The result could not be confirmed. Check the record before retrying.'
+      : status === 409 ? reopenMessage : uncertainMessage
     show({ section: { ...latest, stopped } })
   }
 
   async function submit(operation: Mutation, compare = false, continueEditing = false, forLeave = false) {
+    const owner = operation !== 'delete' && tusKeys.some(key => state.tus[key] || edited[key] === null) ? login : undefined
+    if (owner) {
+      await owner.ready
+      if (login !== owner || !owner.check()) return
+    }
     if (wholeFormBlocked(state) || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
     if (compare && state.conflict?.reopen) return
@@ -917,7 +952,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     if (!target) return
     // Inertia checks other drafts in its before event. Check JSON writes
     // before dispatch, limiting a nested save to the form it closes.
-    const native = !nested && !forLeave && !wizard && !continueEditing && props.nativeForms && router
+    // Inertia applies a redirect before onSuccess. Keep a receipt write on
+    // the JSON path so its login can be checked before applying the result.
+    const native = !owner && !nested && !forLeave && !wizard && !continueEditing && props.nativeForms && router
     if (!forLeave && !native && releaseGuard && !releaseGuard.canSubmitForm(!!nested)) return
     // Keep the editor identity and resumable upload target independent of list navigation.
     const query = props.backUrl?.startsWith(props.resource.url + '?') ? props.backUrl.slice(props.resource.url.length) : ''
@@ -929,11 +966,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     const source = typeof window === 'undefined' ? undefined : renderedPageHref()
     const submittedRevision = editRevision
     const ownsPage = () => source === undefined || (source === renderedPageHref() && subscribers.size > 0)
+    const current = () => !owner || owner.check()
     cancelValidation()
     show({ busy: true, errors: {}, errorCodes: {}, errorParams: {}, message: '', code: undefined })
 
+    const finish = owner && beginProgress()
     let resultKnown = false
     try {
+      if (!current()) {
+        resultKnown = true
+        return
+      }
       const submitted = deleting ? {} : values
       const submittedPivot = deleting ? undefined : (props.mode === 'create' ? state.pivotValues : state.changedPivot)
       const draft = baseSnapshot === undefined ? (deleting ? undefined : form?.payload())
@@ -948,10 +991,14 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const outcome: FormReply | undefined = await (native
         ? visitForm(native, { guard: releaseGuard, url, method, values: submitted, pivotValues: submittedPivot, revision, files, uploads, processFiles, draft, ownsPage,
           beforeUpdate: () => { acceptedVisit = ownsPage() } })
-        : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot))
+        : requestJSON<Result>(url, method, formPayload(submitted, revision, files, uploads, processFiles, payload, submittedPivot), undefined, owner?.signal)
           .then(({ response, data }) => ({ status: response.status, data,
             ssoUnavailable: !response.redirected && ssoRejected(response.status, response.headers.get('X-Flint-Auth-Rejected')) }))
       ).catch(() => undefined)
+      if (!current()) {
+        show({ message: reopenMessage, code: 'unconfirmed_mutation' })
+        return
+      }
       const status = outcome?.status ?? 0
       const data = outcome?.data ?? {}
       // An accepted validation/conflict redirect can canonicalize the query
@@ -961,22 +1008,24 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       const ok = status >= 200 && status < 300
       if (ok && (nested ? data.saved === true : native || typeof data.location === 'string' && data.location.trim())) {
         if (forLeave && (!active || submittedRevision !== editRevision)) {
-          show({ message: 'Reopen the record to edit the latest version.', code: 'unconfirmed_mutation' })
+          show({ message: reopenMessage, code: 'unconfirmed_mutation' })
           return
         }
         committed = true
         show({ committed: true })
+        // A subscriber or host notification can revoke this login synchronously.
+        if (!current()) return
         notifyServer(data.notification)
-        if (forLeave) return
+        if (!current() || forLeave) return
         if (native && outcome?.page) correctEmptyPage(outcome.page)
-        if (nested && active) nested.saved()
+        if (nested && ownsPage()) nested.saved()
         else if (!native && data.location && ownsPage()) {
           // Record the write immediately, but never start the follow-up GET
           // from a history entry that Back is still restoring.
           const correction = pendingHistoryCorrection()
           if (correction) {
             await correction
-            if (!subscribers.size || source !== window.location.href) return
+            if (!subscribers.size || source !== window.location.href || !current()) return
           }
           visitDestination(data.location)
         }
@@ -998,9 +1047,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           await wizard.unknownResult()
           return
         }
-        const fallback = 'The result could not be confirmed. Check the record before retrying.'
-        const notice = feedbackMessage(fallback)
-        show({ message: notice?.message ?? fallback, code: 'unconfirmed_mutation' })
+        const notice = feedbackMessage(uncertainMessage)
+        show({ message: notice?.message ?? uncertainMessage, code: 'unconfirmed_mutation' })
         if (ownsPage() || acceptedVisit) notifyServer(notice, details)
         return
       }
@@ -1031,6 +1079,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       })
       if (active) notifyServer(notice, details)
     } finally {
+      finish?.()
       // Confirmed and ambiguous writes stay latched while the editor is open.
       if (resultKnown) show({ busy: false })
     }
@@ -1069,7 +1118,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       form?.start()
       void wizard?.load()
       syncGuard()
-      if (!savedWatch && typeof window !== 'undefined') {
+      if (!savedWatch && typeof window !== 'undefined' && (props.fileProcessing || props.tusUploads) && watchFiles()) {
         const controller = new AbortController()
         savedWatch = controller
         const fileProcessingEntries = Object.entries(props.fileProcessing ?? {})
@@ -1102,6 +1151,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           uploads.forEach(upload => upload.controller.abort())
           savedWatch?.abort()
           savedWatch = undefined
+          login?.stop()
+          login = undefined
         })
       }
     },

@@ -9,6 +9,43 @@
   if (!script && !base) return;
   const scope = script ? new URL('./', script.src).pathname : base.replace(/\/$/, '') + '/';
   const formResponse = script?.hasAttribute('data-flint-history-form-response');
+  // The TUS chunk is lazy. A login document still has to retire this mount's
+  // private resume URLs and notify other tabs, without loading the transport.
+  async function rotateUploads() {
+    const storage = localStorage;
+    const mount = encodeURIComponent(scope);
+    const marker = 'flint:tus-session:' + mount;
+    const token = binding || document.querySelector('meta[name="csrf-token"]')?.content;
+    if (!token || !crypto.subtle) return;
+    // Order documents at startup, independently of digest completion and
+    // the owner suffix added by a concurrent upload in the previous login.
+    // Reserve one fixed-width slot per mount. Its replacement never needs
+    // more space, even after the first transfer fills the storage quota.
+    const order = marker + ':order';
+    const ticket = String(crypto.getRandomValues(new Uint32Array(2))).padStart(21, '0');
+    try { storage.setItem(order, ticket); }
+    catch {
+      // If the reservation was lost, expire the uncoordinated login.
+      storage.removeItem(marker);
+      storage.setItem(order, ticket);
+    }
+    const value = (binding ? 'panel:' : 'host:') + token;
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)).catch(() => {});
+    if (!bytes || storage.getItem(order) !== ticket) return;
+    const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    // The first transfer may still be hashing, or only watching processing.
+    // Signal a login change even when no upload URL has been saved yet.
+    if (storage.getItem(marker)?.startsWith(session + ':')) return;
+    try { storage.setItem(marker, session + ':'); }
+    catch { storage.removeItem(marker); }
+    const prefix = 'tus::flint-tus:' + mount + ':';
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const key = storage.key(i);
+      if (key?.startsWith(prefix) && !key.startsWith(prefix + session + ':')) storage.removeItem(key);
+    }
+  }
+  // SDK consumers wait only for their own document, including a storage failure.
+  window.__flintUploadReady = rotateUploads().catch(() => {});
   if (binding) {
     const session = 'flint:history-session:' + scope;
     try {

@@ -361,6 +361,24 @@ Use named fields for `dashboard.WidgetItem` literals. The optional `Details`
 map localizes `Detail` just as `Labels` localizes `Label`. Both clients
 fall back to the original text when a translation is missing.
 
+#### Review outstanding work
+
+The [attention queue example](../examples/starter/web/testdata/consumer/attention.go)
+links failed deliveries and unconfirmed operations to two filtered lists. Each
+queue has a separate list permission. Pass the same `ResourceLink` to
+`Metric(...).CountFrom` and `WidgetItem.Link`. Resolve the link before reading
+the aggregate and apply the resource scope and filters to the query. The host
+decides when the oldest item is critical.
+
+Set `WidgetItem.Tone` to `neutral`, `info`, `success`, `warning` or `danger` to
+highlight the label. Omit it for plain text. An unknown tone fails the widget.
+Include severity in the text alongside the count and age so a reader can
+prioritize the work without relying on colour.
+
+For a complete dashboard descriptor, import `DashboardWidget` from either
+client SDK. Its `kind` includes `'table'`. The existing `Widget` export keeps
+the earlier set of kinds for applications with exhaustive switches.
+
 ![Dashboard in the React starter](starter-dashboard-react.png)
 
 [See the same dashboard on a phone in Vue dark mode](starter-dashboard-mobile-vue.png).

@@ -90,7 +90,7 @@ try {
               }
             }
             await exercise(page, name)
-          } else if (['OneTimeSecret', 'ResourceList', 'ResourceListPage', 'WidgetPage'].includes(name) || name.startsWith('List')) {
+          } else if (['HistoryPanel', 'OneTimeSecret', 'ResourceList', 'ResourceListPage', 'WidgetPage'].includes(name) || name.startsWith('List')) {
             await exercise(page, name)
           } else if (portable) {
             if (name === 'Form') await demo.getByRole('textbox').fill('Retain my title')
@@ -469,6 +469,18 @@ async function exercise(page, name) {
     case 'GridLayoutEditor':
       await button('Move down · Title').click()
       return expect(demo.getByRole('listitem').first()).toContainText('Author')
+    case 'HistoryPanel': {
+      const history = demo.getByRole('region', { name: 'History' })
+      const events = history.getByRole('listitem')
+      await expect(events).toHaveCount(1)
+      await expect(events.first()).toContainText('worker/router')
+      await expect(events.locator('ins')).toHaveText('support')
+      await button('Load more').press('Enter')
+      await expect(events).toHaveCount(2)
+      await expect(events.last()).toContainText('customer/7')
+      await expect(button('Preview restoration')).toHaveCount(0)
+      return expect(button('Load more')).toHaveCount(0)
+    }
     case 'HtmlEditor':
       await text.fill('<p>Summer</p>')
       await button('Visual editor').click()

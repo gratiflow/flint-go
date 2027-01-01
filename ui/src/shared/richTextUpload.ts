@@ -13,14 +13,14 @@ function sameOrigin(raw: string) {
   return url.href
 }
 
-export async function uploadRichTextMedia(config: RichTextUpload, file: File) {
+export async function uploadRichTextMedia(config: RichTextUpload, file: File, mode: 'insert' | 'attach' = 'insert') {
   const form = new FormData()
   form.set('mutation', JSON.stringify({ values: config.values }))
   form.set('files[' + config.fileField + ']', file)
   const { response, data } = await requestJSON<{recordId: string}>(sameOrigin(config.createUrl), 'POST', form)
   if (response.status >= 500) throw new Error('Unknown upload outcome')
   if (!response.ok) return { uploaded: false as const }
-  if (!data.recordId) return { uploaded: true as const }
+  if (mode === 'attach' || !data.recordId) return { uploaded: true as const }
   try {
     const lookup = new URL(sameOrigin(config.choicesUrl))
     lookup.searchParams.set('id', config.idPrefix + data.recordId)

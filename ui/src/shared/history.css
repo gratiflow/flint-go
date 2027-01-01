@@ -1,9 +1,9 @@
 @layer flint.components {
-.flint-record-detail:has(#flint-history:not([hidden])) > :is(.flint-record-attachments, .flint-repeater, .flint-detail-actions) {
+.flint-record-detail:has(> .flint-detail-history:not([hidden])) > :is(.flint-record-attachments, .flint-repeater, .flint-detail-actions) {
   display: none;
 }
-.flint-record-detail:has(#flint-history) > .flint-form-tabs { flex-shrink: 0; }
-.flint-record-detail #flint-history { flex: none; min-width: 0; }
+.flint-record-detail:has(> .flint-detail-history) > .flint-form-tabs { flex-shrink: 0; }
+.flint-record-detail .flint-detail-history { flex: none; min-width: 0; }
 .flint-history, .flint-history-feed > li, .flint-history-review {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

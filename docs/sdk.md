@@ -366,6 +366,30 @@ is denied. Keep your layout and click handling in the component. Use
 If either module receives HTTP 401, both summaries stay `null` until a full
 page reload. Going back in browser history cannot restore the old counts.
 
+### Review a record without leaving the list
+
+In the [moderation example](../examples/starter/web/testdata/consumer/pages/README.md),
+**Preview** opens a `Drawer` with `Tabs` for the text, author and attachments.
+Escape returns focus to the row without changing the filter, location or scroll.
+When approval removes the row from the filtered list, `focusFallback` returns
+focus to the filter. The host rechecks team membership for the detail page,
+download and approval. Visiting the record never submits the approval.
+
+To add a timeline, import `HistoryPanel` from the package root and pass the
+authorized row's `historyUrl` as `url`. Omit `onRefresh` for a read-only panel.
+It can compare available versions but cannot preview or submit a restoration.
+Supply `onRefresh` to re-read the parent record after a restoration attempt.
+The server still controls access and which complete snapshots can be restored.
+Switching `url` clears the previous record and retires outstanding requests.
+It cannot undo a write already received by the server.
+
+The ticket desk uses [external intake events](../examples/starter/web/testdata/consumer/ticket_history.go)
+and the order desk reads Flint history. For a custom view, import
+`createHistory` from `/controllers`, subscribe to changes and call
+`sync({ url, onRefresh })` on mount and whenever the target or access changes.
+Unsubscribe on unmount. An optional `load(url, cursor, signal)` replaces the
+timeline read only. Keep the loader stable across renders.
+
 ### Attach a resumable upload to a draft
 
 Pass `onSession` to `useTusUpload` with either a custom `endpoint` or a Flint
@@ -387,11 +411,36 @@ new session reports only the new URL. Retries report each URL once per run.
 An explicit resume can report it again and keeps the original target. Make
 `saveDraftUpload` idempotent and handle its errors in the app. The transfer
 continues without waiting for the handler. Use `onComplete` for the final
-result. Treat the upload URL as private.
+result. Treat the upload URL as private. Keep it out of rendered markup,
+Inertia props and logs. Forward the optional second argument of `onSession`
+to your request as its abort signal.
+
+Use one controller per file. Vue accepts an options object, a ref or a getter.
+Each start takes the current options. Pause and resume retain the original
+draft. The [training desk](../examples/starter/web/testdata/consumer/trainingSchedule.ts)
+uploads a handout alongside a recording. The recording needs a separate
+processing check after transfer. If a response is lost, check the draft
+before submitting another attachment.
+
+The browser can resume an unchanged file across reloads in the same panel and
+login. A different login retires the saved association, even for the same
+account. With host sign-in, supply a stable, opaque `ownerScope` for the
+account and rotate the CSRF token on sign-in. Without a verified storage
+scope or access to browser storage, only the current run can resume in memory.
+Older unscoped entries cannot prove ownership and are ignored.
+
+When a different login is detected in another tab, the old form clears its
+resumable file selections, pending receipts and processing controls. The
+gallery drops local previews and staged files. Text edits stay in the form.
+Reopen the record under the current login before choosing files again.
+When saving a receipt tied to a login, the form uses JSON so it can check
+the login again before applying the response or following a redirect. If
+the login changed during the save, check the record before trying again.
 
 When checking a saved URL with HEAD, Flint treats only HTTP 404 and 410 as
 an expired session. A temporary failure such as 429 or 503 retries the same
-URL. A 401 or 403 stops the transfer and keeps the URL for a later attempt.
+URL. A 401 or 403 stops the transfer. A later attempt can reuse a saved URL
+only while its panel, owner and login still match.
 
 For a custom endpoint, return the file size in `Upload-Length` and the number
 of bytes already stored in `Upload-Offset` on HEAD. Flint checks both values
@@ -415,7 +464,7 @@ or grant access to hidden fields.
 
 ### Action feedback
 
-Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract with cookie sessions or when session middleware is unavailable. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the current SDK to receive server-driven notifications.
+Flint's Go handlers own the type, title, and localized text of built-in operation notifications. An explicit Refresh delivers its notification with the updated Inertia list. With server-side sessions, the resource editor normally uses Inertia redirects and one-time flash data, with field errors on the form page. The editor uses the JSON action contract for login-bound upload receipts, cookie sessions and requests without session middleware. Table deletion and project appearance saves deliver their operation notifications in JSON. Hosts with custom client bundles should rebuild with the current SDK to receive server-driven notifications.
 
 React and Vue render the same payload, including through a custom notification provider. A failure to reach the server uses a catalog supplied as an Inertia once prop. The panel loads a fresh catalog when the locale revision changes and uses it across visits. A confirmed deletion followed by a failed reload keeps its confirmed status and prompts the user to refresh. Diagnostics retain their separate permission checks.
 

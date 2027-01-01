@@ -509,6 +509,7 @@ WidgetItem links to an authorized panel destination.
 | [`Destination`](../../internal/panelweb/module.go#L500) | `string` |
 | [`Create`](../../internal/panelweb/module.go#L501) | `bool` |
 | [`Link`](../../internal/panelweb/module.go#L503) | `flint.ResourceListLink` Link opens a resource list instead of a navigation Destination. |
+| [`Tone`](../../internal/panelweb/module.go#L506) | `string` Tone highlights the label. Use neutral, info, success, warning or danger and include the severity in the text for readers who cannot see colour. |
 
 ### WidgetKind
 

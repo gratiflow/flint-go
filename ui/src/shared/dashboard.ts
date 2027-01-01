@@ -1,6 +1,7 @@
 import type { Localized, NavigationLink, ShellProps } from './contracts.ts'
 import { hostLabel, localized, localizedTitle, translate, type Language } from './locale.ts'
 import { navigationIcon } from './navigation.ts'
+import type { MetricDeltaTone } from './primitives.ts'
 import { readWorkspace, saveWorkspace, workspaceRevision } from './workspace.ts'
 
 export interface WidgetTableColumn {
@@ -12,7 +13,7 @@ export interface WidgetTableColumn {
 
 export interface WidgetTableCell {
   text: string
-  tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
+  tone?: MetricDeltaTone
   url?: string
 }
 
@@ -21,7 +22,9 @@ export interface WidgetTable {
   rows: Array<Record<string, WidgetTableCell>>
 }
 
-export interface Widget {
+// Existing SDK callers can exhaustively switch over these kinds. The table
+// renderer has a wider wire contract, exported separately as DashboardWidget.
+export interface NonTableWidget {
   tooltip?: string
   key: string
   title: string
@@ -30,7 +33,7 @@ export interface Widget {
   component?: string
   span: number
   value?: string
-  delta?: { text: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger' }
+  delta?: { text: string; tone?: MetricDeltaTone }
   chart?: {
     type?: 'line' | 'area' | 'bar' | 'donut'
     series: Array<{
@@ -47,11 +50,16 @@ export interface Widget {
   }
   table?: WidgetTable
   metricUrl?: string
-  items?: Array<{ tooltip?: string, label: string, labels?: Localized, url?: string, value: number, detail?: string, details?: Localized }>
+  items?: Array<{
+    tooltip?: string, label: string, labels?: Localized, url?: string, value: number,
+    detail?: string, details?: Localized, tone?: MetricDeltaTone,
+  }>
   data?: unknown
   emptyState?: { text: string, translations?: Localized }
   failed?: boolean
 }
+
+export type Widget = NonTableWidget | (Omit<NonTableWidget, 'kind'> & { kind: 'table' })
 
 export function dashboardEmpty({ slots }: ShellProps, widgets?: Widget[], resources?: NavigationLink[]) {
   return !widgets?.length && !resources?.length &&
@@ -70,7 +78,7 @@ export function widgetDetail(kind: Widget['kind'], item: NonNullable<Widget['ite
 }
 
 export interface CustomWidgetProps<T = unknown> extends ShellProps {
-  widget: Widget
+  widget: NonTableWidget
   data?: T
 }
 
@@ -240,6 +248,7 @@ export function dashboardCards(arranged: Widget[], layout: Layout, language: Lan
       maximum: widget.kind === 'distribution' ? maxValue(widget) : undefined,
       rows: items.map(item => ({
         label: itemLabel(language, item.label, item.labels),
+        ...(item.tone && { tone: item.tone }),
         ...(item.tooltip && { tooltip: translate(language, item.tooltip) }),
         detail: widgetDetail(widget.kind, item, language),
         url: item.url,

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { Field, FormLayout } from '../shared/contracts.ts'
 import { arrangeFields, moveTab, watchFormTabs, type FieldGroup as Group } from '../shared/presentation.ts'
 import { RelationPanel, RelationTabs, useRelations } from './RelationTable.tsx'
@@ -22,6 +22,7 @@ export function DetailLayout({ layout, fields, relationsUrl, historyUrl, refresh
   const manages = useRelations(relationsUrl)
   const relation = manages.relations.find(tab => tab.key === selected)
   const history = !!historyUrl && selected === historyTab
+  const historyId = useId() + '-history'
   const tabs = sections.length > 1 || manages.relations.length > 0 || !!historyUrl
   if (!layout && !tabs && !manages.failed) return children(active.groups[0]!)
   return <>
@@ -31,11 +32,11 @@ export function DetailLayout({ layout, fields, relationsUrl, historyUrl, refresh
         aria-controls="flint-detail-section" aria-selected={!relation && !history && section === active} tabIndex={!relation && !history && section === active ? 0 : -1}
         value={section.key} onClick={() => select(section.key)}>{section.label}</button>)}
       <RelationTabs relations={manages.relations} selected={selected} select={select} />
-      {historyUrl && <button type="button" role="tab" id="flint-history-tab" value={historyTab} aria-controls="flint-history"
+      {historyUrl && <button type="button" role="tab" id={historyId + '-tab'} value={historyTab} aria-controls={historyId}
         aria-selected={history} tabIndex={history ? 0 : -1} onClick={() => select(historyTab)}>{t('History')}</button>}
     </div>}
-    {historyUrl && <div id="flint-history" role="tabpanel" hidden={!history} aria-labelledby="flint-history-tab">
-      {history && <HistoryPanel key={historyUrl + language} url={historyUrl} refresh={refreshRecord} />}
+    {historyUrl && <div className="flint-detail-history" id={historyId} role="tabpanel" hidden={!history} aria-labelledby={historyId + '-tab'}>
+      {history && <HistoryPanel url={historyUrl} onRefresh={refreshRecord} />}
     </div>}
     {manages.failed && <button type="button" className="flint-button flint-button-secondary" onClick={manages.refresh}>{t('Reload records')}</button>}
     {manages.relations.map(tab => <RelationPanel key={tab.url} tab={tab} active={tab === relation} refresh={manages.refresh} />)}

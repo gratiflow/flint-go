@@ -85,7 +85,7 @@ export function controlProps(props: FormProps, state: EditorState, editor: FormE
     // explicit removal before a user can save the now-empty parent field.
     searchDisabled: !!field.relationMany && (blocked || !!live?.failed),
     disabled: locked || !!field.inactive || state.busy || !props.submitUrl || (blocked && !field.relationMany) || !!(reactive && live?.pending)
-      || ((props.mode === 'create' || field.update) && field.upload?.mode === 'tus' && !props.tusUploads?.[field.key]),
+      || ((props.mode === 'create' || field.update) && field.upload?.mode === 'tus' && (state.uploadsExpired || !props.tusUploads?.[field.key])),
   }
 }
 

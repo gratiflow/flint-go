@@ -1,6 +1,6 @@
 import type { Position, Visit } from './widgetVisit.ts'
 import type { CollectionAction, ListProps, Localized, ShellProps } from './contracts.ts'
-import type { Widget } from './dashboard.ts'
+import type { NonTableWidget, Widget } from './dashboard.ts'
 import type { PageProps } from './page.ts'
 import { requestJSON } from './request.ts'
 import { classifyRequestOutcome, type RequestOutcomeKind } from './requestOutcome.ts'
@@ -11,7 +11,7 @@ export interface WidgetNode {
   title: string
   sourceTitle?: string
   titles?: Localized
-  kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'
+  kind: NonTableWidget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'
   span: number
   tooltip?: string
   component?: string

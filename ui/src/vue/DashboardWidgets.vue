@@ -181,8 +181,10 @@ async function save() {
         <ul v-else-if="rows.length" class="flint-widget-items">
           <li v-for="(item, i) in rows" :key="i" :data-flint-tooltip="item.tooltip" :tabindex="item.tooltip && !item.url ? 0 : undefined">
             <Link v-if="item.url" :href="item.url" :class="widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''">
-              <span>{{ item.label }}</span><Icon v-if="widget.kind === 'actions'" name="chevron" />
+              <Badge v-if="item.tone" :tone="item.tone">{{ item.label }}</Badge>
+              <span v-else>{{ item.label }}</span><Icon v-if="widget.kind === 'actions'" name="chevron" />
             </Link>
+            <Badge v-else-if="item.tone" :tone="item.tone">{{ item.label }}</Badge>
             <span v-else>{{ item.label }}</span>
             <progress v-if="maximum !== undefined" :aria-label="item.label" :value="item.value" :max="maximum" />
             <small>{{ item.detail }}</small>

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test, { type TestContext } from 'node:test'
 import { defaultOptions } from 'tus-js-client'
 import type { HttpRequest } from 'tus-js-client'
@@ -32,10 +33,23 @@ async function verifyResume(t: TestContext, scenario: (typeof scenarios)[number]
     processingMetadata: { flint_media_process: 'true' }, processingRequired: scenario.automatic,
     processingResumeMetadata: scenario.resumeMetadata,
   }
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/articles/1/edit' } } })
+  const binding = 'b'.repeat(64)
+  let marker: string | null = null
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    location: { href: origin + '/admin/articles/1/edit' },
+    sessionStorage: { getItem: (key: string) => key === 'flint:history-session:/admin/' ? binding : null },
+    localStorage: { getItem: () => marker, setItem: (_key: string, value: string) => { marker = value } },
+  } })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    querySelector: (key: string) => key.includes('flint-base-path') ? { content: '/admin' } :
+      key.includes('flint-session-binding') ? { content: binding } : null,
+  } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
   t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  const hash = (value: string) => createHash('sha256').update(value).digest('hex')
   const storageKey = (identity: string[][] | null) =>
-    JSON.stringify(['flint-tus-sha256-blocks-v1', 'article:1', origin + endpoint, file.name, file.size, digest, identity])
+    'flint-tus:%2Fadmin%2F:' + hash('panel:' + binding) + ':-:' +
+    hash(JSON.stringify(['resource', 'article:1', origin + endpoint, file.name, file.size, identity])) + ':' + digest
   const uploads = new Map([
     [storageKey([['flint_media_process', 'true']]), 'expired'],
     [storageKey(scenario.previousIdentity), 'original'],

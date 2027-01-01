@@ -1,5 +1,6 @@
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
 import type { richTextVideoActions, uploadRichTextMedia } from './richTextUpload.ts'
+import { watchUploadLogin } from './uploadLogin.ts'
 
 interface Controls {
   videoActions: typeof richTextVideoActions
@@ -67,21 +68,25 @@ export function videoAttachmentPicker(
     let signature: string | undefined
     let delay = 1_000
     let timer: number | undefined
+    function unavailable(reason: string) {
+      choices.replaceChildren()
+      status.textContent = t(reason)
+      upload.disabled = compress.disabled = true
+      connection.remove()
+      paint = undefined
+      session.abort()
+    }
+    const login = watchUploadLogin(() => unavailable('Your session expired. Sign in again before retrying.'))
+    function current() {
+      return !signal.aborted && (!login || login.check())
+    }
     async function refresh() {
-      if (active || signal.aborted) return
+      if (!current() || active) return
       active = true
       try {
         const state = await videoActions.choices(choicesUrl, signal)
-        if (signal.aborted) return
-        if (state.unavailable) {
-          choices.replaceChildren()
-          status.textContent = t(state.unavailable)
-          upload.disabled = compress.disabled = true
-          connection.remove()
-          paint = undefined
-          session.abort()
-          return
-        }
+        if (!current()) return
+        if (state.unavailable) return unavailable(state.unavailable)
         const next = JSON.stringify(state)
         if (next === signature) return
         signature = next
@@ -89,7 +94,7 @@ export function videoAttachmentPicker(
         choices.replaceChildren()
         for (const item of state.items.filter(option => option.kind === 'video')) {
           const select = (option: RichTextImageOption) => {
-            if (controls().disabled || signal.aborted) return
+            if (controls().disabled || !current()) return
             dialog.close()
             choose(option, state.items)
           }
@@ -106,9 +111,10 @@ export function videoAttachmentPicker(
             row.append(detail)
             if (config && item.retryUrl) {
               const retry = button(t('Retry compressed copy'), async () => {
+                if (!current()) return
                 retry.disabled = true
                 try { await videoActions.retry(item.retryUrl!); signature = undefined; await refresh() }
-                catch { if (!signal.aborted) { retry.disabled = false; status.textContent = t('Compressed copy failed.') } }
+                catch { if (current()) { retry.disabled = false; status.textContent = t('Compressed copy failed.') } }
               })
               row.append(retry)
             }
@@ -117,18 +123,19 @@ export function videoAttachmentPicker(
         }
         if (config) for (const pending of state.pending ?? []) {
           const confirm = button(t('Confirm attachment') + ' · ' + pending.name, async () => {
+            if (!current()) return
             confirm.disabled = true
             try {
               await videoActions.confirm(config, pending.receipt)
               signature = undefined
               await refresh()
-            } catch { if (!signal.aborted) { confirm.disabled = false; status.textContent = t('The attachment could not be uploaded.') } }
+            } catch { if (current()) { confirm.disabled = false; status.textContent = t('The attachment could not be uploaded.') } }
           })
           choices.append(confirm)
         }
         if (!choices.childElementCount) choices.textContent = t('No files to insert yet.')
       } catch {
-        if (!signal.aborted) {
+        if (current()) {
           signature = undefined
           choices.replaceChildren()
           choices.textContent = t('Attachments unavailable.')
@@ -136,13 +143,15 @@ export function videoAttachmentPicker(
       } finally { active = false }
     }
     paint = () => {
+      if (!current()) return
       upload.disabled = compress.disabled = transferring
       status.textContent = message
     }
     file.addEventListener('change', async () => {
       const selected = file.files?.[0]
       file.value = ''
-      if (!config || !selected || transferring || controls().disabled || signal.aborted) return
+      if (login) await login.ready
+      if (!config || !selected || transferring || controls().disabled || !current()) return
       const mp4 = selected.type === 'video/mp4' || ((!selected.type || selected.type === 'application/octet-stream') && /\.mp4$/i.test(selected.name))
       if (!mp4 && (compress.checked || processingRequired)) {
         message = t('Choose an MP4 file to create a compressed copy.')
@@ -161,7 +170,9 @@ export function videoAttachmentPicker(
             paint?.()
           }, compress.checked)
         } else {
-          const result = await controls().sendMedia(config, selected)
+          // Only the open picker refreshes the list. A multipart video
+          // never needs the image picker's automatic insertion lookup.
+          const result = await controls().sendMedia(config, selected, 'attach')
           if (!result.uploaded) throw new Error('Attachment upload failed.')
         }
         message = t('Upload finished. Select the attachment to insert it.')
@@ -179,12 +190,19 @@ export function videoAttachmentPicker(
       timer = window.setTimeout(() => void poll(), delay)
       delay = Math.min(delay * 2, 10_000)
     }
-    const stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
-      connection.dataset.uploadUpdates = updates
-      connection.textContent = t(videoActions.updatesLabel[updates])
-    })
-    signal.addEventListener('abort', () => { window.clearTimeout(timer); stop?.() }, { once: true })
+    let stop: (() => void) | undefined
+    function start() {
+      if (!current()) return
+      stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
+        if (!current()) return
+        connection.dataset.uploadUpdates = updates
+        connection.textContent = t(videoActions.updatesLabel[updates])
+      })
+      void poll()
+    }
+    signal.addEventListener('abort', () => { login?.stop(); window.clearTimeout(timer); stop?.() }, { once: true })
     dialog.addEventListener('close', () => { session.abort(); paint = undefined }, { once: true })
-    void poll()
+    if (login?.ready) void login.ready.then(start)
+    else start()
   } }
 }

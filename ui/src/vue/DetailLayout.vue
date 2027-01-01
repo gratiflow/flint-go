@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import type { Field, FormLayout } from '../shared/contracts.ts'
 import { arrangeFields, moveTab, watchFormTabs } from '../shared/presentation.ts'
 import { useLocale } from './locale.ts'
@@ -18,6 +18,7 @@ const selected = ref(sections.value[0]!.key)
 const active = computed(() => sections.value.find(section => section.key === selected.value) ?? sections.value[0]!)
 const relation = computed(() => manages.value.relations.find(tab => tab.key === selected.value))
 const history = computed(() => !!props.historyUrl && selected.value === historyTab)
+const historyId = useId() + '-history'
 const tabs = computed(() => sections.value.length > 1 || manages.value.relations.length > 0 || !!props.historyUrl)
 const strip = ref<HTMLElement>()
 watch(strip, (el, _, cleanup) => { if (el) cleanup(watchFormTabs(el)) }, { flush: 'post' })
@@ -34,11 +35,11 @@ watch(strip, (el, _, cleanup) => { if (el) cleanup(watchFormTabs(el)) }, { flush
       <button v-for="tab in manages.relations" :key="tab.key" type="button" role="tab" :id="'related-tab-' + tab.key"
         :aria-controls="'related-panel-' + tab.key" :aria-selected="tab.key === selected"
         :tabindex="tab.key === selected ? 0 : -1" :value="tab.key" @click="selected = tab.key">{{ relationLabel(tab) }}</button>
-      <button v-if="historyUrl" type="button" role="tab" id="flint-history-tab" :value="historyTab" aria-controls="flint-history"
+      <button v-if="historyUrl" type="button" role="tab" :id="historyId + '-tab'" :value="historyTab" :aria-controls="historyId"
               :aria-selected="history" :tabindex="history ? 0 : -1" @click="selected = historyTab">{{ t('History') }}</button>
     </div>
-    <div v-if="historyUrl" id="flint-history" role="tabpanel" :hidden="!history" aria-labelledby="flint-history-tab">
-      <HistoryPanel v-if="history" :key="historyUrl + locale.language" :url="historyUrl" :refresh="refreshRecord" />
+    <div v-if="historyUrl" class="flint-detail-history" :id="historyId" role="tabpanel" :hidden="!history" :aria-labelledby="historyId + '-tab'">
+      <HistoryPanel v-if="history" :url="historyUrl" :on-refresh="refreshRecord" />
     </div>
     <button v-if="manages.failed" class="flint-button flint-button-secondary" type="button" @click="refresh">{{ t('Reload records') }}</button>
     <RelationPanel v-for="tab in manages.relations" :key="tab.url" :tab="tab" :active="tab === relation" :refresh="refresh" />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, CollectionActionButton, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-react'
-import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
+import { Button, Checkbox, CollectionActionButton, Drawer, HistoryPanel, PageHeader, Panel, RecordActionButton, Select,
+  panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-react'
+import { deskHistory, deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 
 type Desk = DeskData<ActionDescriptor, CollectionAction>
@@ -10,6 +11,8 @@ export default function ActionDesk({ title, data, locale, tickets }: {
 }) {
   const [desk, setDesk] = useState(data)
   const [selected, setSelected] = useState<string[]>([])
+  const [historyId, setHistoryId] = useState('')
+  const history = deskHistory(desk.rows, historyId)
   const all = useRef<HTMLInputElement>(null)
   const active = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => active.current?.abort(), [])
@@ -64,7 +67,10 @@ export default function ActionDesk({ title, data, locale, tickets }: {
                 onChange={event => setSelected(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} /></td>
               <th scope="row"><span>#{row.id}</span> {labels.description(row)}</th>
               <td>{labels.state(row)}</td>
-              <td><RecordActionButton {...actions} recordId={row.id} /></td>
+              <td><div className="desk-actions">
+                {row.historyUrl && <Button variant="secondary" onClick={() => setHistoryId(row.id)}>{labels.history}</Button>}
+                <RecordActionButton {...actions} recordId={row.id} />
+              </div></td>
             </tr>)}
           </tbody>
         </table>
@@ -75,5 +81,15 @@ export default function ActionDesk({ title, data, locale, tickets }: {
         {desk.hasNext && <a href={deskLink(desk, desk.page + 1)}>{labels.next}</a>}
       </footer>
     </Panel>
+    <Drawer title={labels.history} open={!!history.url} onClose={() => setHistoryId('')} focusFallback={actions.focusFallback}>
+      {history.url && <>
+        <label className="desk-history">{labels.item}
+          <Select value={historyId} onChange={event => setHistoryId(event.currentTarget.value)}>
+            {history.options.map(row => <option key={row.id} value={row.id}>#{row.id} · {labels.description(row)}</option>)}
+          </Select>
+        </label>
+        <HistoryPanel url={history.url} />
+      </>}
+    </Drawer>
   </div>
 }

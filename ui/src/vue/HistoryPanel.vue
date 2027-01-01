@@ -1,18 +1,25 @@
 <script setup lang="ts">
-import { computed, useId, nextTick, onMounted, onScopeDispose, shallowRef } from 'vue'
-import { createHistory, eventActor, eventTime, eventTitle, versionLabel } from '../shared/history.ts'
+import { computed, useId, nextTick, onMounted, onScopeDispose, shallowRef, watch } from 'vue'
+import { createHistory, eventActor, eventTime, eventTitle, versionLabel, type HistoryPanelProps } from '../shared/history.ts'
 import { useLocale } from './locale.ts'
 import HistoryChange from './HistoryChange.vue'
 import '../shared/history.css'
 
-const props = defineProps<{ url: string, refresh: () => void }>()
+const props = defineProps<HistoryPanelProps>()
 const { locale, t } = useLocale()
-const history = createHistory(props.url, props.refresh)
+const history = createHistory(props.url, props.onRefresh, props.load)
 const prefix = useId()
+async function compare(event: Event, close = false) {
+  const panel = (event.currentTarget as HTMLElement).closest('section')
+  if (close) history.cancel()
+  else if (!await history.compare()) return
+  await nextTick()
+  panel?.querySelector<HTMLButtonElement>(close ? '[data-compare]' : '[role="region"] button')?.focus()
+}
 async function review(event: Event, version?: string) {
   const row = (event.currentTarget as HTMLElement).closest('li')
-  if (version) await history.preview(version)
-  else history.cancel()
+  if (!version) history.cancel()
+  else if (!await history.preview(version)) return
   await nextTick()
   row?.querySelector<HTMLElement>(version ? '[role="group"] :is(input, button):enabled' : '[data-preview]')?.focus()
 }
@@ -21,11 +28,14 @@ const versions = computed(() => state.value.page?.entries.filter(entry => entry.
 const sides = ['from', 'to'] as const
 const secondary = 'flint-button flint-button-secondary'
 onScopeDispose(history.subscribe(() => { state.value = history.getState() }))
-onMounted(() => void history.load())
+onMounted(() => {
+  watch([() => props.url, () => props.onRefresh, () => props.load, () => locale.value.language],
+    () => { void history.sync(props) }, { immediate: true })
+})
 </script>
 
 <template>
-  <section class="flint-history" :aria-label="t('History')" :aria-busy="state.busy">
+  <section :key="url" class="flint-history" :aria-label="t('History')" :aria-busy="state.busy">
     <p v-if="state.notice" role="status">{{ t(state.notice) }}</p>
     <div v-if="state.error" role="alert">
       <p>{{ t(state.error) }}</p>
@@ -33,20 +43,20 @@ onMounted(() => void history.load())
     </div>
     <div v-if="state.page?.compareUrl && versions.length > 1" class="flint-history-compare">
       <div v-for="side in sides" :key="side" class="flint-field">
-        <label :for="'compare-' + side">{{ t(side === 'from' ? 'Before' : 'After') }}</label>
-        <select :id="'compare-' + side" :value="state[side]" :disabled="state.busy"
+        <label :for="prefix + '-' + side">{{ t(side === 'from' ? 'Before' : 'After') }}</label>
+        <select :id="prefix + '-' + side" :value="state[side]" :disabled="state.busy"
                 @change="history.select(side, ($event.currentTarget as HTMLSelectElement).value)">
           <option v-for="entry in versions" :key="entry.id" :value="entry.id">{{ versionLabel(entry, locale.language) }}</option>
         </select>
       </div>
       <button type="button" :class="secondary" :disabled="state.busy || state.from === state.to"
-              @click="history.compare()">{{ t('Compare') }}</button>
+              data-compare @click="compare">{{ t('Compare') }}</button>
     </div>
     <div v-if="state.comparison" class="flint-history-review" role="region" :aria-label="t('Version comparison')">
       <strong>{{ t('Version comparison') }}</strong>
       <HistoryChange v-for="(change, i) in state.comparison" :key="i" :change="change" />
       <p v-if="!state.comparison.length">{{ t('No differences.') }}</p>
-      <button type="button" :class="secondary" @click="history.cancel">{{ t('Close') }}</button>
+      <button type="button" :class="secondary" @click="compare($event, true)">{{ t('Close') }}</button>
     </div>
     <p v-if="state.page && !state.page.entries.length">{{ t('No events found.') }}</p>
     <ol v-if="state.page" class="flint-history-feed">
@@ -58,13 +68,13 @@ onMounted(() => void history.load())
         <strong>{{ eventTitle(entry, locale.language) }}</strong>
         <span class="flint-history-actor">{{ eventActor(entry, locale.language) }}</span>
         <HistoryChange v-for="(change, i) in entry.changes" :key="i" :change="change" />
-        <div v-if="state.preview?.version === entry.id" class="flint-history-review" role="group" :aria-label="t('Restore preview')">
+        <div v-if="onRefresh && state.preview?.version === entry.id" class="flint-history-review" role="group" :aria-label="t('Restore preview')">
           <strong>{{ t('Restore preview') }}</strong>
           <p>{{ t(state.preview.changes.length ? 'Select fields to save as a new version.' : 'No fields are available to restore.') }}</p>
           <label v-for="(change, i) in state.preview.changes" :key="i">
             <input type="checkbox" :checked="state.preview?.fields.includes(change.key)" :disabled="state.busy"
-                   :aria-label="change.label" :aria-describedby="prefix + i" @change="history.toggle(change.key)" />
-            <HistoryChange proposed :id="prefix + i" :change="change" />
+                   :aria-label="change.label" :aria-describedby="prefix + '-' + i" @change="history.toggle(change.key)" />
+            <HistoryChange proposed :id="prefix + '-' + i" :change="change" />
           </label>
           <div class="flint-actions">
             <button type="button" :class="secondary" :disabled="state.busy" @click="review($event)">{{ t('Cancel') }}</button>
@@ -72,7 +82,7 @@ onMounted(() => void history.load())
                     @click="history.restore()">{{ t('Restore selected fields') }}</button>
           </div>
         </div>
-        <button v-else-if="entry.version && state.page.restoreUrl && (!entry.revision || entry.revision !== state.page.revision)"
+        <button v-else-if="onRefresh && entry.version && state.page.restoreUrl && (!entry.revision || entry.revision !== state.page.revision)"
                 type="button" :class="secondary" :disabled="state.busy"
                 data-preview="" @click="review($event, entry.id)">{{ t('Preview restoration') }}</button>
       </li>

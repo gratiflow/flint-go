@@ -14,9 +14,16 @@ No resource or grid registration is required.
   The activity links use `useNotificationSummary()` and `useOperationSummary()`
   to share the header's counts and refresh requests.
 - [Reviews](Reviews/Index.tsx) ([Vue](Reviews/Index.vue)) renders the
-  application's own moderation table. The [host model and handlers](../reviews.go)
-  restrict access by role and team. Publishing a review and creating its
-  personal notification share one database transaction.
+  application's own moderation table. Choose **Pending** and open **Preview**
+  to read a submission, check its author and download the attached visit
+  pass in a `Drawer`. Use the arrow keys to switch `Tabs` and Escape to
+  return to the same row. The [shared queue](reports.ts) keeps the filter,
+  URL and scroll position. If approval removes that row, focus returns to
+  the filter. Review titles still open full pages.
+  The [host](../reviews.go) restricts reviews and authors to the moderator's
+  team. It sends the permitted preview fields with the list and checks
+  access again on every download, detail visit and approval. Only **Approve**
+  sends a POST. Publication and the personal notice share one transaction.
 - [Review details](Reviews/Show.tsx) ([Vue](Reviews/Show.vue)) uses the
   server's authorized parent link. The inbox resolves record links against
   the current viewer's permissions.
@@ -37,9 +44,12 @@ custom fields, slots or explicitly registered pages.
 The [module composition tests](../../../tests/module-composition.spec.js)
 also register these links as the `flint.inbox` and `flint.operations`
 slots and render a second copy in a dashboard widget. The training desk
-uses `useTusUpload` to attach each confirmed upload session to the selected
-draft. Playwright supplies the sample TUS and draft endpoints, including
-a partial upload that resumes after a page reload.
+([React](../TrainingDesk.tsx), [Vue](../TrainingDesk.vue)) runs separate
+`useTusUpload` controllers for a handout and a recording. Each `onSession`
+associates the transfer with the selected draft. A separate request checks
+whether the recording has finished processing. Playwright supplies the
+sample TUS and draft endpoints, including a partial upload that resumes
+after a page reload within the same login.
 
 ## Resource actions on application pages
 
@@ -59,6 +69,17 @@ records and a callback that reloads the same page.
 - [OrderDesk](OrderDesk.tsx) ([Vue](OrderDesk.vue)) reuses the registered
   `demo-orders.cancel` action, including its conditional comment field.
   The manifest command downloads the checked orders in one CSV file.
+
+Both pages show `HistoryPanel` for authorized rows. The order desk reads
+record history. The [ticket source](../ticket_history.go) adds intake events
+to the timeline. Archiving a ticket withdraws the link and direct access.
+Omitting `onRefresh` keeps these timelines read-only.
+
+The same host builds a [dashboard](../attention.go) from delivery and
+reconciliation snapshots. Grant list access to `deliveries` or
+`reconciliation` to see the corresponding queue. Counts and oldest ages
+use the same scope and state as the filtered resource links. Adjust each
+threshold in the host.
 
 Copy the two page components, `actionDesk.ts` and `actionDesk.css` into
 `pages/`. Put [ActionDesk.tsx](../ActionDesk.tsx) or

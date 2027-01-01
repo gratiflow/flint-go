@@ -6,6 +6,7 @@ import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { receiptWake } from './tusWake.ts'
 import { watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
+import { tusOwner, type TusCandidate, type TusOwner } from './tusStorage.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
 export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, retryable?: boolean, updates?: UploadUpdates }
@@ -69,10 +70,10 @@ function retryable(status?: number) {
 // All fallback candidates and transport retries for one start share this set.
 // The URL is available only after tus-js-client has accepted the POST or HEAD.
 export function tusSessionUploads(
-  file: File, base: URL, endpoint: URL, target: string, signal: AbortSignal, onSession: UseTusUploadOptions['onSession'],
+  file: File, base: URL, endpoint: URL, target: string, signal: AbortSignal, onSession: UseTusUploadOptions['onSession'], owner: TusOwner,
 ) {
   const reported = new Set<string>()
-  return (options: Upload['options']) => {
+  return (options: Upload['options'], previous?: TusCandidate) => {
     const chunkSize = options.chunkSize ?? defaultOptions.chunkSize ?? Infinity
     if (chunkSize !== Infinity && (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)) {
       throw new UploadFailure('Invalid upload chunk size.')
@@ -87,20 +88,30 @@ export function tusSessionUploads(
     }
     const upload = new Upload(file, {
       ...options,
+      urlStorage: owner.storage,
       endpoint: endpoint.href,
       chunkSize,
       retryDelays: waits,
       onShouldRetry(error, attempt, config) {
-        return !signal.aborted && retryable(error.originalResponse?.getStatus()) &&
+        return owner.current() && !signal.aborted && retryable(error.originalResponse?.getStatus()) &&
           (options.onShouldRetry?.(error, attempt, config) ?? true)
       },
+      onBeforeRequest(request) {
+        owner.check()
+        return options.onBeforeRequest?.(request)
+      },
+      onProgress(bytes, total) {
+        if (owner.current() && !signal.aborted) options.onProgress?.(bytes, total)
+      },
       async onAfterResponse(request, response) {
+        owner.check()
         const method = request.getMethod()
         if (method === 'DELETE') return
         // A late HEAD must not evict a stored candidate after pause or cancel.
         signal.throwIfAborted()
         // Let legacy prefix checks and expired candidates select a fallback first.
         await options.onAfterResponse?.(request, response)
+        owner.check()
         signal.throwIfAborted()
         const status = response.getStatus()
         if (status < 200 || status >= 300) {
@@ -134,6 +145,7 @@ export function tusSessionUploads(
         }
       },
       onUploadUrlAvailable() {
+        owner.check()
         let uploadUrl: string
         try {
           if (!upload.url) throw new Error('Missing upload location.')
@@ -143,15 +155,16 @@ export function tusSessionUploads(
         }
         signal.throwIfAborted()
         if (!kind) return
-        options.onUploadUrlAvailable?.()
+        owner.confirm(uploadUrl, kind === 'resumed' && previous?.upload.uploadUrl === upload.url ? previous : undefined)
         if (!onSession || reported.has(uploadUrl)) return
         reported.add(uploadUrl)
         const failed = () => console.error('Flint upload session handler failed.')
         try {
-          void Promise.resolve(onSession({ kind, uploadUrl, target })).catch(failed)
+          void Promise.resolve(onSession({ kind, uploadUrl, target }, AbortSignal.any([signal, owner.signal]))).catch(failed)
         } catch { failed() }
       },
     })
+    if (previous) upload.resumeFromPreviousUpload(previous.upload)
     return upload
   }
 }
@@ -239,19 +252,24 @@ export async function uploadTus(...args: Parameters<typeof uploadTusWithStatus>)
 
 // A gallery returns its signed staging receipt in the same authorized status
 // response. A regular file field only needs the transport receipt.
-export async function uploadTusWithStatus(...args: Parameters<typeof transferTus>) {
+export async function uploadTusWithStatus(
+  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
+  onSession?: UseTusUploadOptions['onSession'], run?: TusOwner,
+) {
+  const owner = run ?? tusOwner()
   try {
-    return await transferTus(...args)
+    return await transferTus(file, target, config, AbortSignal.any([signal, owner.signal]), show, processing, onSession, owner)
   } catch (error) {
-    const [, , , signal] = args
     signal.throwIfAborted()
     throw UploadFailure.from(error)
+  } finally {
+    if (!run) owner.dispose()
   }
 }
 
 async function transferTus(
-  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing = false,
-  onSession?: UseTusUploadOptions['onSession'],
+  file: File, target: string, config: TusClient, signal: AbortSignal, show: (status: UploadStatus) => void, processing: boolean,
+  onSession: UseTusUploadOptions['onSession'], owner: TusOwner,
 ) {
   signal.throwIfAborted()
   const base = new URL(window.location.href)
@@ -266,27 +284,29 @@ async function transferTus(
   }
   // Changing policy must not force an already-admitted original to start over.
   if (config.processingRequired && choice.identity) identities.push(undefined)
-  const fingerprints = identities.map(identity =>
-    JSON.stringify(['flint-tus-sha256-blocks-v1', target, endpoint.href, file.name, file.size, digest, identity]))
-  const legacyFingerprints = identities.map(identity =>
-    JSON.stringify(['flint-tus', target, endpoint.href, file.name, file.size, file.lastModified, ...(identity ? [identity] : [])]))
-  const urlStorage = defaultOptions.urlStorage
+  const keys = await Promise.all(identities.map(identity =>
+    owner.fingerprint(['resource', target, endpoint.href, file.name, file.size, identity])))
+  const fingerprints = keys.map(key => key + ':' + digest)
+  // Only an already scoped legacy candidate can be checked with HEAD. A
+  // prefix match proves bytes, never the owner of an old global fingerprint.
+  const legacyFingerprints = keys.map(key => key + ':legacy-' + file.lastModified)
+  const urlStorage = owner.storage
   async function findPrevious(keys: string[]) {
     const stored = await Promise.all(keys.map(key => urlStorage.findUploadsByFingerprint(key)))
-    return stored.flatMap(uploads => {
+    return stored.flatMap((uploads, index) => {
       const found = uploads.find(upload => {
         if (!upload.uploadUrl) return false
         try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
       })
-      return found ? [found] : []
+      return found ? [{ fingerprint: keys[index]!, upload: found }] : []
     })
   }
   const previous = await findPrevious(fingerprints)
   const [legacy] = previous.length ? [] : await findPrevious(legacyFingerprints)
-  const legacyURL = legacy?.uploadUrl ? tusPath(base, legacy.uploadUrl, config.endpoint).href : undefined
+  const legacyURL = legacy?.upload.uploadUrl ? tusPath(base, legacy.upload.uploadUrl, config.endpoint).href : undefined
   let tryNext = false
-  const createUpload = tusSessionUploads(file, base, endpoint, target, signal, onSession)
-  const createClient = (fallbackFrom?: (typeof previous)[number]) => createUpload({
+  const createUpload = tusSessionUploads(file, base, endpoint, target, signal, onSession, owner)
+  const createClient = (candidate?: TusCandidate, hasNext = false) => createUpload({
     metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
     fingerprint: async () => fingerprints[0]!,
@@ -303,10 +323,10 @@ async function transferTus(
     },
     async onAfterResponse(request, response) {
       const status = response.getStatus()
-      if (fallbackFrom && request.getMethod() === 'HEAD' && (status === 404 || status === 410)) {
+      if (candidate && hasNext && request.getMethod() === 'HEAD' && (status === 404 || status === 410)) {
         // tus-js-client otherwise creates a fresh upload after this HEAD.
         // Try the other stored strategy before starting from byte zero.
-        await urlStorage.removeUpload(fallbackFrom.urlStorageKey).catch(() => {})
+        await urlStorage.removeUpload(candidate.upload.urlStorageKey).catch(() => {})
         tryNext = true
         throw new Error('The saved upload is no longer available.')
       }
@@ -319,13 +339,12 @@ async function transferTus(
       throw new Error('The selected file does not match the saved upload.')
     },
     onShouldRetry: () => !tryNext,
-  })
+  }, candidate)
 
   async function send() {
     const candidates = previous.length ? previous : [legacy]
     for (const [index, candidate] of candidates.entries()) {
-      const client = createClient(index < candidates.length - 1 ? candidate : undefined)
-      if (candidate) client.resumeFromPreviousUpload(candidate)
+      const client = createClient(candidate, index < candidates.length - 1)
       try {
         await sendTusChunks(client, signal)
         return client
@@ -340,24 +359,29 @@ async function transferTus(
   }
 
   const client = await send()
+  owner.check()
   signal.throwIfAborted()
   if (!client.url) throw new UploadFailure('Missing upload location.')
   show({ name: file.name, step: 'finalizing', percent: 100 })
+  owner.check()
   const completeURL = tusPath(base, client.url, config.endpoint).pathname.replace(/\/$/, '') + '/complete'
   const result = await post(completeURL, signal, undefined, digest)
+  owner.check()
   if (!result.ok) throw new UploadFailure('The upload could not be finalized.')
   const data = await result.json() as { file?: { id?: unknown } }
+  owner.check()
+  signal.throwIfAborted()
   const receipt = receiptID(data.file?.id)
   const wake = receiptWake(wait)
   const live = config.live
   const stopWatching = live ? watchUploadHints(base, live, panelURL('/broadcasting/auth'), signal, wake.notify,
-    updates => show({ name: file.name, step: 'finalizing', percent: 100, updates })) : undefined
+    updates => { if (owner.current()) show({ name: file.name, step: 'finalizing', percent: 100, updates }) }) : undefined
   try {
-    const status = await waitForTusReceipt(() => post(statusURL.href, signal, { receipt }), signal, live ? wake.pause : wait)
-    for (const key of [...fingerprints, ...legacyFingerprints]) {
-      await urlStorage.findUploadsByFingerprint(key).then(uploads => Promise.all(uploads.filter(upload => upload.uploadUrl === client.url)
-        .map(upload => urlStorage.removeUpload(upload.urlStorageKey)))).catch(() => {})
-    }
+    const status = await waitForTusReceipt(() => {
+      owner.check()
+      return post(statusURL.href, signal, { receipt })
+    }, signal, live ? wake.pause : wait)
+    await owner.complete([...fingerprints, ...legacyFingerprints], client.url, signal)
     return { receipt, status }
   } finally {
     stopWatching?.()
@@ -368,25 +392,34 @@ async function transferTus(
 // the status, and a quiet socket never disables polling.
 export async function watchMediaProcessing(
   config: Pick<TusClient, 'statusUrl' | 'live'>,
-  signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string,
+  signal: AbortSignal, show: (status: MediaProcessingStatus) => void, receipt?: string, run?: TusOwner,
 ) {
   if (signal.aborted) return
   const base = new URL(window.location.href)
   const statusURL = new URL(config.statusUrl, base)
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) return
+  const owner = run ?? tusOwner(undefined, false)
+  signal = AbortSignal.any([signal, owner.signal])
+  try {
+    await owner.ready()
+    signal.throwIfAborted()
+  } catch {
+    if (!run) owner.dispose()
+    return
+  }
   const wake = receiptWake(wait)
   let updates: UploadUpdates | undefined
   let pending = false
   const stop = config.live ? watchUploadHints(base, config.live, panelURL('/broadcasting/auth'), signal, wake.notify,
     state => {
       updates = state
-      if (pending) show({ state: 'pending', updates })
+      if (pending && owner.current()) show({ state: 'pending', updates })
     }) : undefined
   try {
     let delay = 1000
-    while (!signal.aborted) {
+    while (!signal.aborted && owner.current()) {
       const response = await post(statusURL.href, signal, receipt ? { receipt } : {}).catch(() => undefined)
-      if (signal.aborted) return
+      if (signal.aborted || !owner.current()) return
       if (!response || response.status === 429 || response.status >= 500) {
         await wake.pause(signal, delay)
         delay = Math.min(delay * 2, 10_000)
@@ -394,7 +427,7 @@ export async function watchMediaProcessing(
       }
       if (!response.ok) return
       const { processing, copyUrl, retryable } = await response.json() as { processing?: unknown, copyUrl?: unknown, retryable?: unknown }
-      if (signal.aborted) return
+      if (signal.aborted || !owner.current()) return
       if (processing !== 'pending' && processing !== 'ready' && processing !== 'failed') return
       const bundle: MediaProcessingStatus = { state: processing }
       if (!receipt && processing === 'failed' && retryable === true) bundle.retryable = true
@@ -415,6 +448,7 @@ export async function watchMediaProcessing(
     // Leaving the editor is normal. A failed status read never blocks Save.
   } finally {
     stop?.()
-    if (pending && updates && !signal.aborted) show({ state: 'pending' })
+    if (pending && updates && !signal.aborted && owner.current()) show({ state: 'pending' })
+    if (!run) owner.dispose()
   }
 }

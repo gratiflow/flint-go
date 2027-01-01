@@ -1,4 +1,4 @@
-import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
+import { onScopeDispose, shallowRef, toValue, watch, type MaybeRefOrGetter, type ShallowRef } from 'vue'
 import { createTusUploadController, type TusUploadController, type TusUploadState, type UseTusUploadOptions } from '../shared/tusController.ts'
 
 export type { TusUploadController, TusUploadState, UseTusUploadOptions }
@@ -13,8 +13,9 @@ export interface VueTusUploadResult {
   reset: TusUploadController['reset']
 }
 
-export function useTusUpload(options: UseTusUploadOptions): VueTusUploadResult {
-  const controller = createTusUploadController(options)
+export function useTusUpload(options: MaybeRefOrGetter<UseTusUploadOptions>): VueTusUploadResult {
+  const controller = createTusUploadController(() => toValue(options))
+  watch(() => toValue(options).ownerScope, controller.checkOwner, { flush: 'sync' })
   const state = shallowRef<TusUploadState>(controller.getState())
   const unsubscribe = controller.subscribe(() => {
     state.value = controller.getState()

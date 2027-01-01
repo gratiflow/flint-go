@@ -29,6 +29,9 @@ export {
   type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'
 export {
+  createHistory, type HistoryController, type HistoryLoader, type HistoryPage, type HistoryState,
+} from '../shared/history.ts'
+export {
   createOneTimeSecret,
   type OneTimeSecretClearReason, type OneTimeSecretController, type OneTimeSecretOptions,
   type OneTimeSecretState, type SecretState,

@@ -1814,12 +1814,12 @@ NavigationBadge decorates a sidebar entry. Icon names come from Flint's icon set
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../internal/panelweb/module.go#L510) | `string` |
-| [`Icon`](../../internal/panelweb/module.go#L511) | `string` |
-| [`Count`](../../internal/panelweb/module.go#L512) | `int` |
-| [`Text`](../../internal/panelweb/module.go#L513) | `string` |
-| [`Texts`](../../internal/panelweb/module.go#L514) | `map[string]string` |
-| [`Tone`](../../internal/panelweb/module.go#L515) | `string` |
+| [`Tooltip`](../../internal/panelweb/module.go#L513) | `string` |
+| [`Icon`](../../internal/panelweb/module.go#L514) | `string` |
+| [`Count`](../../internal/panelweb/module.go#L515) | `int` |
+| [`Text`](../../internal/panelweb/module.go#L516) | `string` |
+| [`Texts`](../../internal/panelweb/module.go#L517) | `map[string]string` |
+| [`Tone`](../../internal/panelweb/module.go#L518) | `string` |
 
 ### NavigationBadgeProvider
 
@@ -2434,12 +2434,12 @@ SearchItem represents one server-side result displayed in the command palette.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/panelweb/module.go#L523) | `string` |
-| [`Title`](../../internal/panelweb/module.go#L524) | `string` |
-| [`Titles`](../../internal/panelweb/module.go#L525) | `map[string]string` |
-| [`URL`](../../internal/panelweb/module.go#L526) | `string` |
-| [`Group`](../../internal/panelweb/module.go#L527) | `string` |
-| [`Groups`](../../internal/panelweb/module.go#L528) | `map[string]string` |
+| [`ID`](../../internal/panelweb/module.go#L526) | `string` |
+| [`Title`](../../internal/panelweb/module.go#L527) | `string` |
+| [`Titles`](../../internal/panelweb/module.go#L528) | `map[string]string` |
+| [`URL`](../../internal/panelweb/module.go#L529) | `string` |
+| [`Group`](../../internal/panelweb/module.go#L530) | `string` |
+| [`Groups`](../../internal/panelweb/module.go#L531) | `map[string]string` |
 
 ### SearchProvider
 

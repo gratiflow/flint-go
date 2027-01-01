@@ -46,7 +46,12 @@ action, err := flint.DescribeAction(r, "products", "publish", refs)
 if err != nil { return nil, err }
 // Use the validated query that produced the list.
 archive, err := flint.DescribeCollectionAction(r, "products", "archive", query)
-if err != nil { return nil, err }`,
+if err != nil { return nil, err }
+
+// Project a history link only for an authorized record in this list.
+if row.CanViewHistory {
+    view["historyUrl"] = flint.PanelURL(r, "/products/"+url.PathEscape(row.ID)+"/history")
+}`,
   react: `// DataGrid and GridLayoutEditor come from @gratiflow/flint-react/datagrid.
 // Omit narrowMode and onNarrowModeChange to keep the choice local.
 <>
@@ -82,6 +87,8 @@ if err != nil { return nil, err }`,
   </ResourceListPage>
   {/* Inside an existing shell, choose the embedded list or a page of independent widgets. */}
   <ResourceList {...listProps} />
+  {/* The selected record's history stays read-only without onRefresh. */}
+  {selected?.historyUrl && <HistoryPanel url={selected.historyUrl} />}
   <WidgetPage {...pageProps} overrides={{ processing: OrderCards }} />
 </>`,
   vue: `<!-- Import DataGrid and GridLayoutEditor from @gratiflow/flint-vue/datagrid.
@@ -119,6 +126,8 @@ if err != nil { return nil, err }`,
 </ResourceListPage>
 <!-- Inside an existing shell, choose the embedded list or a page of independent widgets. -->
 <ResourceList v-bind="listProps" />
+<!-- The selected record's history stays read-only without on-refresh. -->
+<HistoryPanel v-if="selected?.historyUrl" :url="selected.historyUrl" />
 <WidgetPage v-bind="pageProps" :overrides="{ processing: OrderCards }" />`,
 }
 

@@ -237,7 +237,8 @@ function Editor(props: FormProps & { nested?: NestedEditor }) {
                         const editorField = field.kind === 'password' && props.record?.hasSavedValues?.[field.key] && !field.placeholder
                           ? { ...field, placeholder: '••••••••' }
                           : field
-                        return <EditorField prefix={prefix} previewAside={field === photo && !!src && !file} field={editorField}
+                        return <EditorField key={state.uploadsExpired && field.upload?.mode === 'tus' ? 'expired' : undefined}
+                        prefix={prefix} previewAside={field === photo && !!src && !file} field={editorField}
                         textTool={formTextTool(slots, field, props, state, !relation && !wizardPage?.summary && section === active, contentLocale)}
                         record={state.values}
                         {...ctrl}
