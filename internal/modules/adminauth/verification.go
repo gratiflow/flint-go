@@ -92,7 +92,8 @@ func (h *Handler) verifyEmailSubmit(r *web.Request) *web.Response {
 	target := h.finishLogin(r, a, p.MFA, p.Remember, p.Attempt)
 	if external {
 		r.Session().Put(ssoSessionKey, binding)
-	} else if p.MFA && p.RecoveryLogin {
+	}
+	if p.MFA && p.RecoveryLogin {
 		target = h.afterRecoveryLogin(r, a, p.LostPhone, target)
 	}
 	return Redirect(target)

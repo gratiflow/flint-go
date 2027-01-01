@@ -958,8 +958,9 @@ other devices or change your password. Both keep your API tokens unless you
 explicitly choose to revoke them with the password change. If revocation
 fails, use **Manage my API tokens** without changing the password again.
 
-On the personal token screen and in `POST /api/tokens`, choose explicit
-scopes and a lifetime of 1–90 days (default 30). For compatibility, omitting
+Choose explicit scopes and a lifetime of 7, 30 or 90 days on the personal
+token screen. `POST /api/tokens` accepts any whole number of days from 1
+to 90. Both default to 30 days. For compatibility, omitting
 `scopes` from the API request grants only `profile:read`. An empty list is
 rejected. New host tokens require separate opt-ins for full access
 (`FLINT_API_TOKENS_ALLOW_WILDCARD=true`) and no expiration

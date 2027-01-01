@@ -16,39 +16,76 @@ async function expectTokenPrivacy(page, visible) {
   })).toEqual({ revealed: visible, inDocument: visible, persisted: false });
 }
 
-async function checkLogoutLabels(page, localLabel, providerLabel) {
+async function checkLogoutLabels(page, label, providerLabel) {
   const menu = page.locator('.flint-account');
   const trigger = menu.locator('summary');
   await trigger.press('Enter');
-  const local = menu.getByRole('button', { name: localLabel, exact: true });
-  const provider = menu.getByRole('button', { name: providerLabel, exact: true });
-  await expect(local).toHaveAttribute('name', 'mode');
-  await expect(local).toHaveAttribute('value', 'local');
-  await expect(provider).toHaveAttribute('name', 'mode');
-  await expect(provider).toHaveAttribute('value', 'provider');
-  await local.focus();
-  await page.keyboard.press('Tab');
-  await expect(provider).toBeFocused();
+  const form = menu.locator('form[data-flint-exit]');
+  await expect(form.getByRole('button')).toHaveCount(providerLabel ? 2 : 1);
+  const first = form.getByRole('button', { name: label, exact: true });
+  await first.focus();
+  if (providerLabel) {
+    const provider = form.getByRole('button', { name: providerLabel, exact: true });
+    await expect(first).toHaveAttribute('name', 'mode');
+    await expect(first).toHaveAttribute('value', 'local');
+    await expect(provider).toHaveAttribute('name', 'mode');
+    await expect(provider).toHaveAttribute('value', 'provider');
+    await page.keyboard.press('Tab');
+    await expect(provider).toBeFocused();
+  } else {
+    expect(await first.getAttribute('name')).toBeNull();
+    expect(await first.getAttribute('value')).toBeNull();
+  }
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
 }
 
 async function checkHostSecurity(page, settings) {
-  await openSettingsSections(page);
   const path = '/admin/settings/security';
   const heading = 'Password and sessions';
   const link = settings.getByRole('link', { name: heading, exact: true });
-  await expect(link).toHaveAttribute('href', path);
-  // Supply the optional SSO menu choice on this single Inertia visit. The
-  // starter's real password session has no SSO provider to sign out of.
-  await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {
-    const response = await route.fetch();
-    expect(response.status()).toBe(200);
-    const data = await response.json();
-    expect(data.props.profile.logoutUrl).toBe('/logout');
-    data.props.profile.logoutChoice = true;
-    await fulfillModified(route, response, { json: data });
-  });
+  // Supply SSO menu flags on a password session. On one visit also supply
+  // the partial result exercised by TestStarterHostSecurityPassword. The
+  // next language reload comes from the real server after the flash is gone.
+  async function visitSecurity(flags, revocationFailed = false) {
+    await openSettingsSections(page);
+    await expect(link).toHaveAttribute('href', path);
+    await visitWithResponse(page, { path, link, heading, status: 200 }, async route => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      const data = await response.json();
+      expect(data.props.profile.logoutUrl).toBe('/logout');
+      expect(data.props.profile.logoutChoice).toBeFalsy();
+      expect(data.props.profile.logoutProvider).toBeUndefined();
+      Object.assign(data.props.profile, flags);
+      if (revocationFailed) {
+        data.props.accountSecurityCompleted = 'change-password';
+        data.props.accountSecurityMessages = {
+          en: 'Password changed. Could not revoke your API tokens. Retry revocation in API tokens.',
+          ru: 'Пароль изменён. Не удалось отозвать API-токены. Повторите отзыв в разделе «API-токены».',
+        };
+      }
+      await fulfillModified(route, response, { json: data });
+    });
+  }
+  await checkLogoutLabels(page, 'Sign out');
+  await visitSecurity({ logoutProvider: true }, true);
+  await checkLogoutLabels(page, 'Sign out at the SSO provider');
+  await expect(page.locator('.security-message')).toContainText('Could not revoke your API tokens.');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'Русский', exact: true }).press('Enter');
+  await expect(page.locator('.security-message')).toContainText('Не удалось отозвать API-токены.');
+  await expect(page.getByRole('link', { name: 'Управление моими API-токенами', exact: true }))
+    .toHaveAttribute('href', '/admin/settings/api-tokens');
+  await expect(page.locator('input[name=password]')).toHaveCount(0);
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'English', exact: true }).press('Enter');
+  await expect(page.locator('.security-message')).toContainText('Could not revoke your API tokens.');
+  await expect(page.locator('input[name=password]')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'API tokens', exact: true })).toBeVisible();
+  await visitSecurity({ logoutChoice: true });
+  await expect(page.locator('.security-message')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Active devices', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Back to settings', exact: true })).toHaveAttribute('href', '/admin/settings');
   await expectTokenPrivacy(page, false);
@@ -81,6 +118,12 @@ async function checkHostSecurity(page, settings) {
   await current.press('Enter');
   await expect(page.locator('.security-message[role="status"]')).toHaveText('The current password is incorrect.');
   await expect(current).toHaveValue('');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'Русский', exact: true }).press('Enter');
+  await expect(page.locator('.security-message[role="status"]')).toHaveText('Текущий пароль указан неверно.');
+  await openLanguageMenu(page);
+  await page.getByRole('button', { name: 'English', exact: true }).press('Enter');
+  await expect(page.locator('.security-message[role="status"]')).toHaveText('The current password is incorrect.');
   expect(await page.evaluate(() => JSON.stringify([document.documentElement.innerHTML, history.state,
     localStorage, sessionStorage, location.href]).includes('invalid-browser-password'))).toBe(false);
   await expectTokenPrivacy(page, false);

@@ -129,19 +129,25 @@ func (o factorOwner) check(t *testing.T, version int64, count int) {
 	}
 }
 
-func TestIndependentLastCodeAndFactorRetry(t *testing.T) {
-	t.Parallel()
-	owner := newFactorOwner(t, flintadminauth.SecurityConfig{})
-	for _, code := range owner.codes[:7] {
-		challenge, err := adminauth.BeginFactor(owner.ctx(), owner.account)
+func lastRecoveryCode(t *testing.T, ctx context.Context, account adminauth.Account, codes []string) string {
+	t.Helper()
+	for _, code := range codes[:len(codes)-1] {
+		challenge, err := adminauth.BeginFactor(ctx, account)
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = adminauth.CompleteLogin(owner.ctx(), owner.account, adminauth.Settings{MFA: adminauth.Required}, challenge, code)
+		err = adminauth.CompleteLogin(ctx, account, adminauth.Settings{MFA: adminauth.Required}, challenge, code)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
+	return codes[len(codes)-1]
+}
+
+func TestIndependentLastCodeAndFactorRetry(t *testing.T) {
+	t.Parallel()
+	owner := newFactorOwner(t, flintadminauth.SecurityConfig{})
+	last := lastRecoveryCode(t, owner.ctx(), owner.account, owner.codes)
 	cookie := owner.login(t)
 	const lost = factorPath + "?recovery=1"
 	page := sendAdminCookieRequest(t, owner.client, http.MethodGet, factorPath, nil, cookie).AssertOK()
@@ -153,7 +159,6 @@ func TestIndependentLastCodeAndFactorRetry(t *testing.T) {
 		t.Fatal("unconfigured owner recovery offered")
 	}
 	sendAdminCookieRequest(t, owner.client, http.MethodGet, "/admin", nil, cookie).AssertRedirect(recoveryLogin)
-	last := owner.codes[7]
 	signedIn := flintWireCookie(t, owner.post(t, cookie, lost, url.Values{"action": {"confirm"}, "code": {last}}).
 		AssertRedirect(securityPath))
 	owner.check(t, owner.account.SecurityVersion, 0)
@@ -252,6 +257,10 @@ func TestIndependentFactorRecoveryWaitsForVerifiedEmail(t *testing.T) {
 	sendAdminCookieRequest(t, owner.client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 	owner.check(t, owner.account.SecurityVersion, 7)
 	owner.post(t, pending, verify, url.Values{"action": {"send"}}).AssertOK()
+	limited := owner.post(t, pending, verify, url.Values{"action": {"send"}}).AssertStatus(http.StatusTooManyRequests)
+	if limited.Header.Get("Retry-After") != "" {
+		t.Fatal("resending an email used the POST throttle instead of the delivery limit")
+	}
 	proof := pendingSocialCode(t, owner.ctx(), box, "verify_email_code")
 	completed := owner.post(t, pending, verify, url.Values{"action": {"confirm"}, "code": {proof}}).AssertRedirect(securityPath)
 	owner.check(t, owner.account.SecurityVersion+1, 7)
@@ -368,23 +377,29 @@ func TestIndependentPasswordAndCodeLimits(t *testing.T) {
 	}
 	page := sendAdminCookieRequest(t, owner.client, http.MethodGet, factorPath, nil, pending).AssertOK()
 	attempt := url.Values{"_token": {page.Request.Session().Token()}, "action": {"confirm"}, "code": {"wrong"}}
-	for range adminauth.MaxAttempts {
-		sendAdminCookieRequest(t, owner.client, http.MethodPost, factorPath, attempt, pending).
+	for i := 1; i <= adminauth.MaxAttempts; i++ {
+		rejected := sendAdminCookieRequest(t, owner.client, http.MethodPost, factorPath, attempt, pending).
 			AssertStatus(http.StatusUnprocessableEntity)
+		view := guestDocumentData(t, rejected.Body).View
+		if i < adminauth.MaxAttempts && len(view.Forms) == 0 {
+			t.Fatalf("no retry on attempt %d", i)
+		}
+		if i == adminauth.MaxAttempts &&
+			(len(view.Forms) != 0 || !view.linksTo(recoveryLogin) || rejected.Header.Get("Retry-After") != "") {
+			t.Fatal("last attempt must end the challenge and offer a fresh login")
+		}
 	}
 	attempt.Set("code", owner.codes[0])
-	exhausted := sendAdminCookieRequest(t, owner.client, http.MethodPost, factorPath, attempt, pending).
-		AssertStatus(http.StatusUnprocessableEntity)
-	if exhausted.Header.Get("Retry-After") != "" || len(guestDocumentData(t, exhausted.Body).View.Forms) != 0 {
-		t.Fatal("exhausted proof still usable or returned a throttle")
-	}
+	// The last failure invalidated this session. CSRF rejects the stale
+	// submission before it can consume another slot on the factor route.
+	sendAdminCookieRequest(t, owner.client, http.MethodPost, factorPath, attempt, pending).AssertStatus(419)
 	sendAdminCookieRequest(t, owner.client, http.MethodGet, "/admin", nil, pending).AssertRedirect(recoveryLogin)
 	pending = owner.login(t)
 	// Eight per minute replenishes one slot in 7.5s, rounded up in Retry-After.
 	owner.app.TravelTo(now.Add(3 * time.Second))
 	sendAdminCookieRequest(t, owner.client, http.MethodPost, recoveryLogin, form, cookie).
 		AssertStatus(http.StatusTooManyRequests).AssertHeader("Retry-After", "5")
-	for range 2 {
+	for range 3 {
 		owner.post(t, pending, factorPath, url.Values{"action": {"confirm"}, "code": {"wrong"}}).
 			AssertStatus(http.StatusUnprocessableEntity)
 	}

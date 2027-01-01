@@ -247,6 +247,7 @@ export interface Profile {
   settingsUrl?: string
   logoutUrl?: string
   logoutChoice?: boolean
+  logoutProvider?: boolean
   securityUrl?: string
 }
 

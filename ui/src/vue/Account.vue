@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3'
 import { useTemplateRef, watch } from 'vue'
 import type { SlotProps } from '../shared/contracts.ts'
+import { logoutActions } from '../shared/logout.ts'
 import { accountLabel, closeDisclosure, handleDisclosure, initials } from '../shared/navigation.ts'
 import { csrfToken } from '../shared/request.ts'
 import Icon from './Icon.vue'
@@ -59,11 +60,8 @@ watch(details, (element, _, cleanup) => {
       <button v-if="rolePreviewUrl" type="button" @click="openPreview"><Icon name="eye" />{{ rolePreviewLabel(locale.language) }}</button>
       <form v-if="profile.logoutUrl" :action="profile.logoutUrl" method="post" data-flint-exit>
         <input name="_token" type="hidden" :value="csrfToken()">
-        <button type="submit" :name="profile.logoutChoice ? 'mode' : undefined" :value="profile.logoutChoice ? 'local' : undefined">
-          <Icon name="logout" />{{ t(profile.logoutChoice ? 'Sign out on this device' : 'Sign out') }}
-        </button>
-        <button v-if="profile.logoutChoice" type="submit" name="mode" value="provider">
-          <Icon name="logout" />{{ t('Sign out at the SSO provider') }}
+        <button v-for="{ label, mode } in logoutActions(profile)" :key="label" type="submit" :name="mode && 'mode'" :value="mode">
+          <Icon name="logout" />{{ t(label) }}
         </button>
       </form>
     </div>

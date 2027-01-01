@@ -137,7 +137,9 @@ func TestStarterHostSecurityPassword(t *testing.T) {
 			const fresh = "new-local-password"
 			wrong := passwordChange(csrf, tt.action, "wrong-current", fresh)
 			res := first.Post(hostSecurityURL, wrong).AssertStatus(http.StatusUnprocessableEntity).
-				AssertProp("accountSecurity.message", "The current password is incorrect.")
+				AssertProp("accountSecurity.message", "The current password is incorrect.").
+				AssertProp("accountSecurityMessages.ru", "Текущий пароль указан неверно.").
+				AssertPropMissing("accountSecurityCompleted")
 			if strings.Contains(res.Body, fresh) || strings.Contains(res.Body, "wrong-current") || changes.Load() != 0 {
 				t.Fatal("a rejected change persisted or exposed input")
 			}
@@ -153,13 +155,19 @@ func TestStarterHostSecurityPassword(t *testing.T) {
 			form := passwordChange(csrf, tt.action, seeders.DemoPassword, fresh)
 			form.Set("user_id", "2")
 			first.Post(hostSecurityURL, form).AssertStatus(http.StatusSeeOther).AssertRedirect(hostSecurityURL)
-			page := first.Get(hostSecurityURL).AssertOK().AssertProp("accountSecurity.message", tt.message)
+			page := first.Get(hostSecurityURL).AssertOK().AssertProp("accountSecurity.message", tt.message).
+				AssertProp("accountSecurityMessages.en", tt.message)
 			if strings.Contains(page.Body, fresh) || strings.Contains(page.Body, "fixture: revocation unavailable") {
 				t.Fatal("password or storage failure exposed to the client")
 			}
 			other.Get(hostSecurityURL).AssertRedirect("/login")
 			hostBrowser(t, app, seeders.DemoEmail, fresh).Get(hostSecurityURL).AssertOK()
-			first.Get(hostSecurityURL).AssertOK().AssertPropMissing("accountSecurity.message")
+			if tt.fail {
+				checkPartialRevocationLocale(t, first, page)
+			}
+			first.Get(hostSecurityURL).AssertOK().AssertPropMissing("accountSecurity.message").
+				AssertPropMissing("accountSecurityMessages").AssertPropMissing("accountSecurityCompleted").
+				AssertPropCount("accountSecurity.sections.1.buttons", 2)
 			form.Set("_token", page.Request.Session().Token())
 			first.Post(hostSecurityURL, form).AssertStatus(http.StatusUnprocessableEntity)
 			checkHostTokens(t, app, tokens, tt.revoke)
@@ -179,6 +187,21 @@ func TestStarterHostSecurityPassword(t *testing.T) {
 			app.WithToken(foreign).Get("/api/me").AssertOK().AssertJSONPath("user.email", "editor@example.test")
 		})
 	}
+}
+
+func checkPartialRevocationLocale(t *testing.T, client *laraveltest.Client, page *webtest.Response) {
+	t.Helper()
+	page.AssertProp("accountSecurityCompleted", "change-password").
+		AssertProp("accountSecurityMessages.ru", "Пароль изменён. Не удалось отозвать API-токены. "+
+			"Повторите отзыв в разделе «API-токены».")
+	client.WithHeader("X-CSRF-TOKEN", page.Request.Session().Token()).
+		PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertOK()
+	// Inertia keeps the result for this tab and refreshes the form labels.
+	page.ReloadOnly("locale", "localeRevision", "feedbackMessages").AssertOK().
+		AssertPropMissing("accountSecurityMessages").AssertPropMissing("accountSecurityCompleted").
+		AssertProp("accountSecurity.sections.1.id", "change-password").
+		AssertProp("accountSecurity.sections.1.links.0.url", hostTokensURL).
+		AssertProp("accountSecurity.sections.1.links.0.label", "Управление моими API-токенами")
 }
 
 func checkHostTokens(t *testing.T, app *laraveltest.Client, tokens []string, revoked bool) {

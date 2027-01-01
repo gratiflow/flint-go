@@ -281,8 +281,9 @@ The server rechecks the action's permissions. It never replays the write.
 
 ## Personal access tokens (`apitokens`)
 
-The starter's host settings and `POST /api/tokens` default to 30 days,
-with 1–90 days available. Send `scopes` explicitly. Omitting it grants
+The starter's host settings offer 7, 30 or 90 days. `POST /api/tokens`
+accepts any whole number of days from 1 to 90. Both default to 30 days.
+Send `scopes` explicitly. Omitting it from the API request grants
 only `profile:read` for existing clients. An empty list is rejected.
 Only enable `FLINT_API_TOKENS_ALLOW_WILDCARD` for hosts that permit `*`,
 and `FLINT_API_TOKENS_ALLOW_NO_EXPIRY` for hosts that permit `days: 0`.

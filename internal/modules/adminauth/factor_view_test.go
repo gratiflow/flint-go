@@ -40,7 +40,10 @@ func TestRecoveryLoginNeverRelaxesOtherAccountActions(t *testing.T) {
 		for _, section := range view.Sections {
 			for _, button := range section.Buttons {
 				wantCode, exists := expected[button.Action]
-				if !exists || !slices.ContainsFunc(section.Inputs, func(input securityInput) bool { return input.Name == "current" }) ||
+				password := slices.ContainsFunc(section.Inputs, func(input securityInput) bool {
+					return input.Name == "current_password" && input.Type == "password" && input.Autocomplete == "current-password"
+				})
+				if !exists || !password ||
 					slices.ContainsFunc(section.Inputs, func(input securityInput) bool { return input.Name == "code" }) != wantCode {
 					t.Fatalf("wrong confirmation for %q", button.Action)
 				}

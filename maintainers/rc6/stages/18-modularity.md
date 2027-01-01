@@ -115,7 +115,9 @@ recovery policy, session storage and notifications.
 - `TestPresetRouteParity` and `TestPresetInvitationPolicy` compare the mounted
   routes and module IDs and check opt-ins. The [catalog example](../../../examples/starter/web/testdata/catalog/module.go)
   adds a settings link and schema diagnostics to a reusable SDK extension.
-  `TestCatalogExtensionDiagnostics` exercises missing and partial schemas.
+  `TestCatalogExtensionDiagnostics` exercises missing and partial schemas,
+  including the host's active scope. `TestCatalogExtensionDiagnosticsPostgres`
+  checks quoted column names against PostgreSQL metadata from a test driver.
   `TestConsumerModuleResources` checks data after disabling and restoring the
   module. `catalog-package.spec.js` checks both installed SDK clients.
 - [Host login examples](../../../host_login_test.go) exercise password login
@@ -128,7 +130,8 @@ recovery policy, session storage and notifications.
   token across other-device logout, both password-change choices and a
   separate revocation failure. `bootstrap/host_security_test.go` covers an
   optional device directory and form constraints. `host_security_tokens_test.go`
-  exercises both issuance paths and the two independent policy switches.
+  exercises both issuance paths, their different day ranges and the two
+  independent policy switches.
   `scripts/test-starter-token-upgrade.py` runs two real starter binaries to
   verify the old token's owner, scope and revocation after migration.
 - `TestStarterHostTwoFactorFlow` mounts host security, 2FA and recent
@@ -139,14 +142,21 @@ recovery policy, session storage and notifications.
 - `internal/adminauth/factor_management_test.go`, `factor_view_test.go`
   and `e2etest/admin_two_factor_test.go` cover the last code, warnings for
   zero to two, expiry, cancellation, retry, replacement, regeneration,
-  session rotation and the owner recovery proof. `twofactor_limits_test.go`
-  and `TestIndependentPasswordAndCodeLimits` verify the [two rate policies](../../../docs/admin-auth.md#login-and-verification-limits).
+  session rotation and the owner recovery proof. `TestSocialMFA` and
+  `TestExternalLoginRequiresCurrentEmail` exercise recovery after Social
+  sign-in, with and without a pending email check. `twofactor_limits_test.go`
+  and `TestIndependentPasswordAndCodeLimits` verify the [rate policies](../../../docs/admin-auth.md#login-and-verification-limits)
+  and the end of the challenge on the fifth wrong code.
 - `e2etest/recent_confirmation_test.go` exercises host and independent
-  accounts, MFA, SSO and account version changes. `TestRecentConfirmationStarter`
+  accounts, password whitespace, partial locale changes, MFA, SSO and
+  account version changes. `access.test.ts` checks that the editor keeps
+  the draft and prompts the user to confirm and resubmit. `TestRecentConfirmationStarter`
   uses the [configured policy](../../../examples/starter/bootstrap/recent_confirmation.go)
   to test the actual access, order, download and gallery routes.
 - `guest.test.ts` checks cleanup and safe restoration. `accounts.spec.js`
   and `api-tokens.spec.js` need a browser for keyboard focus, language
   changes, document navigation and back/forward history on both clients.
-  The latter supplies the optional SSO menu choice on one visit to a
-  password-authenticated host. The server still handles the settings form.
+  The latter supplies both SSO menu variants and a partial revocation
+  result on a password-authenticated host. The server handles the settings
+  form and the locale reload. `TestIndependentSSOLogoutMenu`
+  checks the menu offered by actual provider configurations.

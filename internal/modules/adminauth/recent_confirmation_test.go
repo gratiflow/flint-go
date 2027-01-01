@@ -1,11 +1,53 @@
 package adminauth //nolint:testpackage // Check the private server-session binding and both clocks.
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"go.laravel.com/middleware"
+	"go.laravel.com/web"
+
 	"github.com/gratiflow/flint-go/internal/adminauth"
 )
+
+func TestSecurityPasswordFields(t *testing.T) {
+	t.Parallel()
+	const form = "application/x-www-form-urlencoded"
+	const json = "application/json"
+	for _, tc := range []struct {
+		name, media, body, current, confirm string
+		invalid                             bool
+	}{
+		{"canonical", form, "current_password=+x+&password_confirmation=+y+", " x ", " y ", false},
+		{"legacy", form, "current=+x+&confirm=+y+", " x ", " y ", false},
+		{"legacy last value", form, "current=&current=+x+&confirm=&confirm=+y+", " x ", " y ", false},
+		{"legacy last blank", form, "current=+x+&current=&confirm=+y+&confirm=", "", "", false},
+		{"legacy spaces", form, "current=++&confirm=+", "  ", " ", false},
+		{"canonical JSON", json, `{"current_password":" x ","password_confirmation":" y "}`, " x ", " y ", false},
+		{"legacy JSON", json, `{"current":" x ","confirm":" y "}`, " x ", " y ", false},
+		{"duplicate JSON key", json, `{"current":"x","current":"y"}`, "", "", true},
+		{"query ignored", form, "action=confirm", "", "", false},
+		{"blank alias", form, "current_password=+x+&current=", "", "", true},
+		{"blank canonical", form, "current_password=&current=+x+", "", "", true},
+		{"null alias", json, `{"password_confirmation":" y ","confirm":null}`, "", "", true},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/?current=x&confirm=y", strings.NewReader(tc.body))
+		req.Header.Set("Content-Type", tc.media)
+		r := web.NewRequest(req)
+		middleware.TrimStrings{}.Handle(r, func(r *web.Request) *web.Response {
+			return middleware.ConvertEmptyStrings{}.Handle(r, func(r *web.Request) *web.Response {
+				current, confirm, err := ReadSecurityPasswords(r)
+				if (err != nil) != tc.invalid || current != tc.current || confirm != tc.confirm {
+					t.Errorf("%s: incorrect password field handling", tc.name)
+				}
+				return web.NoContent()
+			})
+		})
+	}
+}
 
 func TestRecentConfirmationBindingAndWindow(t *testing.T) {
 	t.Parallel()

@@ -189,7 +189,9 @@ On the second-factor challenge, choose **I lost my phone** and enter one
 saved recovery code. In **Security**, choose **Replace verification method**.
 Confirm your password. For five minutes after a recovery-code login, the same
 session can replace the factor or regenerate codes without spending a second
-code. This also works with the last code. Other actions keep their own checks.
+code. This also works with the last code and with a local second factor
+after Laravel Social sign-in. If the panel requires email verification,
+finish it first. Other actions keep their own checks.
 
 Confirm the new authenticator before discarding the old one. Cancelling,
 letting setup expire or entering a wrong code leaves the old factor active.
@@ -205,11 +207,13 @@ The message contains no codes or setup key.
 | --- | --- | --- |
 | Host password, `auth.Attempt` | Five checks per minute per normalized login and IP network | One slot every 12 seconds. A matching password clears the counter even when a second factor is pending. |
 | Host second factor | Five attempts per minute per account and purpose, separate for login and setup | One slot every 12 seconds. A login challenge lasts ten minutes. |
-| Independent sign-in and factor | Eight POSTs per minute **each**, keyed by IP network for a guest or by user ID when authenticated | One slot every 7.5 seconds per route. A pending code is an accepted password in the audit log. |
-| Independent login challenge | Five failed checks per challenge, valid for five minutes | After exhaustion or expiry, start a new login. The old challenge returns HTTP 422. |
+| Independent sign-in and factor | Eight POSTs per minute per IP network on **each** route, including factor changes from an independent session | One slot every 7.5 seconds per route. A pending code is an accepted password in the audit log. |
+| Independent factor challenge | Five failed checks per challenge, valid for five minutes | The fifth failure ends the challenge with HTTP 422. After expiry, return to sign-in or restart setup in Security. |
+| Independent email codes | Wait 60 seconds between sends for the same challenge. Up to three sends per challenge and three per recipient per five minutes | If the send limit is reached, wait for a new window. A refused resend leaves the current code usable until it expires. |
 
-For a rate limit, wait the number of seconds in the HTTP 429 `Retry-After`
-header. Loading the form does not spend a POST attempt.
+Route throttling returns HTTP 429 with a `Retry-After` delay in seconds.
+The separate mail delivery limit returns HTTP 429 without this header.
+Loading the form does not spend a POST attempt.
 
 ### Confirm sensitive actions
 
@@ -627,6 +631,8 @@ login := adminauth.Module(adminauth.Config{
 
 With `LogoutChoice`, **Sign out on this device** ends the local panel session.
 **Sign out at the SSO provider** also requests logout from the provider.
+With `LogoutProvider` and a provider that supports logout, only the latter
+action appears.
 The provider decides which other sessions or applications this affects.
 
 ### Use OpenID Connect on its own

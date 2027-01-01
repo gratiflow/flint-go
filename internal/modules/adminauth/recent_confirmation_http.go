@@ -3,6 +3,7 @@ package adminauth
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"go.laravel.com/auth"
@@ -11,7 +12,6 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/adminauth"
-	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/panelweb"
 )
 
@@ -19,7 +19,6 @@ const (
 	confirmationPath         = "/settings/confirm"
 	confirmationNotice       = "flint.confirmation.notice"
 	confirmationTitle        = "Confirm your identity"
-	confirmationTitleRU      = "Подтверждение личности"
 	confirmationPrompt       = "Confirm your identity in Settings, then submit the action again."
 	confirmationSuccess      = "Identity confirmed. Return to the action and submit it again."
 	confirmationInvalid      = "Check your details and try again."
@@ -29,7 +28,7 @@ const (
 
 func confirmationModule(within time.Duration, form web.Handler) panelweb.Module {
 	const id = "flint.settings.confirmation"
-	titles := map[string]string{"ru": confirmationTitleRU}
+	titles := map[string]string{"ru": Text("ru", confirmationTitle)}
 	return panelweb.Module{
 		ID: id, Requires: []string{panelweb.SettingsID}, Pages: []string{AccountSecurityPage},
 		Validate: func() error {
@@ -58,24 +57,6 @@ func confirmationModule(within time.Duration, form web.Handler) panelweb.Module 
 	}
 }
 
-func confirmationText(r *web.Request, key string) string {
-	language := panelweb.NoticeLocale(r)
-	t := NewTranslator(r.Context(), language)
-	if text := t(key); text != key || locale.Base(language) != "ru" {
-		return text
-	}
-	switch key {
-	case confirmationTitle:
-		return confirmationTitleRU
-	case confirmationPrompt:
-		return "Подтвердите личность в настройках и повторите действие."
-	case confirmationSuccess:
-		return "Личность подтверждена. Вернитесь и повторите действие."
-	default:
-		return key
-	}
-}
-
 func confirmationURL(r *web.Request) string {
 	return panelweb.URL(panelweb.BasePath(r.Context()), confirmationPath)
 }
@@ -84,7 +65,8 @@ func confirmationRequired(r *web.Request) *web.Response {
 	if r.Header.Get("X-Inertia") == "true" || !r.ExpectsJSON() && r.Prefers("text/plain", "text/html") == "text/html" {
 		return Redirect(confirmationURL(r))
 	}
-	return panelweb.CodedResponseError(r, http.StatusLocked, "confirmation_required", confirmationText(r, confirmationPrompt))
+	t := NewTranslator(r.Context(), panelweb.NoticeLocale(r))
+	return panelweb.CodedResponseError(r, http.StatusLocked, "confirmation_required", t(confirmationPrompt))
 }
 
 // GET and POST share the same personal setting. Only this endpoint reads a
@@ -111,7 +93,7 @@ func (p confirmationPolicy) form(r *web.Request) *web.Response {
 		return web.Abort(http.StatusBadRequest)
 	}
 
-	form, err := r.Bind[securityForm]()
+	form, err := bindSecurityForm(r)
 	if err != nil {
 		return p.render(r, account, sso, confirmationInvalid, http.StatusUnprocessableEntity)
 	}
@@ -155,10 +137,10 @@ func (p confirmationPolicy) render(
 		return panelweb.ResponseError(r, status, t(message))
 	}
 	view := accountSecurityView{
-		Action: confirmationURL(r), Message: confirmationText(r, message), Sections: []securitySection{},
+		Action: confirmationURL(r), Message: t(message), Sections: []securitySection{},
 	}
 	section := securitySection{
-		ID: "confirm-identity", Title: confirmationText(r, confirmationTitle),
+		ID: "confirm-identity", Title: t(confirmationTitle),
 		Buttons: []securityButton{{Action: factorConfirmAction, Label: t("Confirm")}},
 	}
 	if sso {
@@ -169,12 +151,15 @@ func (p confirmationPolicy) render(
 	view.Sections = append(view.Sections, section)
 	items, _ := panelweb.RequestSettings(r)
 	props := inertia.Props{
-		"accountSecurity": struct {
+		"accountSecurity": inertia.Always(struct {
 			accountSecurityView
 			Title             string `json:"title"`
 			ActiveSettingsURL string `json:"activeSettingsUrl"`
-		}{view, section.Title, view.Action},
+		}{view, section.Title, view.Action}),
 		panelweb.SettingsItemsProp: items,
+	}
+	if message != "" {
+		props["accountSecurityMessages"] = SecurityMessages(r.Context(), func(t Translator) string { return t(message) })
 	}
 	return inertia.Render(AccountSecurityPage, props).WithStatus(status)
 }
@@ -194,16 +179,32 @@ func (p confirmationPolicy) ssoControls(r *web.Request, view *accountSecurityVie
 	// the protected URL nor any of its input is included in the attempt.
 	allowed := []ReturnRoute{{Method: http.MethodGet, Path: confirmationPath, Page: AccountSecurityPage}}
 	selected := ssoHandler{Handler: p.Handler(nil, allowed, nil, false), provider: provider}
-	attempt := selected.newAttempt(r, view.Action)
+	attempt := confirmationAttempt(r, selected.Handler, view.Action)
 	view.LockedMessage, view.LoginLabel = t("Continue with SSO"), t("Re-authenticate with SSO")
 	view.LoginURL = selected.ssoFormURL(attempt.ID, "", true)
+}
+
+// Changing language should not evict login attempts belonging to other tabs.
+func confirmationAttempt(r *web.Request, h *Handler, target string) loginAttempt {
+	if r.Header.Get("X-Inertia-Partial-Component") == AccountSecurityPage {
+		saved, _ := r.Session().Value[[]loginAttempt](loginAttemptsKey)
+		for _, candidate := range slices.Backward(saved) {
+			if candidate.Target != target {
+				continue
+			}
+			if attempt := h.loadAttempt(r, candidate.ID); attempt.ID != "" {
+				return attempt
+			}
+		}
+	}
+	return h.newAttempt(r, target)
 }
 
 func (p confirmationPolicy) passwordControls(
 	r *web.Request, id int64, view *accountSecurityView, section *securitySection, t Translator,
 ) error {
 	password := securityInput{
-		Name: "current", Label: t("Current password"), Type: accountPasswordField, Autocomplete: confirmationPasswordAuto,
+		Name: CurrentPasswordField, Label: t("Current password"), Type: accountPasswordField, Autocomplete: confirmationPasswordAuto,
 	}
 	section.Inputs = []securityInput{password}
 	if !p.config.Enabled {

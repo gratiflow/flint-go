@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef } from 'react'
 
-import { mountSecurityDocument, type SecurityPageProps } from '../shared/accountSecurity.ts'
+import { mountSecurityDocument, securitySections, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
@@ -27,7 +27,7 @@ export function SecurityPage({ accountSecurity, accountSecurityMessages, account
         <div className="security-account">
           {message && <p className="security-message" role="status">{message}</p>}
           {accountSecurity.lockedMessage && <p className="security-message">{accountSecurity.lockedMessage} <a href={accountSecurity.loginUrl}>{accountSecurity.loginLabel}</a></p>}
-          {accountSecurity.sections.map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
+          {securitySections(accountSecurity, props.accountSecurityCompleted).map(section => <section key={section.id} className="security-section" aria-labelledby={section.id}>
             <h2 id={section.id}>{section.title}</h2>
             {section.text?.map((paragraph, index) => <p key={paragraph} className={section.id === 'security-email-heading' && index === 0 ? 'security-current-email' : undefined}>{paragraph}</p>)}
             {!!section.links?.length && <div className="security-links">

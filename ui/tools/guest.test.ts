@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { mountSecurityDocument } from '../src/shared/accountSecurity.ts'
+import { mountSecurityDocument, securitySections } from '../src/shared/accountSecurity.ts'
 import { guestLocales, guestView, initializeGuestDocument } from '../src/shared/guest.ts'
+
+test('a language reload cannot reopen a committed form before a fresh visit', () => {
+  const links = [{ url: '/settings/api-tokens', label: 'Управление моими API-токенами' }]
+  const sessions = { id: 'sessions', title: 'Сеансы', buttons: [{ action: 'logout', label: 'Выйти' }] }
+  const password = {
+    id: 'password', title: 'Смена пароля', links, text: ['Введите пароль'],
+    buttons: [{ action: 'change', label: 'Сменить' }], inputs: [{ name: 'current_password', label: 'Текущий пароль' }],
+  }
+  const view = { action: '/settings/security', sections: [sessions, password] }
+  assert.deepEqual(securitySections(view, 'password'), [sessions, { id: 'password', title: password.title, links }])
+  assert.deepEqual(securitySections(view), [sessions, password])
+})
 
 test('guestLocales prefers server-configured locales and falls back to legacy english/russian links', () => {
   assert.deepEqual(guestLocales({

@@ -33,7 +33,7 @@ func (h *Handler) ownerRecoveryAvailable(r *web.Request, a adminauth.Account) bo
 }
 
 func (h *Handler) completeFactorLogin(r *web.Request, p pendingFactor, code string) *web.Response {
-	lost := p.Social == nil && r.URL.Query().Get("recovery") == "1"
+	lost := r.URL.Query().Get("recovery") == "1"
 	if lost && len(code) != adminauth.RecoveryCodeLength {
 		code = ""
 	}
@@ -41,10 +41,10 @@ func (h *Handler) completeFactorLogin(r *web.Request, p pendingFactor, code stri
 		return h.factorFailure(r, p, err)
 	}
 	target := h.finishLogin(r, p.Account, true, p.Remember, p.ReturnAttempt)
-	switch {
-	case p.Social != nil:
+	if p.Social != nil {
 		r.Session().Put(ssoSessionKey, *p.Social)
-	case len(code) == adminauth.RecoveryCodeLength:
+	}
+	if len(code) == adminauth.RecoveryCodeLength {
 		if pending, ok := pendingEmail(r); ok {
 			pending.RecoveryLogin, pending.LostPhone = true, lost
 			r.Session().Put(emailPendingKey, pending)

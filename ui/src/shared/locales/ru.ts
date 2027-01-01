@@ -1294,6 +1294,7 @@ export const russianMessages: Record<string, string> = {
   'Solid color': 'Сплошной цвет',
   'Start color': 'Начальный цвет',
   'System': 'Системный',
+  'Confirm your identity in Settings, then submit the action again.': 'Подтвердите личность в настройках и повторите действие.',
   'The operation could not be completed.': 'Не удалось выполнить действие.',
   'The project appearance was updated. Your draft is still in the preview.': 'Оформление проекта обновилось. Ваш черновик всё ещё в предпросмотре.',
   'The requested page could not be shown.': 'Не удалось показать запрошенную страницу.',

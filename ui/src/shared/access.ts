@@ -161,6 +161,7 @@ function writeMessage(status: number, code?: string, hostCSRFRejected?: boolean)
   if (hostCSRFRejected) return 'This page expired. Reload it before retrying.'
   switch (code) {
     case 'access_conflict': return conflictMessage
+    case 'confirmation_required': return 'Confirm your identity in Settings, then submit the action again.'
     case 'access_role_exists': return 'A role with this ID already exists.'
     case 'access_last_manager': return 'At least one global access manager must remain.'
     case 'access_read_only': return 'The access provider is read-only.'

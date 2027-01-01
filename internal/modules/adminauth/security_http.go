@@ -44,8 +44,8 @@ type securityForm struct {
 	Action   string `json:"action"`
 	Email    string `json:"email"`
 	Password string `json:"password"`
-	Confirm  string `json:"confirm"`
-	Current  string `json:"current"`
+	Confirm  string `json:"-"`
+	Current  string `json:"-"`
 	Code     string `json:"code"`
 	Kind     string `json:"kind"`
 	Token    string `json:"token"`
@@ -199,7 +199,7 @@ func (h *Handler) renderFactor(r *web.Request, p pendingFactor, message string, 
 		"EmailCode": p.Kind == adminauth.FactorEmail && emailEnabled, "Mode": p.Mode, viewLogin: !p.Change,
 		"RecoveryOnly": p.Mode == factorLoginMode && p.Kind == adminauth.FactorEmail && !emailEnabled, viewMessage: message,
 	}
-	if p.Mode == factorLoginMode && p.Social == nil {
+	if p.Mode == factorLoginMode {
 		if r.URL.Query().Get("recovery") == "1" {
 			props["LostPhone"] = true
 			props["EmailCode"] = false
@@ -379,8 +379,9 @@ func (h *Handler) renderAccount(r *web.Request, a adminauth.Account, message str
 	}
 	page := web.Handler(func(pageRequest *web.Request) *web.Response {
 		items, _ := panelweb.RequestSettings(pageRequest)
+		view := securityAccountView(state, NewTranslator(pageRequest.Context(), panelweb.NoticeLocale(pageRequest)))
 		props := inertia.Props{
-			"accountSecurity": securityAccountView(state, NewTranslator(pageRequest.Context(), panelweb.NoticeLocale(pageRequest))),
+			"accountSecurity": inertia.Always(view),
 			"accountSection":  section, panelweb.SettingsItemsProp: items,
 		}
 		if message != "" {
@@ -423,8 +424,8 @@ func (h *Handler) accountSubmit(r *web.Request) *web.Response {
 		}
 		return Redirect(h.config.LoginURL)
 	}
-	var form securityForm
-	if err := r.BindInto(&form); err != nil {
+	form, err := bindSecurityForm(r)
+	if err != nil {
 		return h.accountFailure(r, a, adminauth.ErrInvalid)
 	}
 	action, key, named := strings.Cut(form.Action, ":")
@@ -633,8 +634,8 @@ func (h *Handler) renderReset(r *web.Request, action string, hasToken bool, mess
 }
 
 func (h *Handler) resetSubmit(r *web.Request) *web.Response {
-	var form securityForm
-	if err := r.BindInto(&form); err != nil {
+	form, err := bindSecurityForm(r)
+	if err != nil {
 		return authFailure(r, adminauth.ErrInvalid)
 	}
 	action := h.passwordResetFormPath(r)
@@ -649,7 +650,7 @@ func (h *Handler) resetSubmit(r *web.Request) *web.Response {
 		r.Session().Put(resetTokenKey, token)
 		return h.renderReset(r, h.authPath("reset"), true, issue, http.StatusUnprocessableEntity)
 	}
-	err := adminauth.CompleteReset(r.Context(), h.config.Security, token, form.Password)
+	err = adminauth.CompleteReset(r.Context(), h.config.Security, token, form.Password)
 	if adminauth.IsDenied(err) {
 		r.Session().Forget(resetTokenKey)
 		return h.renderReset(r, action, false, "The reset code has expired or is incorrect.", http.StatusUnprocessableEntity)

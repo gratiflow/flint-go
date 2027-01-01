@@ -64,7 +64,7 @@ func (s *hostSecurity) view(ctx context.Context, owner, url, result, language st
 		Buttons: []hostSecurityButton{{Action: logoutOtherDevices, Label: t("Sign out other devices", "Выйти на других устройствах")}},
 	}
 	password := hostSecuritySection{
-		ID: "change-password", Title: t("Change password", "Смена пароля"),
+		ID: passwordSection, Title: t("Change password", "Смена пароля"),
 		Text: []string{t("Choose a different password with at least 8 characters. Other devices will be signed out.",
 			"Выберите другой пароль длиной от 8 символов. Сеансы на других устройствах завершатся.")},
 		Inputs: []hostPasswordInput{
@@ -82,33 +82,16 @@ func (s *hostSecurity) view(ctx context.Context, owner, url, result, language st
 			Action: changeAndRevoke, Secondary: true,
 			Label: t("Change password and revoke all my API tokens", "Сменить пароль и отозвать все мои API-токены"),
 		})
-	}
-	switch result {
-	case "invalid":
-		view.Message = t("Check the fields and make sure the new passwords match.",
-			"Проверьте поля и убедитесь, что новые пароли совпадают.")
-	case "incorrect":
-		view.Message = t("The current password is incorrect.", "Текущий пароль указан неверно.")
-	case logoutOtherDevices:
-		view.Message = t("Signed out on other devices.", "Сеансы на других устройствах завершены.")
-	case changePassword:
-		view.Message = t("Password changed.", "Пароль изменён.")
-	case changeAndRevoke:
-		view.Message = t("Password changed. All your API tokens were revoked.", "Пароль изменён. Все ваши API-токены отозваны.")
-	case revokeFailed:
-		view.Message = t("Password changed. Could not revoke your API tokens. Retry revocation in API tokens.",
-			"Пароль изменён. Не удалось отозвать API-токены. Повторите отзыв в разделе «API-токены».")
-		// Never invite the operator to resubmit a committed password change.
-		password = hostSecuritySection{ID: "manage-tokens", Title: t("API tokens", "API-токены")}
-	}
-	if s.tokens && (result == changePassword || result == logoutOtherDevices) {
-		view.Message += " " + t("Your API tokens are still valid.", "Ваши API-токены по-прежнему действуют.")
-	}
-	if s.tokens && (result == changePassword || result == revokeFailed) {
 		password.Links = []hostSecurityLink{{
 			URL:   flint.PanelURLFromContext(ctx, "/settings/api-tokens"),
 			Label: t("Manage my API tokens", "Управление моими API-токенами"),
 		}}
+	}
+	if result == revokeFailed {
+		password.Text, password.Buttons, password.Inputs = nil, nil, nil
+	}
+	if messages := s.messages(result); messages != nil {
+		view.Message = t(messages["en"], messages["ru"])
 	}
 	view.Sections = []hostSecuritySection{sessions, password}
 	if s.activeDevices != nil {
@@ -123,4 +106,32 @@ func (s *hostSecurity) view(ctx context.Context, owner, url, result, language st
 		}
 	}
 	return view
+}
+
+func (s *hostSecurity) messages(result string) map[string]string {
+	var en, ru string
+	switch result {
+	case "invalid":
+		en = "Check the fields and make sure the new passwords match."
+		ru = "Проверьте поля и убедитесь, что новые пароли совпадают."
+	case "incorrect":
+		en, ru = "The current password is incorrect.", "Текущий пароль указан неверно."
+	case logoutOtherDevices:
+		en, ru = "Signed out on other devices.", "Сеансы на других устройствах завершены."
+	case changePassword:
+		en, ru = "Password changed.", "Пароль изменён."
+	case changeAndRevoke:
+		en = "Password changed. All your API tokens were revoked."
+		ru = "Пароль изменён. Все ваши API-токены отозваны."
+	case revokeFailed:
+		en = "Password changed. Could not revoke your API tokens. Retry revocation in API tokens."
+		ru = "Пароль изменён. Не удалось отозвать API-токены. Повторите отзыв в разделе «API-токены»."
+	default:
+		return nil
+	}
+	if s.tokens && (result == changePassword || result == logoutOtherDevices) {
+		en += " Your API tokens are still valid."
+		ru += " Ваши API-токены по-прежнему действуют."
+	}
+	return map[string]string{"en": en, "ru": ru}
 }

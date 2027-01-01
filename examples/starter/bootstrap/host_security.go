@@ -23,6 +23,7 @@ const (
 	hostSecurityPath   = "/settings/security"
 	hostSecurityPage   = "Flint/Settings/Security"
 	hostSecurityNotice = "starter.host-security.notice"
+	passwordSection    = "change-password"
 	logoutOtherDevices = "logout_other_devices"
 	changePassword     = "change_password"
 	changeAndRevoke    = "change_password_and_revoke"
@@ -143,10 +144,19 @@ func (s *hostSecurity) show(r *web.Request) *web.Response {
 func (s *hostSecurity) render(r *web.Request, result string) *web.Response {
 	url := flint.PanelMutationURL(r, hostSecurityPath)
 	view := s.view(r, auth.ID(r), url, result, flint.ActionLocale(r))
-	return inertia.Render(hostSecurityPage, inertia.Props{
+	props := inertia.Props{
 		// The panel reloads only its language catalog when switching locale.
 		"accountSecurity": inertia.Always(view),
 		"back":            flint.PanelBack(r).URL,
 		"backLabel":       "Back to settings",
-	}).WithHeader("Cache-Control", "private, no-store")
+	}
+	// A partial locale reload replaces the labels. Keep the result with
+	// this visit, so a separate tab or a new GET starts with a clean form.
+	if view.Message != "" {
+		props["accountSecurityMessages"] = s.messages(result)
+	}
+	if result == revokeFailed {
+		props["accountSecurityCompleted"] = passwordSection
+	}
+	return inertia.Render(hostSecurityPage, props).WithHeader("Cache-Control", "private, no-store")
 }

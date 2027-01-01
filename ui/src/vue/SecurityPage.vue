@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watchPostEffect } from 'vue'
 
-import { mountSecurityDocument, type SecurityPageProps } from '../shared/accountSecurity.ts'
+import { mountSecurityDocument, securitySections, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
@@ -11,6 +11,7 @@ import SettingsFrame from './SettingsFrame.vue'
 const props = defineProps<SecurityPageProps>()
 const { locale } = useLocale()
 const message = computed(() => localized(locale.value.language, props.accountSecurity.message ?? '', props.accountSecurityMessages))
+const sections = computed(() => securitySections(props.accountSecurity, props.accountSecurityCompleted))
 
 const content = useTemplateRef<HTMLElement>('content')
 watchPostEffect(cleanup => {
@@ -29,7 +30,7 @@ watchPostEffect(cleanup => {
         <p v-if="accountSecurity.lockedMessage" class="security-message">{{ accountSecurity.lockedMessage }}
           <a :href="accountSecurity.loginUrl">{{ accountSecurity.loginLabel }}</a>
         </p>
-        <section v-for="section in accountSecurity.sections" :key="section.id" class="security-section" :aria-labelledby="section.id">
+        <section v-for="section in sections" :key="section.id" class="security-section" :aria-labelledby="section.id">
           <h2 :id="section.id">{{ section.title }}</h2>
           <p v-for="(paragraph, index) in section.text" :key="paragraph"
              :class="{ 'security-current-email': section.id === 'security-email-heading' && index === 0 }">{{ paragraph }}</p>

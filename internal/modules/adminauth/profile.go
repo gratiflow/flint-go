@@ -21,25 +21,19 @@ func ProfileModule(cfg Config) panelweb.Module {
 	options := profile.Options{
 		Identity: independentProfile, LogoutURL: panelweb.URL(cfg.BasePath, panelweb.AdminLogoutPath),
 		Editor: cfg.Profile,
-		LogoutChoice: func(r *web.Request) bool {
-			if cfg.LogoutMode != LogoutChoice || !r.HasSession() {
-				return false
-			}
-			binding, ok := r.Session().Value[ssoSession](ssoSessionKey)
-			if !ok {
-				return false
-			}
-			method, exists := cfg.Providers.lookup(binding.Provider)
-			if !exists || method.social != nil {
-				return false
-			}
-			logoutAdapter, ok := method.Adapter.(SSOWithLogout)
-			return ok && logoutAdapter.SupportsProviderLogout()
-		},
+	}
+	var logoutProvider func(*web.Request) bool
+	switch cfg.LogoutMode {
+	case LogoutLocal:
+		// The panel signs out locally even when the session uses SSO.
+	case LogoutChoice:
+		options.LogoutChoice = cfg.Providers.supportsProviderLogout
+	case LogoutProvider:
+		logoutProvider = cfg.Providers.supportsProviderLogout
 	}
 	if cfg.Profile == nil {
 		options.UpdateName = updateIndependentProfile
-		return profile.New(options)
+		return profile.NewIndependent(options, nil, logoutProvider)
 	}
 	return profile.NewIndependent(options, func(r *web.Request) (adminauth.Account, error) {
 		account, err := profileAccount(r)
@@ -51,7 +45,23 @@ func ProfileModule(cfg Config) panelweb.Module {
 			return adminauth.Account{}, adminauth.ErrInvalid
 		}
 		return account, nil
-	})
+	}, logoutProvider)
+}
+
+func (providers Providers) supportsProviderLogout(r *web.Request) bool {
+	if !r.HasSession() {
+		return false
+	}
+	binding, ok := r.Session().Value[ssoSession](ssoSessionKey)
+	if !ok {
+		return false
+	}
+	method, exists := providers.lookup(binding.Provider)
+	if !exists || method.social != nil {
+		return false
+	}
+	logoutAdapter, ok := method.Adapter.(SSOWithLogout)
+	return ok && logoutAdapter.SupportsProviderLogout()
 }
 
 type profileDecision interface {

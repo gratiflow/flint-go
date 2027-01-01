@@ -69,7 +69,11 @@ panel := flint.New(cfg, modules...)
 модуль добавляет ссылку «Управление каталогом» через `Setting.PanelPath`.
 Путь `/catalog-desk` получает префикс панели. Политика приложения действует
 и на ссылку, и на саму страницу. Команда `flint:doctor --json` проверяет
-столбцы таблиц `products` и `suppliers` без чтения записей.
+столбцы таблиц `products` и `suppliers` в базе каталога без чтения записей.
+Обеим таблицам нужны `id` и числовой столбец `revision`. Для товаров также
+нужны `sku`, `title`, `tags`, `price` и `published`, для поставщиков — `vendor_code`.
+Магазин и склад фильтруют обе таблицы по `active`. Команда проверяет этот
+столбец только у моделей, в которых он объявлен.
 Расширения для [React](../../examples/starter/web/testdata/catalog/ui/react/index.mjs)
 и [Vue](../../examples/starter/web/testdata/catalog/ui/vue/index.mjs) регистрируют
 страницу и редакторы полей в SDK.

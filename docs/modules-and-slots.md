@@ -829,8 +829,10 @@ modules := append(flint.StandardModules(), flint.Settings(), catalog.Module(cata
 admin := flint.New(cfg, modules...)
 ```
 
-The example expects the product fields `sku`, `title`, `tags`, `price` and
-`published`, the supplier field `vendor_code` and numeric revisions.
+Both tables need `id` and a numeric `revision`. Products also need `sku`,
+`title`, `tags`, `price` and `published`. Suppliers need `vendor_code`.
+The shop and warehouse filter both tables by `active`. The diagnostic checks
+this column only for models that map it.
 Adapt this contract in your own package before distribution.
 
 The [catalog module](../examples/starter/web/testdata/catalog/module.go) links

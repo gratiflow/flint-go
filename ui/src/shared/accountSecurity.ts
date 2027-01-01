@@ -3,6 +3,7 @@ import type { Localized, ShellProps } from './contracts.ts'
 export interface SecurityPageProps extends ShellProps {
   accountSecurity: AccountSecurityView
   accountSecurityMessages?: Localized
+  accountSecurityCompleted?: string
   accountSection?: string
   back?: string
   backLabel?: string
@@ -33,6 +34,14 @@ export interface AccountSecurityView {
     }>
     buttons?: Array<{ action: string; label: string; secondary?: boolean }>
   }>
+}
+
+// A partial locale reload refreshes the form, but keeps this visit's result.
+export function securitySections(view: AccountSecurityView, completed?: string): AccountSecurityView['sections'] {
+  if (!completed) return view.sections
+  return view.sections.map(section => section.id === completed
+    ? { id: section.id, title: section.title, links: section.links }
+    : section)
 }
 
 // Both settings and guest forms use native document navigation. A cached

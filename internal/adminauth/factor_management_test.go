@@ -153,12 +153,7 @@ func TestFactorChangeCannotCompleteAfterCancellationOrExpiry(t *testing.T) {
 			now = now.Add(PendingLifetime)
 			app.TravelTo(now)
 		case "attempts":
-			for range MaxAttempts {
-				got, err := CompleteFactor(ctx, settings, a, id, FactorTOTP, replacement, "wrong", "")
-				if !errors.Is(err, ErrInvalid) || got != nil {
-					t.Fatal("wrong code accepted")
-				}
-			}
+			exhaustFactorAttempts(t, ctx, settings, a, id, replacement)
 		}
 		got, err := CompleteFactor(ctx, settings, a, id, FactorTOTP, replacement, testSecurityOTP(t, replacement, now), "")
 		if !IsDenied(err) || got != nil {
@@ -177,6 +172,20 @@ func TestFactorChangeCannotCompleteAfterCancellationOrExpiry(t *testing.T) {
 	}
 	if err := CompleteLogin(ctx, a, settings, proof, testSecurityOTP(t, seed, now)); err != nil {
 		t.Fatalf("original factor lost: %v", err)
+	}
+}
+
+func exhaustFactorAttempts(t *testing.T, ctx context.Context, settings Settings, a Account, id, replacement string) {
+	t.Helper()
+	for attempt := 1; attempt <= MaxAttempts; attempt++ {
+		got, err := CompleteFactor(ctx, settings, a, id, FactorTOTP, replacement, "wrong", "")
+		want := ErrInvalid
+		if attempt == MaxAttempts {
+			want = ErrExpired
+		}
+		if !errors.Is(err, want) || got != nil {
+			t.Fatalf("attempt %d: want %v without codes, got %v", attempt, want, err)
+		}
 	}
 }
 

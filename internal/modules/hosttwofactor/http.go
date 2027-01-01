@@ -40,8 +40,7 @@ type handler[U auth.TwoFactorAuthenticatable] struct {
 }
 
 type settingsForm struct {
-	Action  string `json:"action"`
-	Current string `json:"current"`
+	Action string `json:"action"`
 }
 
 type setupForm struct {
@@ -215,7 +214,7 @@ func (h *handler[U]) settingsResponse(
 	}
 
 	currentPassword := securityInput{
-		Name:         "current",
+		Name:         modadminauth.CurrentPasswordField,
 		Label:        t("Current password"),
 		Type:         "password",
 		Autocomplete: "current-password",
@@ -306,7 +305,7 @@ func (h *handler[U]) settingsResponse(
 
 	items, _ := panelweb.RequestSettings(r)
 	props := inertia.Props{
-		"accountSecurity":          view,
+		"accountSecurity":          inertia.Always(view),
 		panelweb.SettingsItemsProp: items,
 	}
 	if message != "" {
@@ -330,6 +329,10 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	if err := r.BindInto(&form); err != nil {
 		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
 	}
+	current, _, err := modadminauth.ReadSecurityPasswords(r)
+	if err != nil {
+		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
+	}
 	creds := (*user).TwoFactorCredentials()
 
 	switch form.Action {
@@ -338,13 +341,13 @@ func (h *handler[U]) submit(r *web.Request) *web.Response {
 	case actionCancel:
 		return h.handleCancel(r, user, creds)
 	case "enable":
-		return h.handleEnable(r, user, creds, form.Current)
+		return h.handleEnable(r, user, creds, current)
 	case "view_codes":
-		return h.handleViewCodes(r, user, creds, form.Current)
+		return h.handleViewCodes(r, user, creds, current)
 	case "regenerate_codes":
-		return h.handleRegenerateCodes(r, user, creds, form.Current)
+		return h.handleRegenerateCodes(r, user, creds, current)
 	case "disable":
-		return h.handleDisable(r, user, creds, form.Current)
+		return h.handleDisable(r, user, creds, current)
 	default:
 		return h.renderSettings(r, user, "Check your details and try again.", http.StatusUnprocessableEntity)
 	}

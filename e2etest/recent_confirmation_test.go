@@ -23,8 +23,10 @@ import (
 )
 
 const (
-	verifyIdentity  = "/admin/settings/confirm"
-	confirmedAction = "/admin/publish"
+	verifyIdentity       = "/admin/settings/confirm"
+	confirmedAction      = "/admin/publish"
+	spacedPassword       = "  " + recoveryPassword + "  "
+	currentPasswordField = "current_password"
 )
 
 func confirmationPanel(cfg flint.Config, action web.Handler, modules ...flint.Module) *flint.Panel {
@@ -71,7 +73,7 @@ func TestRecentConfirmationHost(t *testing.T) {
 		m.Web.Append(auth.Session[confirmationUser]{})
 	}
 	app := laraveltest.New(t, opts, laraveltest.Env(map[string]string{"BCRYPT_ROUNDS": "4"})).FreezeSecond()
-	digest, err := hash.Make(app.Context(), recoveryPassword)
+	digest, err := hash.Make(app.Context(), spacedPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func TestRecentConfirmationHost(t *testing.T) {
 	client.WithHeader("Accept", "text/html").WithHeader("Referer", publish).Post(publish, nil).AssertRedirect(confirm)
 	client.WithHeader("X-Inertia", "true").Post(publish, nil).AssertRedirect(confirm)
 	client.Get("/return").AssertRedirect("/safe")
-	client.PostJSON(publish, map[string]string{"current": recoveryPassword}).AssertStatus(http.StatusLocked).
+	client.PostJSON(publish, map[string]string{currentPasswordField: spacedPassword}).AssertStatus(http.StatusLocked).
 		AssertJSONPath("code", "confirmation_required")
 	client.WithHeader("X-Flint-Locale", "ru").PostJSON(publish, nil).AssertStatus(http.StatusLocked).
 		AssertJSONPath("message", "Подтвердите личность в настройках и повторите действие.")
@@ -88,21 +90,27 @@ func TestRecentConfirmationHost(t *testing.T) {
 	for range 8 {
 		client.PostJSON(confirm, credentials).AssertUnprocessable()
 	}
-	credentials["current"] = recoveryPassword
+	credentials["current"] = spacedPassword
 	client.PostJSON(confirm, credentials).AssertStatus(http.StatusTooManyRequests).AssertHeaderPresent("Retry-After")
 	client.PostJSON(publish, nil).AssertStatus(http.StatusLocked)
 	app.Travel(time.Minute)
 	page := client.Get(confirm).AssertOK().AssertInertia("Flint/Settings/Security").
 		AssertProp("accountSecurity.action", confirm).AssertProp("accountSecurity.activeSettingsUrl", confirm).
 		AssertProp("accountSecurity.sections.0.inputs.0.autocomplete", "current-password")
-	form := url.Values{"_token": {page.Request.Session().Token()}, "action": {"confirm"}, "current": {"wrong-password"}}
+	field := page.Prop[string]("accountSecurity.sections.0.inputs.0.name")
+	form := url.Values{"_token": {page.Request.Session().Token()}, "action": {"confirm"}, field: {recoveryPassword}}
 	bad := client.Post(confirm, form).AssertUnprocessable()
-	assertConfirmationPrivate(t, bad, form.Get("current"))
+	assertConfirmationPrivate(t, bad, recoveryPassword)
 	client.PostJSON(publish, nil).AssertStatus(http.StatusLocked)
-	form.Set("current", recoveryPassword)
+	form.Set(field, spacedPassword)
 	client.WithHeader("X-Inertia", "true").Post(confirm, form).AssertStatus(http.StatusBadRequest)
 	client.PostJSON(publish, nil).AssertStatus(http.StatusLocked)
+	form.Set("current", recoveryPassword)
+	client.Post(confirm, form).AssertUnprocessable()
+	form.Del("current")
+	client.PostJSON(publish, nil).AssertStatus(http.StatusLocked)
 	client.WithHeader("Referer", publish).Post(confirm, form).AssertRedirect(confirm)
+	page.AssertProp("accountSecurity.sections.0.inputs.0.name", currentPasswordField)
 	ready := client.Get(confirm).AssertOK().AssertProp("accountSecurity.message",
 		"Identity confirmed. Return to the action and submit it again.")
 	assertConfirmationPrivate(t, ready, recoveryPassword)
@@ -122,6 +130,8 @@ func TestRecentConfirmationHost(t *testing.T) {
 	if writes != 1 {
 		t.Fatalf("got %d writes, want one explicit submission", writes)
 	}
+	// Older clients still submit current as a JSON field.
+	client.PostJSON(confirm, credentials).AssertNoContent()
 }
 
 func assertConfirmationPrivate(t *testing.T, response *webtest.Response, secrets ...string) {
@@ -149,6 +159,62 @@ func withConfirmationBrowser(t *testing.T, app *laraveltest.Client, panel *flint
 	}
 }
 
+// Exercise the real input middleware, persisted locale and Inertia partial
+// reloads on both settings pages sharing the independent session.
+func TestRecentConfirmationIndependentForms(t *testing.T) {
+	t.Parallel()
+	panel := confirmationPanel(flint.Config{}, func(*web.Request) *web.Response { return web.NoContent() },
+		adminauth.Module(adminauth.Config{Security: adminauth.SecurityConfig{MFA: adminauth.MFAOptional}}), flint.Locale())
+	app := startPolicyBrowser(t, appearanceAppOptions(t, panel, policyPrefix), false)
+	withConfirmationBrowser(t, app, panel, func(client *webtest.Client) {
+		policyLogin(t, client, recoveryLogin, false).AssertRedirect("/admin")
+		change := client.Get(securityPath).AssertOK().AssertProp("accountSecurity.sections.0.inputs.2.name", "password_confirmation")
+		update := url.Values{
+			"_token": {change.Request.Session().Token()}, "action": {"password"}, currentPasswordField: {recoveryPassword},
+			"password": {spacedPassword}, "password_confirmation": {spacedPassword},
+		}
+		update.Set("confirm", recoveryPassword)
+		client.Post(securityPath, update).AssertUnprocessable()
+		update.Del("confirm")
+		client.Post(securityPath, update).AssertRedirect(recoveryLogin)
+		login := client.Get(recoveryLogin).AssertOK()
+		credentials := adminCredentials(login.Request.Session().Token())
+		credentials.Set("password", spacedPassword)
+		client.Post(recoveryLogin, credentials).AssertRedirect("/admin")
+		confirm := client.Get(verifyIdentity).AssertOK().AssertProp("accountSecurity.title", "Confirm your identity").
+			AssertPropMissing("accountSecurityMessages")
+		settings := client.Get(securityPath).AssertOK().AssertProp("accountSecurity.sections.0.title", "Change password")
+		token := settings.Request.Session().Token()
+		client.WithHeader("X-CSRF-TOKEN", token).PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertOK()
+		reload := func(page *webtest.Response) *webtest.Response {
+			t.Helper()
+			return page.ReloadOnly("locale", "localeRevision", "feedbackMessages").AssertOK().
+				AssertProp("locale", "ru").AssertPropMissing("settingsItems").
+				AssertProp("accountSecurity.sections.0.inputs.0.label", "Текущий пароль")
+		}
+		reload(confirm).AssertProp("accountSecurity.title", "Подтверждение личности").
+			AssertProp("accountSecurity.sections.0.buttons.0.label", "Подтвердить")
+		reload(settings).AssertProp("accountSecurity.sections.0.title", "Изменить пароль").
+			AssertProp("accountSecurity.sections.1.inputs.0.name", currentPasswordField)
+		form := url.Values{"_token": {token}, "action": {"confirm"}, currentPasswordField: {spacedPassword}}
+		client.Post(verifyIdentity, form).AssertRedirect(verifyIdentity)
+		ready := client.Get(verifyIdentity).AssertOK().
+			AssertProp("accountSecurity.message", "Личность подтверждена. Вернитесь и повторите действие.").
+			AssertProp("accountSecurityMessages.en", "Identity confirmed. Return to the action and submit it again.")
+		assertConfirmationPrivate(t, ready, recoveryPassword)
+		client.WithHeader("X-CSRF-TOKEN", token).PostJSON("/admin/locale", map[string]string{"locale": "en"}).AssertOK()
+		ready.ReloadOnly("locale", "localeRevision", "feedbackMessages").AssertOK().
+			AssertProp("accountSecurity.title", "Confirm your identity").AssertPropMissing("accountSecurityMessages")
+		client.Post(confirmedAction, url.Values{"_token": {token}}).AssertNoContent()
+		form.Set("action", "setup_factor")
+		form.Set(currentPasswordField, recoveryPassword)
+		failed := client.Post(securityPath, form).AssertUnprocessable()
+		assertConfirmationPrivate(t, failed, recoveryPassword)
+		form.Set(currentPasswordField, spacedPassword)
+		client.Post(securityPath, form).AssertRedirect(factorPath)
+	})
+}
+
 func TestRecentConfirmationIndependentMFA(t *testing.T) {
 	t.Parallel()
 	var writes int
@@ -166,7 +232,7 @@ func TestRecentConfirmationIndependentMFA(t *testing.T) {
 		}
 		token := page.Request.Session().Token()
 		command := url.Values{"_token": {token}}
-		form := url.Values{"_token": {token}, "action": {"confirm"}, "current": {recoveryPassword}}
+		form := url.Values{"_token": {token}, "action": {"confirm"}, currentPasswordField: {recoveryPassword}}
 		send := func(target string, data url.Values) *webtest.Response {
 			t.Helper()
 			return sendAdminCookieRequest(t, client, http.MethodPost, target, data, cookie)
@@ -178,11 +244,11 @@ func TestRecentConfirmationIndependentMFA(t *testing.T) {
 		send(verifyIdentity, form).AssertStatus(419)
 		form.Set("_token", token)
 		send(confirmedAction, command).AssertStatus(http.StatusLocked)
-		form.Set("current", "wrong-password")
+		form.Set(currentPasswordField, "wrong-password")
 		bad := send(verifyIdentity, form).AssertUnprocessable()
-		assertConfirmationPrivate(t, bad, form.Get("current"), codes[0])
+		assertConfirmationPrivate(t, bad, form.Get(currentPasswordField), codes[0])
 		send(confirmedAction, command).AssertStatus(http.StatusLocked)
-		form.Set("current", recoveryPassword)
+		form.Set(currentPasswordField, recoveryPassword)
 		send(verifyIdentity, form).AssertRedirect(verifyIdentity)
 		ready := sendAdminCookieRequest(t, client, http.MethodGet, verifyIdentity, nil, cookie).AssertOK()
 		assertConfirmationPrivate(t, ready, recoveryPassword, codes[0])
@@ -259,11 +325,14 @@ func TestRecentConfirmationSSOOnly(t *testing.T) {
 		sendTestSSOBegin(t, client, guest, false)
 		signed := sendAdminCookieRequest(t, client, http.MethodGet, adminauth.SSOCallback, nil, guest).AssertRedirect("/admin")
 		cookie := flintWireCookie(t, signed)
-		link := sendAdminCookieRequest(t, client, http.MethodGet, verifyIdentity, nil, cookie).AssertOK().
-			AssertPropMissing("accountSecurity.sections.0.inputs").Prop[string]("accountSecurity.loginUrl")
+		confirmation := sendAdminCookieRequest(t, client, http.MethodGet, verifyIdentity, nil, cookie).AssertOK().
+			AssertPropMissing("accountSecurity.sections.0.inputs")
+		link := confirmation.Prop[string]("accountSecurity.loginUrl")
 		if !strings.HasPrefix(link, ssotestPath+"?") || !strings.Contains(link, "fresh=1") {
 			t.Fatal("SSO confirmation must request a fresh sign-in")
 		}
+		confirmation.ReloadOnly("locale", "localeRevision", "feedbackMessages").AssertOK().
+			AssertProp("accountSecurity.loginUrl", link).AssertPropMissing("accountSecurity.sections.0.inputs")
 		form := url.Values{"_token": {signed.Request.Session().Token()}, "action": {"confirm"}, "current": {recoveryPassword}}
 		sendAdminCookieRequest(t, client, http.MethodPost, verifyIdentity, form, cookie).AssertUnprocessable()
 		sendAdminCookieRequest(t, client, http.MethodPost, confirmedAction, form, cookie).AssertStatus(http.StatusLocked)

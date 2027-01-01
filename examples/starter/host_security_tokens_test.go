@@ -85,6 +85,7 @@ func checkHostTokenPolicy(t *testing.T, app, settings *laraveltest.Client, targe
 		{map[string]any{"scopes": []string{}}, false, nil, 0},
 		{map[string]any{"scopes": profile}, true, profile, 30},
 		{map[string]any{"scopes": profile, "days": -1}, false, nil, 0},
+		{map[string]any{"scopes": profile, "days": 1}, target == hostIssueURL, profile, 1},
 		{map[string]any{"scopes": profile, "days": 90}, true, profile, 90},
 		{map[string]any{"scopes": profile, "days": 91}, false, nil, 0},
 		{map[string]any{"scopes": mixed}, wildcard, full, 30},

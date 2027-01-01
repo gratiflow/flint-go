@@ -14,7 +14,7 @@ func TestTwoFactorHostLimitsAndRecovery(t *testing.T) {
 	const challenge = "/two-factor-challenge"
 	const recovery = "/account/recover"
 	const email = "limits@example.test"
-	const password = "test-pass-123"
+	const password = "  test-pass-123  "
 	app, _ := newTwoFactorTestApp(t, true)
 	seedTwoFactorUser(t, app.Context(), email, password, true)
 	now := time.Now().Truncate(time.Second)
@@ -23,9 +23,14 @@ func TestTwoFactorHostLimitsAndRecovery(t *testing.T) {
 	csrf := client.Get("/login").AssertOK().Request.Session().Token()
 	credentials := url.Values{"_token": {csrf}, "email": {email}, "password": {password}}
 	client.Post("/login", credentials).AssertRedirect("/admin")
-	csrf = client.Get(settings).AssertOK().Request.Session().Token()
-	client.Post(settings, url.Values{"_token": {csrf}, "action": {"enable"}, "current": {password}}).
+	before := client.Get(settings).AssertOK()
+	csrf = before.Request.Session().Token()
+	field := before.Prop[string]("accountSecurity.sections.0.inputs.0.name")
+	client.Post(settings, url.Values{"_token": {csrf}, "action": {"enable"}, field: {strings.TrimSpace(password)}}).
+		AssertUnprocessable()
+	client.Post(settings, url.Values{"_token": {csrf}, "action": {"enable"}, field: {password}}).
 		AssertRedirect(settings + "/setup")
+	before.AssertProp("accountSecurity.sections.0.inputs.0.name", "current_password")
 	setup := client.Get(settings + "/setup").AssertOK()
 	key := parseGuestDocument(t, setup.Body).View.Key
 	csrf = setup.Request.Session().Token()
@@ -39,7 +44,13 @@ func TestTwoFactorHostLimitsAndRecovery(t *testing.T) {
 	page := client.Get(settings).AssertOK().AssertProp("accountSecurity.sections.0.links.0.url", recovery).
 		AssertProp("accountSecurity.sections.0.links.0.label", "Replace authenticator")
 	csrf = page.Request.Session().Token()
-	client.Post(settings, url.Values{"_token": {csrf}, "action": {"disable"}, "current": {password}}).
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/locale", map[string]string{"locale": "ru"}).AssertOK()
+	page.ReloadOnly("locale", "localeRevision", "feedbackMessages", "localeMessages").
+		AssertOK().AssertProp("locale", "ru").AssertPropMissing("settingsItems").
+		AssertProp("accountSecurity.sections.0.links.0.label", "Заменить приложение-аутентификатор").
+		AssertProp("accountSecurity.sections.0.inputs.0.label", "Текущий пароль")
+	client.WithHeader("X-CSRF-TOKEN", csrf).PostJSON("/admin/locale", map[string]string{"locale": "en"}).AssertOK()
+	client.Post(settings, url.Values{"_token": {csrf}, "action": {"disable"}, field: {password}}).
 		AssertStatus(http.StatusForbidden)
 	client.Post("/logout", url.Values{"_token": {csrf}}).AssertRedirect("/login")
 	csrf = client.Get("/login").AssertOK().Request.Session().Token()

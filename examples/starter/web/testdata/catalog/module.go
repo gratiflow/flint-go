@@ -4,6 +4,7 @@ package catalog
 
 import (
 	"context"
+	"reflect"
 	"slices"
 
 	"go.laravel.com/db"
@@ -108,16 +109,47 @@ func (cfg Config[P, S]) checkSchema(ctx context.Context, _ bool) []flint.DoctorC
 		table  string
 		fields []string
 	}{
-		{"products", []string{"id", skuColumn, titleColumn, tagsColumn, priceColumn, publishedColumn, revisionColumn}},
-		{"suppliers", []string{"id", "vendor_code", revisionColumn}},
+		{"products", catalogColumns[P]("id", skuColumn, titleColumn, tagsColumn, priceColumn, publishedColumn, revisionColumn)},
+		{"suppliers", catalogColumns[S]("id", "vendor_code", revisionColumn)},
 	} {
 		check := flint.DoctorCheck{ID: "catalog." + spec.table, Status: "ok", Message: "Catalog columns available"}
-		if ok, err := schema.HasColumns(ctx, spec.table, spec.fields...); err != nil || !ok {
+		if !hasCatalogTable(ctx, spec.table, spec.fields) {
 			check.Status, check.Message = "fail", "Check the catalog connection and host migrations"
 		}
 		checks = append(checks, check)
 	}
 	return checks
+}
+
+// Both example hosts scope by active. Other hosts may omit this mapping.
+func catalogColumns[T any](required ...string) []string {
+	for _, field := range db.Fields(reflect.TypeFor[T]()) {
+		if field.Column == "active" {
+			return append(required, field.Column)
+		}
+	}
+	return required
+}
+
+func hasCatalogTable(ctx context.Context, table string, required []string) bool {
+	if ok, err := schema.HasTable(ctx, table); err != nil || !ok {
+		return false
+	}
+	if db.From(ctx).Dialect() != db.Postgres {
+		ok, err := schema.HasColumns(ctx, table, required...)
+		return err == nil && ok
+	}
+	// HasColumns ignores case, but PostgreSQL distinguishes quoted identifiers.
+	columns, err := schema.Columns(ctx, table)
+	if err != nil {
+		return false
+	}
+	for _, name := range required {
+		if !slices.ContainsFunc(columns, func(c db.ColumnInfo) bool { return c.Name == name }) {
+			return false
+		}
+	}
+	return true
 }
 
 func (cfg Config[P, S]) products() flint.Registration {

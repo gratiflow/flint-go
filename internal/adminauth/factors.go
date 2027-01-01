@@ -231,6 +231,14 @@ func bumpVersion(ctx context.Context, account Account, updates db.Values) error 
 	return err
 }
 
+// Commit the failed attempt before telling the caller to end the challenge.
+func factorRejection(p Proof) error {
+	if p.Attempts+1 >= MaxAttempts {
+		return ErrExpired
+	}
+	return ErrInvalid
+}
+
 func CompleteFactor(
 	ctx context.Context, settings Settings, account Account, challengeID, kind, secret, code, recoveryDigest string,
 ) ([]string, error) {
@@ -239,7 +247,7 @@ func CompleteFactor(
 	}
 	ctx = WithOperation(ctx)
 	var codes []string
-	var rejected bool
+	var rejected error
 	err := db.Transaction(ctx, func(tx context.Context) error {
 		if err := lockAccount(tx, account); err != nil {
 			return err
@@ -253,7 +261,7 @@ func CompleteFactor(
 			return err
 		}
 		if !valid {
-			rejected = true
+			rejected = factorRejection(p)
 			return rejectProof(tx, p, "factor_confirm")
 		}
 		if err := spendRecovery(tx, settings, account, recoveryDigest); err != nil {
@@ -276,11 +284,11 @@ func CompleteFactor(
 		}
 		return changed(tx, settings, account, event)
 	})
-	if err == nil && rejected {
-		err = ErrInvalid
-	}
 	if err != nil {
 		return nil, err
+	}
+	if rejected != nil {
+		return nil, rejected
 	}
 	LogSecurity(ctx, "factor_confirm", "accepted")
 	return codes, nil
@@ -319,7 +327,7 @@ func spendRecovery(ctx context.Context, s Settings, a Account, recoveryDigest st
 
 func CompleteLogin(ctx context.Context, account Account, settings Settings, challengeID, code string) error {
 	ctx = WithOperation(ctx)
-	var rejected bool
+	var rejected error
 	err := db.Transaction(ctx, func(tx context.Context) error {
 		if err := lockAccount(tx, account); err != nil {
 			return err
@@ -332,16 +340,15 @@ func CompleteLogin(ctx context.Context, account Account, settings Settings, chal
 		if err != nil {
 			return err
 		}
-		if !factor.canVerify(settings, code) {
-			rejected = true
-			return rejectProof(tx, p, "login_mfa")
-		}
-		ok, err := consumeFactor(tx, factor, challengeID, code)
-		if err != nil {
-			return err
+		var ok bool
+		if factor.canVerify(settings, code) {
+			ok, err = consumeFactor(tx, factor, challengeID, code)
+			if err != nil {
+				return err
+			}
 		}
 		if !ok {
-			rejected = true
+			rejected = factorRejection(p)
 			return rejectProof(tx, p, "login_mfa")
 		}
 		if err := deleteProof(tx, p); err != nil {
@@ -349,13 +356,11 @@ func CompleteLogin(ctx context.Context, account Account, settings Settings, chal
 		}
 		return Audit(tx, account.ID, "login_mfa", "accepted")
 	})
-	if err == nil && rejected {
-		err = ErrInvalid
+	if err != nil {
+		return err
 	}
-	if err == nil || rejected {
-		LogSecurity(ctx, "login_mfa", map[bool]string{true: "denied", false: "accepted"}[rejected])
-	}
-	return err
+	LogSecurity(ctx, "login_mfa", map[bool]string{true: "denied", false: "accepted"}[rejected != nil])
+	return rejected
 }
 
 func RequireFresh(ctx context.Context, account Account, password, factorCode, emailProof string, settings Settings) error {

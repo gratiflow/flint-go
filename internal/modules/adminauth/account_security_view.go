@@ -13,7 +13,7 @@ const (
 	accountPasswordField     = "password"
 	securityOTPAutocomplete  = "one-time-code"
 	securityNewPassword      = "new-password"
-	securityConfirmField     = "confirm"
+	securityConfirmField     = "password_confirmation"
 	securityCodeField        = "code"
 	accountEmailField        = "email"
 	lengthRequirementHint    = "Use at least 12 characters and at most 72 bytes."
@@ -92,7 +92,7 @@ func securityAccountView(state accountSecurityState, t Translator) accountSecuri
 		Action: state.Action, Message: t.securityMessage(state.Message, state.MaxPasswordBytes), Sections: []securitySection{},
 	}
 	current := securityInput{
-		Name: "current", Label: t("Current password"), Type: accountPasswordField, Autocomplete: "current-password",
+		Name: CurrentPasswordField, Label: t("Current password"), Type: accountPasswordField, Autocomplete: "current-password",
 	}
 	reauth := []securityInput{current}
 	if factor.CodeLabel != "" {

@@ -39,28 +39,29 @@ type Options struct {
 
 type view struct {
 	Identity
-	ProfileURL   string `json:"profileUrl"`
-	SettingsURL  string `json:"settingsUrl,omitempty"`
-	LogoutURL    string `json:"logoutUrl,omitempty"`
-	LogoutChoice bool   `json:"logoutChoice,omitempty"`
-	SecurityURL  string `json:"securityUrl,omitempty"`
-	AccountURL   string `json:"accountUrl,omitempty"`
-	EditURL      string `json:"editUrl,omitempty"`
+	ProfileURL     string `json:"profileUrl"`
+	SettingsURL    string `json:"settingsUrl,omitempty"`
+	LogoutURL      string `json:"logoutUrl,omitempty"`
+	LogoutChoice   bool   `json:"logoutChoice,omitempty"`
+	LogoutProvider bool   `json:"logoutProvider,omitzero"`
+	SecurityURL    string `json:"securityUrl,omitempty"`
+	AccountURL     string `json:"accountUrl,omitempty"`
+	EditURL        string `json:"editUrl,omitempty"`
 }
 
 // New uses the host's identity and optional editor.
 func New(options Options) panelweb.Module {
-	return newProfile(options, nil)
+	return newProfile(options, nil, nil)
 }
 
 type accountLoader func(*web.Request) (adminauth.Account, error)
 
 // NewIndependent keeps the built-in name field alongside application fields.
-func NewIndependent(options Options, load accountLoader) panelweb.Module {
-	return newProfile(options, load)
+func NewIndependent(options Options, load accountLoader, logoutProvider func(*web.Request) bool) panelweb.Module {
+	return newProfile(options, load, logoutProvider)
 }
 
-func newProfile(options Options, load accountLoader) panelweb.Module {
+func newProfile(options Options, load accountLoader, logoutProvider func(*web.Request) bool) panelweb.Module {
 	routes := []panelweb.Route{{
 		Method: http.MethodGet, Path: panelweb.ProfilePath, Page: page, Destination: panelweb.ProfileID,
 	}}
@@ -113,13 +114,13 @@ func newProfile(options Options, load accountLoader) panelweb.Module {
 					editURL = panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath)
 				}
 			}
-			logoutChoice := options.LogoutChoice != nil && options.LogoutChoice(r)
 			state.Props["profile"] = view{
-				Identity:     identity,
-				ProfileURL:   panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath),
-				LogoutURL:    logoutURL,
-				LogoutChoice: logoutChoice,
-				SecurityURL:  securityURL, AccountURL: accountURL, EditURL: editURL,
+				Identity:       identity,
+				ProfileURL:     panelweb.URL(panelweb.BasePath(r.Context()), panelweb.ProfilePath),
+				LogoutURL:      logoutURL,
+				LogoutChoice:   options.LogoutChoice != nil && options.LogoutChoice(r),
+				LogoutProvider: logoutProvider != nil && logoutProvider(r),
+				SecurityURL:    securityURL, AccountURL: accountURL, EditURL: editURL,
 				SettingsURL: panelweb.ProfileSettingsURL(r, state),
 			}
 
