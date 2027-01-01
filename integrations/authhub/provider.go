@@ -138,16 +138,28 @@ func migratePostgresSchema(ctx context.Context, writer *db.DB, schemaName string
 		return errors.New("flint AuthHub: invalid PostgreSQL schema identifier")
 	}
 	return db.Transaction(writer.Context(ctx), func(tx context.Context) error {
+		searchPath, err := db.SelectOne[string](tx, "SHOW search_path")
+		if err != nil {
+			return errors.New("flint AuthHub: cannot read PostgreSQL search path")
+		}
 		if _, err := db.Exec(tx, `CREATE SCHEMA IF NOT EXISTS "`+schemaName+`"`); err != nil {
 			return errors.New("flint AuthHub: cannot create PostgreSQL schema")
 		}
 		if _, err := db.Exec(tx, `SET LOCAL search_path TO "`+schemaName+`"`); err != nil {
 			return errors.New("flint AuthHub: cannot select PostgreSQL schema")
 		}
-		return execDDLStatements(browser.Schema(), func(stmt string) error {
+		if err := execDDLStatements(browser.Schema(), func(stmt string) error {
 			_, execErr := db.Exec(tx, stmt)
 			return execErr
-		})
+		}); err != nil {
+			return err
+		}
+		// SET LOCAL survives a released savepoint. The migrator still has to
+		// record this migration in the host's journal before it commits.
+		if _, err := db.SelectOne[string](tx, "SELECT pg_catalog.set_config('search_path', ?, true)", searchPath); err != nil {
+			return errors.New("flint AuthHub: cannot restore PostgreSQL search path")
+		}
+		return nil
 	})
 }
 

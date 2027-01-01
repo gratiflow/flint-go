@@ -61,7 +61,8 @@
     "TestReportSQL": {"local": [], "external": {"MYSQL": [], "POSTGRES": []}}
   },
   "integrations/authhub": {
-    "TestProviderStoreMigrations": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}}
+    "TestProviderStoreMigrations": {"local": ["sqlite"], "external": {"mysql": [], "postgres": []}},
+    "TestProviderPostgresSchema": {"local": [], "external": {"isolated": [], "collision": [], "rollback": [], "restore_error": []}}
   },
   "integrations/locks": {
     "TestLaravelRedisCoordinatesApplications": {"local": [], "external": {"": ["FLINT_TEST_LOCKS_REDIS_URL"]}}

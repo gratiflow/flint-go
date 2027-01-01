@@ -659,6 +659,21 @@ to SSO. If MFA has not been set up in AuthHub, configure it there and explicitly
 start a fresh sign-in.
 Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
 
+#### Check an existing PostgreSQL store
+
+With `PostgresSchema`, the adapter creates the SSO tables in the selected schema
+and restores the transaction's original `search_path` before Laravel records the
+migration. The application's journal can live outside `public`.
+
+On adapter `v0.1.0-rc.5`, this migration could fail with `42P01` or write to a
+second `migrations` table in the SSO schema. Before retrying, check the
+application's journal and, if present, the SSO journal by **schema-qualified**
+name. Look for `2026_12_04_010009_flint_authhub_store` or the name registered
+by the application (for example, with an `_admin` suffix). If the entry is
+missing or duplicated, check where `sso_example_sessions` and
+`sso_example_logins` actually exist before reconciling the two histories.
+The adapter does not move sessions or repair past journal entries.
+
 ### SSO while editing
 
 A protected HTTP request asks the AuthHub client to verify the current login.
