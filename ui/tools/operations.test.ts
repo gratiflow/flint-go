@@ -1,12 +1,13 @@
 import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 
 import type { ListProps } from '../src/shared/contracts.ts'
 import { createImportPreview, importView } from '../src/shared/importPreview.ts'
 import { createListExport } from '../src/shared/listExport.ts'
-import { createOperations, operationView, type Operation } from '../src/shared/operations.ts'
+import { createOperations, queueCommand, type Operation, type OperationPage, type OperationRow } from '../src/shared/operations.ts'
+import { createOperationsPage, operationView } from '../src/shared/operationView.ts'
 
 const operation: Operation = {
   id: 'op1', kind: 'export', status: 'queued', resource: 'orders', format: 'csv', attempt: 1,
@@ -25,6 +26,410 @@ const data = {
 const accepted = (op = operation) => Response.json(op, { status: 202 })
 
 await ensureLocale('ru')
+
+const mount = '/teams/desk'
+const url = mount + '/operations'
+const list = url + '?list=1'
+const job: Extract<OperationRow, { kind: 'external' }> = {
+  ...operation, kind: 'external', id: 'report', title: 'Daily report', titles: { ru: 'Ежедневный отчёт' },
+  resource: '', format: '', attempt: 0, processed: 4, total: 10, detailUrl: mount + '/reports/1?day=today',
+  cancelUrl: url + '/opaque-A_1/cancel', retryUrl: url + '/opaque.B-2/retry',
+}
+const jobs: OperationPage = { url, scope: 'actor', active: 3, unread: 2, items: [job], next: list + '&after=first' }
+
+function openOperations(t: TestContext, page = jobs) {
+  const token = { content: 'token' }
+  const tab = Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: (key: string) => key.includes('flint-base-path') ? { content: mount } :
+      key.includes('flint-session-binding') ? { content: 'binding' } : key.includes('csrf-token') ? token : null,
+  })
+  Object.assign(globalThis, { document: tab, window: { location: { href: 'https://test.local' + url } } })
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const requests: {
+    path: string, method: string, headers: Headers, body: unknown, signal: AbortSignal,
+    reply(response: Response | Error): Promise<void>
+  }[] = []
+  t.mock.method(globalThis, 'fetch', (path: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+    requests.push({
+      path, method: init.method!, headers: new Headers(init.headers), body: init.body, signal: init.signal!,
+      async reply(response) {
+        // The transport can deliver data or a denial despite an abort.
+        if (response instanceof Error) reject(response)
+        else resolve(response)
+        await setImmediate()
+      },
+    })
+  }))
+  const controller = createOperationsPage(page)
+  const stop = controller.subscribe(() => {})
+  const cleanups = [stop]
+  t.after(() => {
+    for (const cleanup of cleanups) cleanup()
+    Reflect.deleteProperty(globalThis, 'document')
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  return {
+    controller, requests, stop, cleanups, token, tab,
+    calls: () => requests.map(request => request.method + ' ' + request.path),
+    hide(hidden: boolean) { tab.hidden = hidden; tab.dispatchEvent(new Event('visibilitychange')) },
+  }
+}
+
+test('external jobs show host titles, progress and the matching localized action only', t => {
+  openOperations(t)
+  for (const [status, en, ru, action, translated, progress] of [
+    ['queued', 'Queued', 'В очереди', 'Cancel operation', 'Отменить операцию', true],
+    ['running', 'Running', 'Выполняется', 'Cancel operation', 'Отменить операцию', true],
+    ['failed', 'Failed', 'Ошибка', 'Retry operation', 'Повторить операцию', false],
+    ['ready', 'Ready', 'Готово', undefined, undefined, false],
+    ['expired', 'Expired', 'Срок хранения истёк', undefined, undefined, false],
+  ] as const) {
+    const row = { ...job, status, code: 'mcp_stopped', reportUrl: '/obsolete', expiresAt: operation.createdAt }
+    for (const [language, title, label, command, counts] of [
+      ['en', 'Daily report', en, action, '4 of 10'],
+      ['ru', 'Ежедневный отчёт', ru, translated, '4 из 10'],
+    ] as const) {
+      const view = operationView(row, language, url)
+      assert.deepEqual([view.title, view.status, view.action, view.progress, view.showProgressBar],
+        [title, label, command, counts, progress])
+      assert.equal(view.detailUrl, job.detailUrl)
+      assert.equal(view.canOpen, false)
+      assert.equal(view.reason, undefined)
+      assert.ok(!view.expires)
+    }
+  }
+  for (const [total, en, ru] of [[undefined, 'Processed · 0', 'Обработано · 0'], [0, '0 of 0', '0 из 0']] as const) {
+    const row = { ...job, total, processed: 0 }
+    assert.equal(operationView(row, 'en').progress, en)
+    assert.equal(operationView(row, 'ru').progress, ru)
+    assert.equal(operationView(row, 'en').showProgressBar, false)
+  }
+})
+
+test('only explicit scoped grants can be displayed or posted on the current row', async t => {
+  const invalid = [undefined, '', '/teams/operations/one/cancel', url + '-other/one/cancel',
+    url + '/one/retry', url + '/one/cancel?id=2', url + '/one/cancel#fragment', url + '//cancel',
+    url + '/a/b/cancel', url + '/../cancel', url + '/a%2fb/cancel', url + '/a\\b/cancel', 'https://host.test' + job.cancelUrl]
+  const items = [
+    ...invalid.map((cancelUrl, i) => ({ ...job, id: 'invalid' + i, cancelUrl })),
+    { ...job, id: 'failed', status: 'failed' as const, retryUrl: undefined },
+    { ...job, id: 'ready', status: 'ready' as const, unread: true, readUrl: '/mark', dismissUrl: '/dismiss', stopUrl: '/stop' },
+    { ...job, id: 'expired', status: 'expired' as const },
+    { ...operation, cancelUrl: job.cancelUrl },
+  ]
+  const { controller, requests } = openOperations(t, { ...jobs, items })
+  for (const op of items) {
+    assert.equal(operationView(op, 'en', url).action, undefined, op.id)
+    void controller.runExternal(op)
+  }
+  const ready = items.find(row => row.id === 'ready')!
+  void controller.markRead(ready)
+  void controller.stop(ready)
+  void controller.dismiss(ready)
+  void controller.runExternal(job)
+  await setImmediate()
+  assert.equal(operationView(job, 'en', '/teams/operations').action, undefined)
+  assert.equal(requests.length, 0)
+  for (const detailUrl of ['https://host.test/x', '//host.test/x', 'javascript:alert(1)', 'relative', job.cancelUrl, job.retryUrl,
+    '/teams/reports', mount + '-other/report', mount + '/%2e%2e/out', mount + '/a%2fb', mount + '/a\\b']) {
+    const view = operationView({ ...job, detailUrl }, 'en')
+    assert.equal(view.detailUrl, undefined, detailUrl)
+    assert.equal(view.title, job.title)
+  }
+})
+
+for (const status of ['queued', 'running', 'failed'] as const) {
+  test(`one ${status} command supersedes old polls and holds actions until a scoped GET`, async t => {
+    const op = { ...job, status }
+    const path = status === 'failed' ? job.retryUrl : job.cancelUrl
+    const { controller, requests, calls } = openOperations(t, { ...jobs, items: [op] })
+    t.mock.timers.tick(2500)
+    await controller.runExternal({ ...op })
+    assert.deepEqual(calls(), ['GET ' + list])
+    const pending = controller.runExternal(op)
+    assert.equal(requests[0].signal.aborted, true)
+    assert.equal(controller.getState().pending, 'writing')
+    await controller.runExternal(op)
+    controller.refresh()
+    controller.next()
+    t.mock.timers.tick(30_000)
+    assert.deepEqual(calls(), ['GET ' + list, 'POST ' + path])
+    assert.equal(requests[1].body, '{}')
+    await requests[1].reply(Response.json({ ok: true }))
+    assert.equal(controller.getState().pending, 'checking')
+    await controller.runExternal(op)
+    controller.next()
+    assert.deepEqual(calls(), ['GET ' + list, 'POST ' + path, 'GET ' + list])
+    for (const req of requests) assert.equal(req.headers.get('X-Flint-Operation-Scope'), jobs.scope)
+    const fresh = { ...op, status: 'ready', unread: true }
+    await requests[2].reply(Response.json({ ...jobs, items: [fresh], active: 0, unread: 7 }))
+    await pending
+    await requests[0].reply(Response.json({}, { status: 401 }))
+    assert.deepEqual(controller.getState().page.items, [fresh])
+    assert.deepEqual(controller.getSummary(), { url, active: 0, unread: 7 })
+    assert.ok(!controller.getState().pending && !controller.getState().uncertain && !controller.getState().error)
+    await controller.runExternal(op)
+    await controller.runExternal(controller.getState().page.items[0])
+    t.mock.timers.tick(30_000)
+    assert.equal(requests.length, 3)
+  })
+}
+
+for (const [label, reply, uncertain] of [
+  ['declared refusal', () => Response.json({ message: 'private' }, { status: 403 }), false],
+  ['missing job', () => Response.json({}, { status: 404 }), false],
+  ['stale job', () => Response.json({}, { status: 409 }), false],
+  ['provider failure', () => Response.json({ ok: true }, { status: 503 }), true],
+  ['lost response', () => new Error('private'), true],
+  ['missing result', () => Response.json({}), true],
+  ['negative result', () => Response.json({ ok: false }), true],
+  ['non-boolean result', () => Response.json({ ok: 'true' }), true],
+  ['pending', () => Response.json({ ok: true }, { status: 202 }), true],
+  ['empty response', () => new Response(null, { status: 204 }), true],
+  ['HTML', () => new Response('private'), true],
+  ['malformed JSON', () => new Response('{', { headers: { 'Content-Type': 'application/json' } }), true],
+  ['redirect', () => Object.defineProperty(Response.json({ ok: true }), 'redirected', { value: true }), true],
+] as const) {
+  test(`external ${label} is not a confirmation and only triggers a read`, async t => {
+    const { controller, requests, calls } = openOperations(t)
+    const command = controller.runExternal(job)
+    await requests[0].reply(reply())
+    assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list])
+    assert.equal(controller.getState().pending, 'checking')
+    await requests[1].reply(Response.json({ ...jobs, active: 0, items: [preview] }))
+    await command
+    const state = controller.getState()
+    assert.equal(state.uncertain, uncertain)
+    assert.equal(state.error, uncertain ? undefined : 'The operation could not be completed.')
+    assert.deepEqual(state.page.items, [preview])
+    assert.equal(state.pending, undefined)
+    await controller.runExternal(job)
+    t.mock.timers.tick(30_000)
+    assert.equal(requests.length, 2)
+  })
+}
+
+for (const status of [401, 403, 419]) {
+  test(`external command ${status} invalidates stale scope without replay`, async t => {
+    const { controller, requests, calls, token } = openOperations(t)
+    const command = controller.runExternal(job)
+    const headers = { 'X-Flint-CSRF-Recovery': 'same-session', 'X-Flint-CSRF-Mismatch': '1', 'X-Flint-CSRF-Token': 'fresh' }
+    await requests[0].reply(Response.json({ code: 'operation_scope_changed' }, { status, headers }))
+    await command
+    if (status === 419) assert.equal(token.content, 'fresh')
+    assert.equal(controller.getSummary(), null)
+    assert.equal(controller.getState().denied, true)
+    assert.deepEqual(controller.getState().page.items, [])
+    controller.refresh()
+    await controller.runExternal(job)
+    assert.equal(createOperationsPage(jobs).getSummary(), null)
+    assert.deepEqual(calls(), ['POST ' + job.cancelUrl])
+  })
+}
+
+test('a local route refusal cannot dispatch a POST or become an uncertain result', async t => {
+  const { controller, requests, tab } = openOperations(t)
+  const policy = { independent: false, routes: [['panel', 'GET', url, '']] }
+  Object.assign(tab, { head: { querySelector: () => ({ content: JSON.stringify(policy) }) } })
+  const command = controller.runExternal(job)
+  await setImmediate()
+  assert.deepEqual(requests.map(r => [r.method, r.path]), [['GET', 'https://test.local' + list]])
+  await requests[0].reply(Response.json({ ...jobs, items: [] }))
+  await command
+  assert.equal(controller.getState().error, 'The operation could not be completed.')
+  assert.equal(controller.getState().uncertain, false)
+})
+
+test('an accepted command stays locked through a non-final list response', async t => {
+  const { controller, requests, calls } = openOperations(t)
+  const command = controller.runExternal(job)
+  await requests[0].reply(Response.json({ ok: true }))
+  await requests[1].reply(Response.json({ ...jobs, items: [], active: 0 }, { status: 202 }))
+  await command
+  assert.equal(controller.getState().error, 'Could not refresh operations.')
+  assert.equal(controller.getState().pending, 'checking')
+  assert.equal(controller.getState().uncertain, false)
+  assert.equal(controller.getSummary()?.active, jobs.active)
+  await controller.runExternal(job)
+  controller.refresh()
+  await requests[2].reply(Response.json({ ...jobs, items: [], active: 0 }))
+  assert.equal(controller.getState().pending, undefined)
+  assert.equal(controller.getSummary()?.active, 0)
+  assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list, 'GET ' + list])
+})
+
+test('a hidden tab and a failed recheck keep an uncertain snapshot read-only until recovery', async t => {
+  const { controller, requests, calls, hide } = openOperations(t)
+  const command = controller.runExternal(job)
+  hide(true)
+  await requests[0].reply(new Error('offline'))
+  await command
+  assert.equal(controller.getState().uncertain, true)
+  assert.equal(requests.length, 1)
+  hide(false)
+  await requests[1].reply(new Error('offline'))
+  assert.equal(controller.getState().error, 'Could not refresh operations.')
+  assert.equal(controller.getState().uncertain, true)
+  assert.deepEqual(controller.getSummary(), { url, active: 3, unread: 2 })
+  await controller.runExternal(job)
+  controller.refresh()
+  await requests[2].reply(Response.json({ ...jobs, items: [{ ...job, cancelUrl: undefined }] }))
+  const state = controller.getState()
+  assert.equal(state.pending, undefined)
+  assert.equal(state.error, undefined)
+  assert.equal(operationView(state.page.items[0], 'en').action, undefined)
+  await controller.runExternal(state.page.items[0])
+  assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list, 'GET ' + list])
+})
+
+test('a refusal survives a deferred check and only the latest scoped read can release the page', async t => {
+  const { controller, requests, calls, hide } = openOperations(t)
+  const command = controller.runExternal(job)
+  hide(true)
+  await requests[0].reply(Response.json({}, { status: 403 }))
+  await command
+  assert.equal(requests.length, 1)
+  hide(false)
+  controller.refresh()
+  assert.equal(requests[1].signal.aborted, true)
+  await requests[1].reply(Response.json(jobs))
+  assert.equal(controller.getState().pending, 'checking')
+  await requests[2].reply(Response.json({ ...jobs, items: [preview] }))
+  assert.deepEqual(controller.getState().page.items, [preview])
+  assert.equal(controller.getState().error, 'The operation could not be completed.')
+  assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list, 'GET ' + list])
+})
+
+for (const phase of ['writing', 'checking'] as const) {
+  test(`leaving while ${phase} ignores late replies and an old controller cannot target the next scope`, async t => {
+    const { controller, requests, stop, cleanups } = openOperations(t)
+    const pending = controller.runExternal(job)
+    if (phase === 'checking') await requests[0].reply(Response.json({ ok: true }))
+    stop()
+    assert.equal(requests.at(-1)!.signal.aborted, true)
+    const next = createOperationsPage({ ...jobs, scope: 'second', unread: 5 })
+    cleanups.push(next.subscribe(() => {}))
+    await requests.at(-1)!.reply(Response.json({}, { status: 401 }))
+    await pending
+    await controller.runExternal(job)
+    controller.refresh()
+    assert.equal(next.getSummary()?.unread, 5)
+    assert.equal(requests.length, phase === 'writing' ? 1 : 2)
+  })
+}
+
+test('resubscribing during a pending command checks once and ignores its late scope refusal', async t => {
+  const { controller, requests, stop, cleanups, calls } = openOperations(t)
+  const command = controller.runExternal(job)
+  stop()
+  cleanups.push(controller.subscribe(() => {}))
+  assert.equal(controller.getState().pending, 'checking')
+  await controller.runExternal(job)
+  await requests[0].reply(Response.json({ code: 'operation_scope_changed' }, { status: 403 }))
+  await command
+  await requests[1].reply(Response.json({ ...jobs, items: [preview], active: 0 }))
+  assert.equal(controller.getState().pending, undefined)
+  assert.deepEqual(controller.getState().page.items, [preview])
+  assert.deepEqual(controller.getSummary(), { url, active: 0, unread: 2 })
+  assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list])
+})
+
+test('partial pagination keeps healthy work, drops all old cursors and recovers on page one', async t => {
+  const { controller, requests, calls } = openOperations(t)
+  const partial = { ...jobs, active: 0, unread: 4, items: [preview, { ...job, status: 'failed' }], partial: true }
+  controller.next()
+  await requests[0].reply(Response.json(partial))
+  assert.deepEqual(controller.getState().page.items, partial.items)
+  assert.deepEqual(controller.getSummary(), { url, active: 0, unread: 4, partial: true })
+  assert.equal(controller.getState().page.next, undefined)
+  assert.equal(controller.getState().previous, false)
+  controller.next()
+  controller.previous()
+  assert.deepEqual(calls(), ['GET ' + jobs.next])
+  t.mock.timers.tick(8000)
+  await requests[1].reply(Response.json(partial))
+  t.mock.timers.tick(60_000)
+  assert.deepEqual(calls(), ['GET ' + jobs.next, 'GET ' + list])
+  controller.refresh()
+  const renewal = { ...jobs, next: list + '&after=fresh' }
+  await requests[2].reply(Response.json(renewal))
+  assert.deepEqual(controller.getSummary(), { url, active: 3, unread: 2 })
+  controller.next()
+  await requests[3].reply(Response.json({ ...jobs, items: [] }))
+  assert.equal(controller.getState().previous, true)
+  assert.deepEqual(calls(), ['GET ' + jobs.next, 'GET ' + list, 'GET ' + list, 'GET ' + renewal.next])
+})
+
+test('an incomplete initial page cannot advance and only a fresh handle can dispatch', async t => {
+  const { controller, requests, calls } = openOperations(t, { ...jobs, partial: true })
+  controller.next()
+  assert.equal(controller.getState().page.next, undefined)
+  assert.equal(controller.getSummary()?.partial, true)
+  controller.refresh()
+  const rotated = { ...job, cancelUrl: url + '/new-handle/cancel' }
+  await requests[0].reply(Response.json({ ...jobs, items: [rotated] }))
+  await controller.runExternal(job)
+  const pending = controller.runExternal(controller.getState().page.items[0])
+  assert.deepEqual(calls(), ['GET ' + list, 'POST ' + rotated.cancelUrl])
+  await requests[1].reply(Response.json({ ok: true }))
+  await requests[2].reply(Response.json({ ...jobs, scope: 'new-owner' }))
+  await pending
+  assert.equal(controller.getSummary(), null)
+  assert.equal(controller.getState().denied, true)
+  assert.deepEqual(controller.getState().page.items, [])
+})
+
+test('pagination cannot turn a command URL into a GET or follow a different center', async t => {
+  const { controller, requests, calls } = openOperations(t, { ...jobs, next: job.cancelUrl })
+  assert.equal(controller.getState().page.next, undefined)
+  controller.next()
+  controller.refresh()
+  await requests[0].reply(Response.json({ ...jobs, next: '/other/operations?list=1' }))
+  assert.equal(controller.getState().page.next, undefined)
+  controller.next()
+  controller.refresh()
+  await requests[1].reply(Response.json({ ...jobs, url: '/other/operations' }))
+  assert.equal(controller.getState().denied, true)
+  assert.equal(controller.getSummary(), null)
+  assert.deepEqual(calls(), ['GET ' + list, 'GET ' + list])
+})
+
+test('invalid status, counts or progress cannot replace the last known list', async t => {
+  const { controller, requests } = openOperations(t)
+  const previous = controller.getSummary()
+  for (const invalid of [
+    { unread: -1 }, { active: Number.MAX_SAFE_INTEGER + 1 }, { partial: 'false' },
+    ...[{ processed: -1 }, { processed: 1.5 }, { total: 3 }, { status: 'unknown' }, { title: '' },
+      { kind: 'unknown' }].map(change => ({ items: [{ ...job, ...change }] })),
+  ]) {
+    controller.refresh()
+    await requests.at(-1)!.reply(Response.json({ ...jobs, active: 10, ...invalid }))
+    assert.equal(controller.getState().error, 'Could not refresh operations.')
+    assert.equal(controller.getSummary(), previous)
+    assert.deepEqual(controller.getState().page.items, [job])
+  }
+})
+
+test('an external list item never confirms a native 202 or consumes its idempotency key', async t => {
+  const { requests, controller } = openOperations(t)
+  const enqueue = queueCommand()
+  const send = () => enqueue(mount + '/export/queue', {}, new AbortController().signal)
+  const bad = send()
+  await requests[0].reply(Response.json(job, { status: 202 }))
+  assert.equal((await bad)?.uncertain, true)
+  assert.equal(requests.length, 1)
+  assert.equal(controller.getSummary()?.active, jobs.active)
+  const retry = send()
+  assert.ok(requests[0].headers.get('Idempotency-Key'))
+  assert.equal(requests[0].headers.get('Idempotency-Key'), requests[1].headers.get('Idempotency-Key'))
+  await requests[1].reply(accepted())
+  assert.equal(await retry, undefined)
+  assert.equal(requests[2].method, 'GET')
+  assert.equal(requests[2].path, list)
+  await requests[2].reply(Response.json({ ...jobs, items: [operation, job], active: 4 }))
+  assert.equal(controller.getSummary()?.active, 4)
+})
 
 test('queue export retains query, projection and IDs with a stable key across a lost response', async t => {
   const list: ListProps = {

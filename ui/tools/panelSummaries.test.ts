@@ -4,7 +4,8 @@ import test, { type TestContext } from 'node:test'
 
 import { createInbox, refreshNotificationCenter } from '../src/shared/inbox.ts'
 import { createImportPreview } from '../src/shared/importPreview.ts'
-import { createOperations, operationSource } from '../src/shared/operations.ts'
+import { createOperations, operationIndicator, operationSource, operationSummary } from '../src/shared/operations.ts'
+import { ensureLocale } from '../src/shared/locale.ts'
 
 const inbox = {
   url: '/office/notifications', itemsUrl: '/office/items?scope=s', summaryUrl: '/office/count?scope=s',
@@ -332,6 +333,40 @@ test('operation pagination stays bound and a scope change clears the page, block
   wake()
   t.mock.timers.tick(60_000)
   assert.equal(requests.length, 2)
+})
+
+test('a change in completeness alone updates both summary sources, counts and accessible labels', async t => {
+  const { requests, stops } = mount(t)
+  await ensureLocale('ru')
+  const source = operationSource(ops)!
+  stops.push(source.subscribe(() => {}))
+  const complete = source.getSummary()
+  t.mock.timers.tick(2500)
+  await requests[0].reply({ ...page, partial: true })
+  const incomplete = source.getSummary()!
+  assert.notEqual(incomplete, complete)
+  assert.deepEqual(incomplete, { url: ops.url, unread: 3, active: 1, partial: true })
+  assert.ok(Object.isFrozen(incomplete))
+  const fromPage = operationSource(ops, incomplete)!
+  stops.push(fromPage.subscribe(() => {}))
+  assert.deepEqual(fromPage.getSummary(), incomplete)
+  for (const [language, name, hint] of [
+    ['en', 'My operations', 'My operations · Unread results · 3 · Active operations · 1 · Counts are incomplete.'],
+    ['ru', 'Мои операции', 'Мои операции · Непрочитанные результаты · 3 · Активные операции · 1 · Счётчики учитывают не все операции.'],
+  ] as const) {
+    assert.deepEqual(operationIndicator(incomplete, language), { title: name, label: hint, hint, badge: '3+' })
+    assert.equal(operationIndicator({ ...incomplete, unread: 0 }, language).badge, '!')
+    assert.equal(operationIndicator(complete!, language).label, name)
+    assert.equal(operationSummary({ ...ops, unread: 0, active: 0 }, language), name)
+  }
+  t.mock.timers.tick(2500)
+  await requests[1].reply({ ...page, partial: true })
+  assert.equal(source.getSummary(), incomplete)
+  t.mock.timers.tick(2500)
+  await requests[2].reply(page)
+  assert.deepEqual(source.getSummary(), complete)
+  assert.notEqual(source.getSummary(), incomplete)
+  assert.equal(requests.length, 3)
 })
 
 test('a page contributes only public counts without an extra poll, missing modules stay idle', t => {

@@ -522,7 +522,7 @@ export async function flintBuild(client, { entry = './app.ts', outDir = 'dist', 
               },
               {
                 name: 'monitors',
-                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/notificationPreferences\.(?:ts|js)$/,
+                test: /\/(?:MonitorPage|MonitorCell|OperationsPage|AuditLogPage|NotificationsPage|NotificationPreferencesPage)\.(?:tsx|vue(?:_vue_type_[^/]+)?\.js|vue|js)(?:\?|$)|\/shared\/(?:notificationPreferences|operationView)\.(?:ts|js)$/,
                 priority: 30,
               },
               {
