@@ -517,6 +517,69 @@ test('Editor: removing a previously observed login marker also retires a pending
   assert.equal(editor.pendingUpload('video'), undefined)
 })
 
+for (const login of ['same', 'switched', 'queued']) {
+  test(`Editor: staged video removal belongs to its login (${login})`, async t => {
+    const { reload, fetchStatus, visitOtherTab, local } = transport(t)
+    await reload()
+    const props = videoForm()
+    const video = props.resource.fields[1]!
+    const photo = { ...video, key: 'photo', upload: { ...video.upload!, mode: 'multipart' as const } }
+    props.resource.fields.push(photo)
+    props.record!.values.photo = '/saved/photo'
+    const payloads: unknown[] = []
+    fetchStatus.mock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      payloads.push(JSON.parse(String(init?.body)))
+      return Response.json({ location: '/admin/lessons' })
+    })
+    const editor = createEditor(props, () => {})
+    const retired = deferred<void>()
+    t.after(editor.subscribe(() => { if (editor.getState().uploadsExpired) retired.resolve() }))
+    editor.set('title', 'Draft')
+    editor.toggleFileRemoval(photo)
+    editor.toggleFileRemoval(video)
+    assert.equal(editor.fileRemovalState(video), 'staged')
+    if (login === 'queued') {
+      assert.ok(local.delete('flint:tus-session:%2Fadmin%2F'))
+      await editor.submit('save')
+      assert.deepEqual(payloads, [])
+    } else await visitOtherTab(login === 'same')
+    if (login !== 'same') {
+      await retired.promise
+      assert.equal(editor.getState().values.video, '/original')
+      assert.equal(editor.getState().uploadsExpired, true)
+      editor.toggleFileRemoval(video)
+      assert.equal(editor.getState().values.video, '/original')
+    }
+    assert.equal(editor.fileRemovalState(photo), 'staged')
+    assert.equal(await editor.leaveSave()!(), true)
+    assert.deepEqual(payloads, [{ revision: '2', values: { title: 'Draft', photo: null, ...(login === 'same' && { video: null }) } }])
+  })
+}
+
+test('Editor: saving remaining text on leave works after the old upload was retired', async t => {
+  const { reload, fetchStatus, visitOtherTab } = transport(t)
+  await reload()
+  const payloads: unknown[] = []
+  fetchStatus.mock.mockImplementation(async (_url: string, init?: RequestInit) => {
+    payloads.push(JSON.parse(String(init?.body)))
+    return Response.json({ location: '/admin/lessons' })
+  })
+  const editor = createEditor(videoForm(), () => assert.fail('the leave guard owns navigation'))
+  const retired = deferred<void>()
+  t.after(editor.subscribe(() => { if (editor.getState().uploadsExpired) retired.resolve() }))
+  editor.set('title', 'Draft')
+  editor.adoptPendingUpload('video')
+  await visitOtherTab()
+  await retired.promise
+  assert.equal(editor.getState().uploadsExpired, true)
+  assert.equal(editor.shouldGuardExit(), true)
+  const saved = await editor.leaveSave()!()
+  assert.deepEqual(payloads, [{ values: { title: 'Draft' }, revision: '2' }])
+  assert.equal(editor.getState().committed, true)
+  assert.equal(editor.shouldGuardExit(), false)
+  assert.equal(saved, true)
+})
+
 test('Editor: a queued login change in a busy observer prevents the receipt write', async t => {
   const { reload, fetchStatus, local } = transport(t)
   await reload()

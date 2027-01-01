@@ -383,6 +383,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   const subscribers = new Set<() => void>()
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
+  const tusKeys = Object.keys(props.tusUploads ?? {})
   const multipartProcessing = new Set<string>()
   let login: ReturnType<typeof watchUploadLogin>
 
@@ -393,7 +394,10 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       savedWatch?.abort()
       uploads.forEach(upload => upload.controller.abort())
       uploads.clear()
-      show({ tus: {}, savedProcessing: {}, uploadsExpired: true })
+      // Removal is also a file edit. Once the control locks, it can no
+      // longer be undone alongside the text the operator may still save.
+      for (const key of tusKeys) if (edited[key] === null) delete edited[key]
+      show({ ...draftValues(), tus: {}, savedProcessing: {}, uploadsExpired: true })
     })
     return login?.check() ?? true
   }
@@ -427,8 +431,9 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     }
     return async () => {
       if (!validate()) return false
+      const revision = editRevision
       await submit('save', false, false, true)
-      return committed && !state.uploadsExpired
+      return committed && revision === editRevision
     }
   }
 
@@ -669,6 +674,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   function toggleFileRemoval(field: Field) {
+    if (field.upload?.mode === 'tus' && !watchFiles()) return
     const removal = fileRemovalState(field)
     if (removal) set(field.key, removal === 'staged' ? initial[field.key] ?? null : null)
   }
@@ -928,7 +934,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function submit(operation: Mutation, compare = false, continueEditing = false, forLeave = false) {
-    const owner = operation !== 'delete' && Object.keys(state.tus).length ? login : undefined
+    const owner = operation !== 'delete' && tusKeys.some(key => state.tus[key] || edited[key] === null) ? login : undefined
     if (owner) {
       await owner.ready
       if (login !== owner || !owner.check()) return
