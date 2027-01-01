@@ -17,6 +17,7 @@ export function uploadContext() {
 }
 
 export async function uploadHash(value: string) {
+  await (globalThis.window as Window & { __flintUploadReady?: Promise<void> })?.__flintUploadReady
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
 }
@@ -36,13 +37,10 @@ export function watchUploadLogin(revoke: () => void) {
   let observed = !!marker()
   let expected: string | undefined
   const lifetime = new AbortController()
-  function stop() {
-    lifetime.abort()
-    browser.removeEventListener?.('storage', changed)
-    browser.removeEventListener?.('flint:history-change', check)
-  }
+  const { signal } = lifetime
+  const stop = () => lifetime.abort()
   function check() {
-    if (lifetime.signal.aborted) return false
+    if (signal.aborted) return false
     const next = uploadContext()
     const value = marker()
     if (next.mount !== mount || next.credential !== credential || next.binding !== binding ||
@@ -58,18 +56,18 @@ export function watchUploadLogin(revoke: () => void) {
   function changed(event: StorageEvent) {
     if (event.key === key || !event.key) check()
   }
-  browser.addEventListener?.('storage', changed)
-  browser.addEventListener?.('flint:history-change', check)
+  browser.addEventListener?.('storage', changed, { signal })
+  browser.addEventListener?.('flint:history-change', check, { signal })
   // The document script may still be initializing the first marker, or a
   // stale document may mount an editor after the other tab has signed in.
   const ready = globalThis.crypto?.subtle && uploadHash((binding ? 'panel:' : 'host:') + credential).then(value => {
     expected = value
     check()
   }, () => {
-    if (!lifetime.signal.aborted) {
+    if (!signal.aborted) {
       stop()
       revoke()
     }
   })
-  return { check, ready, stop, signal: lifetime.signal }
+  return { check, ready, stop, signal }
 }

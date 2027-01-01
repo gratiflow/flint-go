@@ -154,7 +154,7 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
     runInNewContext(readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8'), {
       document: { ...pageDocument(otherTab ?? meta), currentScript: script },
       window: otherTab ? Object.assign(new EventTarget(), { location: browser.location }) : browser,
-      URL, sessionStorage, localStorage, crypto: { subtle }, TextEncoder,
+      URL, sessionStorage, localStorage, crypto: { subtle, getRandomValues: crypto.getRandomValues.bind(crypto) }, TextEncoder,
     })
     if (hashing) await done.promise
     const newValue = localStorage.getItem(key)
@@ -193,6 +193,83 @@ for (const mode of ['unbound host', 'memory only', 'missing tab storage']) {
 }
 
 for (const auth of ['panel', 'host']) {
+  test(`TUS ${auth}: a full store still retires the previous login`, async t => {
+    const { meta, browser, requests, reload } = transport(t)
+    if (auth === 'host') meta.delete('flint-session-binding')
+    await reload()
+    const config = { endpoint, target, ownerScope: 'author' }
+    const old = createTusUploadController({ ...config, onSession() { old.pause() } })
+    t.after(old.dispose)
+    await old.start(file)
+    assert.ok(old.getState().paused)
+    const storage = browser.localStorage
+    const set = storage.setItem
+    t.mock.method(storage, 'setItem', (key: string, value: string) => {
+      if (storage.getItem(key) === null) throw new DOMException('Full', 'QuotaExceededError')
+      return set(key, value)
+    })
+    const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
+    const next = new Map(meta).set(key, 'c'.repeat(64))
+    await reload(next)
+    assert.equal(old.getState().status, null)
+    assert.deepEqual(requests, ['POST /admin/uploads'])
+  })
+
+  for (const order of ['older first', 'latest first']) {
+    test(`TUS ${auth}: the latest document wins overlapping rotations (${order})`, async t => {
+      const { meta, tab, local, requests, reload } = transport(t)
+      if (auth === 'host') meta.delete('flint-session-binding')
+      const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
+      await reload()
+      const older = new Map(meta).set(key, 'c'.repeat(64))
+      const latest = new Map(meta).set(key, 'd'.repeat(64))
+      const gates = [deferred<void>(), deferred<void>()]
+      const rotations = [reload(older, gates[0].promise), reload(latest, gates[1].promise)]
+      for (const index of order === 'older first' ? [0, 1] : [1, 0]) {
+        gates[index].resolve()
+        await rotations[index]
+      }
+      assert.deepEqual([...local.keys()], ['flint:tus-session:%2Fadmin%2F'])
+      meta.set(key, latest.get(key)!)
+      if (auth === 'panel') tab.set('flint:history-session:/admin/', latest.get(key)!)
+      const current = createTusUploadController({ endpoint, target, ownerScope: 'author' })
+      t.after(current.dispose)
+      assert.equal(await current.start(file), location)
+      assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    })
+  }
+
+  test(`TUS ${auth}: a form and first transfer wait for their own document rotation`, async t => {
+    const { meta, requests, reload } = transport(t)
+    if (auth === 'host') meta.delete('flint-session-binding')
+    await reload()
+    const token = 'c'.repeat(64)
+    meta.set(auth === 'host' ? 'csrf-token' : 'flint-session-binding', token)
+    const bytes = new TextEncoder().encode(auth + ':' + token)
+    const expected = await crypto.subtle.digest('SHA-256', bytes)
+    const gate = deferred<void>()
+    const rotating = reload(undefined, gate.promise)
+    // SDK login digests can resolve immediately while the document is still waiting.
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    const fast = t.mock.method(crypto.subtle, 'digest', async (...args: Parameters<typeof digest>) =>
+      args[1] instanceof Uint8Array && Buffer.from(args[1]).equals(bytes) ? expected : digest(...args))
+    const editor = createEditor(videoForm(), () => {})
+    t.after(editor.subscribe(() => {}))
+    const current = createTusUploadController({ endpoint, target, ownerScope: 'author' })
+    t.after(current.dispose)
+    const transfer = current.start(file)
+    await new Promise(resolve => setImmediate(resolve))
+    fast.mock.restore()
+    assert.deepEqual(requests, [])
+    gate.resolve()
+    await rotating
+    assert.equal(await transfer, location)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    assert.ok(!editor.getState().uploadsExpired)
+    editor.adoptPendingUpload('video')
+    assert.equal(editor.getState().tus.video?.receipt, 'pending')
+  })
+
   for (const change of ['same', 'next', 'third']) {
     test(`TUS ${auth}: the first upload during document rotation preserves the ${change} login`, async t => {
       const { meta, tab, local, requests, reload, webStorage } = transport(t)

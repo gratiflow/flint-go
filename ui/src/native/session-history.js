@@ -12,29 +12,41 @@
   // The TUS chunk is lazy. A login document still has to retire this mount's
   // private resume URLs and notify other tabs, without loading the transport.
   async function rotateUploads() {
+    const storage = localStorage;
     const mount = encodeURIComponent(scope);
     const marker = 'flint:tus-session:' + mount;
-    // The first upload can attach an owner suffix while the document hashes
-    // its login. Only a different login supersedes this rotation.
-    const storedLogin = () => localStorage.getItem(marker)?.split(':', 1)[0];
-    const previous = storedLogin();
     const token = binding || document.querySelector('meta[name="csrf-token"]')?.content;
-    if (!token) return;
+    if (!token || !crypto.subtle) return;
+    // Order documents at startup, independently of digest completion and
+    // the owner suffix added by a concurrent upload in the previous login.
+    let pending = marker + ':pending';
+    let ticket = String(crypto.getRandomValues(new Uint32Array(2)));
+    try { storage.setItem(pending, ticket); }
+    catch {
+      // Quota can prevent new keys while still allowing the old marker
+      // to be replaced. In that case retire only the login we observed.
+      pending = marker;
+      ticket = storage.getItem(marker);
+    }
     const value = (binding ? 'panel:' : 'host:') + token;
-    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)).catch(() => {});
+    if (storage.getItem(pending) !== ticket) return;
+    if (pending !== marker) storage.removeItem(pending);
+    if (!bytes) return;
     const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
     // The first transfer may still be hashing, or only watching processing.
     // Signal a login change even when no upload URL has been saved yet.
-    if (previous === session || storedLogin() !== previous) return;
-    try { localStorage.setItem(marker, session + ':'); }
-    catch { localStorage.removeItem(marker); }
+    if (storage.getItem(marker)?.startsWith(session + ':')) return;
+    try { storage.setItem(marker, session + ':'); }
+    catch { storage.removeItem(marker); }
     const prefix = 'tus::flint-tus:' + mount + ':';
-    for (let i = localStorage.length - 1; i >= 0; i--) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix) && !key.startsWith(prefix + session + ':')) localStorage.removeItem(key);
+    for (let i = storage.length - 1; i >= 0; i--) {
+      const key = storage.key(i);
+      if (key?.startsWith(prefix) && !key.startsWith(prefix + session + ':')) storage.removeItem(key);
     }
   }
-  void rotateUploads().catch(() => {}); // Storage can be blocked independently of history.
+  // SDK consumers wait only for their own document, including a storage failure.
+  window.__flintUploadReady = rotateUploads().catch(() => {});
   if (binding) {
     const session = 'flint:history-session:' + scope;
     try {
