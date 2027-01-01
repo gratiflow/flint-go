@@ -12,6 +12,7 @@ import {
   type APITokensScreen,
 } from '../shared/apiTokens.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { restoreFocus } from '../shared/writeState.ts'
 import { vFocusOnMount } from './focusOnMount.ts'
 import { useLocale } from './locale.ts'
 import OneTimeSecret from './OneTimeSecret.vue'
@@ -37,6 +38,18 @@ const rows = computed(() => state.value.tokens.map(item => ({
   view: apiTokenView(item, locale.value.language),
 })))
 const idle = computed(() => !state.value.creating && !state.value.revokingAll && !state.value.token && !state.value.busy)
+const createButton = ref<HTMLButtonElement | null>(null)
+let returnFocus = false
+function closeSecret() {
+  returnFocus = true
+  controller.value.close()
+}
+watch(idle, ready => {
+  if (!ready || !returnFocus) return
+  returnFocus = false
+  restoreFocus(() => createButton.value)
+}, { flush: 'post' })
+
 const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-token-revoke-all')
 </script>
 
@@ -59,7 +72,7 @@ const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-tok
           <a v-if="apiTokens.ssoReauthUrl && !apiTokens.freshSso" :href="apiTokens.ssoReauthUrl" class="flint-button flint-button-secondary">
             {{ t('Re-authenticate with SSO') }}
           </a>
-          <button v-if="apiTokens.canIssue && idle" type="button" class="flint-button" @click="controller.open">
+          <button v-if="apiTokens.canIssue && idle" ref="createButton" type="button" class="flint-button" @click="controller.open">
             {{ t('Create token') }}
           </button>
           <button
@@ -166,7 +179,7 @@ const fieldPrefix = computed(() => state.value.creating ? 'api-token' : 'api-tok
         </div>
       </form>
 
-      <OneTimeSecret v-if="state.token" kind="api" :state="state" :on-copy="controller.copy" :on-close="controller.close" />
+      <OneTimeSecret v-if="state.token" kind="api" :state="state" :on-copy="controller.copy" :on-close="closeSecret" />
 
       <p v-if="state.error" class="flint-field-error" role="alert">{{ t(state.error) }}</p>
       <p v-else-if="state.notice" role="status">{{ t(state.notice) }}</p>
