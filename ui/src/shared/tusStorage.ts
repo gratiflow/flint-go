@@ -36,10 +36,18 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   const marker = 'flint:tus-session:' + mount
   const prefix = 'flint-tus:' + mount + ':'
   let identity: string | undefined
+  let session: string | undefined
   let login: string | undefined
   let prior: string | null | undefined
   try { prior = browser.localStorage.getItem(marker) } catch { /* Memory only. */ }
   let memory: { fingerprint: string, upload: PreviousUpload, saved?: boolean } | undefined
+
+  function replacedBy(value: string | null) {
+    if (login) return value !== login
+    // A first transfer in the same login can promote the document marker to
+    // an owner-specific one without invalidating in-memory work.
+    return !!session && (value ? !value.startsWith(session + ':') : !!prior)
+  }
 
   function current() {
     if (signal.aborted) return false
@@ -48,9 +56,9 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
     const changed = switched || owner !== readOwner()
     let replaced = false
     try {
-      if (login) {
-        replaced = browser.localStorage.getItem(marker) !== login
-        if (!replaced && switched && next.mount === initial.mount) browser.localStorage.removeItem(marker)
+      if (session) {
+        replaced = replacedBy(browser.localStorage.getItem(marker))
+        if (login && !replaced && switched && next.mount === initial.mount) browser.localStorage.removeItem(marker)
       }
     } catch { /* A blocked browser store cannot supply another login's URLs. */ }
     if (changed || replaced || next.mount !== initial.mount || next.stored !== initial.stored ||
@@ -80,8 +88,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   }
 
   function storageChanged(event: StorageEvent) {
-    const observed = login ?? prior
-    if (event.key === marker && observed && event.newValue !== observed) lifetime.abort()
+    if (event.key === marker && event.newValue !== session + ':' && replacedBy(event.newValue)) lifetime.abort()
     if (!event.key || event.key === marker || event.key === 'flint:history-session:' + initial.mount) current()
   }
   browser?.addEventListener?.('storage', storageChanged)
@@ -97,10 +104,14 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   async function prepare() {
     check()
     const { binding, credential, stored } = initial
-    if (!persist || !mount || prior === undefined || !credential?.trim() ||
+    if (!mount || prior === undefined || !credential?.trim() || !globalThis.crypto?.subtle) return
+    session = await hash((binding ? 'panel:' : 'host:') + credential)
+    if (!persist ||
         (binding !== undefined && stored !== binding) || (!binding && !owner) ||
-        (owner !== undefined && (!owner || owner.trim() !== owner))) return
-    const session = await hash((binding ? 'panel:' : 'host:') + credential)
+        (owner !== undefined && (!owner || owner.trim() !== owner))) {
+      check()
+      return
+    }
     const scoped = session + ':' + (owner ? await hash(JSON.stringify([mount, session, owner])) : '-')
     // Independent login already includes the actor. A custom draft's extra
     // scope must not displace a built-in field sharing the same login.
@@ -125,8 +136,11 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   }
 
   let prepared: Promise<void> | undefined
+  function ready() {
+    return prepared ??= prepare()
+  }
   async function fingerprint(parts: unknown[]) {
-    await (prepared ??= prepare())
+    await ready()
     const key = await hash(JSON.stringify(parts))
     check()
     return prefix + (identity ?? 'memory') + ':' + key
@@ -175,5 +189,5 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
       }
     },
   }
-  return { storage, signal, fingerprint, current, check, dispose }
+  return { storage, signal, ready, fingerprint, current, check, dispose }
 }

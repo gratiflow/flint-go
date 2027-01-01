@@ -7,7 +7,7 @@ import { effectScope, ref } from 'vue'
 
 import { materialLabels, materialUpload, type Attachment } from '../../examples/starter/web/testdata/consumer/trainingSchedule.ts'
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
-import { uploadFingerprint, uploadTusWithStatus } from '../src/shared/tusUpload.ts'
+import { uploadFingerprint, uploadTusWithStatus, watchMediaProcessing } from '../src/shared/tusUpload.ts'
 import { useTusUpload } from '../src/vue/useTusUpload.ts'
 
 const origin = 'https://panel.test'
@@ -51,10 +51,13 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
     location: { href: origin + '/admin' }, localStorage,
     sessionStorage: { getItem: (key: string) => tab.get(key) ?? null },
   })
-  const document = { querySelector(selector: string) {
-    const content = meta.get(selector.split('"')[1]!)
-    return content === undefined ? null : { content }
-  } }
+  function pageDocument(tags: Map<string, string>) {
+    return { querySelector(selector: string) {
+      const content = tags.get(selector.split('"')[1]!)
+      return content === undefined ? null : { content }
+    } }
+  }
+  const document = pageDocument(meta)
   for (const [name, value] of Object.entries({ window: browser, document, localStorage })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name)
     Object.defineProperty(globalThis, name, { configurable: true, value })
@@ -116,31 +119,113 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
       t.mock.method(defaultOptions.urlStorage, method, store[method].bind(store))
     }
   }
-  async function reload() {
+  async function reload(otherTab?: Map<string, string>) {
     const base = meta.get('flint-base-path')!
     const script = meta.has('flint-session-binding') ?
       { src: origin + base.replace(/\/$/, '') + '/csrf-native.js', hasAttribute: () => false } : null
-    const sessionStorage = Object.assign(browser.sessionStorage, {
-      setItem: (key: string, value: string) => tab.set(key, value),
-      removeItem: (key: string) => tab.delete(key),
-      get length() { return tab.size },
-      key: (i: number) => [...tab.keys()][i] ?? null,
-    })
+    const data = otherTab ? new Map<string, string>() : tab
+    const sessionStorage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+      get length() { return data.size },
+      key: (i: number) => [...data.keys()][i] ?? null,
+    }
     const done = deferred<void>()
+    let hashing = false
     const subtle = { async digest(algorithm: string, bytes: Uint8Array) {
+      hashing = true
       const result = await crypto.subtle.digest(algorithm, bytes)
       setImmediate(done.resolve)
       return result
     } }
-    const initialized = local.has('flint:tus-session:' + encodeURIComponent(base.replace(/\/$/, '') + '/'))
+    const key = 'flint:tus-session:' + encodeURIComponent(base.replace(/\/$/, '') + '/')
+    const oldValue = localStorage.getItem(key)
     runInNewContext(readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8'), {
-      document: { ...document, currentScript: script }, window: browser, URL, sessionStorage, localStorage,
-      crypto: { subtle }, TextEncoder,
+      document: { ...pageDocument(otherTab ?? meta), currentScript: script },
+      window: otherTab ? Object.assign(new EventTarget(), { location: browser.location }) : browser,
+      URL, sessionStorage, localStorage, crypto: { subtle }, TextEncoder,
     })
-    if (initialized) await done.promise
+    if (hashing) await done.promise
+    const newValue = localStorage.getItem(key)
+    if (otherTab && oldValue !== newValue) {
+      browser.dispatchEvent(Object.assign(new Event('storage'), { key, oldValue, newValue }))
+    }
   }
-  return { requests, aborted, storage, chunks, fetchStatus, meta, tab, local, browser, webStorage, reload }
+  async function visitOtherTab(sameLogin = false) {
+    const key = meta.has('flint-session-binding') ? 'flint-session-binding' : 'csrf-token'
+    const other = new Map(meta)
+    if (!sameLogin) other.set(key, 'c'.repeat(64))
+    await reload(other)
+  }
+  return { requests, aborted, storage, chunks, fetchStatus, meta, tab, local, browser, webStorage, reload, visitOtherTab }
 }
+
+for (const mode of ['unbound host', 'memory only', 'missing tab storage']) {
+  test(`TUS: the first login marker retires paused ${mode} work in another tab`, async t => {
+    const { meta, tab, visitOtherTab, requests, storage } = transport(t)
+    if (mode === 'unbound host') meta.delete('flint-session-binding')
+    if (mode === 'missing tab storage') tab.clear()
+    const controller = createTusUploadController({ endpoint, target, resumable: mode !== 'memory only',
+      onSession() { controller.pause() },
+    })
+    t.after(controller.dispose)
+    await controller.start(file)
+    assert.ok(controller.getState().paused)
+    assert.equal(storage.size, 0)
+    await visitOtherTab(true)
+    assert.ok(controller.getState().paused)
+    await visitOtherTab()
+    assert.equal(controller.getState().status, null)
+    assert.equal(await controller.resume(), null)
+    assert.deepEqual(requests, ['POST /admin/uploads'])
+  })
+}
+
+test('TUS: changing login during the first file hash retires the old transfer', async t => {
+  const { requests, meta, tab, visitOtherTab } = transport(t)
+  const started = deferred<void>()
+  const release = deferred<void>()
+  const slow = new File(['video'], file.name)
+  t.mock.method(slow, 'slice', () => ({ async arrayBuffer() {
+    started.resolve()
+    await release.promise
+    return file.arrayBuffer()
+  } }))
+  const controller = createTusUploadController({ endpoint, target })
+  t.after(controller.dispose)
+  const start = controller.start(slow)
+  await started.promise
+  await visitOtherTab()
+  release.resolve()
+  assert.equal(await start, null)
+  assert.equal(controller.getState().status, null)
+  assert.deepEqual(requests, [])
+  meta.set('flint-session-binding', 'c'.repeat(64))
+  tab.set('flint:history-session:/admin/', 'c'.repeat(64))
+  const fresh = createTusUploadController({ endpoint, target })
+  t.after(fresh.dispose)
+  assert.equal(await fresh.start(file), location)
+  assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+})
+
+test('TUS: a standalone processing read retires on a different login in another tab', async t => {
+  const { fetchStatus, visitOtherTab } = transport(t)
+  const pending = deferred<Response>()
+  const sent = deferred<AbortSignal>()
+  fetchStatus.mock.mockImplementation(async (_url: string, init?: RequestInit) => {
+    sent.resolve(init!.signal!)
+    return pending.promise
+  })
+  const show = t.mock.fn()
+  const watching = watchMediaProcessing({ statusUrl: '/status' }, new AbortController().signal, show)
+  const signal = await sent.promise
+  await visitOtherTab()
+  pending.resolve(Response.json({ processing: 'ready' }))
+  await watching
+  assert.equal(signal.aborted, true)
+  assert.equal(show.mock.callCount(), 0)
+})
 
 for (const input of ['ref', 'getter']) test(`Vue TUS: ${input} keeps paused options until a fresh start`, async t => {
   const { requests } = transport(t, (method, url) => method === 'POST' && url.endsWith('/other')

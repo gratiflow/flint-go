@@ -404,8 +404,15 @@ export async function watchMediaProcessing(
   const base = new URL(window.location.href)
   const statusURL = new URL(config.statusUrl, base)
   if (statusURL.origin !== base.origin || statusURL.username || statusURL.password) return
-  const owner = run ?? tusOwner()
+  const owner = run ?? tusOwner(undefined, false)
   signal = AbortSignal.any([signal, owner.signal])
+  try {
+    await owner.ready()
+    signal.throwIfAborted()
+  } catch {
+    if (!run) owner.dispose()
+    return
+  }
   const wake = receiptWake(wait)
   let updates: UploadUpdates | undefined
   let pending = false

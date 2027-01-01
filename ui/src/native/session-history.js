@@ -15,12 +15,14 @@
     const mount = encodeURIComponent(scope);
     const marker = 'flint:tus-session:' + mount;
     const previous = localStorage.getItem(marker);
-    if (!previous) return;
     const token = binding || document.querySelector('meta[name="csrf-token"]')?.content;
+    if (!token) return;
     const value = (binding ? 'panel:' : 'host:') + token;
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
     const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (previous.startsWith(session + ':') || localStorage.getItem(marker) !== previous) return;
+    // The first transfer may still be hashing, or only watching processing.
+    // Signal a login change even when no upload URL has been saved yet.
+    if (previous?.startsWith(session + ':') || localStorage.getItem(marker) !== previous) return;
     try { localStorage.setItem(marker, session + ':'); }
     catch { localStorage.removeItem(marker); }
     const prefix = 'tus::flint-tus:' + mount + ':';
