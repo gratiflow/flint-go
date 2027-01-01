@@ -4,9 +4,11 @@ package catalog
 
 import (
 	"context"
+	"slices"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/schema"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
@@ -15,16 +17,25 @@ import (
 	"github.com/gratiflow/flint-go/resource/fields"
 )
 
+const (
+	skuColumn       = "sku"
+	titleColumn     = "title"
+	tagsColumn      = "tags"
+	priceColumn     = "price"
+	revisionColumn  = "revision"
+	publishedColumn = "published"
+)
+
 // StockCodeFieldFor binds the same code editor to any text column.
 func StockCodeFieldFor(key, label string, options ...fields.Option) flint.Field {
 	defaults := []fields.Option{fields.Editable(), fields.Component("catalog.code")}
-	return fields.Text(key, label, append(defaults, options...)...)
+	return fields.Text(key, label, slices.Concat(defaults, options)...)
 }
 
 // Tags edits a db.JSON[[]string] with server-defined choices.
 func Tags(key, label string, choices []resource.Choice, options ...fields.Option) flint.Field {
 	defaults := []fields.Option{fields.Editable(), fields.Component("catalog.tags")}
-	return fields.MultiSelect(key, label, choices, append(defaults, options...)...)
+	return fields.MultiSelect(key, label, choices, slices.Concat(defaults, options)...)
 }
 
 // Config binds the package to the application's product and supplier models.
@@ -68,8 +79,14 @@ func Module[P, S any](cfg Config[P, S]) flint.Module {
 		Load:      loadDesk,
 	})
 	desk.HeaderLinks = []flint.HeaderLink{{ID: "catalog.open", Label: title, Destination: desk.ID, Icon: "folder"}}
+	desk.Settings = []flint.Setting{{
+		ID: "catalog.manage", Group: flint.SettingProject, PanelPath: "/catalog-desk",
+		Title: "Manage catalog", Titles: map[string]string{"ru": "Управление каталогом"},
+		Authorize: func(r *web.Request) error { return cfg.authorize(r) },
+	}}
+	desk.DoctorChecks = cfg.checkSchema
 	suppliers := flint.Resource[S]{
-		Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Key: "suppliers", Title: "Suppliers", Concurrency: flint.Concurrency{RevisionColumn: revisionColumn},
 		Fields: []flint.Field{StockCodeFieldFor("vendor_code", "Vendor code", fields.Required())},
 	}
 	configure(cfg.Connection, cfg.SupplierScope, cfg.authorize)(&suppliers)
@@ -78,6 +95,29 @@ func Module[P, S any](cfg Config[P, S]) flint.Module {
 		flint.Model(suppliers),
 	}
 	return desk
+}
+
+// The two hosts use the same storage contract with different Go field names.
+// Check the catalog connection without reading any product or supplier rows.
+func (cfg Config[P, S]) checkSchema(ctx context.Context, _ bool) []flint.DoctorCheck {
+	if cfg.Connection != nil {
+		ctx = cfg.Connection.Context(ctx)
+	}
+	checks := make([]flint.DoctorCheck, 0, 2)
+	for _, spec := range []struct {
+		table  string
+		fields []string
+	}{
+		{"products", []string{"id", skuColumn, titleColumn, tagsColumn, priceColumn, publishedColumn, revisionColumn}},
+		{"suppliers", []string{"id", "vendor_code", revisionColumn}},
+	} {
+		check := flint.DoctorCheck{ID: "catalog." + spec.table, Status: "ok", Message: "Catalog columns available"}
+		if ok, err := schema.HasColumns(ctx, spec.table, spec.fields...); err != nil || !ok {
+			check.Status, check.Message = "fail", "Check the catalog connection and host migrations"
+		}
+		checks = append(checks, check)
+	}
+	return checks
 }
 
 func (cfg Config[P, S]) products() flint.Registration {
@@ -89,24 +129,24 @@ func (cfg Config[P, S]) products() flint.Registration {
 			}
 			return ""
 		}).
-		Confirm("Publish this product?").Writes("published").
+		Confirm("Publish this product?").Writes(publishedColumn).
 		Handle(func(context.Context, P) (map[string]any, error) {
-			return map[string]any{"published": true}, nil
+			return map[string]any{publishedColumn: true}, nil
 		})
 	res := flint.Resource[P]{
-		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: "revision"},
+		Key: "products", Title: "Products", Concurrency: flint.Concurrency{RevisionColumn: revisionColumn},
 		Fields: []flint.Field{
-			StockCodeFieldFor("sku", "SKU", fields.Required(), fields.Sortable()),
-			fields.Text("title", "Title", fields.Editable(), fields.Required()),
-			Tags("tags", "Tags", []resource.Choice{{Value: "red", Label: "Red"}, {Value: "green", Label: "Green"}}),
-			fields.Integer("price", "Price", fields.Editable(), fields.Required()),
-			fields.Boolean("published", "Published"),
+			StockCodeFieldFor(skuColumn, "SKU", fields.Required(), fields.Sortable()),
+			fields.Text(titleColumn, "Title", fields.Editable(), fields.Required()),
+			Tags(tagsColumn, "Tags", []resource.Choice{{Value: "red", Label: "Red"}, {Value: "green", Label: "Green"}}),
+			fields.Integer(priceColumn, "Price", fields.Editable(), fields.Required()),
+			fields.Boolean(publishedColumn, "Published"),
 		},
 		Presentation: resource.Presentation{EditLayout: &resource.FormLayout{Tabs: []resource.FormTab{{
-			Key: "product", Title: "Product", Fields: []string{"tags"},
+			Key: "product", Title: "Product", Fields: []string{tagsColumn},
 			Sections: []resource.FormSection{
-				{Key: "general", Title: "General", Fields: []string{"sku", "title"}, SaveIndependently: true},
-				{Key: "pricing", Title: "Pricing", Fields: []string{"price"}, SaveIndependently: true},
+				{Key: "general", Title: "General", Fields: []string{skuColumn, titleColumn}, SaveIndependently: true},
+				{Key: "pricing", Title: "Pricing", Fields: []string{priceColumn}, SaveIndependently: true},
 			},
 		}}}},
 		Actions: []flint.RecordAction[P]{publish},
@@ -123,7 +163,7 @@ func loadDesk(r *web.Request) (any, error) {
 	rows := make([]map[string]any, 0, len(page.Records))
 	for _, row := range page.Records {
 		rows = append(rows, map[string]any{"id": row.ID, "values": map[string]any{
-			"sku": row.Values["sku"], "title": row.Values["title"], "published": row.Values["published"],
+			skuColumn: row.Values[skuColumn], titleColumn: row.Values[titleColumn], publishedColumn: row.Values[publishedColumn],
 		}})
 	}
 	data := map[string]any{"rows": rows}
