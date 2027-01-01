@@ -659,6 +659,23 @@ to SSO. If MFA has not been set up in AuthHub, configure it there and explicitly
 start a fresh sign-in.
 Limit backend access to the trusted HTTPS ingress when enabling proxy mode.
 
+#### Isolate two SSO stores
+
+Create one `authhub.Provider` per registration. Set `authhub.Config.Connection`
+to a name in Laravel's `config.Database.Connections`, for example `staff` or
+`partners`. Use separate databases or separate PostgreSQL schemas. Two aliases
+of the same tables still share data. Under Laravel Go v0.7.0 the adapter uses
+`db.From(db.Connection(ctx, name)).Writer()` for both migration and runtime.
+An unknown name stops the operation. Discovery starts on first use and can
+be retried if the issuer was unavailable.
+
+The connection name and `PostgresSchema` distinguish migration entries and
+cookies. Local logout clears only that provider's cookie. The site's session
+and the other provider keep working. Leaving `Connection` empty preserves the
+original cookie and migration name. Changing stores does not move sessions.
+The host migrator writes its own journal. If the pools differ, the two writes
+commit separately. Fix the connection and rerun the migration after a failure.
+
 #### Check an existing PostgreSQL store
 
 With `PostgresSchema`, the adapter creates the SSO tables in the selected schema

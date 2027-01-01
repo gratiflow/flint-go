@@ -41,6 +41,7 @@ func TestProviderStoreMigrations(t *testing.T) {
 					t.Skip("set " + tc.env + " to a disposable database")
 				}
 			}
+			checkNamedStores(t, dsn, tc.driver, tc.name)
 			checkStoreMigrations(t, dsn, tc.driver)
 		})
 	}
