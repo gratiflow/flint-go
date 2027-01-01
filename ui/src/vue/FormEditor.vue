@@ -39,7 +39,7 @@ import '../shared/presentation.css'
 
 const props = defineProps<FormProps & { nested?: NestedEditor }>()
 const prefix = props.nested ? 'related-' : ''
-const { manages, refresh } = useRelations(props.nested ? undefined : props.relationsUrl)
+const { manages, refresh } = useRelations(() => props.nested ? undefined : props.relationsUrl)
 const editor = createEditor(props, location => router.visit(location), router, props.nested, () => !!form.value?.reportValidity())
 provide(formDraftGroup, editor.draftGroup)
 const extraChoices = shallowRef<Record<string, FieldChoice[]>>({})

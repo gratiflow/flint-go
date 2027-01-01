@@ -26,6 +26,7 @@ const override = computed(() => props.overrides && Object.hasOwn(props.overrides
 
 <template>
   <div ref="root" class="flint-widget-block" :data-flint-widget="node.key" :aria-busy="!!state.loading"
+    :data-flint-stale="state.stale ? 'true' : undefined"
     :style="{ '--span': node.span || 12, '--columns': node.columns || 1 }">
     <div v-if="state.error" role="alert" class="flint-widget-retry">{{ title }} · {{ t('Unable to load widget.') }}
       <button type="button" class="flint-button flint-button-secondary" @click="source.retry">{{ t('Retry') }}</button>

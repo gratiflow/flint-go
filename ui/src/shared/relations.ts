@@ -7,6 +7,7 @@ import { display, listFilters, pageURL } from './list.ts'
 import { recordMediaSource } from './recordDetail.ts'
 import { fieldBadge } from './recordActions.ts'
 import { requestJSON, rejectionNotice } from './request.ts'
+import { classifyRequestOutcome, type RequestOutcomeKind } from './requestOutcome.ts'
 
 export interface RelationTab {
   key: string
@@ -31,20 +32,38 @@ export function relationLabel(tab: RelationTab) {
   return tab.count === undefined ? tab.title : tab.title + ' (' + tab.count + ')'
 }
 
-async function read<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetchResource(url, {
-    headers: { Accept: 'application/json', 'X-Flint-Locale': currentLocale.getState().language },
-    cache: 'no-store', signal,
-  })
-  if (!response.ok) throw new Error('Cannot load related records')
-  return response.json()
+interface ReadState {
+  lastSuccessAt?: number
+  stale?: boolean
+  unavailable?: boolean
+  outcome?: RequestOutcomeKind
+}
+
+function denied(kind: RequestOutcomeKind) {
+  return kind === 'denied' || kind === 'session_changed'
+}
+
+async function read<T>(url: string, signal: AbortSignal, valid: (data: T) => boolean) {
+  try {
+    const response = await fetchResource(url, {
+      headers: { Accept: 'application/json', 'X-Flint-Locale': currentLocale.getState().language },
+      cache: 'no-store', signal,
+    })
+    const { kind } = classifyRequestOutcome({ response, signal })
+    if (kind !== 'ok') return { kind }
+    const data: T = await response.json()
+    if (!data || !valid(data)) return { kind: 'unknown' as const }
+    return { kind, data }
+  } catch (error) {
+    return { kind: classifyRequestOutcome({ error, signal }).kind }
+  }
 }
 
 // Metadata belongs to the open card. Pages and selection belong to individual tabs.
 export function createRelations(url?: string) {
   let request: AbortController | undefined
   let refreshValues = false
-  let state: Relations & { failed?: boolean } = { relations: [] }
+  let state: Relations & ReadState & { failed?: boolean } = { relations: [] }
   const listeners = new Set<() => void>()
   async function load(refresh = false) {
     if (!url) return
@@ -53,14 +72,14 @@ export function createRelations(url?: string) {
     refreshValues ||= refresh
     request?.abort()
     const controller = request = new AbortController()
-    try {
-      const response = await read<Relations>(refreshValues ? url + '?refresh=1' : url, controller.signal)
-      if (controller.signal.aborted) return
-      if (!Array.isArray(response.relations)) throw new Error('Missing relations')
-      state = response
-    } catch {
-      if (controller.signal.aborted) return
-      state = { relations: [], failed: true }
+    const { data, kind } = await read<Relations>(refreshValues ? url + '?refresh=1' : url, controller.signal,
+      reply => Array.isArray(reply.relations))
+    if (controller.signal.aborted || kind === 'aborted') return
+    if (data) {
+      state = { ...data, failed: false, lastSuccessAt: Date.now(), stale: false, unavailable: false, outcome: kind }
+    } else {
+      const stale = !denied(kind) && state.lastSuccessAt !== undefined
+      state = { ...(stale ? state : { relations: [] }), failed: true, stale, unavailable: true, outcome: kind }
     }
     listeners.forEach(listener => listener())
   }
@@ -78,7 +97,7 @@ export function createRelations(url?: string) {
   }
 }
 
-export interface RelationTableState {
+export interface RelationTableState extends ReadState {
   page?: ListProps
   filters: Record<string, string>
   selected: string[]
@@ -151,28 +170,46 @@ export function createRelationTable(url: string, saved: () => void) {
     pending?.abort()
   }
 
+  function clearPage(outcome: RequestOutcomeKind, error: string) {
+    // Reload from the original endpoint even if the invalid filter controls disappeared.
+    currentUrl = url
+    show({
+      busy: false, writing: false, page: undefined, filters: {}, selected: [], error, outcome,
+      lastSuccessAt: undefined, stale: false, unavailable: outcome !== 'validation' && outcome !== 'conflict',
+      ...(denied(outcome) && { form: undefined, editingPivot: undefined, pivotErrors: undefined }),
+    })
+  }
+
+  function readFailed(kind: RequestOutcomeKind, source: 'page' | 'form') {
+    if (kind === 'aborted') {
+      show({ busy: false })
+      return
+    }
+    const error = 'Could not load related records.'
+    const rejected = kind === 'validation' || kind === 'conflict' || kind === 'error'
+    if (denied(kind) || (source === 'page' && rejected)) return clearPage(kind, error)
+    // A failed navigation never changes the URL of the last confirmed page.
+    show({ busy: false, error, outcome: kind, stale: !!state.page, unavailable: true })
+  }
+
   async function load(target = currentUrl) {
     if (state.writing) return
     cancel()
     const controller = pending = new AbortController()
     show({ busy: true, error: undefined })
-    try {
-      const page = await read<ListProps>(target, controller.signal)
-      if (controller.signal.aborted) return
-      if (!page.resource) throw new Error('Invalid table')
-      if (page.gridPager?.refresh && page.gridPager.refresh !== target && !page.rows?.length) {
-        return void load(page.gridPager.refresh)
-      }
-      currentUrl = target
-      const selected = state.selected.filter(id => !page.rows?.some(row => row.id === id && !row.canAttach))
-      show({ page, filters: page.filters ?? {}, busy: false, selected })
-    } catch {
-      if (controller.signal.aborted) return
-      // The search and filter controls disappear with the failed page.
-      // Reload must still work when the server rejected the query itself.
-      currentUrl = url
-      show({ busy: false, page: undefined, filters: {}, selected: [], error: 'Could not load related records.' })
+    const { data: page, kind } = await read<ListProps>(target, controller.signal,
+      reply => !!reply.resource && (reply.rows == null || Array.isArray(reply.rows)))
+    if (controller.signal.aborted) return
+    if (!page) return readFailed(kind, 'page')
+    if (page.gridPager?.refresh && page.gridPager.refresh !== target && !page.rows?.length) {
+      return void load(page.gridPager.refresh)
     }
+    currentUrl = target
+    const selected = state.selected.filter(id => !page.rows?.some(row => row.id === id && !row.canAttach))
+    show({
+      page, filters: page.filters ?? {}, busy: false, selected, outcome: kind,
+      lastSuccessAt: Date.now(), stale: false, unavailable: false,
+    })
   }
 
   function apply(sort?: GridSort) {
@@ -195,16 +232,11 @@ export function createRelationTable(url: string, saved: () => void) {
     cancel()
     const controller = opening = new AbortController()
     show({ busy: true, error: undefined })
-    try {
-      const form = await read<FormProps>(target, controller.signal)
-      if (controller.signal.aborted) return
-      if (!form.resource || !form.submitUrl) throw new Error('Invalid related form')
-      show({ form, busy: false })
-    } catch {
-      if (!controller.signal.aborted) show({ busy: false, error: 'Could not load related records.' })
-    } finally {
-      if (opening === controller) opening = undefined
-    }
+    const { data: form, kind } = await read<FormProps>(target, controller.signal, reply => !!reply.resource && !!reply.submitUrl)
+    if (opening === controller) opening = undefined
+    if (controller.signal.aborted) return
+    if (!form) return readFailed(kind, 'form')
+    show({ form, busy: false })
   }
 
   function refresh() {
@@ -222,7 +254,12 @@ export function createRelationTable(url: string, saved: () => void) {
     ).catch(() => undefined)
     if (!listeners.size) return false
     if (!outcome?.response.ok || !outcome.data.saved) {
+      const { kind } = classifyRequestOutcome({ response: outcome?.response })
       const notice = rejectionNotice(outcome?.response.status ?? 0, outcome?.response.headers)
+      if (denied(kind)) {
+        clearPage(kind, notice?.message ?? 'The operation could not be completed.')
+        return false
+      }
       const formErr = outcome?.data?.errors?._form
       show({
         busy: false, writing: false,

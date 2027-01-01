@@ -71,6 +71,7 @@ function Block({ node, runtime, page }: { node: WidgetNode, runtime: WidgetRunti
     : null
   return <WidgetContext.Provider value={source}>
     <div className="flint-widget-block" ref={root} data-flint-widget={node.key} aria-busy={!!state.loading}
+      data-flint-stale={state.stale ? 'true' : undefined}
       style={{ '--span': node.span || 12, '--columns': node.columns || 1 } as CSSProperties}>
       {state.error && <div role="alert" className="flint-widget-retry">{title} · {t('Unable to load widget.')}
         <button type="button" className="flint-button flint-button-secondary" onClick={source.retry}>{t('Retry')}</button>

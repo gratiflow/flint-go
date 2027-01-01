@@ -1,30 +1,33 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, ref, shallowRef, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref, type ShallowRef } from 'vue'
+import { onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
 import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
-import { createPanelRequest } from '../shared/panelRequest.ts'
+import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
 export { useLocale } from './locale.ts'
 
 export type { PanelRequestResult } from '../shared/panelRequest.ts'
 
-export function usePanelRequest<T = unknown>() {
-  const data = shallowRef<T | undefined>(undefined) as ShallowRef<T | undefined>
-  const status = ref<number | undefined>(undefined)
-  const loading = ref(false)
-  const error = ref('')
-  const request = createPanelRequest<T>(change => {
-    if ('data' in change) data.value = change.data
-    if ('status' in change) status.value = change.status
-    if (change.error !== undefined) error.value = change.error
-    if (change.loading !== undefined) loading.value = change.loading
+export interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> {
+  scope?: MaybeRefOrGetter<string | undefined>
+  editing?: MaybeRefOrGetter<boolean>
+}
+
+export function usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>) {
+  const state = shallowReactive(initialPanelRequestState<T>())
+  const request = createPanelRequest<T>(change => Object.assign(state, change), {
+    scope: toValue(options?.scope),
+    get isEmpty() { return options?.isEmpty },
+    get now() { return options?.now },
   })
+  watch(() => toValue(options?.scope), request.setScope, { flush: 'sync' })
+  watch(() => toValue(options?.editing) ?? false, request.setEditing, { immediate: true, flush: 'sync' })
   onScopeDispose(request.abort)
-  return { ...request, data, status, loading, error }
+  return { ...request, ...toRefs(state) }
 }
 
 export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) {
@@ -70,10 +73,11 @@ export function useSectionDraftEditor(initial: SectionDescriptor | Ref<SectionDe
 
 export const formDraftGroup: InjectionKey<GalleryDraftOwner> = Symbol('formDraftGroup')
 
-export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: DraftGuardOptions = {}): DraftGuard {
+export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard {
   const release = guardEditor(router, { active: () => false })
   onScopeDispose(release)
-  watch(() => toValue(active), enabled => release.sync(enabled, options), { immediate: true, flush: 'sync' })
+  watch(() => [toValue(active), toValue(options)] as const,
+    ([enabled, current]) => release.sync(enabled, current), { immediate: true, flush: 'sync' })
   return { requestLeave: release.requestLeave }
 }
 

@@ -60,7 +60,10 @@ export {
 export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
-export { useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState, type PanelRequestResult } from './composables.ts'
+export {
+  useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState,
+  type PanelRequestResult, type UsePanelRequestOptions,
+} from './composables.ts'
 export { useTusUpload, type TusUploadSession, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type VueTusUploadResult } from './useTusUpload.ts'
 export type {
   WritePayload, WritePhase, WriteReply, WriteRunOptions, WriteState, WriteStateOptions,
@@ -92,7 +95,7 @@ export type { NotificationSummary, OperationSummary } from '../shared/panelSumma
 export { panelFetch, PanelFetchError, isPanelFetchError, type PanelFetchErrorCode, type PanelFetchOptions } from '../shared/panelFetch.ts'
 export type { RequestOutcomeKind } from '../shared/requestOutcome.ts'
 export type { DraftGuard, DraftGuardOptions, DraftLeaveContext } from '../shared/editorGuard.ts'
-export { panelRequest, type PanelRequestOptions } from '../shared/panelRequest.ts'
+export { panelRequest, type PanelRequestOptions, type PanelRequestState } from '../shared/panelRequest.ts'
 export type { PageProps } from '../shared/page.ts'
 export type { CustomWidgetProps, Widget } from '../shared/dashboard.ts'
 export type { FormSurface, FormTab, FormGroup, FormLayout, When, GridView, NavigationBadge, ProfilePageProps, ResourcePresentation } from '../shared/contracts.ts'

@@ -3,6 +3,7 @@ import type { CollectionAction, ListProps, Localized, ShellProps } from './contr
 import type { Widget } from './dashboard.ts'
 import type { PageProps } from './page.ts'
 import { requestJSON } from './request.ts'
+import { classifyRequestOutcome, type RequestOutcomeKind } from './requestOutcome.ts'
 import type { StandaloneGrid } from './standaloneGrid.ts'
 
 export interface WidgetNode {
@@ -40,10 +41,26 @@ interface Snapshot {
   pendingRefresh?: boolean
   loading?: boolean
   error?: boolean
+  outcome?: RequestOutcomeKind
+  lastSuccessAt?: number
+  stale?: boolean
+  unavailable?: boolean
+  empty?: boolean
   list?: ListProps
   grid?: StandaloneGrid
   widget?: Widget
   action?: CollectionAction
+}
+
+function isWidgetEmpty(node: WidgetNode, next: Snapshot) {
+  if (node.kind === 'resource-list') return (next.list?.rows?.length ?? 0) === 0
+  if (node.kind === 'grid') return (next.grid?.rows?.length ?? 0) === 0
+  if (node.kind === 'command') return false
+  const widget = next.widget
+  if (widget?.value !== undefined && widget.value !== '') return false
+  if (widget?.items?.length || widget?.table?.rows?.length) return false
+  if (widget?.chart?.series?.some(series => (series.points?.length ?? 0) > 0)) return false
+  return widget?.data === undefined || widget.data === null
 }
 
 function deferredRead() {
@@ -86,7 +103,9 @@ export function createWidgetPage(page: WidgetPageProps['widgetPage'], shell: She
 export type WidgetRuntime = ReturnType<typeof createWidgetPage>
 
 function projectList(node: WidgetNode, shell: ShellProps, data: Partial<ListProps>, url: string) {
-  if (!data.resource || !Array.isArray(data.resource.fields)) throw new Error('Invalid list')
+  if (!data.resource || !Array.isArray(data.resource.fields) || (data.rows != null && !Array.isArray(data.rows))) {
+    throw new Error('Invalid list')
+  }
   const list: ListProps = {
     ...shell, ...data as ListProps, widgetWorkspaceKey: node.workspaceKey,
     workspace: node.workspaceKey ? shell.workspace : undefined,
@@ -189,6 +208,9 @@ export class WidgetSource {
     this.root = root
     const lifecycle = new AbortController()
     const { signal } = lifecycle
+    if (typeof document !== 'undefined') {
+      document.addEventListener?.('visibilitychange', () => this.maybeResumeDeferred(), { signal })
+    }
     const save = () => {
       if (!this.position.url) return
       const grid = root.querySelector('.datagrid-scroll')
@@ -237,17 +259,30 @@ export class WidgetSource {
     if (this.active) this.notify({ widgetKey: this.node.key, actionKey })
   }
 
+  private isHidden() {
+    return typeof document !== 'undefined' && document.visibilityState === 'hidden'
+  }
+
+  private isPaused() {
+    return this.editing || this.isHidden()
+  }
+
+  private maybeResumeDeferred() {
+    if (!this.active || !this.deferred || this.isPaused()) return
+    // Closing an import or a form can trigger its own read in this turn.
+    queueMicrotask(() => {
+      if (this.active && this.deferred && !this.isPaused()) void this.reload().catch(() => {})
+    })
+  }
+
   setEditing = (active: boolean) => {
     this.editing = active
-    if (!active && this.deferred) {
-      // Closing an import or a form can trigger its own read in this turn.
-      queueMicrotask(() => { if (!this.editing && this.deferred) void this.reload().catch(() => {}) })
-    }
+    if (!active) this.maybeResumeDeferred()
   }
 
   refresh = async () => {
     if (!this.active) throw cancelled()
-    if (this.editing) {
+    if (this.isPaused()) {
       this.deferred ??= deferredRead()
       if (!this.state.pendingRefresh) this.publish({ ...this.state, pendingRefresh: true })
       return this.deferred.promise
@@ -293,19 +328,27 @@ export class WidgetSource {
 
   private async read(url?: string, initial = false, append = false) {
     if (!this.active) throw cancelled()
-    if (this.node.kind === 'group') { await this.refreshGroup(); return }
+    if (this.node.kind === 'group') {
+      if (this.state.pendingRefresh) this.publish({ pendingRefresh: false })
+      await this.refreshGroup()
+      return
+    }
     if (!url || !this.node.url) throw new Error('Missing widget endpoint')
     this.request?.abort()
     const request = this.request = new AbortController()
     const readNumber = ++this.readNumber
     const { signal } = request
-    this.publish({ ...this.state, loading: true, error: false, pendingRefresh: false })
-    let denied = false
+    const previous = this.state
+    this.publish({ ...previous, loading: true, error: false, pendingRefresh: !!this.deferred })
+    let failure: RequestOutcomeKind | undefined
+    const accessChanged = () => {
+      failure = 'denied'
+      throw new Error('Widget access changed')
+    }
     const appendChunk = (current: ListProps, incoming: ListProps) => {
       if (current.widgetScope !== incoming.widgetScope || current.exportContext !== incoming.exportContext) {
         // Drop the old grants and retry the original query, never its cursor.
-        denied = true
-        throw new Error('Widget access changed')
+        accessChanged()
       }
       return appendList(current, incoming)
     }
@@ -315,23 +358,32 @@ export class WidgetSource {
       const endpoint = this.node.url! + new URL(target, window.location.href).search
       const { response, data } = await requestJSON<ListProps & Widget & { action: CollectionAction, grid: StandaloneGrid }>(
         endpoint, 'GET', undefined, undefined, signal)
-      signal.throwIfAborted()
-      denied = [401, 403, 404, 419].includes(response.status)
-      if (!response.ok || data.failed) throw new Error('Unable to load widget.')
+      const { kind } = classifyRequestOutcome({ response, signal })
+      if (kind !== 'ok' || data.failed) {
+        failure = kind === 'ok' ? 'unknown' : kind
+        throw new Error('Unable to load widget.')
+      }
       return data
     }
     try {
       let data = await get(url)
       const next: Snapshot = {}
+      let appends = 0
       if (this.node.kind === 'resource-list') {
         if (!append && data.gridPager?.refresh) {
           url = data.gridPager.refresh
           data = await get(url)
         }
         let list = projectList(this.node, this.shell, data, url)
-        let appends = 0
-        if (append && this.state.list) {
-          list = appendChunk(this.state.list, list)
+        const current = previous.list
+        // A new filter legitimately changes the export context. A refresh
+        // of the same query must retain its scope, including on replacement.
+        if (current && !append && (
+          (current.widgetScope !== undefined && current.widgetScope !== list.widgetScope) ||
+          (current.exportContext !== undefined && current.widgetQuery === list.widgetQuery && current.exportContext !== list.exportContext)
+        )) accessChanged()
+        if (append && current) {
+          list = appendChunk(current, list)
           appends = (this.position.appends ?? 0) + 1
         } else if (initial && this.position.url) {
           // A cursor belongs to the fresh response, never to the saved visit.
@@ -347,10 +399,8 @@ export class WidgetSource {
           }
         }
         next.list = list
-        if (appends) this.position.appends = appends
-        else delete this.position.appends
       } else if (this.node.kind === 'grid') {
-        if (!data.grid) throw new Error('Invalid grid')
+        if (!Array.isArray(data.grid?.columns) || !Array.isArray(data.grid?.rows)) throw new Error('Invalid grid')
         next.grid = data.grid
       } else if (this.node.kind === 'command') {
         if (!data.action?.url) throw new Error('Invalid command')
@@ -360,7 +410,12 @@ export class WidgetSource {
         next.widget = data as Widget
       }
       signal.throwIfAborted()
+      const empty = isWidgetEmpty(this.node, next)
       const restore = initial && !!this.position.url
+      if (next.list) {
+        if (appends) this.position.appends = appends
+        else delete this.position.appends
+      }
       if (!append) {
         this.position.url = url
         this.lastReplacement = readNumber
@@ -368,11 +423,20 @@ export class WidgetSource {
       this.retryURL = undefined
       this.retryAppend = false
       this.retryInitial = false
-      this.publish(next)
+      this.publish({
+        ...next, loading: false, error: false, outcome: 'ok', pendingRefresh: !!this.deferred,
+        lastSuccessAt: Date.now(), stale: false, unavailable: false, empty,
+      })
       if (restore) requestAnimationFrame(() => { if (!signal.aborted) this.restore() })
       return next.list
     } catch (error) {
       if (signal.aborted) throw cancelled()
+      const outcome = failure ?? classifyRequestOutcome({ error, signal }).kind
+      if (outcome === 'aborted') {
+        this.publish({ ...previous, loading: false, pendingRefresh: !!this.deferred })
+        throw cancelled()
+      }
+      const denied = outcome === 'denied' || outcome === 'session_changed'
       this.retryURL = denied && append ? this.position.url : url
       this.retryAppend = append && !denied
       this.retryInitial = initial && !denied
@@ -380,7 +444,10 @@ export class WidgetSource {
         this.position.url = undefined
         delete this.position.appends
       }
-      this.publish({ ...(!denied && this.state), loading: false, error: true })
+      this.publish({
+        ...(!denied && this.state), loading: false, error: true, outcome, pendingRefresh: !!this.deferred,
+        stale: !denied && previous.lastSuccessAt !== undefined, unavailable: true, empty: !denied && !!previous.empty,
+      })
       throw error
     }
   }
