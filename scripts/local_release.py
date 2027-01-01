@@ -17,7 +17,7 @@ from urllib.request import urlopen
 
 from build_flint_assets import ROOT, assets_digest, build_assets_module
 from release_candidate import PATCHES, prepare_candidate, select_candidate, tag
-from release_evidence import ARCHIVES, Invalid, require, verify_patches
+from release_evidence import ARCHIVES, PUBLISH_ARCHIVES, Invalid, require, verify_patches
 from release_modules import ADAPTERS, CORE, LOCKS, MEDIA, MODULES
 from release_policy import PINS, SERIES, matches
 
@@ -52,7 +52,7 @@ def stage(work, report, version):
     build_assets_module(ROOT / 'ui/dist', out)
     require(assets_digest(out) == report['artifacts']['flint-assets/sha256'], 'Changed flint-assets contents')
     packages = {}
-    for name, key in ARCHIVES.items():
+    for name, key in PUBLISH_ARCHIVES.items():
         path = work / Path(key).name
         shutil.copyfile(ROOT / key, path)
         data = path.read_bytes()

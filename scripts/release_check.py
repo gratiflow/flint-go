@@ -82,6 +82,11 @@ def artifacts(head):
             require(target.is_file(), 'Missing built UI artifact: ' + path)
             hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest()
 
+    for path in ('ui/packages/flint-speech/package.json', 'ui/sdk/flint-speech.tgz'):
+        target = Path(path)
+        require(target.is_file(), 'Missing built UI artifact: ' + path)
+        hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest()
+
     with tempfile.TemporaryDirectory(prefix='flint-assets-check-') as staged:
         out = Path(staged) / 'flint-assets'
         build_assets_module(ROOT / 'ui' / 'dist', out)
@@ -149,6 +154,7 @@ def content_proof(head):
             pkg = f'flint-{client}{suffix}'
             path = f'ui/sdk/{pkg}.tgz'
             archives[path] = _normalized_archive_digest(pkg, path)
+    archives['ui/sdk/flint-speech.tgz'] = _normalized_archive_digest('flint-speech', 'ui/sdk/flint-speech.tgz')
     with tempfile.TemporaryDirectory(prefix='flint-assets-proof-') as staged:
         out = Path(staged) / 'flint-assets'
         build_assets_module(Path('ui/dist'), out)

@@ -177,7 +177,7 @@ class LocalReleaseTest(unittest.TestCase):
         release.build_assets_module(ui / 'dist', self.work / 'initial')
         artifacts = {'flint-assets/sha256': release.assets_digest(self.work / 'initial')}
         (ui / 'sdk').mkdir()
-        for package, key in release.ARCHIVES.items():
+        for package, key in release.PUBLISH_ARCHIVES.items():
             archive = self.work / key
             metadata = json.dumps(dict(name=package, version=SDK,
                                        publishConfig=dict(access='public'))).encode()
@@ -189,7 +189,8 @@ class LocalReleaseTest(unittest.TestCase):
         with patch.object(release, 'ROOT', self.work):
             report = dict(REPORT, artifacts=artifacts)
             staged, packages = release.stage(self.work, report, SDK)
-            self.assertEqual(len(packages), 4)
+            self.assertEqual(len(packages), 5)
+            self.assertIn('@gratiflow/flint-speech', packages)
             (ui / 'dist/vue/app.js').write_text('changed')
             self.assertEqual((staged / 'vue/dist/app.js').read_text(), 'verified')
             self.assertRaisesRegex(Invalid, 'contents', release.stage, self.work, report, SDK)

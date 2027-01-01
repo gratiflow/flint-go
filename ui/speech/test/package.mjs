@@ -9,7 +9,9 @@ const root = join(import.meta.dirname, '..')
 const sdk = join(root, '..', 'sdk')
 const json = path => JSON.parse(readFileSync(path, 'utf8'))
 const integrity = data => 'sha512-' + createHash('sha512').update(data).digest('base64')
-const { scripts, devDependencies, ...published } = json(join(root, 'package.json'))
+const { scripts, devDependencies, ...base } = json(join(root, 'package.json'))
+const override = process.env.FLINT_SDK_VERSION?.trim().replace(/^v/, '')
+const published = { ...base, version: override || base.version }
 assert.equal(published.name, '@gratiflow/flint-speech')
 assert.deepEqual(published.publishConfig, { access: 'public' })
 

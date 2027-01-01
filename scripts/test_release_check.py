@@ -1200,6 +1200,17 @@ class ReleaseTest(unittest.TestCase):
                         info.size = len(payload)
                         tf.addfile(info, io.BytesIO(payload))
 
+        speech_dir = root / 'ui' / 'packages' / 'flint-speech'
+        speech_dir.mkdir(parents=True, exist_ok=True)
+        speech_meta = {'name': '@gratiflow/flint-speech', 'version': sdk_version, 'publishConfig': {'access': 'public'}}
+        speech_bytes = (json.dumps(speech_meta, indent=2) + '\n').encode()
+        (speech_dir / 'package.json').write_bytes(speech_bytes)
+        with tarfile.open(root / 'ui' / 'sdk' / 'flint-speech.tgz', 'w:gz') as tf:
+            for rel, payload in (('package/package.json', speech_bytes), ('package/dist/react.js', extra_content)):
+                info = tarfile.TarInfo(rel)
+                info.size = len(payload)
+                tf.addfile(info, io.BytesIO(payload))
+
     def test_candidate_rc_and_expected_sdk_version(self):
         self.assertEqual(gate.expected_sdk_version('published', 'v1.0.0-rc.3'), '1.0.0-rc.3')
         self.assertEqual(gate.expected_sdk_version('published', 'v1.0.0'), '1.0.0')

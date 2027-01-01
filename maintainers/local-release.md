@@ -11,8 +11,8 @@ workflow stay independent.
 
 For a local preview, install the UI dependencies and run
 `make release-build VERSION=1.0.0-rc.5`. This builds the clients, packs the
-four SDKs and tests the generated Go module. The preview requires no release
-credentials.
+five npm packages (four SDKs plus `@gratiflow/flint-speech`) and tests the
+generated Go module. The preview requires no release credentials.
 
 After the reviewed changes merge into `main`, follow the
 [release prerequisites](releasing.md#before-a-tag). Verify the resulting
@@ -32,7 +32,7 @@ again from the same clean checkout with the same built client files.
 python3 -B scripts/local_release.py --version 1.0.0-rc.5 --report "$REPORT"
 ```
 
-This checks the release evidence and snapshots the four reviewed archives
+This checks the release evidence and snapshots the five reviewed archives
 and standalone assets in a temporary directory. It does not read Keychain,
 contact the registries or create release refs. A modified bundle, different
 version or changed checkout requires fresh verification.
@@ -86,7 +86,7 @@ every retry. `REPORT` still points to the local stable verification.
    incomplete layouts stop publication before the first remote write. Each
    client needs its manifest, `app.js` and `style.css`.
 2. Use an npm account allowed to publish to the `@gratiflow` scope. For the
-   first release it must also be allowed to create the four packages. Create a
+   first release it must also be allowed to create the five packages. Create a
    [short-lived granular npm token](https://docs.npmjs.com/creating-and-viewing-access-tokens/)
    with the minimum write permissions needed for these packages. Check the
    scope and package policies for non-interactive publication. A policy requiring
@@ -141,7 +141,7 @@ at a time, since npm channel checks and uploads are separate requests.
 2. Publish the generated `flint-assets` tree to `main` and the exact core tag
    in one transaction. The first publication creates the initial commit.
 3. Publish the [verified tarballs](https://docs.npmjs.com/cli/v11/commands/npm-publish/)
-   for React, Vue and both component SDKs. RCs use `next`. Stable releases
+   for React, Vue, both component SDKs and `@gratiflow/flint-speech`. RCs use `next`. Stable releases
    require promotion evidence and a matching stable module rehearsal and use
    `latest`. A rehearsal containing RC pins cannot authorize stable tags.
 
