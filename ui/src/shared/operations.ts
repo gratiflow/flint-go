@@ -1,4 +1,4 @@
-import { beginProgress, dismissOperationNotice, notify, readNotification } from './feedback.ts'
+import { beginProgress, dismissOperationNotice, notify } from './feedback.ts'
 import type { Localized } from './contracts.ts'
 import { currentLocale, translate, type Language } from './locale.ts'
 import {
@@ -59,19 +59,6 @@ export interface OperationPage extends OperationCenter {
   next?: string
 }
 
-export const operationErrors = new Map([
-  ['mcp_stopped', 'Stopped. Completed batches were kept.'],
-  ['mcp_stale', 'A record changed. Completed batches were kept.'],
-  ['selection_empty', 'No records are available. Refresh your selection.'],
-  ['export_stale', 'The selection has changed. Run a new export.'],
-  ['import_stale', 'Preview the file again before applying it.'],
-  ['forbidden', 'Access denied.'],
-  ['export_limit', 'Narrow your filters and run the export again.'],
-  ['import_limit', 'The import exceeds the configured limits.'],
-  ['invalid_import', 'Check the file and preview it again.'],
-  ['failed', 'The operation could not be completed.'],
-])
-
 type AcceptedOperation = Pick<Operation, 'id' | 'status'>
 
 function identified(op: Partial<OperationRow>) {
@@ -80,7 +67,7 @@ function identified(op: Partial<OperationRow>) {
 }
 
 // Only a native operation can acknowledge a queued import, export or MCP command.
-function accepted(op: Partial<Operation>): op is AcceptedOperation {
+export function acceptedNative(op: Partial<Operation>): op is AcceptedOperation {
   return identified(op) && !!op.kind && nativeKinds.includes(op.kind)
 }
 
@@ -90,44 +77,13 @@ function listed(op: OperationRow) {
   return typeof op?.createdAt === 'string' && count(op.processed) && (op.kind === 'external'
     ? identified(op) && typeof op.title === 'string' && !!op.title.trim() && typeof op.unread === 'boolean' &&
       (op.total === undefined || count(op.total) && op.processed <= op.total)
-    : accepted(op))
+    : acceptedNative(op))
 }
 
 const queued = new Set<(op: AcceptedOperation) => void>()
 
-// One key per user action. Retain it while the result is uncertain, including
-// across a CSRF retry. The dialog resets it on file or mapping changes.
-export function queueCommand() {
-  let previous: { url: string, signature: string, key: string } | undefined
-  return async (url: string, body: URLSearchParams | FormData | object, signal: AbortSignal) => {
-    const signature = body instanceof URLSearchParams ? body.toString() : JSON.stringify(body)
-    if (!previous || previous.url !== url || previous.signature !== signature) {
-      const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
-      previous = { url, signature, key }
-    }
-    const { response, data } = await requestJSON<Operation>(url, 'POST', body, { 'Idempotency-Key': previous.key }, signal)
-    if (signal.aborted) return
-    if (response.status === 401) expireCenterSession()
-    const { language } = currentLocale.getState()
-    if (response.status !== 202 || response.redirected || !accepted(data)) {
-      const fallback = response.status === 413 ? 'The import exceeds the configured limits.'
-        : rejectionNotice(response.status, response.headers)?.message ?? 'Could not queue the operation. Retry the request.'
-      return {
-        status: response.status,
-        code: data.code,
-        message: readNotification(data.notification)?.message ?? translate(language, operationErrors.get(data.code ?? '') ?? fallback),
-        uncertain: response.ok || response.redirected || response.status >= 500 || [408, 429].includes(response.status),
-      }
-    }
-    previous = undefined
-    // An idempotent replay also returns 202, even after the worker has finished.
-    if (data.status === 'queued') {
-      notify({ type: 'info', operationId: data.id, message: translate(language, 'Queued. Follow progress in My operations.') })
-    } else {
-      dismissOperationNotice(data.id)
-    }
-    for (const refresh of queued) refresh(data)
-  }
+export function announceQueued(op: AcceptedOperation) {
+  for (const refresh of queued) refresh(op)
 }
 
 const scopeChanged = 'Your operations changed. Reload the page.'
@@ -145,6 +101,10 @@ function pageCursor(page: Pick<OperationPage, 'next' | 'partial'>, center: strin
   if (!page.partial && typeof page.next === 'string' && page.next.startsWith(center + '?')) return page.next
 }
 
+// Inertia can remount a copy of the original props after a poll or command
+// replaced the list. Remember only which scopes were shown, never their rows.
+const presented = new WeakMap<Document, Set<string>>()
+
 // A mounted shell owns one timer. On the operations page the same controller
 // also supplies the current rows, so a poll never replaces unrelated form data.
 export function createOperations(center: OperationCenter, initial?: OperationPage,
@@ -155,9 +115,12 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
   const mismatch = initial !== undefined && (initial.scope !== scope || initial.url !== center.url)
   const stale = reloadReason(center.url, scopeChanged) ?? (mismatch ? scopeChanged : undefined)
   const page = initial ?? { ...center, items: [] }
+  const key = initial?.items.some(op => op.kind === 'external') ? JSON.stringify([center.url, scope]) : undefined
+  const restored = key && typeof document !== 'undefined' && presented.get(document)?.has(key)
   let state: State = stale
     ? { page: empty, denied: true, previous: false, error: stale }
-    : { page: { ...page, next: pageCursor(page, center.url) }, previous: false }
+    : restored ? { page: empty, pending: 'checking', previous: false }
+      : { page: { ...page, next: pageCursor(page, center.url) }, previous: false }
   let summary = state.denied ? null : operationSnapshot(state.page)
   let request: AbortController | undefined
   let commandError: string | undefined
@@ -249,6 +212,15 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
         response.ok && (scope !== undefined && scope !== data.scope || data.url !== undefined && data.url !== center.url)
       if (changed || response.redirected || [401, 403, 404, 419].includes(response.status)) {
         deny(response, changed)
+        return
+      }
+      // Changing the configured sources invalidates the old cursor. Discard
+      // the entire chain before the one fallback read, even if it also fails.
+      if (target > 0 && response.status === 422) {
+        index = 0
+        pages.length = 1
+        update({ ...state, page: empty, pending: 'checking', previous: false })
+        if (!controller.signal.aborted) await load(0)
         return
       }
       if (response.status !== 200 || !Array.isArray(data.items) || !data.items.every(listed) ||
@@ -373,6 +345,10 @@ export function createOperations(center: OperationCenter, initial?: OperationPag
       if (mismatch) requireReload(center.url)
       listeners.add(listener)
       if (listeners.size === 1 && !state.denied) {
+        if (key) {
+          const seen = presented.get(document) ?? new Set<string>()
+          presented.set(document, seen.add(key))
+        }
         lifetime = new AbortController()
         reconcile(state.page)
         queued.add(first)

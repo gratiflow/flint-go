@@ -2,6 +2,7 @@ package flint
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
@@ -148,6 +149,14 @@ func compileBackgroundBefore(ctx *compileContext) error {
 		return err
 	}
 	ctx.modules[ctx.index], ops.background = m, service
+	return nil
+}
+
+func compileBackgroundAfter(ctx *compileContext) error {
+	if !ctx.bundle.DevHMR && !ctx.bundle.ExternalOperations && ctx.operations.background.HasExternalSources() {
+		return errors.New("flint: operations.Config.ExternalSources requires externalOperations capability in the selected client. " +
+			"Rebuild the client with the bundled SDK")
+	}
 	return nil
 }
 

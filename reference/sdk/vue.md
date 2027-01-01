@@ -1776,6 +1776,7 @@ Render only the control. The form keeps the label, descriptions and errors.
 - `collectionActionPlans`
 - `collectionActions`
 - `dashboardTables`
+- `externalOperations`
 - `fullPageView`
 - `galleryEditor`
 - `htmlEditor`

@@ -193,6 +193,9 @@ func Unavailable(checkApp func(context.Context) bool) *Service {
 
 func (p *Service) Scope() panel.OperationScope { return p.cfg.Scope }
 
+// HasExternalSources reports whether the web center also displays host jobs.
+func (p *Service) HasExternalSources() bool { return len(p.cfg.ExternalSources) > 0 }
+
 type Package struct {
 	cfg     Config
 	service *Service

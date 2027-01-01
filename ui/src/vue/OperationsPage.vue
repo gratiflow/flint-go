@@ -39,7 +39,7 @@ const rows = computed(() => state.value.page.items.map(op => ({ op, view: operat
       </button>
     </header>
     <p v-if="state.page.partial" role="status">{{ t('Some sources are unavailable. The list and counts are incomplete.') }}</p>
-    <p v-if="!state.denied">{{ operationCounts(state.page, locale.language) }}</p>
+    <p v-if="!state.denied && (!state.pending || rows.length)">{{ operationCounts(state.page, locale.language) }}</p>
     <p v-if="state.uncertain" role="alert">{{ t('Could not confirm the action. Check the operation status.') }}</p>
     <p v-if="state.error" role="alert" class="flint-field-error">{{ t(state.error) }}</p>
     <ul v-if="rows.length" class="flint-panel flint-operations">
@@ -80,7 +80,7 @@ const rows = computed(() => state.value.page.items.map(op => ({ op, view: operat
         </div>
       </li>
     </ul>
-    <p v-else-if="!state.denied && !state.page.partial">{{ t('No operations yet.') }}</p>
+    <p v-else-if="!state.denied && !state.page.partial && !state.error" role="status">{{ t(state.pending ? 'Loading…' : 'No operations yet.') }}</p>
     <div v-if="state.previous || state.page.next" class="flint-actions">
       <button type="button" class="flint-button flint-button-secondary" :disabled="!!state.pending || !state.previous" @click="controller.previous">{{ t('Previous') }}</button>
       <button type="button" class="flint-button flint-button-secondary" :disabled="!!state.pending || !state.page.next" @click="controller.next">{{ t('Next') }}</button>

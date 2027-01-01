@@ -39,6 +39,8 @@
   original order. `TestRunDrainsEmbeddedRecoveryBeforeClosingDatabase`
   needs the real application lifecycle to check that the database remains
   available until the last cancelled recovery returns.
+- `TestExternalOperationsClientCapability` checks legacy and current manifests
+  for both clients, native-only installations and local HMR.
 - `internal/modules/operations/external*_internal_test.go` covers equal
   timestamps, mixed precision, unread and active totals, partial results,
   destinations and command grants. `TestExternalOperationCenterHTTP` checks
@@ -46,7 +48,8 @@
 - The [starter sources](../../../examples/starter/bootstrap/personal_jobs.go)
   demonstrate a queued report and a failed sync. The [integration guide](../../../docs/background-operations.md#show-jobs-from-your-application)
   explains when the host rechecks access and commits the transition.
-- `operations.test.ts` and `panelSummaries.test.ts` cover client state and
-  late responses. The paired `operations.spec.js` scenarios need a browser
+- `operations.test.ts` and `panelSummaries.test.ts` cover client state, stale
+  history, expired cursors and late responses. The paired `operations.spec.js`
+  scenarios need a browser
   to observe focus through a poll, keyboard activation, navigation to the
   authorized destination and the effect of revoking a role in another session.

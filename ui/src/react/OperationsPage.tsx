@@ -22,7 +22,7 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
       </button>}
     </header>
     {page.partial && <p role="status">{t('Some sources are unavailable. The list and counts are incomplete.')}</p>}
-    {!denied && <p>{operationCounts(page, language)}</p>}
+    {!denied && (!pending || !!page.items.length) && <p>{operationCounts(page, language)}</p>}
     {uncertain && <p role="alert">{t('Could not confirm the action. Check the operation status.')}</p>}
     {error && <p role="alert" className="flint-field-error">{t(error)}</p>}
     {page.items.length ? <ul className="flint-panel flint-operations">
@@ -64,7 +64,7 @@ export function OperationsPage({ operations, ...shell }: ShellProps & { operatio
           </div>}
         </li>
       })}
-    </ul> : !denied && !page.partial && <p>{t('No operations yet.')}</p>}
+    </ul> : !denied && !page.partial && !error && <p role="status">{t(pending ? 'Loading…' : 'No operations yet.')}</p>}
     {(previous || page.next) && <div className="flint-actions">
       <button type="button" className="flint-button flint-button-secondary" disabled={!!pending || !previous} onClick={controller.previous}>{t('Previous')}</button>
       <button type="button" className="flint-button flint-button-secondary" disabled={!!pending || !page.next} onClick={controller.next}>{t('Next')}</button>

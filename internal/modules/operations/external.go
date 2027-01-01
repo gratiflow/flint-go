@@ -158,6 +158,7 @@ func (page ExternalPage) valid(q ExternalQuery) bool {
 	if len(page.Items) > q.Limit || !externalNumber(page.Active) || !externalNumber(page.Unread) {
 		return false
 	}
+	complete := q.Before.IsZero() && len(page.Items) < q.Limit
 	seen := make(map[string]bool, len(page.Items))
 	var active, unread int
 	for _, item := range page.Items {
@@ -172,6 +173,11 @@ func (page ExternalPage) valid(q ExternalQuery) bool {
 		if item.Unread {
 			unread++
 		}
+	}
+	// A short first window includes every visible job. Later windows and
+	// counts-only requests may include totals for rows outside this page.
+	if complete {
+		return page.Active == active && page.Unread == unread
 	}
 	return page.Active >= active && page.Unread >= unread
 }

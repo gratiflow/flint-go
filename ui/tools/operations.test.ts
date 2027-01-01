@@ -6,7 +6,8 @@ import test, { type TestContext } from 'node:test'
 import type { ListProps } from '../src/shared/contracts.ts'
 import { createImportPreview, importView } from '../src/shared/importPreview.ts'
 import { createListExport } from '../src/shared/listExport.ts'
-import { createOperations, queueCommand, type Operation, type OperationPage, type OperationRow } from '../src/shared/operations.ts'
+import { createOperations, type Operation, type OperationPage, type OperationRow } from '../src/shared/operations.ts'
+import { queueCommand } from '../src/shared/operationQueue.ts'
 import { createOperationsPage, operationView } from '../src/shared/operationView.ts'
 
 const operation: Operation = {
@@ -333,6 +334,76 @@ test('resubscribing during a pending command checks once and ignores its late sc
   assert.deepEqual(controller.getState().page.items, [preview])
   assert.deepEqual(controller.getSummary(), { url, active: 0, unread: 2 })
   assert.deepEqual(calls(), ['POST ' + job.cancelUrl, 'GET ' + list])
+})
+
+for (const status of [200, 403, 503]) {
+  test(`restoring stale external props after a ${status} command requires a fresh scoped list`, async t => {
+    const failed = { ...job, status: 'failed' as const }
+    const original = { ...jobs, active: 0, items: [failed] }
+    const { controller, requests, calls, cleanups, stop, hide } = openOperations(t, original)
+    const command = controller.runExternal(failed)
+    await requests[0].reply(Response.json({ ok: status === 200 }, { status }))
+    const fresh = { ...original, items: status === 403 ? [] : [{ ...failed, status: 'ready' }] }
+    await requests[1].reply(Response.json(fresh))
+    await command
+    stop()
+    hide(true)
+    const restored = createOperationsPage(structuredClone(original))
+    assert.deepEqual(restored.getState().page.items, [])
+    cleanups.push(restored.subscribe(() => {}))
+    await restored.runExternal(failed)
+    restored.next()
+    assert.deepEqual(calls(), ['POST ' + failed.retryUrl, 'GET ' + list])
+    hide(false)
+    assert.equal(requests[2].headers.get('X-Flint-Operation-Scope'), jobs.scope)
+    await requests[2].reply(new Error('offline'))
+    assert.deepEqual(restored.getState().page.items, [])
+    restored.refresh()
+    await requests[3].reply(Response.json(fresh))
+    assert.deepEqual(restored.getState().page.items, fresh.items)
+    assert.equal(restored.getState().pending, undefined)
+    assert.deepEqual(calls(), ['POST ' + failed.retryUrl, 'GET ' + list, 'GET ' + list, 'GET ' + list])
+  })
+}
+
+for (const status of [200, 404, 503]) {
+  test(`a stale cursor after a ${status} command restarts once and never repeats the write`, async t => {
+    const { controller, requests, calls } = openOperations(t)
+    controller.next()
+    await requests[0].reply(Response.json({ ...jobs, next: undefined }))
+    const command = controller.runExternal(controller.getState().page.items[0])
+    await requests[1].reply(Response.json({ ok: status === 200 }, { status }))
+    await requests[2].reply(Response.json({}, { status: 422 }))
+    assert.deepEqual(calls(), ['GET ' + jobs.next, 'POST ' + job.cancelUrl, 'GET ' + jobs.next, 'GET ' + list])
+    assert.equal(controller.getState().previous, false)
+    assert.equal(controller.getState().pending, 'checking')
+    controller.previous()
+    await controller.runExternal(job)
+    await requests[3].reply(Response.json({ ...jobs, active: 0, items: [] }))
+    await command
+    assert.equal(controller.getState().error, status === 404 ? 'The operation could not be completed.' : undefined)
+    assert.equal(!!controller.getState().uncertain, status === 503)
+    assert.equal(controller.getState().pending, undefined)
+    assert.equal(requests.length, 4)
+  })
+}
+
+test('a refused cursor and failed first page stay on the first URL without a retry loop', async t => {
+  const { controller, requests, calls } = openOperations(t)
+  controller.next()
+  await requests[0].reply(Response.json({ ...jobs, next: undefined }))
+  controller.refresh()
+  await requests[1].reply(Response.json({}, { status: 422 }))
+  assert.equal(requests[2]?.path, list)
+  await requests[2].reply(Response.json({}, { status: 422 }))
+  t.mock.timers.tick(60_000)
+  assert.equal(controller.getState().error, 'Could not refresh operations.')
+  assert.equal(controller.getState().previous, false)
+  assert.deepEqual(controller.getState().page.items, [])
+  controller.refresh()
+  assert.deepEqual(calls(), ['GET ' + jobs.next, 'GET ' + jobs.next, 'GET ' + list, 'GET ' + list])
+  await requests[3].reply(Response.json(jobs))
+  assert.equal(controller.getState().pending, undefined)
 })
 
 test('partial pagination keeps healthy work, drops all old cursors and recovers on page one', async t => {

@@ -121,11 +121,15 @@ test('queued order exports survive reload and worker replacement', async ({ page
     await button(sync, 'Retry operation').press('Enter');
     await expect(sync).toHaveAttribute('data-status', 'ready');
     await expect(sync.getByRole('button')).toHaveCount(0);
+    await sync.getByRole('link').click();
+    await expect(page).toHaveURL(/\/panel\/demo-products$/);
+    await page.goBack();
+    await expect(sync).toHaveAttribute('data-status', 'ready');
+    await expect(sync.getByRole('button')).toHaveCount(0);
+    await expect(report).toHaveCount(0);
     await page.reload();
     await expect(report).toHaveCount(0);
     await expect(sync).toHaveAttribute('data-status', 'ready');
-    await sync.getByRole('link').click();
-    await expect(page).toHaveURL(/\/panel\/demo-products$/);
   });
 });
 

@@ -108,6 +108,7 @@ export function sdkPackage(root, client) {
       mediaPreview: true,
       logoutChoice: true,
       independentApiTokens: true,
+      externalOperations: true,
     },
     type: 'module',
     sideEffects: ['**/*.css', './native/session-history.js'],

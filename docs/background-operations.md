@@ -78,6 +78,9 @@ Use [queue monitoring](monitoring-and-observability.md) for a system-wide
 view of workers and failed deliveries.
 
 Register `operations.ExternalSource` values in `operations.Config.ExternalSources`.
+Before enabling the first source, rebuild the React or Vue panel with an
+SDK that declares `externalOperations` in `flint-manifest.json`. A native-only
+center continues to work with the previous client.
 The [starter](../examples/starter/bootstrap/personal_jobs.go) shows a queued
 order report and a failed inventory sync. With the editable catalogue and
 database queue enabled, set `FLINT_DEMO_PERSONAL_JOBS=true` to try them.
@@ -95,7 +98,8 @@ marks the counts as incomplete. Refresh from the first page after recovery.
   at most that many authorized jobs, newest first. Break ties by descending
   ID in byte order. Apply the exclusive boundary with `query.Includes` or
   the equivalent in your datastore. Keep each job's ID and creation time
-  stable. Use a nil `Total` if the amount of work is unknown.
+  stable. A short first page must account for both counts in full.
+  Use a nil `Total` if the amount of work is unknown.
 - Use `flint.PanelURLFromContext` for `DetailURL`. Choose an authorized
   page registered in this panel's navigation, including hidden entries.
   A query or fragment can select the record. The destination must check

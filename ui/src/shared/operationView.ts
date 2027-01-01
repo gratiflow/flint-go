@@ -1,6 +1,7 @@
 import { localized, translate, type Language } from './locale.ts'
 import { monitorTime } from './monitor.ts'
-import { createOperations, operationErrors, type OperationCenter, type OperationPage, type OperationRow } from './operations.ts'
+import { createOperations, type OperationCenter, type OperationPage, type OperationRow } from './operations.ts'
+import { operationErrors } from './operationQueue.ts'
 import { panelTarget } from './panelFetch.ts'
 import { panelURL } from './panelPath.ts'
 
