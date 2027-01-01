@@ -4,18 +4,154 @@ package flint_test
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"testing"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/db/sqlite"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go"
+	"github.com/gratiflow/flint-go/adminauth"
 	"github.com/gratiflow/flint-go/datagrid"
 	"github.com/gratiflow/flint-go/form"
 )
+
+func TestStandaloneFetchBindings(t *testing.T) {
+	grid := func(r *web.Request) *web.Response {
+		target := flint.FetchTo(r, r.PathValue("name"), 7)
+		if r.PathValue("name") == "show" && target.URL() != "/records/7" {
+			t.Errorf("GET should resolve before rejecting it as a grid action, got %q", target.URL())
+		}
+		action := target.Action("run", "Run")
+		switch r.URL.Query().Get("change") {
+		case "url":
+			action.Path = "/records/8"
+		case "method":
+			action.Method = http.MethodDelete
+		case "link":
+			action.Method = ""
+		case "links":
+			page := fetchNoteGrid(action)
+			page.Links = []flint.GridAction{action}
+			return flint.RenderGrid(r, page)
+		case "input":
+			action = flint.GridAction{}
+			data := `{"key":"run","label":"Run","method":"PUT","url":"/records/7","fetchScope":"site"}`
+			if err := json.Unmarshal([]byte(data), &action); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if change := r.URL.Query().Get("change"); change == "url" || change == "method" || change == "link" {
+			if _, err := json.Marshal(action); err == nil {
+				t.Error("marshaled a modified application binding")
+			}
+		}
+		return flint.RenderGrid(r, fetchNoteGrid(action))
+	}
+	edit := func(r *web.Request) *web.Response {
+		return flint.FetchTo(r, r.PathValue("name"), 7).RenderForm(form.Form{
+			Title: "Edit", Fields: []form.Field{form.Text("name", "Name")},
+		})
+	}
+	panel := flint.New(fetchScreenConfig("/office"), flint.Module{ID: "notes", Routes: []flint.Route{
+		flint.Get("/grid/{name}", grid).Renders(flint.GridPage),
+		flint.Get("/edit/{name}", edit).Renders(flint.FormPage),
+	}})
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel},
+		Routes: laravel.Routes{
+			Web: func(r *routing.Router, _ *config.Config) {
+				r = r.Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+				r.Get("/records/{id}", testRoute).Name("show")
+				r.Put("/records/{id}", testRoute).Name("save")
+				r.Delete("/records/{id}", testRoute).Name("remove")
+			},
+			API: func(r *routing.Router, _ *config.Config) {
+				r.Put("/records/{id}", testRoute).Name("update").Middleware(panel.FetchRoutes())
+			},
+		},
+	})
+	app.Get("/office/grid/save").AssertOK().AssertProp("grid.rows.0.actions.0.fetchScope", "site").
+		AssertProp("grid.rows.0.actions.0.method", "PUT").AssertProp("grid.rows.0.actions.0.url", "/records/7")
+	app.Get("/office/grid/remove").AssertOK().AssertProp("grid.rows.0.actions.0.method", "DELETE")
+	app.Get("/office/grid/save?change=input").AssertOK().AssertPropMissing("grid.rows.0.actions.0.fetchScope").
+		AssertProp("grid.rows.0.actions.0.url", "/office/records/7")
+	app.Get("/office/edit/save").AssertOK().AssertProp("form.method", "PUT").AssertProp("form.fetchScope", "site")
+	app.Get("/office/edit/update").AssertOK().AssertProp("form.url", "/api/records/7").AssertProp("form.fetchScope", "host")
+	for _, path := range []string{
+		"grid/show", "grid/missing", "edit/show", "edit/remove", "edit/missing",
+		"grid/save?change=url", "grid/save?change=method", "grid/save?change=link", "grid/save?change=links",
+	} {
+		app.Get("/office/" + path).AssertStatus(http.StatusInternalServerError)
+	}
+}
+
+func TestStandaloneFetchIndependentSessions(t *testing.T) {
+	// At the root mount both cookies reach a site request. Only the site's
+	// session and CSRF token may authorize a site-scoped form submission.
+	const origin = "https://staff.example.test"
+	panel := flint.New(flint.Config{BasePath: "/"}, adminauth.Module(), fetchNoteScreens())
+	update := func(r *web.Request) *web.Response {
+		return web.JSON(map[string]any{"account": r.Session().Get("account")})
+	}
+	archive := func(r *web.Request) *web.Response {
+		if r.HasSession() || r.Header.Get("Cookie") != "" || r.Header.Get("X-Flint-Session-Binding") != "" {
+			t.Error("stateless API request gained session credentials")
+		}
+		return web.NoContent()
+	}
+	routes := fetchNoteRoutes(panel, update, archive)
+	registerWeb := routes.Web
+	routes.Web = func(r *routing.Router, c *config.Config) {
+		registerWeb(r, c)
+		r.Get("/site", func(r *web.Request) *web.Response {
+			r.Session().Put("account", "site-user")
+			return web.NoContent()
+		})
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Drivers: []db.Driver{sqlite.Driver}, Packages: []laravel.Package{panel}, Routes: routes,
+	}, laraveltest.Env(map[string]string{
+		"APP_URL": origin, "DATABASE_URL": "sqlite::memory:", "DB_MAX_CONNECTIONS": "1", "BCRYPT_ROUNDS": "4",
+	}))
+	const email, password = "admin@example.test", "independent-test-password"
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:create "+email, laraveltest.Answer("Administrator password", password),
+		laraveltest.Answer("Repeat the administrator password", password)).AssertSuccessful()
+	client := app.WithoutRedirects()
+	client.Get(origin + "/site").AssertNoContent()
+	siteToken, ok := client.Cookie("XSRF-TOKEN")
+	if !ok {
+		t.Fatal("site did not issue an XSRF cookie")
+	}
+	login := client.Get(origin + "/login").AssertOK()
+	client.Post(origin+"/login", url.Values{
+		"email": {email}, "password": {password}, "_token": {login.Request.Session().Token()},
+	}).AssertRedirect("/")
+	page := client.Get(origin+"/notes/7/edit").AssertOK().AssertProp("form.fetchScope", "site")
+	if !strings.Contains(html.UnescapeString(page.Body), `"independent":true`) {
+		t.Fatal("the fetch manifest lost the independent session boundary")
+	}
+	site := client.WithHeader("X-Flint-Fetch", "site").WithHeader("X-Flint-Fetch-Method", "PATCH").
+		WithHeader("Sec-Fetch-Site", "")
+	site.WithHeader("X-CSRF-TOKEN", page.Request.Session().Token()).PatchJSON(origin+"/records/7", nil).
+		AssertForbidden().AssertHeader("X-CSRF-Error", "token-mismatch")
+	site.WithHeader("X-XSRF-TOKEN", siteToken).PatchJSON(origin+"/records/7", nil).
+		AssertOK().AssertJSONPath("account", "site-user")
+	client.Get(origin+"/notes").AssertOK().AssertProp("grid.rows.0.actions.0.fetchScope", "host")
+	// Match the SDK's credentials: omit for a host grant under independent login.
+	app.NewBrowser().WithHeader("X-Flint-Fetch", "host").WithHeader("X-Flint-Fetch-Method", "POST").
+		PostJSON(origin+"/api/records/7/archive", nil).AssertNoContent()
+}
 
 func TestStandaloneScreens(t *testing.T) {
 	cfg := panelConfig()
@@ -48,7 +184,15 @@ func TestStandaloneScreens(t *testing.T) {
 		flint.Get("/quick/{id}", editor).Renders(flint.FormPage),
 	}}
 	panel := flint.New(cfg, flint.Sidebar(), flint.Breadcrumbs(), notes, extra)
-	app := laraveltest.New(t, laravel.Options{Packages: []laravel.Package{panel}})
+	// Opting in existing application routes must not retarget a relative
+	// form or grid command, even when the path and method match exactly.
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel},
+		Routes: laravel.Routes{Web: func(r *routing.Router, _ *config.Config) {
+			r.Put("/notes/{id}", testRoute).Name("site.update").Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+			r.Delete("/notes/{id}", testRoute).Name("host.remove").Middleware(panel.FetchRoutes())
+		}},
+	})
 	for _, path := range []string{"/office/notes", "/office/favorites"} {
 		app.Get(path).AssertOK().AssertInertia(flint.GridPage).AssertPropMissing("resource").
 			AssertPropMissing("grid.selection").AssertProp("grid.next", "/office/notes?page=2").
@@ -57,11 +201,13 @@ func TestStandaloneScreens(t *testing.T) {
 			AssertProp("grid.rows.0.actions.0.tooltip", "Edit draft").
 			AssertProp("grid.rows.0.actions.0.url", "/office/notes/3/edit").
 			AssertProp("grid.rows.0.actions.1.url", "/office/notes/3").
+			AssertPropMissing("grid.rows.0.actions.1.fetchScope").
 			AssertProp("grid.rows.0.actions.1.icon", "trash").AssertProp("grid.rows.0.actions.1.overflow", true).
 			AssertProp("navigation.1.id", "notes").AssertPropMissing("navigation.2")
 	}
 	app.Get("/office/notes/3/edit").AssertOK().AssertInertia(flint.FormPage).AssertPropMissing("resource").
-		AssertProp("form.method", "PUT").AssertProp("form.url", "/office/notes/3").AssertProp("form.values.title", "").
+		AssertProp("form.method", "PUT").AssertProp("form.url", "/office/notes/3").AssertPropMissing("form.fetchScope").
+		AssertProp("form.values.title", "").
 		AssertProp("form.back.url", "/office/notes").AssertProp("breadcrumbs.2.id", "notes.edit")
 	app.PutJSON("/office/notes/3", struct{}{}).AssertOK()
 	app.Get("/admin/notes").AssertNotFound()

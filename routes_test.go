@@ -100,6 +100,131 @@ func TestNamedPanelTargets(t *testing.T) {
 	}
 }
 
+func TestFetchToNamedTargets(t *testing.T) {
+	cfg := panelConfig()
+	other := flint.New(cfg)
+	probe := func(r *web.Request) *web.Response {
+		for _, tc := range []struct {
+			name   string
+			params []any
+			want   string
+		}{
+			{"reports.show", []any{"id", 7, "q", "a&b"}, "/reports/7?q=a%26b"},
+			{"reports.show", []any{"draft"}, "/reports/draft"}, // Where belongs to Laravel.
+			{"orders.store", []any{7}, "/orders/7"},
+			{"bare.save", nil, "/bare-save"},
+			{"tenant.home", []any{"north"}, "/home"},
+			{"tags", nil, "/tags"},
+			{"tags", []any{"café"}, "/tags/caf%C3%A9"},
+			{"files", []any{"one/two"}, "/files/one/two"},
+			{"", nil, ""},
+			{"missing", nil, ""},
+			{"panel.probe", nil, ""},
+			{"host.other", nil, ""},
+			{"foreign", nil, ""},
+			{"foreign.bare", nil, ""},
+			{"conflict", nil, ""},
+			{"multiple", nil, ""},
+			{"read.write", nil, ""},
+			{"any", nil, ""},
+			{"options", nil, ""},
+			{"sync.apply", nil, ""},
+			{"tasks.history", nil, ""},
+			{"reviews.list", nil, ""},
+			{"tenant.home", []any{"south"}, ""},
+			{"offsite", nil, ""},
+			{"reports.show", nil, ""},
+			{"reports.show", []any{".."}, ""},
+			{"reports.show", []any{"a/b"}, ""},
+			{"reports.show", []any{"%2e%2e"}, ""},
+			{"reports.show", []any{`a\b`}, ""},
+			{"files", []any{"one/../two"}, ""},
+			{"files", []any{"one//two"}, ""},
+			{"reports.show", []any{42}, ""},        // Denied static route.
+			{"orders.store", []any{"archive"}, ""}, // Same scope, different handlers.
+			{"orders.archive", nil, ""},
+			{"orders.store", []any{"pay"}, ""}, // Site and host.
+			{"orders.pay", nil, ""},
+			{"orders.store", []any{"all"}, ""},    // Unnamed Any on the current domain.
+			{"orders.store", []any{"hidden"}, ""}, // Bare ungranted route.
+			{"tags", []any{"popular"}, ""},        // Literal encoded in the route table.
+			{"files", []any{"private/doc"}, ""},
+		} {
+			got := flint.FetchTo(r, tc.name, tc.params...)
+			if got.Path() != tc.want || got.URL() != tc.want || tc.want == "" && got != (flint.RouteTarget{}) {
+				t.Errorf("FetchTo(%q, %v) = %q, %q, want %q", tc.name, tc.params, got.Path(), got.URL(), tc.want)
+			}
+		}
+		if got := flint.To(r, "orders.store", 7); got != (flint.RouteTarget{}) {
+			t.Errorf("To resolved an application grant: %q", got.URL())
+		}
+		return web.NoContent()
+	}
+	panel := flint.New(cfg, flint.Module{ID: "probe", Routes: []flint.Route{
+		flint.Get("/probe", probe).Name("panel.probe").API(),
+	}})
+	deny := func(*web.Request) *web.Response {
+		t.Error("resolving or refusing a target must not dispatch its handler")
+		return web.NoContent()
+	}
+	app := laraveltest.New(t, laravel.Options{
+		Packages: []laravel.Package{panel},
+		Routes: laravel.Routes{
+			Web: func(r *routing.Router, _ *config.Config) {
+				r.Get("/other", deny).Name("host.other")
+				r.Get("/foreign", deny).Name("foreign").Middleware(other.FetchRoutes())
+				r.Get("/reports/42", deny)
+				r.Get("/tags/%70opular", deny)
+				r.Get("/files/private/{id}", deny)
+				// These are ordinary wildcard routes, despite the parameter name.
+				r.Post("/sync/{fallback...}", deny)
+				r.Get("/tasks/{fallback...}", deny).Name("tasks.catchall")
+				r.Get("/reviews/{fallback...}", deny)
+				r.Domain("{team}.example.test").Any("/orders/all", deny)
+				r.Domain("south.example.test").Post("/orders/7", deny)
+				r.Get("/orders/7", deny)
+				r.Middleware(panel.FetchRoutes()).Group(func(g *routing.Router) {
+					g.Get("/reports/{id}", deny).Name("reports.show").Where("id", routing.Number)
+					g.Post("/orders/{id}", deny).Name("orders.store")
+					g.Post("/orders/archive", deny).Name("orders.archive")
+					g.Post("/sync/apply", deny).Name("sync.apply")
+					g.Get("/tasks/history", deny).Name("tasks.history")
+					g.Get("/reviews/list", deny).Name("reviews.list")
+					g.Domain("{team}.example.test").Get("/home", deny).Name("tenant.home")
+					g.Domain("north.example.test.evil").Get("/away", deny).Name("offsite")
+					g.Get("/conflict", deny).Name("conflict").Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+					g.Match([]string{"POST", "PATCH"}, "/multiple", deny).Name("multiple")
+					g.Match([]string{"GET", "PATCH"}, "/read-write", deny).Name("read.write")
+					g.Any("/any", deny).Name("any")
+					g.Options("/options", deny).Name("options")
+					g.Get("/tags/{slug?}", deny).Name("tags")
+					g.Get("/files/{path...}", deny).Name("files")
+				})
+				r.Post("/orders/pay", deny).Name("orders.pay").Middleware(panel.FetchRoutes(flint.WithSiteSession()))
+				r.Get("/outside", func(r *web.Request) *web.Response {
+					if flint.FetchTo(r, "reports.show", 7) != (flint.RouteTarget{}) {
+						t.Error("resolved a target outside panel request context")
+					}
+					return web.NoContent()
+				})
+				r.Fallback(deny)
+			},
+			Bare: func(r *routing.Router, _ *config.Config) {
+				r.Post("/orders/hidden", deny)
+				r.Post("/bare", deny).Name("foreign.bare").Middleware(other.FetchRoutes())
+				r.Post("/bare-save", deny).Name("bare.save").Middleware(panel.FetchRoutes())
+			},
+		},
+	})
+	const origin = "https://north.example.test:8443"
+	app.Get(origin + "/admin/probe").AssertNoContent()
+	app.Get(origin + "/outside").AssertNoContent()
+	app.WithHeader("X-Flint-Fetch", "host").WithHeader("X-Flint-Fetch-Method", "GET").
+		Get(origin + "/reports/draft").AssertForbidden()
+	app.WithHeader("X-Flint-Fetch", "host").WithHeader("X-Flint-Fetch-Method", "POST").
+		PostJSON(origin+"/bare", nil).AssertForbidden()
+}
+
 func TestHostRoutesUseLaravelNamesAndPolicies(t *testing.T) {
 	for _, base := range []string{"/", "/staff/desk"} {
 		t.Run(base, func(t *testing.T) {

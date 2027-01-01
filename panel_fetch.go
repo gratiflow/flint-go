@@ -3,6 +3,7 @@ package flint
 import (
 	"encoding/json/v2"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -33,6 +34,8 @@ func (p *Panel) FetchRoutes(options ...FetchRouteOption) web.Middleware {
 const (
 	fetchHeader     = "X-Flint-Fetch"
 	panelFetchScope = "panel"
+	hostFetchScope  = "host"
+	siteFetchScope  = "site"
 )
 
 type fetchGrant struct {
@@ -43,6 +46,11 @@ type fetchGrant struct {
 // Laravel applies Without before ForRoute. Resolve the effective grant from
 // the actual stack, including the panel that installed the boundary.
 func (g fetchGrant) ForRoute(stack web.Stack) web.Middleware {
+	// Bare routes have no Web or API boundary to identify a foreign
+	// grant. An unmounted panel cannot grant access on any stack.
+	if g.panel == nil || g.panel.operations.Load() == nil {
+		return web.MiddlewareFunc(denyFetch)
+	}
 	for _, item := range stack {
 		if owner, ok := item.(fetchBoundary); ok && owner.panel != g.panel {
 			return web.MiddlewareFunc(denyFetch)
@@ -55,11 +63,11 @@ func (g fetchGrant) ForRoute(stack web.Stack) web.Middleware {
 }
 
 func (g fetchGrant) Handle(r *web.Request, next web.Next) *web.Response {
-	return g.check(r, next, "host")
+	return g.check(r, next, hostFetchScope)
 }
 
 func (g fetchGrant) withSite(r *web.Request, next web.Next) *web.Response {
-	return g.check(r, next, "site")
+	return g.check(r, next, siteFetchScope)
 }
 
 func (g fetchGrant) check(r *web.Request, next web.Next, scope string) *web.Response {
@@ -139,9 +147,9 @@ func (p *Panel) fetchScope(route web.Route) string {
 			}
 			grant = panelFetchScope
 		case hostGrantName:
-			grant = "host"
+			grant = hostFetchScope
 		case siteGrantName:
-			grant = "site"
+			grant = siteFetchScope
 		default:
 			continue
 		}
@@ -154,41 +162,125 @@ func (p *Panel) fetchScope(route web.Route) string {
 }
 
 type fetchRoute struct {
-	name string
-	rule [4]string // scope, methods, path, domain
+	name, scope, path, domain string
+	methods                   []string
+	hidden                    bool
+}
+
+func fetchGET(methods []string) bool {
+	return slices.Equal(methods, []string{http.MethodGet, http.MethodHead}) ||
+		slices.Equal(methods, []string{http.MethodGet})
+}
+
+func (route fetchRoute) targetMethod() string {
+	if route.scope != hostFetchScope && route.scope != siteFetchScope {
+		return ""
+	}
+	if fetchGET(route.methods) {
+		return http.MethodGet
+	}
+	if len(route.methods) == 1 && writeMethod(route.methods[0]) {
+		return route.methods[0]
+	}
+	return ""
+}
+
+// Match the same parameter shapes as the document policy. Never use Where
+// or route precedence to discard a competing binding.
+func (route fetchRoute) matches(method, host, path string) bool {
+	if len(route.methods) != 0 && !slices.Contains(route.methods, method) {
+		return false
+	}
+	if route.domain != "" && !fetchDomainMatches(route.domain, host) {
+		return false
+	}
+	path = strings.TrimPrefix(path, "/")
+	for segment := range strings.SplitSeq(strings.TrimPrefix(route.path, "/"), "/") {
+		var value string
+		value, path, _ = strings.Cut(path, "/")
+		if strings.HasPrefix(segment, "{") {
+			if strings.HasSuffix(segment, "...}") {
+				return value != "" || segment == "{fallback...}"
+			}
+			if value == "" && !strings.HasSuffix(segment, "?}") {
+				return false
+			}
+			continue
+		}
+		if literal, err := url.PathUnescape(segment); err != nil || literal != value {
+			return false
+		}
+	}
+	return path == ""
+}
+
+func fetchDomainMatches(domain, host string) bool {
+	pattern, labels := strings.Split(domain, "."), strings.Split(host, ".")
+	if len(pattern) != len(labels) {
+		return false
+	}
+	for i, part := range pattern {
+		if labels[i] == "" || !strings.HasPrefix(part, "{") && !strings.EqualFold(part, labels[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Laravel lists fallbacks last and excludes them from named URL lookup.
+// A wildcard called "fallback" on an ordinary route still competes for
+// the request, including an unnamed one followed by other ordinary routes.
+func fetchFallbackStart(router *routing.Router, routes []web.Route) int {
+	n := len(routes)
+	for n > 0 {
+		route := routes[n-1]
+		if !strings.HasSuffix(route.URI, "/{fallback...}") || !fetchGET(route.Methods) {
+			break
+		}
+		if _, named := router.Lookup(route.Name); named {
+			break
+		}
+		n--
+	}
+	return n
 }
 
 // Registration may continue after the panel is mounted. Snapshot the native
-// table once, on first document render, without caching an operator's grants.
+// table once, on first use, without caching an operator's grants.
 func (p *Panel) projectFetchRoutes(router *routing.Router) func() []fetchRoute {
 	return sync.OnceValue(func() []fetchRoute {
 		var rules []fetchRoute
 		var denied []web.Route
-		for _, route := range router.Routes() {
+		routes := router.Routes()
+		fallbacks := fetchFallbackStart(router, routes)
+		for i, route := range routes {
+			if i >= fallbacks && (slices.Contains(route.Middleware, boundaryName) ||
+				slices.Contains(route.Middleware, panelMiddlewareName)) {
+				// Web and API fallbacks are checked by fetchBoundary.
+				// The panel's own fallback always rejects unmatched URLs.
+				continue
+			}
 			scope := p.fetchScope(route)
 			if scope == "" {
 				denied = append(denied, route)
 				continue
 			}
-			rules = append(rules, fetchRoute{route.Name, [4]string{scope, strings.Join(route.Methods, " "), route.URI, route.Domain}})
+			rules = append(rules, fetchRoute{
+				name: route.Name, scope: scope, methods: route.Methods, path: route.URI, domain: route.Domain,
+			})
 		}
 		grants := rules
 		for _, route := range denied {
-			guarded := slices.Contains(route.Middleware, boundaryName) || slices.Contains(route.Middleware, panelMiddlewareName)
-			if guarded && strings.HasSuffix(route.URI, "/{fallback...}") {
-				// Web and API fallbacks are checked by fetchBoundary.
-				// The panel's own fallback always rejects unmatched URLs.
-				continue
-			}
 			// A conflicting grant or a grant owned by another panel is
 			// explicitly denied even when no other pattern overlaps it.
 			deniedGrant := slices.Contains(route.Middleware, deniedGrantName) ||
 				slices.Contains(route.Middleware, hostGrantName) || slices.Contains(route.Middleware, siteGrantName)
-			if deniedGrant || slices.ContainsFunc(grants, func(grant fetchRoute) bool {
-				return pathsOverlap(grant.rule[2], route.URI)
-			}) {
-				rules = append(rules, fetchRoute{rule: [4]string{"", strings.Join(route.Methods, " "), route.URI, route.Domain}})
-			}
+			// Keep every competing route for FetchTo. Only the client
+			// manifest omits unrelated application paths.
+			hidden := !deniedGrant && !slices.ContainsFunc(grants, func(grant fetchRoute) bool {
+				return pathsOverlap(grant.path, route.URI)
+			})
+			rules = append(rules, fetchRoute{methods: route.Methods, path: route.URI, domain: route.Domain, hidden: hidden})
 		}
 		return rules
 	})
@@ -197,7 +289,10 @@ func (p *Panel) projectFetchRoutes(router *routing.Router) func() []fetchRoute {
 func (h *panelHandler) fetchManifest(r *web.Request, destinations map[string]panelweb.NavigationItem) string {
 	rules := make([][4]string, 0, len(h.fetchRoutes()))
 	for _, route := range h.fetchRoutes() {
-		if route.rule[0] == panelFetchScope {
+		if route.hidden {
+			continue
+		}
+		if route.scope == panelFetchScope {
 			registered := h.registry.RoutesByName[route.name]
 			if panelweb.CheckRouteVisibility(r, registered.Route) != nil || !featuregate.Active(r.Context(), registered.Feature) {
 				continue
@@ -206,7 +301,7 @@ func (h *panelHandler) fetchManifest(r *web.Request, destinations map[string]pan
 				continue
 			}
 		}
-		rules = append(rules, route.rule)
+		rules = append(rules, [4]string{route.scope, strings.Join(route.methods, " "), route.path, route.domain})
 	}
 	data, _ := json.Marshal(struct {
 		Independent bool        `json:"independent"`

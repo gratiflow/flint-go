@@ -1,6 +1,7 @@
 package flint
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -28,6 +29,17 @@ const (
 // Title defaults to the current menu or child title and Submit defaults to Save.
 // Return a successful JSON response or 204/205, or Laravel's JSON validation errors.
 func RenderForm(r *web.Request, method, target string, f form.Form) *web.Response {
+	return renderForm(r, method, target, f, "")
+}
+
+func standaloneMutationURL(r *web.Request, target, fetchScope string) string {
+	if fetchScope == "" {
+		return PanelMutationURL(r, target)
+	}
+	return panelweb.MutationURL(r.Context(), target)
+}
+
+func renderForm(r *web.Request, method, target string, f form.Form, fetchScope string) *web.Response {
 	title, titles := panelweb.PageTitle(r, f.Title)
 	f.Title = title
 	if f.Submit == "" {
@@ -37,7 +49,7 @@ func RenderForm(r *web.Request, method, target string, f form.Form) *web.Respons
 		f.Title == "" || len(f.Fields) == 0 {
 		return web.Fail(errors.New("flint: invalid form declaration"))
 	}
-	action := PanelMutationURL(r, target)
+	action := standaloneMutationURL(r, target, fetchScope)
 	if action == "" {
 		return web.Abort(http.StatusForbidden)
 	}
@@ -47,15 +59,16 @@ func RenderForm(r *web.Request, method, target string, f form.Form) *web.Respons
 	}
 	return inertia.Render(FormPage, inertia.Props{"form": struct {
 		form.Form
-		Titles map[string]string `json:"titles,omitempty"`
-		Method string            `json:"method"`
-		URL    string            `json:"url"`
-		Back   NavigationItem    `json:"back"`
-	}{prepared, titles, method, action, PanelBack(r)}})
+		Titles     map[string]string `json:"titles,omitempty"`
+		Method     string            `json:"method"`
+		URL        string            `json:"url"`
+		Back       NavigationItem    `json:"back"`
+		FetchScope string            `json:"fetchScope,omitempty"`
+	}{prepared, titles, method, action, PanelBack(r), fetchScope}})
 }
 
-// Grid is a page of authorized display data. All paths, including pagination
-// links, are relative to the configured panel base.
+// Grid is a page of authorized display data. Paths are relative to the
+// configured panel base except for row commands created with FetchTo.
 type Grid struct {
 	Tooltip     string       `json:"tooltip,omitempty"`
 	Title       string       `json:"title"`
@@ -117,6 +130,24 @@ type GridAction struct {
 	Body     map[string]string `json:"body,omitempty"`
 	Confirm  string            `json:"confirm,omitempty"`
 	Success  string            `json:"success,omitempty"`
+
+	resolvedPath, resolvedMethod, fetchScope string
+}
+
+func (a GridAction) validBinding() bool {
+	return a.fetchScope == "" || a.Path == a.resolvedPath && a.Method == a.resolvedMethod
+}
+
+// MarshalJSON includes the application scope only for an intact FetchTo binding.
+func (a GridAction) MarshalJSON() ([]byte, error) {
+	if !a.validBinding() {
+		return nil, errors.New("flint: modified grid action target")
+	}
+	type action GridAction
+	return json.Marshal(struct {
+		action
+		FetchScope string `json:"fetchScope,omitempty"`
+	}{action(a), a.fetchScope})
 }
 
 // RenderGrid adds the panel prefix to links on a private copy of the page.
@@ -225,7 +256,7 @@ func gridActions(r *web.Request, actions []GridAction, linksOnly bool) ([]GridAc
 	result := make([]GridAction, 0, len(actions))
 	seen := make(map[string]bool, len(actions))
 	for _, action := range actions {
-		if action.Key == "" || seen[action.Key] || action.Label == "" || !viewPath(action.Path) {
+		if action.Key == "" || seen[action.Key] || action.Label == "" || !viewPath(action.Path) || !action.validBinding() {
 			return nil, errors.New("flint: invalid or duplicate grid action")
 		}
 		seen[action.Key] = true
@@ -238,7 +269,7 @@ func gridActions(r *web.Request, actions []GridAction, linksOnly bool) ([]GridAc
 			if linksOnly || !writeMethod(action.Method) {
 				return nil, errors.New("flint: invalid grid action method")
 			}
-			action.Path = PanelMutationURL(r, action.Path)
+			action.Path = standaloneMutationURL(r, action.Path, action.fetchScope)
 			if action.Path == "" {
 				continue
 			}
