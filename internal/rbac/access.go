@@ -5,14 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gratiflow/flint-go/internal/panel"
-	"github.com/gratiflow/flint-go/resource"
 )
 
 // AccessManage grants global administration of the role and membership catalog.
@@ -36,39 +33,6 @@ var AllGranularAccessPermissions = []string{
 	AccessAssignmentsManage,
 	AccessRolesView,
 	AccessRolesManage,
-}
-
-// StarterRoles uses operations declared by compiled resources. Host and action
-// permissions can use the same naming convention without being resource grants.
-func StarterRoles(registered map[string]bool, operations map[string]resource.Operation) []Role {
-	var adminPerms, editorPerms, viewerPerms []string
-	for _, key := range slices.Sorted(maps.Keys(registered)) {
-		if !registered[key] {
-			continue
-		}
-		switch operations[key] {
-		case resource.List:
-			viewerPerms = append(viewerPerms, key)
-			fallthrough
-		case resource.Create, resource.Update, resource.Export:
-			editorPerms = append(editorPerms, key)
-			fallthrough
-		case resource.Delete, resource.Restore, resource.Import:
-			adminPerms = append(adminPerms, key)
-		default:
-			switch key {
-			case AccessAdministratorsView, AccessAdministratorsCreate, AccessAdministratorsUpdate,
-				AccessAssignmentsManage, AccessRolesView, "access.preview", "appearance.update",
-				"queues:view", "workflows:view", "audit.view", "health:view", "flint.inspector.view":
-				adminPerms = append(adminPerms, key)
-			}
-		}
-	}
-	return []Role{
-		{ID: "administrator", Name: "Administrator", Permissions: adminPerms},
-		{ID: "editor", Name: "Editor", Permissions: editorPerms},
-		{ID: "viewer", Name: "Viewer", Permissions: viewerPerms},
-	}
 }
 
 // Mutations of the role and membership catalog.

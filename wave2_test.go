@@ -10,7 +10,7 @@ import (
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/internal/laravelmodel"
-	"github.com/gratiflow/flint-go/internal/rbac"
+	accessmodule "github.com/gratiflow/flint-go/internal/modules/access"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -48,7 +48,7 @@ func TestWave2GranularAccessConstantsAndStarterRoles(t *testing.T) {
 		"resource.orders.update":    true,
 		"resource.orders.delete":    true,
 	}
-	roles := rbac.StarterRoles(registered, map[string]resource.Operation{
+	roles := accessmodule.StarterRoles(registered, map[string]resource.Operation{
 		"resource.orders.list": resource.List, "resource.orders.create": resource.Create,
 		"resource.orders.update": resource.Update, "resource.orders.delete": resource.Delete,
 	})

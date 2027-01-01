@@ -64,7 +64,7 @@ func (ops *State) Compile(cfg *Config, in CompileInput) error {
 	}
 	ops.permissions = keys
 	ops.ownerPermissions = cfg.superuserPermissions(keys)
-	ops.StarterRoles = rbac.StarterRoles(keys, operations)
+	ops.StarterRoles = StarterRoles(keys, operations)
 	return nil
 }
 

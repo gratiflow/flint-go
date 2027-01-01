@@ -104,9 +104,9 @@ type Config struct {
 	// Administrators adds the local administrator directory to the Access UI.
 	// Requires IndependentAuth and the built-in Access database store.
 	Administrators bool
-	// SeedStarterRoles seeds non-destructive initial roles (administrator, editor, viewer)
-	// when the role catalog is empty during owner/manager bootstrap. Enabled automatically
-	// by flint.BaseModules and flint.FullModules.
+	// SeedStarterRoles creates administrator, editor and viewer at bootstrap only in an
+	// empty role catalog. Presets enable this by default. WithAccess uses the supplied
+	// value. WithoutStarterRoles disables seeding in either case.
 	SeedStarterRoles bool
 	// VerifyBootstrapTarget verifies that an operator-supplied identity names a
 	// current account the host already admits to the panel, independently of this grant.

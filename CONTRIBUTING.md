@@ -59,7 +59,7 @@ Run `make ui-build` after editing `ui/src/` to refresh local `ui/dist/` and `ui/
 - **First-login & generated components:** `make test-first-login` / `make docs-test-install` (Docker + Laravel Go template), `make test-generated-components`, `make test-sso`, `make test-client-compatibility`.
 - **Release rehearsals:** `make rehearse-rc` and `make release-check FLINT_RELEASE_MODE=local` (see [releasing guide](maintainers/releasing.md)).
 - **Realtime & telemetry:** `make test-telemetry`, `make test-realtime`, `make test-echo`.
-- **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (2–6 stages); override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` to save `check-all-timings.json`.
+- **Parallelism:** `scripts/check_all.py` defaults to `CPUs / 3` (2–6 stages). Override with `FLINT_CHECK_JOBS=1..8` or `FLINT_TEST_SERIAL=1`. Set `FLINT_REPORT_DIR` outside the checkout to save `check-timings.json` for `make check`. See [timing reports](maintainers/check-performance.md) for the other commands.
 
 #### Test dictation
 
@@ -103,9 +103,10 @@ Merging a PR or pushing a tag does not start another run.
 
 The job runs Go unit tests in `datagrid`, `form`, `internal/panel`,
 `internal/rbac` and `internal/apicheck`. These packages use only the Go
-standard library. After Go setup the job disables module downloads and
-the Go test result cache. It requires passing tests in every listed package
-and rejects skips. Keep the list in [the fast runner](scripts/test-fast.py)
+standard library. After Go setup, `make test-ci` uses an empty temporary
+module cache and disables downloads and Go test result caching. It requires
+passing tests in every listed package and rejects skips. Keep the list
+in [the fast runner](scripts/test-fast.py)
 small enough for a cold runner.
 
 Run `make check-fast` during development and `make check` before submitting.

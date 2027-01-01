@@ -70,9 +70,9 @@ Assignment gives a participant a role in a scope.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Principal`](../../internal/rbac/access.go#L120) | `flint.Principal` |
-| [`RoleID`](../../internal/rbac/access.go#L121) | `string` |
-| [`Scope`](../../internal/rbac/access.go#L122) | `ScopeRef` |
+| [`Principal`](../../internal/rbac/access.go#L84) | `flint.Principal` |
+| [`RoleID`](../../internal/rbac/access.go#L85) | `string` |
+| [`Scope`](../../internal/rbac/access.go#L86) | `ScopeRef` |
 
 ### Bus
 
@@ -99,16 +99,16 @@ Change describes one change at an expected generation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ExpectedGeneration`](../../internal/rbac/access.go#L151) | `uint64` |
-| [`Operation`](../../internal/rbac/access.go#L152) | `string` |
-| [`Principal`](../../internal/rbac/access.go#L153) | `flint.Principal` |
-| [`Role`](../../internal/rbac/access.go#L154) | `Role` |
-| [`Assignment`](../../internal/rbac/access.go#L155) | `Assignment` |
-| [`RemoveDormantPermissions`](../../internal/rbac/access.go#L158) | `[]string` RemoveDormantPermissions explicitly drops unregistered keys already stored on this role. Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager. |
+| [`ExpectedGeneration`](../../internal/rbac/access.go#L115) | `uint64` |
+| [`Operation`](../../internal/rbac/access.go#L116) | `string` |
+| [`Principal`](../../internal/rbac/access.go#L117) | `flint.Principal` |
+| [`Role`](../../internal/rbac/access.go#L118) | `Role` |
+| [`Assignment`](../../internal/rbac/access.go#L119) | `Assignment` |
+| [`RemoveDormantPermissions`](../../internal/rbac/access.go#L122) | `[]string` RemoveDormantPermissions explicitly drops unregistered keys already stored on this role. Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager. |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Validate`](../../internal/rbac/access.go#L175) | `Validate() error` Validate checks the fields consumed by the selected mutation. |
+| [`Validate`](../../internal/rbac/access.go#L139) | `Validate() error` Validate checks the fields consumed by the selected mutation. |
 
 ### Config
 
@@ -120,7 +120,7 @@ Config configures Flint RBAC, optional headless mode and the local administrator
 | --- | --- |
 | [`Headless`](../../internal/modules/access/runtime.go#L103) | `bool` Headless installs RBAC storage, runtime and permission checks without the Access management UI pages. Cannot be combined with Administrators. |
 | [`Administrators`](../../internal/modules/access/runtime.go#L106) | `bool` Administrators adds the local administrator directory to the Access UI. Requires IndependentAuth and the built-in Access database store. |
-| [`SeedStarterRoles`](../../internal/modules/access/runtime.go#L110) | `bool` SeedStarterRoles seeds non-destructive initial roles (administrator, editor, viewer) when the role catalog is empty during owner/manager bootstrap. Enabled automatically by flint.BaseModules and flint.FullModules. |
+| [`SeedStarterRoles`](../../internal/modules/access/runtime.go#L110) | `bool` SeedStarterRoles creates administrator, editor and viewer at bootstrap only in an empty role catalog. Presets enable this by default. WithAccess uses the supplied value. WithoutStarterRoles disables seeding in either case. |
 | [`VerifyBootstrapTarget`](../../internal/modules/access/runtime.go#L116) | `func(context.Context, flint.Principal) error` VerifyBootstrapTarget verifies that an operator-supplied identity names a current account the host already admits to the panel, independently of this grant. A custom admission policy must be reflected in this check. Return an error to deny the grant. Required for host identities and custom admission; default independent Flint accounts are checked by the access store. |
 | [`Source`](../../internal/modules/access/runtime.go#L118) | `Source` Source defaults to Flint's database store. |
 | [`Permissions`](../../internal/modules/access/runtime.go#L120) | `[]string` Permissions declares additional permission keys for host operations. |
@@ -170,8 +170,8 @@ Manager applies authoritative changes atomically, including the last-manager che
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Apply`](../../internal/rbac/access.go#L146) | `Apply(ctx context.Context, actor flint.Principal, change Change) (uint64, error)` |
-| [`Load`](../../internal/rbac/access.go#L138) | `Load(ctx context.Context) (Snapshot, error)` |
+| [`Apply`](../../internal/rbac/access.go#L110) | `Apply(ctx context.Context, actor flint.Principal, change Change) (uint64, error)` |
+| [`Load`](../../internal/rbac/access.go#L102) | `Load(ctx context.Context) (Snapshot, error)` |
 
 ### Mode
 
@@ -199,9 +199,9 @@ PermissionTemplate names an exact selection of registered permissions in the rol
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/access/templates.go#L13) | `string` |
-| [`Label`](../../internal/modules/access/templates.go#L14) | `string` |
-| [`Keys`](../../internal/modules/access/templates.go#L15) | `[]string` |
+| [`ID`](../../internal/modules/access/templates.go#L15) | `string` |
+| [`Label`](../../internal/modules/access/templates.go#L16) | `string` |
+| [`Keys`](../../internal/modules/access/templates.go#L17) | `[]string` |
 
 ### Policies
 
@@ -242,9 +242,9 @@ Role groups permission keys, including stored inactive grants.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/rbac/access.go#L113) | `string` |
-| [`Name`](../../internal/rbac/access.go#L114) | `string` |
-| [`Permissions`](../../internal/rbac/access.go#L115) | `[]string` |
+| [`ID`](../../internal/rbac/access.go#L77) | `string` |
+| [`Name`](../../internal/rbac/access.go#L78) | `string` |
+| [`Permissions`](../../internal/rbac/access.go#L79) | `[]string` |
 
 ### ScopeRef
 
@@ -254,13 +254,13 @@ ScopeRef identifies an application scope. Its zero value is panel-wide.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Kind`](../../internal/rbac/access.go#L99) | `string` |
-| [`ID`](../../internal/rbac/access.go#L100) | `string` |
+| [`Kind`](../../internal/rbac/access.go#L63) | `string` |
+| [`ID`](../../internal/rbac/access.go#L64) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Global`](../../internal/rbac/access.go#L104) | `Global() bool` Global indicates a panel-wide scope. |
-| [`Valid`](../../internal/rbac/access.go#L107) | `Valid() bool` Valid reports whether the scope is global or has a complete kind and identifier. |
+| [`Global`](../../internal/rbac/access.go#L68) | `Global() bool` Global indicates a panel-wide scope. |
+| [`Valid`](../../internal/rbac/access.go#L71) | `Valid() bool` Valid reports whether the scope is global or has a complete kind and identifier. |
 
 ### Service
 
@@ -298,11 +298,11 @@ Snapshot is a complete, consistent generation from an access source.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Generation`](../../internal/rbac/access.go#L128) | `uint64` |
-| [`Members`](../../internal/rbac/access.go#L129) | `[]flint.Principal` |
-| [`Superusers`](../../internal/rbac/access.go#L130) | `[]flint.Principal` |
-| [`Roles`](../../internal/rbac/access.go#L131) | `[]Role` |
-| [`Assignments`](../../internal/rbac/access.go#L132) | `[]Assignment` |
+| [`Generation`](../../internal/rbac/access.go#L92) | `uint64` |
+| [`Members`](../../internal/rbac/access.go#L93) | `[]flint.Principal` |
+| [`Superusers`](../../internal/rbac/access.go#L94) | `[]flint.Principal` |
+| [`Roles`](../../internal/rbac/access.go#L95) | `[]Role` |
+| [`Assignments`](../../internal/rbac/access.go#L96) | `[]Assignment` |
 
 ### SnapshotView
 
@@ -348,7 +348,7 @@ Source returns consistent generations for one panel installation.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Load`](../../internal/rbac/access.go#L138) | `Load(ctx context.Context) (Snapshot, error)` |
+| [`Load`](../../internal/rbac/access.go#L102) | `Load(ctx context.Context) (Snapshot, error)` |
 
 ### Status
 
