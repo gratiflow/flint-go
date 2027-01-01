@@ -81,7 +81,7 @@ export function videoAttachmentPicker(
       return !signal.aborted && (!login || login.check())
     }
     async function refresh() {
-      if (active || !current()) return
+      if (!current() || active) return
       active = true
       try {
         const state = await videoActions.choices(choicesUrl, signal)
@@ -114,7 +114,7 @@ export function videoAttachmentPicker(
                 if (!current()) return
                 retry.disabled = true
                 try { await videoActions.retry(item.retryUrl!); signature = undefined; await refresh() }
-                catch { if (!signal.aborted) { retry.disabled = false; status.textContent = t('Compressed copy failed.') } }
+                catch { if (current()) { retry.disabled = false; status.textContent = t('Compressed copy failed.') } }
               })
               row.append(retry)
             }
@@ -129,13 +129,13 @@ export function videoAttachmentPicker(
               await videoActions.confirm(config, pending.receipt)
               signature = undefined
               await refresh()
-            } catch { if (!signal.aborted) { confirm.disabled = false; status.textContent = t('The attachment could not be uploaded.') } }
+            } catch { if (current()) { confirm.disabled = false; status.textContent = t('The attachment could not be uploaded.') } }
           })
           choices.append(confirm)
         }
         if (!choices.childElementCount) choices.textContent = t('No files to insert yet.')
       } catch {
-        if (!signal.aborted) {
+        if (current()) {
           signature = undefined
           choices.replaceChildren()
           choices.textContent = t('Attachments unavailable.')
@@ -143,6 +143,7 @@ export function videoAttachmentPicker(
       } finally { active = false }
     }
     paint = () => {
+      if (!current()) return
       upload.disabled = compress.disabled = transferring
       status.textContent = message
     }
@@ -191,6 +192,7 @@ export function videoAttachmentPicker(
     function start() {
       if (!current()) return
       stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
+        if (!current()) return
         connection.dataset.uploadUpdates = updates
         connection.textContent = t(videoActions.updatesLabel[updates])
       })

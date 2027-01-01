@@ -581,26 +581,37 @@ for (const outcome of ['success', 'denied', 'conflict', 'native', 'correction', 
   })
 }
 
+// Only input events, button states and the session lifetime matter here.
+// The paired rich text browser scenario exercises the rendered dialog.
+function pickerElements(browser: EventTarget) {
+  const nodes: Element[] = []
+  class Element extends EventTarget {
+    children: Element[] = []
+    disabled = false
+    textContent = ''
+    readonly tag: string
+    constructor(tag: string) { super(); this.tag = tag; nodes.push(this) }
+    get childElementCount() { return this.children.length }
+    append(...children: Element[]) { this.children.push(...children) }
+    replaceChildren(...children: Element[]) { this.children = children; this.textContent = '' }
+    setAttribute() {}
+    remove() {}
+    showModal() {}
+  }
+  Object.assign(document, { createElement: (tag: string) => new Element(tag), createTextNode: String })
+  Object.assign(browser, { clearTimeout, setTimeout })
+  const dialog = document.createElement('dialog')
+  return { dialog, find: (tag: string, label = '') => nodes.find(n => n.tag === tag && n.textContent.startsWith(label))! }
+}
+
 for (const type of ['video/mp4', 'video/webm']) {
   test(`Video picker: a first selection after a login switch never reaches a host callback (${type})`, async t => {
     const { browser, reload, visitOtherTab } = transport(t)
     await reload()
     await visitOtherTab()
     const retired = deferred<void>()
-    const inputs: EventTarget[] = []
-    // Only the input event and session lifetime matter here. The paired
-    // rich text browser scenario exercises the rendered dialog.
-    function element(tag: string) {
-      const el = Object.assign(new EventTarget(), {
-        append() {}, replaceChildren() {}, setAttribute() {}, remove() {}, showModal() {},
-      })
-      if (tag === 'input') inputs.push(el)
-      return el
-    }
-    Object.assign(document, { createElement: element, createTextNode: String })
-    Object.assign(browser, { clearTimeout, setTimeout })
+    const { dialog, find } = pickerElements(browser)
     const actions: string[] = []
-    const dialog = element('dialog') as unknown as HTMLDialogElement
     const picker = videoAttachmentPicker(dialog, new AbortController().signal, () => ({
       disabled: false,
       translate(message) {
@@ -619,9 +630,71 @@ for (const type of ['video/mp4', 'video/webm']) {
       createUrl: '/admin/create', choicesUrl: '/admin/options', fileField: 'video', idPrefix: '', values: {}, videoTypes: [type],
       video: { endpoint, maxBytes: 100, statusUrl: '/admin/status', confirmUrl: '/admin/confirm', chunkSize: 64 },
     })
-    Object.assign(inputs[0], { files: [new File(['video'], 'selection', { type })] }).dispatchEvent(new Event('change'))
+    Object.assign(find('input'), { files: [new File(['video'], 'selection', { type })] }).dispatchEvent(new Event('change'))
     await retired.promise
     assert.deepEqual(actions, [])
+  })
+}
+
+for (const action of ['choices', 'retry', 'confirm', 'upload']) for (const changed of [false, true]) {
+  test(`Video picker: recheck the login after a delayed ${action} failure (changed=${changed})`, async t => {
+    const lifetime = new AbortController()
+    t.after(() => lifetime.abort())
+    const { browser, local, reload } = transport(t)
+    await reload()
+    const { dialog, find } = pickerElements(browser)
+    const ready = deferred<AbortSignal>()
+    const started = deferred<void>()
+    const reply = deferred<void>()
+    async function fail(): Promise<never> {
+      started.resolve()
+      await reply.promise
+      throw new Error('Rejected')
+    }
+    const picker = videoAttachmentPicker(dialog, lifetime.signal, () => ({
+      disabled: false, translate: value => value,
+      videoActions: {
+        ...richTextVideoActions,
+        watch(_, signal) { ready.resolve(signal); return () => {} },
+        async choices() {
+          if (action === 'choices') return fail()
+          return { items: [{ id: '1', label: 'Clip', url: '/clip', kind: 'video', processing: 'failed', retryUrl: '/retry' }],
+            pending: [{ name: 'Pending', receipt: 'receipt' }] }
+        },
+        retry: fail, confirm: fail, upload: fail,
+      },
+      sendMedia: fail,
+    }), () => {})
+    picker.open(document.createElement('header'), '/admin/options', {
+      createUrl: '/admin/create', choicesUrl: '/admin/options', fileField: 'video', idPrefix: '', values: {},
+      video: { endpoint, maxBytes: 100, statusUrl: '/admin/status', confirmUrl: '/admin/confirm', chunkSize: 64 },
+    })
+    const signal = await ready.promise
+    await new Promise(resolve => setImmediate(resolve))
+    const button = action === 'retry' || action === 'confirm'
+      ? find('button', action === 'retry' ? 'Retry compressed copy' : 'Confirm attachment') : undefined
+    if (button) {
+      button.dispatchEvent(new Event('click'))
+      assert.equal(button.disabled, true)
+    }
+    if (action === 'upload') Object.assign(find('input'), { files: [file] }).dispatchEvent(new Event('change'))
+    await started.promise
+    if (changed) local.set('flint:tus-session:%2Fadmin%2F', 'c'.repeat(64) + ':-')
+    reply.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(signal.aborted, changed)
+    if (button) assert.equal(button.disabled, changed)
+    const choices = find('div')
+    if (changed) {
+      assert.equal(choices.childElementCount, 0)
+      assert.equal(find('button', 'Choose a video').disabled, true)
+      assert.ok(find('p', 'Your session expired.'))
+    } else if (action === 'choices') assert.equal(choices.textContent, 'Attachments unavailable.')
+    else {
+      assert.equal(choices.childElementCount, 2)
+      assert.ok(find('p', action === 'retry' ? 'Compressed copy failed.' :
+        action === 'confirm' ? 'The attachment could not be uploaded.' : 'The upload result is unknown.'))
+    }
   })
 }
 
