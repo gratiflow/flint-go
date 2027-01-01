@@ -22,6 +22,9 @@ export {
   type WritePhase, type WriteReply, type WriteRunOptions, type WriteState, type WriteStateOptions,
 } from '../shared/writeState.ts'
 export {
+  classifyRequestOutcome, type RequestOutcome, type RequestOutcomeInput, type RequestOutcomeKind,
+} from '../shared/requestOutcome.ts'
+export {
   createSectionEditorState,
   type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'

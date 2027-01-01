@@ -36,7 +36,7 @@
   const navigation = window.navigation;
   const history = window.history;
   const positionKey = 'flintHistoryPosition';
-  let position = 0;
+  let position = typeof history?.state?.[positionKey] === 'number' ? history.state[positionKey] : 0;
   let address = window.location.href;
   function addressChanged() {
     if (pending) pending.changed = true;
@@ -205,6 +205,13 @@
     const destination = currentEntry(event);
     const source = navigation ? from : position;
     from = undefined;
+    // Unmarked host entries and equal positions give no safe traversal
+    // distance. Leave them to the host, or revalidate a bound session.
+    if (!navigation && (typeof destination !== 'number' || destination === source)) {
+      if (pending) finish(pending, false);
+      if (binding) revalidate();
+      return;
+    }
     if (destination !== undefined) {
       position = destination;
       if (pending) {

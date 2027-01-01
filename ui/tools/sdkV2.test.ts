@@ -53,6 +53,10 @@ const expectedRootExports = [
   'useDraftGuard',
   'panelFetch',
   'PanelFetchOptions',
+  'PanelFetchError',
+  'PanelFetchErrorCode',
+  'isPanelFetchError',
+  'RequestOutcomeKind',
   'DraftGuard',
   'DraftGuardOptions',
   'DraftLeaveContext',
@@ -83,6 +87,7 @@ const controllerValues = [
   'createProfileForm',
   'createTreePicker',
   'claimPendingWrite',
+  'classifyRequestOutcome',
   'classifyWriteReply',
   'hasOverlappingWrite',
   'pendingWritesSnapshot',
@@ -114,6 +119,8 @@ const controllerTypes = [
   'BatchEditorState',
   'WriteEngine',
   'ClassifiedWriteOutcome',
+  'RequestOutcome',
+  'RequestOutcomeInput',
   'PendingWrite',
   'FocusTarget',
 ]
@@ -139,7 +146,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 237 + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
+    assert.equal(rootNames.size, 241 + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }
@@ -149,7 +156,7 @@ for (const client of ['react', 'vue']) {
 
     const controllersPath = `${root}/src/${client}/controllers.ts`
     const controllerNames = namedExportNames(controllersPath)
-    for (const name of [...controllerValues, ...controllerTypes]) {
+    for (const name of [...controllerValues, ...controllerTypes, 'RequestOutcomeKind']) {
       assert.ok(controllerNames.has(name), `Missing ./controllers export ${name}`)
     }
   })

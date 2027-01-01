@@ -7,7 +7,8 @@ import {
   actionError, actionPayload, applyActionEffect, changeActionValue, collectionActionControl,
   invalidActionDraft, newActionDraft, type ActionDraft,
 } from './recordActions.ts'
-import { classifyWriteReply, type WritePayload } from './writeState.ts'
+import { classifyRequestOutcome } from './requestOutcome.ts'
+import type { WritePayload } from './writeState.ts'
 
 export interface CollectionActionButtonProps {
   action: CollectionAction | null
@@ -200,21 +201,30 @@ export function createCollectionActionButton() {
     const { signal } = active
     update({ ...state, phase: calculate ? 'calculating' : 'applying', draft: { ...draft, errors: {}, message: '' },
       submittedCount: replay ? state.submittedCount : props.selectedRecords?.length })
-    const reply = await postPanelCommand<Reply>(item.url, body, signal).catch(() => undefined)
+    let reply
+    let error: unknown
+    try {
+      reply = await postPanelCommand<Reply>(item.url, body, signal)
+    } catch (caught) {
+      error = caught
+    }
     if (signal.aborted) return
     sync(props)
     if (signal.aborted) return
-    const result = classifyWriteReply<Reply>(reply && { status: reply.response.status, headers: reply.response.headers, data: reply.data })
+    const result = classifyRequestOutcome<Reply>({ ...reply, error, signal })
     const { data } = result
     const language = currentLocale.getState().language
     if (result.kind !== 'ok') {
-      if (replay || !calculate && result.kind === 'unknown') return unknown()
+      if (replay || !calculate && (result.kind === 'unknown' || result.kind === 'aborted')) return unknown()
       pending = undefined
-      const message = result.kind === 'unknown' ? 'Could not calculate the result.'
+      if (result.kind === 'aborted') return update({ draft, mode })
+      const message = result.kind === 'local_refusal' ? result.message
+        : result.kind === 'unknown' ? 'Could not calculate the result.'
         : actionError(data, language, draft) ?? readNotification(data.notification)?.message ?? data.message ??
           (result.kind === 'conflict' && item.plan ? 'The data changed. Calculate again.'
             : 'notice' in result && result.notice?.message || 'The operation could not be completed.')
-      update({ draft: invalidActionDraft(draft, data, message), mode, phase: result.kind === 'denied' ? 'denied' : undefined })
+      const denied = result.kind === 'denied' || result.kind === 'session_changed'
+      update({ draft: invalidActionDraft(draft, data, message), mode, phase: denied ? 'denied' : undefined })
       return
     }
 

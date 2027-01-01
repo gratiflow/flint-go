@@ -1,7 +1,7 @@
 import type { FailureDetails, Localized } from './contracts.ts'
 import { notifyServer, readNotification, type Notification } from './feedback.ts'
 import { feedbackMessage, type Language, type Parameters } from './locale.ts'
-import { rejectionNotice } from './request.ts'
+import { classifyRequestOutcome, type RequestOutcome, type RequestOutcomeKind } from './requestOutcome.ts'
 import { renderedPageHref } from './renderedPage.ts'
 
 export type WritePhase = 'idle' | 'dirty' | 'previewing' | 'saving' | 'conflict' | 'error' | 'unknown'
@@ -37,16 +37,21 @@ export function hasOverlappingWrite(collectionUrl: string, ids: Iterable<string>
 }
 
 export function claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void {
-  const href = renderedPageHref()
-  const entry: PendingWrite = { href, collectionUrl, ids: new Set(ids) }
+  return claimWrite({ href: renderedPageHref(), collectionUrl, ids: new Set(ids) }).release
+}
+
+function claimWrite(entry: PendingWrite) {
   publishPending([...pending, entry])
   let released = false
-  return () => {
+  function release() {
     if (released) return
     released = true
     publishPending(pending.filter(item => item !== entry))
   }
+  return { entry, release }
 }
+
+type WriteClaim = ReturnType<typeof claimWrite>
 
 export type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined)
 
@@ -100,24 +105,21 @@ export type ClassifiedWriteOutcome<TData = WritePayload> =
   | { kind: 'error'; status: number; data: TData; notice?: Notification }
   | { kind: 'unknown'; status: number; data: TData; notice?: Notification }
 
+// Keep the six public write results exhaustive for existing SDK consumers.
+function writeOutcome<TData>(result: RequestOutcome<TData>): ClassifiedWriteOutcome<TData> {
+  if (result.kind === 'session_changed') return { ...result, kind: 'denied' }
+  if (result.kind === 'local_refusal') return { kind: 'error', status: 0, data: result.data, notice: result.notice }
+  if (result.kind === 'aborted') return { kind: 'unknown', status: 0, data: result.data }
+  return result
+}
+
 export function classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData> {
-  const status = reply?.status ?? 0
-  const data = (reply?.data ?? {}) as TData
-  if (status >= 200 && status < 300) return { kind: 'ok', status, data }
-  if (status === 422) return { kind: 'validation', status: 422, data }
-  if (status === 409) return { kind: 'conflict', status: 409, data }
-  if (status === 401 || status === 403 || status === 404 || status === 419) {
-    return { kind: 'denied', status, data, notice: readNotification(data.notification) ?? rejectionNotice(status, reply?.headers) }
-  }
-  if (status >= 400 && status < 500) {
-    return { kind: 'error', status, data, notice: readNotification(data.notification) ?? rejectionNotice(status, reply?.headers) }
-  }
-  const fallback = 'The result could not be confirmed. Check the record before retrying.'
-  return { kind: 'unknown', status, data, notice: readNotification(data.notification) ?? feedbackMessage(fallback) }
+  return writeOutcome(classifyRequestOutcome<TData>({ status: reply?.status, headers: reply?.headers, data: reply?.data }))
 }
 
 export interface WriteState<TConflict = unknown> {
   phase: WritePhase
+  outcome?: RequestOutcomeKind
   busy: boolean
   dirty: boolean
   stopped: boolean
@@ -143,6 +145,8 @@ export interface WriteStateOptions {
 
 export interface WriteRunOptions<TData extends WritePayload, TConflict> {
   ids?: Iterable<string>
+  /** Retry the same idempotent write without unlocking the unconfirmed attempt. */
+  retry?: boolean
   /** Return false when a 2xx response lacks required commit confirmation (becomes unknown). */
   verify?: (data: TData) => boolean
   /** A read-only preview may fail locally without requiring a refresh before retrying. */
@@ -194,7 +198,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     validation: 0,
   }
   let controller: AbortController | undefined
-  let releasePending: (() => void) | undefined
+  let pendingClaim: WriteClaim | undefined
   let disposed = false
 
   function emit() {
@@ -207,9 +211,9 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     emit()
   }
 
-  function release() {
-    releasePending?.()
-    releasePending = undefined
+  function release(claim: WriteClaim | undefined) {
+    if (pendingClaim === claim) pendingClaim = undefined
+    claim?.release()
   }
 
   function clearFieldError(key: string): Partial<WriteState<TConflict>> {
@@ -250,6 +254,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     setState({
       dirty: false,
       phase: 'idle',
+      outcome: undefined,
       message: '',
       code: undefined,
       params: undefined,
@@ -292,22 +297,36 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     task: (signal: AbortSignal) => Promise<WriteReply<TData>>,
     runOptions: WriteRunOptions<TData, TConflict> = {},
   ): Promise<ClassifiedWriteOutcome<TData> | undefined> {
-    if (disposed || state.busy || state.stopped || state.phase === 'unknown') return
-    if (mode === 'saving' && isOverlapping(runOptions.ids)) return
+    // A rejected retry can have its own denial or validation details while
+    // the original write is still unconfirmed.
+    const wasUnknown = state.stopped
+    if (disposed || state.busy) return
+    if (wasUnknown ? mode !== 'saving' || !runOptions.retry : state.phase === 'unknown') return
+    const href = renderedPageHref()
+    const priorClaim = pendingClaim
+    let target: PendingWrite | undefined
+    if (mode === 'saving' && options.collectionUrl) {
+      const { collectionUrl } = options
+      const prior = priorClaim?.entry
+      const ids = new Set(runOptions.ids ?? options.ids?.() ?? prior?.ids ?? [])
+      // Only the original target may reuse its claim. A retry must still
+      // respect every other button's pending write.
+      if (prior && (prior.href !== href || prior.collectionUrl !== collectionUrl ||
+          prior.ids.size !== ids.size || [...ids].some(id => !prior.ids.has(id)))) return
+      if (hasOverlappingWrite(collectionUrl, ids, prior ? pending.filter(item => item !== prior) : pending)) return
+      if (!prior) target = { href, collectionUrl, ids }
+    }
     controller?.abort()
     const currentController = new AbortController()
     controller = currentController
     const runEpoch = state.epoch + 1
     const submittedEdit = state.editEpoch
-    const href = renderedPageHref()
-
-    if (mode === 'saving' && options.collectionUrl) {
-      release()
-      releasePending = claimPendingWrite(options.collectionUrl, runOptions.ids ?? options.ids?.() ?? [])
-    }
+    const ownClaim = target && claimWrite(target)
+    if (ownClaim) pendingClaim = ownClaim
 
     setState({
       phase: mode,
+      outcome: undefined,
       epoch: runEpoch,
       errors: {},
       errorCodes: {},
@@ -319,29 +338,42 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     })
 
     let reply: WriteReply<TData> | undefined
+    let caught: unknown
     try {
       reply = await task(currentController.signal)
-    } catch {
-      reply = undefined
+    } catch (error) {
+      caught = error
     }
-    if (disposed || currentController.signal.aborted || state.epoch !== runEpoch) {
-      if (mode === 'saving') release()
+    if (disposed || state.epoch !== runEpoch) {
+      release(ownClaim)
       return
     }
     if (controller === currentController) controller = undefined
-    if (renderedPageHref() !== href) {
-      if (mode === 'saving') release()
-      setState({ phase: state.dirty ? 'dirty' : 'idle' })
+    const outcome = classifyRequestOutcome<TData>({
+      status: reply?.status, headers: reply?.headers, data: reply?.data, error: caught, signal: currentController.signal,
+    })
+    if (outcome.kind === 'aborted' || renderedPageHref() !== href) {
+      release(ownClaim)
+      setState({ phase: wasUnknown ? 'unknown' : state.dirty ? 'dirty' : 'idle', outcome: 'aborted' })
       return
     }
 
-    const classified = classifyWriteReply(reply)
+    const classified = writeOutcome(outcome)
     const staleEdit = state.editEpoch !== submittedEdit
     const shouldNotify = options.notifyOnOutcome !== false
+    if (outcome.kind === 'local_refusal') {
+      release(ownClaim)
+      setState({
+        phase: wasUnknown ? 'unknown' : 'error', stopped: wasUnknown, outcome: outcome.kind,
+        confirmation: undefined, code: wasUnknown ? 'unconfirmed_mutation' : outcome.code, message: outcome.message,
+      })
+      if (shouldNotify) notifyServer(outcome.notice)
+      return wasUnknown ? { kind: 'unknown', status: 0, data: outcome.data, notice: outcome.notice } : classified
+    }
     const details: FailureDetails = { requestId: classified.data.requestId, diagnostic: classified.data.diagnostic }
     const invalid = classified.kind === 'ok' && runOptions.verify && !runOptions.verify(classified.data)
     if (mode === 'previewing' && runOptions.previewError && (classified.kind === 'unknown' || invalid)) {
-      setState({ phase: 'error', confirmation: undefined, message: runOptions.previewError })
+      setState({ phase: 'error', outcome: 'unknown', confirmation: undefined, message: runOptions.previewError })
       return { kind: 'error', status: classified.status, data: classified.data }
     }
 
@@ -351,6 +383,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
         const notice = readNotification(classified.data.notification) ?? feedbackMessage(fallback)
         setState({
           phase: 'unknown',
+          outcome: 'unknown',
           stopped: mode === 'saving',
           confirmation: undefined,
           message: notice?.message ?? fallback,
@@ -360,10 +393,12 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
         runOptions.onUnknown?.(classified.data)
         return { kind: 'unknown', status: classified.status, data: classified.data, notice }
       }
-      if (mode === 'saving') release()
+      if (mode === 'saving') release(ownClaim ?? priorClaim)
       if (runOptions.notifySuccess !== false && shouldNotify) notifyServer(classified.data.notification)
       setState({
         phase: staleEdit ? 'dirty' : 'idle',
+        outcome: 'ok',
+        stopped: false,
         dirty: staleEdit,
         conflict: undefined,
         ...(mode === 'saving' && { confirmation: undefined }),
@@ -378,12 +413,13 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
       return classified
     }
 
-    if (mode === 'saving' && classified.kind !== 'unknown') release()
+    if (classified.kind !== 'unknown') release(ownClaim)
 
     if (classified.kind === 'validation') {
       if (!staleEdit) {
         setState({
           phase: 'error',
+          outcome: 'validation',
           confirmation: undefined,
           errors: classified.data.errors ?? {},
           errorCodes: classified.data.errorCodes ?? {},
@@ -394,7 +430,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
           validation: state.validation + 1,
         })
       } else {
-        setState({ phase: 'dirty', confirmation: undefined })
+        setState({ phase: 'dirty', outcome: 'validation', confirmation: undefined })
       }
       runOptions.onValidation?.(classified.data, staleEdit)
       return classified
@@ -404,6 +440,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
       const conflict = runOptions.extractConflict?.(classified.data)
       setState({
         phase: 'conflict',
+        outcome: 'conflict',
         confirmation: undefined,
         conflict,
         message: classified.data.message ?? '',
@@ -418,6 +455,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     if (classified.kind === 'denied') {
       setState({
         phase: 'error',
+        outcome: outcome.kind,
         confirmation: undefined,
         denied: classified.status,
         message: classified.data.message ?? classified.notice?.message ?? 'Access denied.',
@@ -432,6 +470,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     if (classified.kind === 'error') {
       setState({
         phase: 'error',
+        outcome: 'error',
         confirmation: undefined,
         message: classified.data.message ?? classified.notice?.message ?? 'The operation could not be completed.',
         code: classified.data.code,
@@ -445,6 +484,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
     // and do NOT allow auto-retry until the caller refreshes/acknowledges.
     setState({
       phase: 'unknown',
+      outcome: 'unknown',
       stopped: mode === 'saving',
       confirmation: undefined,
       message: classified.data.message ?? classified.notice?.message ??
@@ -474,9 +514,11 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
   }
 
   function acknowledge() {
-    release()
+    if (state.busy) return
+    release(pendingClaim)
     setState({
       stopped: false,
+      outcome: undefined,
       phase: state.dirty ? 'dirty' : 'idle',
       message: '',
       code: undefined,
@@ -487,9 +529,10 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
   function reset() {
     controller?.abort()
     controller = undefined
-    release()
+    release(pendingClaim)
     setState({
       phase: 'idle',
+      outcome: undefined,
       stopped: false,
       dirty: false,
       epoch: state.epoch + 1,
@@ -509,8 +552,10 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
   function abort() {
     controller?.abort()
     controller = undefined
-    release()
-    if (state.busy) setState({ phase: state.dirty ? 'dirty' : 'idle', epoch: state.epoch + 1 })
+    if (!state.stopped) release(pendingClaim)
+    if (state.busy) setState({
+      phase: state.stopped ? 'unknown' : state.dirty ? 'dirty' : 'idle', outcome: 'aborted', epoch: state.epoch + 1,
+    })
   }
 
   return {
@@ -523,7 +568,7 @@ export function createWriteState<TConflict = unknown>(options: WriteStateOptions
         if (!listeners.size) {
           controller?.abort()
           controller = undefined
-          release()
+          release(pendingClaim)
           if (state.busy) {
             state = { ...state, busy: false, phase: state.dirty ? 'dirty' : 'idle', epoch: state.epoch + 1 }
           }

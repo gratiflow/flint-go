@@ -1,6 +1,7 @@
 import { confirmAction, notify } from './feedback.ts'
 import { panelBasePath } from './panelPath.ts'
 import { requestJSON } from './request.ts'
+import { classifyRequestOutcome } from './requestOutcome.ts'
 
 export type MonitorAction = {
   url: string
@@ -97,18 +98,38 @@ export function monitorTime(time: string, local: boolean | undefined, language: 
   }).format(instant)
 }
 
+async function submitMonitorAction(url: string, body: { confirmation?: string }, conflict: string,
+  t: (key: string) => string, reload: () => void) {
+  let reply
+  let error: unknown
+  try {
+    reply = await requestJSON(url, 'POST', body)
+  } catch (caught) {
+    error = caught
+  }
+  const outcome = classifyRequestOutcome({ ...reply, error })
+  if (outcome.kind === 'aborted') return
+  if (outcome.kind === 'local_refusal') {
+    notify({ type: 'error', message: outcome.message || t('The operation could not be completed.') })
+    return
+  }
+  if (outcome.kind === 'conflict') {
+    notify({ type: 'error', message: conflict })
+  } else if (outcome.kind === 'unknown') {
+    notify({ type: 'warning', message: t('Could not verify the result. Refreshing the queue.') })
+  } else if (outcome.kind !== 'ok') {
+    const notice = outcome.kind === 'validation' ? undefined : outcome.notice
+    notify({ type: 'error', message: notice?.message ?? t('The operation could not be completed.') })
+  }
+  reload()
+}
+
 export async function removeWake(cell: MonitorCell, t: (key: string) => string, reload: () => void) {
   const action = cell.remove
   if (!action) return
   const source = window.location.href
   if (!await confirmAction({ title: t('Remove queued wake-up'), message: t('Remove this queued wake-up? The completed workflow and its history will be kept.'), confirmLabel: t('Remove'), cancelLabel: t('Cancel'), danger: true }) || window.location.href !== source) return
-  try {
-    const { response } = await requestJSON(action.url, 'POST', { confirmation: action.confirmation })
-    if (!response.ok) notify({type: 'error', message: t(response.status === 409 ? 'The task has changed. Nothing was removed.' : 'The operation could not be completed.')})
-  } catch {
-    notify({type: 'warning', message: t('Could not verify the result. Refreshing the queue.')})
-  }
-  reload()
+  await submitMonitorAction(action.url, { confirmation: action.confirmation }, t('The task has changed. Nothing was removed.'), t, reload)
 }
 
 export async function runMonitorAction(cell: MonitorCell, t: (key: string) => string, reload: () => void) {
@@ -125,13 +146,5 @@ export async function runMonitorAction(cell: MonitorCell, t: (key: string) => st
     })
     if (!ok || window.location.href !== source) return
   }
-  try {
-    const { response } = await requestJSON(action.url, 'POST', {})
-    if (!response.ok) {
-      notify({ type: 'error', message: t(response.status === 409 ? 'The task has changed.' : 'The operation could not be completed.') })
-    }
-  } catch {
-    notify({ type: 'warning', message: t('Could not verify the result. Refreshing the queue.') })
-  }
-  reload()
+  await submitMonitorAction(action.url, {}, t('The task has changed.'), t, reload)
 }

@@ -94,6 +94,7 @@ export function createCommandEditorState(initial: Values, options: CommandEditor
     pending = body
     confirmation = undefined
     const result = engine.runWrite(signal => requestApply(Object.freeze({ ...body, signal })), {
+      retry: replay,
       verify: data => data.applied === true,
       onSuccess: () => {
         applied = true
@@ -115,7 +116,6 @@ export function createCommandEditorState(initial: Values, options: CommandEditor
 
   function retry() {
     if (!pending || !snapshot.canRetry || engine.getState().busy) return
-    engine.acknowledge()
     return apply(pending)
   }
 

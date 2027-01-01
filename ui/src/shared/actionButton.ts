@@ -8,6 +8,7 @@ import {
   reviewActionDraft, type ActionDraft, type ActionValidation,
 } from './recordActions.ts'
 import { rejectionNotice } from './request.ts'
+import { classifyRequestOutcome } from './requestOutcome.ts'
 import {
   claimPendingWrite, hasOverlappingWrite, pendingWritesSnapshot, subscribePendingWrites, type PendingWrite,
 } from './writeState.ts'
@@ -223,32 +224,40 @@ export function createActionButton() {
     release()
     update({ busy: true, draft: state.draft })
     releasePending = claimPendingWrite(owner.collectionUrl, draft.control.records.map(row => row.id))
-    const result = await panelRequest<ActionReply>(draft.control.url, {
-      method: 'POST', body: actionPayload(draft.control, draft), signal,
-    }).catch(() => undefined)
+    let reply
+    let error: unknown
+    try {
+      reply = await panelRequest<ActionReply>(draft.control.url, {
+        method: 'POST', body: actionPayload(draft.control, draft), signal,
+      })
+    } catch (caught) {
+      error = caught
+    }
     if (signal.aborted) return
     if (window.location.href !== owner.href) {
       update({ busy: false })
       return
     }
-    const status = result?.response.status ?? 0
-    const data = result?.data ?? {}
-    if (status === 422) {
-      const summary = actionError(data, currentLocale.getState().language, draft)
-      const message = summary || data.message || 'Check the submitted fields.'
+    const outcome = classifyRequestOutcome<ActionReply>({ ...reply, error, signal })
+    const { data } = outcome
+    if (outcome.kind === 'aborted') return update({ busy: false, draft: state.draft })
+    if (outcome.kind === 'validation' || outcome.kind === 'local_refusal' || outcome.kind === 'error') {
       if (!approved && (!state.draft || formState.tracking() && !formState.matches(draft.control))) return update({ busy: false })
+      const message = outcome.kind === 'local_refusal' ? outcome.message
+        : outcome.kind === 'error' ? outcome.notice?.message || data.message || 'The operation could not be completed.'
+        : actionError(data, currentLocale.getState().language, draft) || data.message || 'Check the submitted fields.'
       update(approved ? { busy: false, message } : { busy: false, draft: invalidActionDraft(draft, data, message) })
-    } else if (status === 409) {
+    } else if (outcome.kind === 'conflict') {
       if (approved) notifyServer(data.notification)
       awaitingReview = state.draft
       await reload(props, { reason: 'conflict' }, signal)
-    } else if ([401, 403, 404, 419].includes(status)) {
+    } else if (outcome.kind === 'session_changed' || outcome.kind === 'denied') {
       const ids = rejected.get(source) ?? new Set<string>()
       for (const row of draft.control.records) ids.add(row.id)
       rejected.set(source, ids)
-      notifyServer(readNotification(data.notification) ?? rejectionNotice(status, result?.response.headers), data)
+      notifyServer(outcome.notice, data)
       await reload(props, { reason: 'denied' }, signal)
-    } else if (result?.response.ok && data.effect) {
+    } else if (outcome.kind === 'ok' && data.effect) {
       const baseNotice = readNotification(data.notification)
       const notice = baseNotice
         ? { ...baseNotice, ...(data.effect.operationId && { operationId: data.effect.operationId }) }
@@ -265,7 +274,7 @@ export function createActionButton() {
         return
       }
       await reload(props, { reason: 'success' }, signal)
-    } else if (result?.response.ok && data.location === owner.collectionUrl) {
+    } else if (outcome.kind === 'ok' && data.location === owner.collectionUrl) {
       notifyServer(data.notification)
       await reload(props, { reason: 'success' }, signal)
     } else {
