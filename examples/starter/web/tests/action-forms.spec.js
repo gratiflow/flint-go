@@ -334,6 +334,12 @@ async function allTickets(page) {
   return data.flatMap(batch => batch.rows);
 }
 
+function archivedTicket({ historyUrl, ...ticket }) {
+  // Archiving removes access to the intake log even for the operator who moved it.
+  if (!ticket.closed) expect(historyUrl).toBe('/panel/tickets/' + ticket.id + '/history');
+  return { ...ticket, state: 'archive', revision: String(Number(ticket.revision) + 1) };
+}
+
 test('retains explicit checks across Load more and refuses a stale retry without receipt lookup', async ({ page }) => {
   const list = '/panel/ticket-feed?sort=id';
   const path = '/panel/ticket-feed/collection-actions/archive';
@@ -373,10 +379,11 @@ test('retains explicit checks across Load more and refuses a stale retry without
   expect(writes).toHaveLength(1);
   expect(writes[0].phase).toBe('apply');
   expect(writes[0].selection).toEqual(plan.selection);
-  const committed = before.map(ticket => ['1', '10'].includes(ticket.id) ? {
-    ...ticket, state: 'archive', revision: String(Number(ticket.revision) + 1),
-  } : ticket);
+  const committed = before.map(ticket => ['1', '10'].includes(ticket.id) ? archivedTicket(ticket) : ticket);
   expect(await allTickets(page)).toEqual(committed);
+  for (const id of ['1', '10']) {
+    expect((await page.request.get('/panel/tickets/' + id + '/history')).status()).toBe(403);
+  }
   const retry = await submit(dialog, 'Retry', path, 409);
   expect(retry).toEqual(writes[0]);
   await expect(unknown).toHaveText('Result unknown.');
@@ -423,9 +430,7 @@ test('retrieves a committed archive after a lost response without repeating the 
   await expect(scope).toBeDisabled();
   expect(writes).toHaveLength(1);
   expect(committed.effect.notice).toBe('Archived tickets: ' + inbox.length);
-  const expected = before.map(ticket => ticket.state !== 'inbox' ? ticket : {
-    ...ticket, state: 'archive', revision: String(Number(ticket.revision) + 1),
-  });
+  const expected = before.map(ticket => ticket.state !== 'inbox' ? ticket : archivedTicket(ticket));
   expect(await allTickets(page)).toEqual(expected);
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
   const changed = await page.request.post(path, {

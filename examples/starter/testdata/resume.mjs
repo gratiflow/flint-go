@@ -80,7 +80,7 @@ try {
     assert.equal(oversized.status(), 413, 'Server did not enforce the seller field limit before creating a session.')
     assert.equal(oversized.headers().location, undefined)
   }
-  let committedOffset, uploadURL, routeFailure
+  let committedOffset, uploadURL, routeFailure, legacyFile
   let creates = 0
   let resolveCut
   const cut = new Promise(resolve => { resolveCut = resolve })
@@ -102,14 +102,16 @@ try {
       committedOffset = saved.headers()['upload-offset']
       assert.ok(Number(committedOffset) > 0)
       if (legacyResume) {
-        await input.evaluate((element, url) => {
-          const key = Object.keys(localStorage).find(key => key.startsWith('tus::["flint-tus-sha256-blocks-v1"') &&
+        legacyFile = await input.evaluate((element, url) => {
+          const key = Object.keys(localStorage).find(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:') &&
             JSON.parse(localStorage.getItem(key)).uploadUrl === url)
           if (!key) throw new Error('Missing saved TUS URL')
-          const [, target, endpoint, name, size] = JSON.parse(key.slice('tus::'.length, key.lastIndexOf('::')))
-          const legacy = JSON.stringify(['flint-tus', target, endpoint, name, size, element.files[0].lastModified])
-          localStorage.setItem(`tus::${legacy}::legacy`, localStorage.getItem(key))
+          const { name, lastModified } = element.files[0]
+          const legacy = key.replace(/:[0-9a-f]{64}::[^:]+$/, ':legacy-' + lastModified + '::legacy')
+          if (legacy === key) throw new Error('Expected a scoped content fingerprint')
+          localStorage.setItem(legacy, localStorage.getItem(key))
           localStorage.removeItem(key)
+          return { name, lastModified }
         }, uploadURL)
       }
       if (restartToken) {
@@ -121,10 +123,6 @@ try {
         assert.equal(head.status(), 200)
         assert.equal(head.headers()['upload-offset'], committedOffset, 'Restart lost the committed offset.')
       }
-      const result = await page.request.post(origin + '/admin/logout', {
-        form: { _token: token }, maxRedirects: 0,
-      })
-      assert.ok(result.status() >= 300 && result.status() < 400)
       await route.abort('connectionreset')
     } catch (error) {
       routeFailure = error
@@ -149,10 +147,9 @@ try {
   await chooser.setFiles(fixture)
   await Promise.race([cut, page.waitForTimeout(restartToken ? 30000 : 12000).then(() => { throw Error('The first PATCH was not committed.') })])
   if (routeFailure) throw routeFailure
-  const denied = await page.request.head(uploadURL, {
-    headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
-  })
-  assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
+  // The same login can resume after the whole document has been replaced.
+  await page.reload()
+  await input.waitFor()
   await page.unroute(`**${uploadPath}/**`, interrupt)
   if (legacyResume) await page.unroute(origin + uploadPath, createLegacy)
 
@@ -180,8 +177,6 @@ try {
   assert.equal(hostilePatch.status(), 403, 'Another owner could write into this upload.')
   await other.close()
 
-  await login(page)
-  await page.goto(origin + edit)
   if (!seller && !message && !photoEnabled) assert.equal(await page.getByLabel('Product photo', { exact: true }).count(), 0)
   const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content')
   const otherCollection = message ? '/admin/demo-products' : '/admin/demo-messages'
@@ -200,16 +195,14 @@ try {
     }
     await page.route(origin + uploadPath, blockNewUpload)
     const freshAttempt = page.waitForResponse(r => r.url() === origin + uploadPath && r.status() === 413)
-    await input.evaluate((element, bytes) => {
-      const key = Object.keys(localStorage).find(key => key.endsWith('::legacy'))
-      const [, , , name, , lastModified] = JSON.parse(key.slice('tus::'.length, key.lastIndexOf('::')))
+    await input.evaluate((element, { bytes, name, lastModified }) => {
       const different = Uint8Array.from(bytes)
       different[0] ^= 1
       const transfer = new DataTransfer()
       transfer.items.add(new File([different], name, { type: 'video/mp4', lastModified }))
       element.files = transfer.files
       element.dispatchEvent(new Event('change', { bubbles: true }))
-    }, [...readFileSync(fixture)])
+    }, { bytes: [...readFileSync(fixture)], ...legacyFile })
     await freshAttempt
     await fileField.getByRole('status').getByText('Upload failed').waitFor()
     const head = await page.request.head(uploadURL, { headers: { 'Tus-Resumable': '1.0.0' } })
@@ -391,7 +384,42 @@ try {
   const recoveredBytes = await page.request.get(origin + link)
   assert.equal(recoveredBytes.status(), 200)
   assert.deepEqual(await recoveredBytes.body(), bytes)
-  console.log(`PASS ${target} MP4: exact resumed offset after sign-in, cross-owner rejection, single upload, private bytes, playback, removal, and localized discard/reopen${restartToken ? ' after process replacement' : ''}.`)
+  // Leave a fresh partial upload in this login. Even the same account must
+  // start afresh after logout, without probing the previous private URL.
+  await page.goto(origin + edit)
+  let partial
+  await page.route(`**${uploadPath}/**`, async route => {
+    if (route.request().method() !== 'PATCH') return route.continue()
+    partial = route.request().url()
+    await route.fulfill({ status: 413 })
+  })
+  await localizedInput.setInputFiles(fixture)
+  await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:')))
+  await localizedField.getByRole('button', { name: 'Повторить загрузку' }).waitFor()
+  assert.ok(partial)
+  const result = await page.request.post(origin + '/admin/logout', {
+    form: { _token: await page.locator('meta[name="csrf-token"]').getAttribute('content') }, maxRedirects: 0,
+  })
+  assert.ok(result.status() >= 300 && result.status() < 400)
+  const denied = await page.request.head(partial, {
+    headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
+  })
+  assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
+  await login(page)
+  await page.goto(origin + edit)
+  await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:')))
+  let reused = false
+  page.on('request', request => { if (request.url() === partial) reused = true })
+  await page.route(origin + uploadPath, route => route.fulfill({ status: 413 }))
+  const freshInput = input.or(localizedInput)
+  await freshInput.waitFor({ state: 'attached' })
+  const [fresh] = await Promise.all([
+    page.waitForResponse(r => r.url() === origin + uploadPath && r.request().method() === 'POST'),
+    freshInput.setInputFiles(fixture),
+  ])
+  assert.equal(fresh.status(), 413)
+  assert.equal(reused, false, 'A new login probed a previous upload.')
+  console.log(`PASS ${target} MP4: exact resumed offset on reload, login isolation, cross-owner rejection, single upload, private bytes, playback, removal, and localized discard/reopen${restartToken ? ' after process replacement' : ''}.`)
 } finally {
   await browser.close()
 }

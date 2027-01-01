@@ -22,7 +22,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 | [`flint/appearance`](go/appearance.md) | 8 | 2 | 28 |
 | [`flint/authmail`](go/authmail.md) | 16 | 8 | 20 |
 | [`flint/crud`](go/crud.md) | 24 | 10 | 0 |
-| [`flint/dashboard`](go/dashboard.md) | 78 | 75 | 59 |
+| [`flint/dashboard`](go/dashboard.md) | 78 | 75 | 60 |
 | [`flint/datagrid`](go/datagrid.md) | 22 | 2 | 45 |
 | [`flint/datagrid/laravel`](go/datagrid-laravel.md) | 7 | 0 | 5 |
 | [`flint/ext`](go/ext.md) | 4 | 11 | 0 |

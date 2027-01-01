@@ -25,14 +25,14 @@ go run . serve
 
 Open **Demo products**. Upload a photo when creating or editing a product
 through the regular Laravel form. To upload an MP4 up to 100 MiB, open a
-saved product and select the video. Save once the upload has finalized; a
-finished transfer alone does not attach a file. If you are signed out during the upload,
-sign in to the same account, open the same product, and reselect the unchanged
-file. The browser obtains the existing offset rather than uploading from zero.
-The session can rotate; the server continues to bind the upload to the same
-account, field and record. Another account cannot resume it, even if both
-accounts can edit that product. The ordinary product revision still protects
-the final form save.
+saved product and select the video. Save once the upload has finalized.
+A finished transfer alone does not attach a file. After a reload, open the
+same product and select the unchanged file. With browser storage available,
+the same panel and login can recover the verified offset. Signing out and
+back in starts a fresh transfer, even for the same account. The server checks
+the account, field and record on every resume. Another account cannot resume
+the upload, even if both accounts can edit that product. The ordinary product
+revision still protects the final form save.
 
 Use Laravel's `FILESYSTEM_DISK` for the final private disk. The example starts
 one GoUploads finalization worker when serving and initializes only its
@@ -265,8 +265,9 @@ text, detaching the file row, and removing the underlying bytes are separate
 operations.
 
 To confirm a deployment, upload an MP4 into a saved record and interrupt a
-transfer. Stop and replace the admin container without deleting volumes. Open
-the same record as the same administrator and select the unchanged file. The
+transfer. Stop and replace the admin container without deleting volumes.
+Keep the login session and browser storage intact. Open the same record in
+that browser and select the unchanged file. The
 upload should continue from the saved offset. Save the form and reopen it to
 play the video and check its processing status. Removing the attached file
 on save disables its record URL. The host's retention policy covers detached
@@ -294,7 +295,9 @@ Use `TestProductVideoAfterSignIn` for the product example or `vue` for the other
 To verify a production-mode process replacement locally without Docker, first
 build the shared starter executable. The browser fixture starts it behind a
 loopback TLS proxy, replaces the process on the same app directory and
-database after a committed PATCH, and finishes the same upload. It uses
+database after a committed PATCH, and finishes the same upload in the
+original session. A second interrupted transfer checks that a new login
+starts from scratch without probing the old upload URL. The fixture uses
 synthetic owners with MFA off in the fixture only. This does not verify the
 container image, volume mounts or public ingress.
 

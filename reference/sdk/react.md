@@ -254,7 +254,11 @@ The server supplies both the action and the grants for this page of records.
 
 ### CustomWidgetProps
 
-`interface CustomWidgetProps<T = unknown> extends ShellProps { widget: Widget; data?: T; }` · [type source](../../ui/src/shared/dashboard.ts#L72)
+`interface CustomWidgetProps<T = unknown> extends ShellProps { widget: NonTableWidget; data?: T; }` · [type source](../../ui/src/shared/dashboard.ts#L80)
+
+### DashboardWidget
+
+`type Widget = NonTableWidget | (Omit<NonTableWidget, 'kind'> & { kind: 'table'; });` · [type source](../../ui/src/shared/dashboard.ts#L62)
 
 ### DescriptionList
 
@@ -418,6 +422,24 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 `interface GridView { id: string; name: string; names?: Localized; layout?: import('../datagrid/contract.ts').GridLayout; filters?: Record<string, string>; sort?: string; pageSize?: number; }` · [type source](../../ui/src/shared/contracts.ts#L142)
 
+### HistoryLoader
+
+`type HistoryLoader = (url: string, cursor: string, signal: AbortSignal) => Promise<HistoryPage>;` · [type source](../../ui/src/shared/history.ts#L44)
+
+Replace the timeline read. Comparison and restoration still use panel endpoints.
+
+### HistoryPage
+
+`interface HistoryPage { entries: RecordEvent[]; next?: string; revision?: string; restoreUrl?: string; compareUrl?: string; }` · [type source](../../ui/src/shared/history.ts#L35)
+
+### HistoryPanel
+
+`HistoryPanel({ url, onRefresh, load }: HistoryPanelProps)` · [value source](../../ui/src/react/HistoryPanel.tsx#L17)
+
+### HistoryPanelProps
+
+`interface HistoryPanelProps { url: string; onRefresh?: () => void; load?: HistoryLoader; }` · [type source](../../ui/src/shared/history.ts#L46)
+
 ### HtmlEditor
 
 `HtmlEditor<T extends string | null = string>(props: HtmlEditorOptions<T>)` · [value source](../../ui/src/react/HtmlEditor.tsx#L6)
@@ -536,7 +558,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### MediaProcessingStatus
 
-`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L11)
+`type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed'; copyUrl?: string; retryable?: boolean; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L12)
 
 ### MetricCard
 
@@ -970,19 +992,19 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### TusUploadController
 
-`interface TusUploadController { getState: () => TusUploadState; subscribe: (listener: () => void) => () => void; start: (file: File, options?: { processing?: boolean; }) => Promise<string | null>; pause: () => void; resume: () => Promise<string | null>; cancel: () => Promise<void>; reset: () => void; dispose: () => void; }` · [type source](../../ui/src/shared/tusController.ts#L43)
+`interface TusUploadController { getState: () => TusUploadState; subscribe: (listener: () => void) => () => void; start: (file: File, options?: { processing?: boolean; }) => Promise<string | null>; pause: () => void; resume: () => Promise<string | null>; cancel: () => Promise<void>; reset: () => void; dispose: () => void; }` · [type source](../../ui/src/shared/tusController.ts#L46)
 
 ### TusUploadSession
 
-`interface TusUploadSession { readonly kind: 'created' | 'resumed'; readonly uploadUrl: string; readonly target: string; }` · [type source](../../ui/src/shared/tusController.ts#L6)
+`interface TusUploadSession { readonly kind: 'created' | 'resumed'; readonly uploadUrl: string; readonly target: string; }` · [type source](../../ui/src/shared/tusController.ts#L7)
 
 ### TusUploadState
 
-`interface TusUploadState { status: UploadStatus | null; uploading: boolean; paused: boolean; error: string | null; receipt: string | null; }` · [type source](../../ui/src/shared/tusController.ts#L35)
+`interface TusUploadState { status: UploadStatus | null; uploading: boolean; paused: boolean; error: string | null; receipt: string | null; }` · [type source](../../ui/src/shared/tusController.ts#L38)
 
 ### UploadStatus
 
-`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L12)
+`type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L13)
 
 ### UsePanelRequestOptions
 
@@ -990,7 +1012,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### UseTusUploadOptions
 
-`interface UseTusUploadOptions { endpoint?: string; client?: TusClient; target?: string; chunkSize?: number; metadata?: Record<string, string>; headers?: Record<string, string>; resumable?: boolean; onSession?: (session: TusUploadSession) => void | Promise<void>; onComplete?: (receipt: string) => void; onError?: (error: Error) => void; }` · [type source](../../ui/src/shared/tusController.ts#L12)
+`interface UseTusUploadOptions { endpoint?: string; client?: TusClient; target?: string; ownerScope?: string; chunkSize?: number; metadata?: Record<string, string>; headers?: Record<string, string>; resumable?: boolean; onSession?: (session: TusUploadSession, signal?: AbortSignal) => void | Promise<void>; onComplete?: (receipt: string) => void; onError?: (error: Error) => void; }` · [type source](../../ui/src/shared/tusController.ts#L13)
 
 ### UseTusUploadResult
 
@@ -1006,7 +1028,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### Widget
 
-`interface Widget { tooltip?: string; key: string; title: string; titles?: Localized; kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor' | 'custom'; component?: string; span: number; value?: string; delta?: { text: string; tone?: 'neutral' | 'info' | 'success' | 'warning' | 'danger'; }; chart?: { type?: 'line' | 'area' | 'bar' | 'donut'; series: Array<{ key: string; label: string; labels?: Localized; tone?: string; points: Array<{ label: string; labels?: Localized; value: number; detail?: string; }>; }>; periods?: string[]; activePeriod?: string; yLabel?: string; yLabels?: Localized; }; table?: WidgetTable; metricUrl?: string; items?: Array<{ tooltip?: string; label: string; labels?: Localized; url?: string; value: number; detail?: string; details?: Localized; }>; data?: unknown; emptyState?: { text: string; translations?: Localized; }; failed?: boolean; }` · [type source](../../ui/src/shared/dashboard.ts#L24)
+`interface NonTableWidget { tooltip?: string; key: string; title: string; titles?: Localized; kind: 'metric' | 'chart' | 'distribution' | 'list' | 'activity' | 'actions' | 'monitor' | 'custom'; component?: string; span: number; value?: string; delta?: { text: string; tone?: MetricDeltaTone; }; chart?: { type?: 'line' | 'area' | 'bar' | 'donut'; series: Array<{ key: string; label: string; labels?: Localized; tone?: string; points: Array<{ label: string; labels?: Localized; value: number; detail?: string; }>; }>; periods?: string[]; activePeriod?: string; yLabel?: string; yLabels?: Localized; }; table?: WidgetTable; metricUrl?: string; items?: Array<{ tooltip?: string; label: string; labels?: Localized; url?: string; value: number; detail?: string; details?: Localized; tone?: MetricDeltaTone; }>; data?: unknown; emptyState?: { text: string; translations?: Localized; }; failed?: boolean; }` · [type source](../../ui/src/shared/dashboard.ts#L27)
 
 ### WidgetCommit
 
@@ -1014,7 +1036,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### WidgetNode
 
-`interface WidgetNode { key: string; title: string; sourceTitle?: string; titles?: Localized; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L9)
+`interface WidgetNode { key: string; title: string; sourceTitle?: string; titles?: Localized; kind: NonTableWidget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L9)
 
 ### WidgetPage
 
@@ -1388,6 +1410,24 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 `interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L27)
 
+### controllers.HistoryController
+
+`type HistoryController = ReturnType<typeof createHistory>;` · [type source](../../ui/src/shared/history.ts#L169)
+
+### controllers.HistoryLoader
+
+`type HistoryLoader = (url: string, cursor: string, signal: AbortSignal) => Promise<HistoryPage>;` · [type source](../../ui/src/shared/history.ts#L44)
+
+Replace the timeline read. Comparison and restoration still use panel endpoints.
+
+### controllers.HistoryPage
+
+`interface HistoryPage { entries: RecordEvent[]; next?: string; revision?: string; restoreUrl?: string; compareUrl?: string; }` · [type source](../../ui/src/shared/history.ts#L35)
+
+### controllers.HistoryState
+
+`interface HistoryState { page?: HistoryPage; busy: boolean; writing: boolean; error?: string; notice?: string; from: string; to: string; comparison?: Change[]; preview?: Preview; }` · [type source](../../ui/src/shared/history.ts#L60)
+
 ### controllers.OneTimeSecretClearReason
 
 `type OneTimeSecretClearReason = 'close' | 'expired' | 'navigation' | 'scope' | 'target' | 'owner' | 'unauthorized' | 'unmount' | 'replaced';` · [type source](../../ui/src/shared/oneTimeSecret.ts#L44)
@@ -1541,6 +1581,12 @@ Classify a raw response or a status-only reply without consuming its body.
 ### controllers.createGalleryEditor
 
 `createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L157)
+
+### controllers.createHistory
+
+`createHistory(url: string, onRefresh?: () => void, loader: HistoryLoader = readPage)` · [value source](../../ui/src/shared/history.ts#L176)
+
+Lazy timeline for one record. Call load() once or sync() with the mounted panel's props.
 
 ### controllers.createOneTimeSecret
 
