@@ -125,7 +125,7 @@ export function formSections(props: FormProps, language: Language, uploads: Edit
   // visible without changing which field receives focus after validation.
   for (const section of sections) {
     if (state?.section) for (const group of section.groups) {
-      if (group.saveKey) group.controls = sectionControls(state, group.saveKey, group.fields, language)
+      if (group.saveKey) group.controls = sectionControls(state, group.saveKey, group.fields, language, props.choices)
     }
     for (const field of section.fields) {
       const step = uploads[field.key]?.step

@@ -846,11 +846,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L215)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### SectionResult
 
@@ -910,11 +910,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L222)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L185)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### TabItem
 
@@ -980,7 +980,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### UsePanelRequestOptions
 
-`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L18)
+`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L16)
 
 ### UseTusUploadOptions
 
@@ -1138,11 +1138,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L136)
+`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L127)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L128)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L119)
 
 ### useLocale
 
@@ -1156,7 +1156,7 @@ The current shell's unread count and inbox link, or null when unavailable.
 
 ### useOneTimeSecret
 
-`useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {})` · [value source](../../ui/src/vue/composables.ts#L56)
+`useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {})` · [value source](../../ui/src/vue/composables.ts#L54)
 
 ### useOperationSummary
 
@@ -1166,7 +1166,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L23)
+`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L21)
 
 ### useResourceList
 
@@ -1174,7 +1174,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useSectionEditor
 
-`useSectionEditor(initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>)` · [value source](../../ui/src/vue/composables.ts#L82)
+`useSectionEditor(initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>)` · [value source](../../ui/src/vue/composables.ts#L80)
 
 ### useTusUpload
 
@@ -1186,7 +1186,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L36)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L34)
 
 ## @gratiflow/flint-vue/build
 
@@ -1440,19 +1440,19 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### controllers.SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L215)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### controllers.StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L222)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### controllers.StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L185)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### controllers.TreeNode
 
@@ -1550,7 +1550,7 @@ Classify a raw response or a status-only reply without consuming its body.
 
 ### controllers.createSectionEditorState
 
-`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L246)
+`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L250)
 
 ### controllers.createTreePicker
 

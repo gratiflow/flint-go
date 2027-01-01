@@ -369,6 +369,9 @@ comparing them with the optional `isEqual(left, right, key)` or the default
 structural comparison. Requests use frozen copies of the normalized
 `values` and the subset of changed fields, `changes`. The default save sends
 only that subset as `values` in a `PATCH` with the snapshot to `saveUrl`.
+If a comparison rule changes while a request is pending, the editor keeps
+input that the request no longer covers. For example, turning off trimming
+can make a trailing space an unsaved change.
 
 For a host endpoint, pass optional `load` and `save` handlers. Each
 receives the section key, opaque version (initially `snapshot`), immutable

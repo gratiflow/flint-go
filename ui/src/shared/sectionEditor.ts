@@ -1,4 +1,4 @@
-import type { EditorValue, Field, SectionDescriptor, SectionResult, SectionState, Values } from './contracts.ts'
+import type { EditorValue, Field, FieldChoice, SectionDescriptor, SectionResult, SectionState, Values } from './contracts.ts'
 import { completeValues, draftCopy, sameDraftValue } from './draftValues.ts'
 import type { EditorState } from './editor.ts'
 import { fieldEntry } from './formRules.ts'
@@ -36,7 +36,9 @@ export function sectionChanges(section: SectionDescriptor, changed: Values) {
   return Object.fromEntries(Object.entries(changed).filter(([key]) => Object.hasOwn(section.values, key)))
 }
 
-export function comparisonValue(value: EditorValue, language: Language, currency?: string) {
+export function comparisonValue(value: EditorValue, language: Language, currency?: string, choices?: readonly FieldChoice[]) {
+  const choice = choices?.find(option => option.value === value)
+  if (choice) return localized(language, choice.label, choice.labels)
   // A nullable text field can hold both an empty string and null. Quote
   // blank and placeholder-like strings so the two alternatives stay distinct.
   if (typeof value === 'string' && (!value.trim() || value === '—' || value.startsWith('"'))) return JSON.stringify(value)
@@ -49,17 +51,22 @@ export function relationLabel(section: SectionDescriptor, key: string, value: Ed
   return choice ? localized(language, choice.label, choice.labels) : undefined
 }
 
-export function sectionControls(state: EditorState, key: string, fields: Field[], language: Language) {
+export function sectionControls(
+  state: EditorState, key: string, fields: Field[], language: Language, choices?: Record<string, FieldChoice[]>,
+) {
   const draft = state.section
   const section = fieldEntry(draft?.base.sections, key)
   if (!draft || !section || draft.stopped) return
   const notice = draft.notices.get(key)
   const conflict = draft.conflicts.get(key)
-  function storedValue(source: SectionDescriptor, field: Field) {
-    const value = source.values[field.key]
-    return fieldEntry(source.relations, field.key)
-      ? relationLabel(source, field.key, value, language) ?? '—'
-      : comparisonValue(value, language, field.currency)
+  function text(source: SectionDescriptor, field: Field, mine = false) {
+    const value = (mine ? state.values : source.values)[field.key]
+    if (fieldEntry(source.relations, field.key)) {
+      const label = relationLabel(source, field.key, value, language)
+      if (label !== undefined || !mine) return label ?? '—'
+      return relationLabel({ ...source, relationChoices: state.draft?.choices }, field.key, value, language) ?? '—'
+    }
+    return comparisonValue(value, language, field.currency, fieldEntry(choices, field.key))
   }
   return {
     key,
@@ -70,12 +77,9 @@ export function sectionControls(state: EditorState, key: string, fields: Field[]
     conflict: conflict && fields.map(field => ({
       key: field.key, label: localized(language, field.label, field.labels),
       ...(fieldEntry(conflict.lockedRatings, field.key) && { locked: true }),
-      original: storedValue(section, field),
-      current: storedValue(conflict, field),
-      mine: fieldEntry(section.relations, field.key)
-        ? relationLabel(section, field.key, state.values[field.key], language)
-          ?? relationLabel({ ...section, relationChoices: state.draft?.choices }, field.key, state.values[field.key], language) ?? '—'
-        : comparisonValue(state.values[field.key], language, field.currency),
+      original: text(section, field),
+      current: text(conflict, field),
+      mine: text(section, field, true),
     })),
     error: notice?.error,
     ssoUnavailable: notice?.code === 'sso_unavailable',
@@ -244,7 +248,7 @@ export function sectionIdentity({ key, saveUrl, targetKey }: SectionDescriptor) 
 }
 
 export function createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {}) {
-  const { saveForLeave: _save, refresh: _refresh, ...editor } = createSectionDraftEditor(initial, options)
+  const { saveForLeave: _save, refresh: _refresh, buildSnapshot: _build, ...editor } = createSectionDraftEditor(initial, options)
   return editor
 }
 
@@ -257,7 +261,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   // reversal counts as an edit even when it compares equal to the old value.
   const editedDuringRequest = new Set<string>()
   let active: { mode: SectionOperation } | undefined
-  let savedResult: SectionResponse | undefined
+  let savedResult: { data: SectionResponse, changes: Readonly<Values> } | undefined
   let reloadFailed = false
   let stopped = false
   let stopMessage = ''
@@ -328,8 +332,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   }
 
   // Hosts can recreate equivalent option callbacks on every render.
-  function refresh() {
-    const next = buildSnapshot()
+  function refresh(next = buildSnapshot()) {
     const fields = snapshot.changedFields ?? []
     if (next.dirty === snapshot.dirty && next.canSave === snapshot.canSave && next.canReload === snapshot.canReload &&
         next.changedFields?.length === fields.length && next.changedFields.every((key, i) => key === fields[i])) return
@@ -482,17 +485,23 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
 
     if (latest) {
       const next = { ...latest.values }
+      // Re-evaluate the draft against what the write actually sent. Rules may
+      // have changed since dispatch, including while a read was being retried.
+      const sent = savedResult?.changes ?? changed
       for (const key of Object.keys(next)) {
-        if (editedDuringRequest.has(key) || !sameDraftValue(submittedValues[key], values[key])) next[key] = values[key]
+        const unsent = Object.hasOwn(sent, key)
+          ? !sameDraftValue(sent[key], normalized(key, values[key]))
+          : !equalValue(key, submitted.values[key], values[key])
+        if (unsent || editedDuringRequest.has(key)) next[key] = values[key]
       }
       section = latest
       values = Object.freeze(next)
     }
     if (!loading && (!latest || (options.reloadAfterSave === true && typeof options.load === 'function'))) {
-      savedResult = outcome.data
+      savedResult = { data: outcome.data, changes: latest ? {} : changed }
       return request('reload')
     }
-    const result = savedResult ?? (!loading ? outcome.data : undefined)
+    const result = savedResult?.data ?? (!loading ? outcome.data : undefined)
     savedResult = undefined
     reloadFailed = false
     stopMessage = ''
@@ -540,6 +549,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
 
   return {
     getState: () => snapshot,
+    buildSnapshot,
     refresh,
     setValue,
     resetField,

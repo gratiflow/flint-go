@@ -449,6 +449,34 @@ test('keeping a conflict retains edits made in flight but does not overwrite unt
   assert.deepEqual(requests[1].body, { snapshot: 'Berlin', values: { city: 'Paris' } })
 })
 
+test('a grouped conflict uses localized select choices but never substitutes them for relation labels', async t => {
+  const first = baseline()
+  first.sections.shipping.relations = { address: [] }
+  const latest = baseline('2', 'London')
+  latest.sections.shipping.relations = { address: [] }
+  latest.sections.shipping.values.address = 'Bridge'
+  mock(t, conflict(latest))
+  const props = form(first)
+  props.resource.fields.find(field => field.key === 'city')!.kind = 'select'
+  props.choices = {
+    city: [
+      { value: 'Paris', label: 'Paris', labels: { ru: 'Париж' } },
+      { value: 'London', label: 'London', labels: { ru: 'Лондон' } },
+      { value: 'Rome', label: 'Rome', labels: { ru: 'Рим' } },
+    ],
+    address: [{ value: 'Market', label: 'Unavailable' }],
+  }
+  const editor = createEditor(props, () => {})
+  editor.set('city', 'Rome')
+  await editor.saveSection('shipping')
+  const state = editor.getState()
+  const tab = formSections(props, 'ru', state.tus, state.values, state)[0]
+  const rows = tab.groups.find(group => group.saveKey === 'shipping')?.controls?.conflict
+  assert.deepEqual(rows?.map(row => [row.original, row.current, row.mine]), [
+    ['Париж', 'Лондон', 'Рим'], ['—', '—', '—'],
+  ])
+})
+
 test('section comparison distinguishes empty text from null and preserves zero and false', async t => {
   const first = baseline()
   first.sections.shipping.values = { city: 'Rome', address: 'Park', count: '1', active: true }
@@ -995,16 +1023,38 @@ for (const rule of ['normalize', 'isEqual']) {
   })
 }
 
-test('a synchronous Vue subscriber can edit a second field and react to loader availability', async t => {
+test('a synchronous Vue subscriber can expose a new comparison dependency during refresh', async t => {
+  const ignore = { city: ref(false), address: ref(true) }
+  const save = t.mock.fn(async ({ values }: SectionRequest) => ({ status: 200, data: { version: '2', values } }))
+  const editor = guardedSection(t, {
+    isEqual: (a, b, key) => a === b || (ignore[key as keyof typeof ignore].value &&
+      String(a).toLowerCase() === String(b).toLowerCase()),
+    save,
+  })
+  const stop = watch(() => editor.state.value.dirty, dirty => {
+    if (!dirty) editor.setValue('address', 'MARKET')
+  }, { flush: 'sync' })
+  t.after(() => stop())
+  editor.setValue('city', 'PARIS')
+  ignore.city.value = true
+  assert.equal(editor.state.value.values.address, 'MARKET')
+  assert.equal(editor.state.value.canSave, false)
+  ignore.address.value = false
+  assert.deepEqual(editor.state.value.changedFields, ['address'])
+  assert.equal(editor.state.value.canSave, true)
+  assert.equal(editor.canUnload(), false)
+  stop()
+  await editor.save()
+  assert.deepEqual(save.mock.calls[0].arguments[0].changes, { address: 'MARKET' })
+})
+
+test('Vue observes loader availability after a failed reload', async t => {
   const load = ref<StandaloneSectionOptions['load']>(async () => ({ status: 503 }))
   const editor = guardedSection(t, {
     get load() { return load.value },
     save: async () => ({ status: 200, data: confirmed }),
   })
-  const stop = watch(() => editor.state.value.values.city, () => editor.setValue('address', 'New'), { flush: 'sync' })
-  t.after(() => stop())
   editor.setValue('city', 'Lyon')
-  assert.deepEqual(editor.state.value.values, { city: 'Lyon', address: 'New' })
   await editor.save()
   assert.equal(editor.state.value.canReload, true)
   load.value = undefined
@@ -1012,6 +1062,50 @@ test('a synchronous Vue subscriber can edit a second field and react to loader a
   load.value = async () => freshRead
   assert.equal(editor.state.value.canReload, true)
 })
+
+for (const mode of ['load', 'save', 'reload', 'retry', 'normalized write', 'custom equality']) {
+  test(`a comparison change during ${mode} keeps newly significant input against the accepted baseline`, async t => {
+    const ignoreSpace = ref(true)
+    const raw = mode === 'normalized write' ? 'Lyon ' : 'Paris '
+    const values = { city: raw.trim(), address: 'New' }
+    const latest = { status: 200, data: { version: '2', values } }
+    const pending = Promise.withResolvers<typeof latest>()
+    const save = t.mock.fn<NonNullable<StandaloneSectionOptions['save']>>(async ({ values }) => ({
+      status: 200, data: { version: '3', values },
+    }))
+    const load = t.mock.fn<NonNullable<StandaloneSectionOptions['load']>>(() => pending.promise)
+    if (mode === 'reload' || mode === 'retry') save.mock.mockImplementationOnce(async () => ({ status: 200, data: confirmed }))
+    else if (mode !== 'load') save.mock.mockImplementationOnce(() => pending.promise)
+    if (mode === 'retry') load.mock.mockImplementationOnce(async () => ({ status: 503 }))
+    const editor = guardedSection(t, mode === 'custom equality' ? {
+      save, load, isEqual: (a, b) => a === b || (ignoreSpace.value && String(a).trim() === String(b).trim()),
+    } : {
+      save, load, normalize: (_, value) => ignoreSpace.value ? String(value).trim() : value,
+    })
+    editor.setValue('city', raw)
+    if (mode !== 'load') editor.setValue('address', 'New')
+    const first = mode === 'load' ? editor.load() : editor.saveForLeave()
+    await setImmediate()
+    if (mode === 'retry') assert.equal(await first, false)
+    if (mode !== 'load') {
+      assert.deepEqual(save.mock.calls[0].arguments[0].changes, mode === 'normalized write' ? values : { address: 'New' })
+    }
+    ignoreSpace.value = false
+    assert.ok(editor.state.value.changedFields?.includes('city'))
+    pending.resolve(latest)
+    if (mode === 'retry') await editor.load()
+    else if (mode === 'load') await first
+    else assert.equal(await first, false)
+    assert.deepEqual(editor.state.value.section.values, values)
+    assert.deepEqual(editor.state.value.values, { city: raw, address: 'New' })
+    assert.deepEqual(editor.state.value.changedFields, ['city'])
+    assert.equal(editor.canUnload(), false)
+    assert.equal(save.mock.callCount(), mode === 'load' ? 0 : 1)
+    await editor.save()
+    assert.deepEqual(save.mock.calls.at(-1)!.arguments[0].changes, { city: raw })
+    assert.equal(editor.canUnload(), true)
+  })
+}
 
 for (const edit of ['save', 'reload', 'reload failure', 'none']) {
   const scenario = edit === 'none' ? 'disables retry during reads' : `guards a reversal during ${edit}`

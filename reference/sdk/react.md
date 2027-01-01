@@ -852,11 +852,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L215)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### SectionResult
 
@@ -916,11 +916,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L222)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L185)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### TabItem
 
@@ -1442,19 +1442,19 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### controllers.SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L215)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### controllers.StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L222)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### controllers.StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L185)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### controllers.TreeNode
 
@@ -1552,7 +1552,7 @@ Classify a raw response or a status-only reply without consuming its body.
 
 ### controllers.createSectionEditorState
 
-`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L246)
+`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L250)
 
 ### controllers.createTreePicker
 
