@@ -25,6 +25,8 @@ import GalleryCommand from './GalleryCommand.vue'
 import Button from './Button.vue'
 import Drawer from './Drawer.vue'
 import GallerySection from './GallerySection.vue'
+import { useOneTimeSecret } from './composables.ts'
+import OneTimeSecret from './OneTimeSecret.vue'
 import Shell from './Shell.vue'
 import ComponentExamples from './ComponentExamples.vue'
 import ShellExample from '../shared/examples/Shell.vue'
@@ -37,7 +39,10 @@ const slug = ref(props.gallerySlug?.choices.title ?? '')
 const showExamples = ref(false)
 const selected = ref('Button')
 const fullPage = shallowRef<typeof import('./exampleCatalog.ts')>()
+const secretTrigger = ref<HTMLButtonElement>()
+const { state: secret, reveal, copy, toggleConcealed, close } = useOneTimeSecret({ concealable: true })
 function previewPage(open?: typeof import('./exampleCatalog.ts')) {
+  if (open) close()
   fullPage.value = open
   requestAnimationFrame(() => document.querySelector<HTMLElement>(
     open ? '.flint-heading button, .flint-list > button' : '.flint-examples select',
@@ -92,6 +97,7 @@ async function saveLayout() {
 const grid = computed(() => galleryGrid(t, sort.value, quantity.value))
 async function reset(event: MouseEvent) {
   if (!await confirmGalleryReset(t, event.currentTarget)) return
+  close()
   generation.value++
   chosen.value = ['info']
   rating.value = '3'
@@ -195,6 +201,14 @@ async function reset(event: MouseEvent) {
       <GalleryCommand v-if="galleryCommand" :key="generation" :routes="galleryCommand" :quantity="quantity" @apply="quantity = $event" />
       <GallerySection :key="'contact-' + generation" name="gallery-contact" :label="t('Contact details')" :initial="t('Reception')" />
       <GallerySection :key="'delivery-' + generation" name="gallery-delivery" :label="t('Delivery instructions')" :initial="t('Main entrance')" />
+      <section class="flint-panel flint-section" aria-labelledby="gallery-secret">
+        <h2 id="gallery-secret">{{ t('One-time secret') }}</h2>
+        <OneTimeSecret v-if="secret.visible" :state="secret" concealable :on-toggle-concealed="toggleConcealed"
+          :on-copy="copy" :on-close="close" :focus-return="() => secretTrigger" />
+        <button v-else ref="secretTrigger" type="button" class="flint-button" @click="reveal('flint_gallery_demo')">
+          {{ t('Create demo secret') }}
+        </button>
+      </section>
       <section class="flint-panel flint-section" aria-labelledby="gallery-html-title">
         <h2 id="gallery-html-title">HTML</h2>
         <HtmlEditor id="gallery-html" label="HTML" :value="draft.html" @change="draft.html = $event ?? ''" />

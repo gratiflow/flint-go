@@ -38,6 +38,26 @@ custom frontend code, import the prebuilt embedded bundle from
 `github.com/gratiflow/flint-go-assets/react` or `github.com/gratiflow/flint-go-assets/vue`
 and pass `.FS()` to `flint.Config.ClientFS`.
 
+### One-time secrets
+
+Both SDKs export [`OneTimeSecret` and `useOneTimeSecret`](custom-pages.md#show-a-secret-once)
+from the root and `createOneTimeSecret` from `./controllers`. Choose
+`kind?: 'api' | 'mcp' | 'service'` or customize `title`, `hint`, `copyLabel`,
+`copiedLabel`, `fallbackLabel`, `closeLabel`, `revealLabel`, `hideLabel` and
+`expiredMessage`. Copy reports success or a manual fallback. Use
+`concealable` with `defaultConcealed` to keep plaintext out of DOM text
+and attributes while hidden, `expiresInMs` for timed cleanup and
+`focusReturn` to restore focus after the trigger renders again.
+
+Pass a single-use `begin()` ticket to `reveal(token, ticket)`. The monotonic
+`generation` rejects late replies. Cleanup runs immediately on close,
+`navigate`, `popstate`, `pagehide` or when Flint dispatches
+`new CustomEvent('flint:history-change')`. A change of `scope`, `target`
+or `owner`, `authorized: false` or detection of a rotated session binding
+also clears the secret. The state's `toJSON()` omits the token.
+Keep plaintext out of drafts, page props, snapshots, storage, history
+and diagnostics.
+
 ## Prepare and build
 
 Use Node 24 in the host's Go module. For React, run the following.

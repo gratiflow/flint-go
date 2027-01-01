@@ -90,7 +90,7 @@ try {
               }
             }
             await exercise(page, name)
-          } else if (['ResourceList', 'ResourceListPage', 'WidgetPage'].includes(name) || name.startsWith('List')) {
+          } else if (['OneTimeSecret', 'ResourceList', 'ResourceListPage', 'WidgetPage'].includes(name) || name.startsWith('List')) {
             await exercise(page, name)
           } else if (portable) {
             if (name === 'Form') await demo.getByRole('textbox').fill('Retain my title')
@@ -501,6 +501,36 @@ async function exercise(page, name) {
     case 'MetricCard':
       await expect(demo).toContainText('Monthly revenue')
       return expect(demo).toContainText('$48,200')
+    case 'OneTimeSecret': {
+      const token = 'flint_demo_once_9f2a'
+      const trigger = button('Create demo secret')
+      const plaintext = demo.getByText(token, { exact: true })
+      // Include hidden text, the preview's own attributes and all descendant markup.
+      const containsToken = () => demo.evaluate((el, value) =>
+        el.textContent.includes(value) || el.outerHTML.includes(value), token)
+      await trigger.click()
+      await expect(plaintext).toBeVisible()
+      await expect(button('Copy secret')).toBeFocused()
+      await button('Hide secret').press('Enter')
+      await expect(demo.locator('[data-concealed="true"]')).toBeVisible()
+      assert.equal(await containsToken(), false)
+      await button('Show secret').press('Space')
+      await expect(plaintext).toBeVisible()
+      await button('Copy secret').click()
+      if (page.viewportSize().width === 1280) {
+        await expect(demo.getByRole('status')).toHaveText('Secret copied.')
+        assert.equal(await page.evaluate(() => window.copied), token)
+      } else {
+        await expect(demo.getByRole('alert')).toHaveText('Select and copy the secret manually.')
+      }
+      assert(await demo.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await button('Close').click()
+      await expect(trigger).toBeVisible()
+      await expect(trigger).toBeFocused()
+      assert.equal(await containsToken(), false)
+      return
+    }
     case 'PageHeader':
       await button('Add draft').click()
       return expect(demo).toContainText('3 drafts')

@@ -102,7 +102,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### BatchEditorProps
 
-`interface BatchEditorProps { edit?: BatchEditDescriptor | null; rows: ReadonlyArray<BatchEditRowMeta>; selectedIds?: string[]; request?: BatchEditorRequestFn; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; rowLabel?: (row: BatchEditRowMeta) => string; onClose?: () => void; }` · [type source](../../ui/src/vue/props.ts#L94)
+`interface BatchEditorProps { edit?: BatchEditDescriptor | null; rows: ReadonlyArray<BatchEditRowMeta>; selectedIds?: string[]; request?: BatchEditorRequestFn; onRefresh?: (reason: BatchEditRefreshReason) => void | Promise<BatchEditDescriptor | null | undefined | void>; rowLabel?: (row: BatchEditRowMeta) => string; onClose?: () => void; }` · [type source](../../ui/src/vue/props.ts#L99)
 
 ### BatchEditorRequestFn
 
@@ -334,7 +334,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FieldRendererProps
 
-`interface FieldRendererProps { field: Field; modelValue?: EditorValue; choices?: FieldChoice[]; searchUrl?: ChoiceSource; record?: Values; error?: string; disabled?: boolean; allowEmptySelection?: boolean; prefix?: string; }` · [type source](../../ui/src/vue/props.ts#L48)
+`interface FieldRendererProps { field: Field; modelValue?: EditorValue; choices?: FieldChoice[]; searchUrl?: ChoiceSource; record?: Values; error?: string; disabled?: boolean; allowEmptySelection?: boolean; prefix?: string; }` · [type source](../../ui/src/vue/props.ts#L50)
 
 ### FieldValue
 
@@ -354,7 +354,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### FileUploadProps
 
-`interface FileUploadProps { id: string; label: string; config: FileFieldConfig; previewAside?: boolean; required?: boolean; errorId?: string; disabled?: boolean; readOnly?: boolean; current?: string; selected?: string; upload?: UploadStatus; pending?: PendingUpload; savedProcessing?: MediaProcessingStatus; removal?: FileRemoval; canProcess?: boolean; processingRequired?: boolean; retryProcessing?: () => void; }` · [type source](../../ui/src/vue/props.ts#L21)
+`interface FileUploadProps { id: string; label: string; config: FileFieldConfig; previewAside?: boolean; required?: boolean; errorId?: string; disabled?: boolean; readOnly?: boolean; current?: string; selected?: string; upload?: UploadStatus; pending?: PendingUpload; savedProcessing?: MediaProcessingStatus; removal?: FileRemoval; canProcess?: boolean; processingRequired?: boolean; retryProcessing?: () => void; }` · [type source](../../ui/src/vue/props.ts#L23)
 
 ### FlintMountOptions
 
@@ -394,7 +394,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### GalleryEditorProps
 
-`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; options?: GalleryEditorOptions; }` · [type source](../../ui/src/vue/props.ts#L73)
+`interface GalleryEditorProps { id: string; label: string; gallery: GalleryState; options?: GalleryEditorOptions; }` · [type source](../../ui/src/vue/props.ts#L78)
 
 ### GalleryItem
 
@@ -568,6 +568,34 @@ The server supplies both the action and the grants for this page of records.
 
 `interface NotificationSummary { readonly url: string; readonly unread: number; }` · [type source](../../ui/src/shared/panelSummary.ts#L1)
 
+### OneTimeSecret
+
+`OneTimeSecret · defineProps<OneTimeSecretProps>()` · [value source](../../ui/src/vue/OneTimeSecret.vue#L1)
+
+### OneTimeSecretClearReason
+
+`type OneTimeSecretClearReason = 'close' | 'expired' | 'navigation' | 'scope' | 'target' | 'owner' | 'unauthorized' | 'unmount' | 'replaced';` · [type source](../../ui/src/shared/oneTimeSecret.ts#L44)
+
+### OneTimeSecretCopy
+
+`interface OneTimeSecretCopy { title?: string; hint?: string; copy?: string; copied?: string; fallback?: string; close?: string; reveal?: string; hide?: string; expired?: string; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L47)
+
+### OneTimeSecretKind
+
+`type OneTimeSecretKind = keyof typeof secretLabels;` · [type source](../../ui/src/shared/oneTimeSecret.ts#L43)
+
+### OneTimeSecretOptions
+
+`interface OneTimeSecretOptions { scope?: string; target?: string; owner?: string; authorized?: boolean; concealable?: boolean; defaultConcealed?: boolean; expiresInMs?: number; onClear?: (reason: OneTimeSecretClearReason) => void; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L59)
+
+### OneTimeSecretProps
+
+`interface OneTimeSecretProps { kind?: OneTimeSecretKind; title?: string; hint?: string; copyLabel?: string; copiedLabel?: string; fallbackLabel?: string; closeLabel?: string; revealLabel?: string; hideLabel?: string; expiredMessage?: string; state: SecretState | OneTimeSecretState; concealable?: boolean; onToggleConcealed?: () => void; onCopy: () => void; onClose: () => void; focusReturn?: FocusTarget; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L78)
+
+### OneTimeSecretState
+
+`interface OneTimeSecretState extends SecretState { visible: boolean; concealed: boolean; expired: boolean; generation: number; expiresAt?: number; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L70)
+
 ### OperationSummary
 
 `interface OperationSummary { readonly url: string; readonly active: number; readonly unread: number; }` · [type source](../../ui/src/shared/panelSummary.ts#L6)
@@ -578,7 +606,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### PageHeaderProps
 
-`interface PageHeaderProps { title: string; tooltip?: string; hint?: string; back?: { url: string; label: string; }; }` · [type source](../../ui/src/vue/props.ts#L41)
+`interface PageHeaderProps { title: string; tooltip?: string; hint?: string; back?: { url: string; label: string; }; }` · [type source](../../ui/src/vue/props.ts#L43)
 
 ### PageProps
 
@@ -656,7 +684,7 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### ProfileFormProps
 
-`interface ProfileFormProps { nativeForm?: ProfileFormDescriptor; fields?: ProfileField[]; sections?: ProfileSection[]; values?: ProfileValues; errors?: Record<string, string>; readOnlyKeys?: string[]; editableKeys?: string[]; readOnlyValues?: ProfileValues; disabled?: boolean; idPrefix?: string; formClassName?: string; }` · [type source](../../ui/src/vue/props.ts#L80)
+`interface ProfileFormProps { nativeForm?: ProfileFormDescriptor; fields?: ProfileField[]; sections?: ProfileSection[]; values?: ProfileValues; errors?: Record<string, string>; readOnlyKeys?: string[]; editableKeys?: string[]; readOnlyValues?: ProfileValues; disabled?: boolean; idPrefix?: string; formClassName?: string; }` · [type source](../../ui/src/vue/props.ts#L85)
 
 ### ProfileFormSection
 
@@ -762,7 +790,7 @@ Only the row's readable values reach a host detail component.
 
 ### RichTextEditorProps
 
-`interface RichTextEditorProps { id: string; modelValue?: string | null; value?: string | null; disabled?: boolean; required?: boolean; errorId?: string; images?: RichTextImageOption[]; videoChoicesUrl?: string; mediaUpload?: RichTextUpload; preset?: Field['richTextPreset']; }` · [type source](../../ui/src/vue/props.ts#L60)
+`interface RichTextEditorProps { id: string; modelValue?: string | null; value?: string | null; disabled?: boolean; required?: boolean; errorId?: string; images?: RichTextImageOption[]; videoChoicesUrl?: string; mediaUpload?: RichTextUpload; preset?: Field['richTextPreset']; }` · [type source](../../ui/src/vue/props.ts#L62)
 
 ### RichTextImageOption
 
@@ -784,17 +812,25 @@ Only the row's readable values reach a host detail component.
 
 `interface SearchCommand { id: string; title: string; titles?: Localized; group?: string; groups?: Localized; keywords?: readonly string[]; icon?: IconName; onSelect: () => void; }` · [type source](../../ui/src/shared/searchCommands.ts#L5)
 
+### SecretProps
+
+`interface SecretProps { kind: keyof typeof secretLabels; state: SecretState; onCopy: () => void; onClose: () => void; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L36)
+
+### SecretState
+
+`interface SecretState { token: string; copyStatus: 'idle' | 'copied' | 'fallback'; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L31)
+
 ### SectionDescriptor
 
 `interface SectionDescriptor { tooltip?: string; relations?: Record<string, string[]>; lockedRatings?: Record<string, boolean>; relationChoices?: Record<string, FieldChoice[]>; key: string; targetKey?: string; saveUrl: string; snapshot: string; values: Values; }` · [type source](../../ui/src/shared/contracts.ts#L702)
 
 ### SectionEditor
 
-`SectionEditor · defineProps<{ section: SectionDescriptor | SectionForm /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */ fields?: readonly SectionFieldSpec[] /** Use the host's write callback in place of the default HTTP request. */ save?: StandaloneSectionOptions['save'] saveLabel?: string savedMessage?: string useCurrentLabel?: string keepDraftLabel?: string stoppedMessage?: string }>() · defineEmits<{ saved: [section: SectionDescriptor, result: SectionResult] rebased: [section: SectionDescriptor] }>()` · [value source](../../ui/src/vue/SectionEditor.vue#L1)
+`SectionEditor · defineProps<{ section: SectionDescriptor | SectionForm /** Required for a plain SectionDescriptor. Overrides SectionForm controls. */ fields?: readonly SectionFieldSpec[] /** Use the host's write callback in place of the default HTTP request. */ save?: StandaloneSectionOptions['save'] load?: StandaloneSectionOptions['load'] reloadAfterSave?: boolean isEqual?: StandaloneSectionOptions['isEqual'] normalize?: StandaloneSectionOptions['normalize'] saveLabel?: string resetLabel?: string reloadLabel?: string savedMessage?: string useCurrentLabel?: string keepDraftLabel?: string stoppedMessage?: string }>() · defineEmits<{ saved: [section: SectionDescriptor, result: SectionResult] rebased: [section: SectionDescriptor] }>()` · [value source](../../ui/src/vue/SectionEditor.vue#L1)
 
 ### SectionEditorProps
 
-`interface SectionEditorProps { section: SectionDescriptor | SectionForm; fields?: readonly SectionFieldSpec[]; save?: StandaloneSectionOptions['save']; saveLabel?: string; savedMessage?: string; useCurrentLabel?: string; keepDraftLabel?: string; stoppedMessage?: string; }` · [type source](../../ui/src/vue/props.ts#L104)
+`interface SectionEditorProps { section: SectionDescriptor | SectionForm; fields?: readonly SectionFieldSpec[]; save?: StandaloneSectionOptions['save']; load?: StandaloneSectionOptions['load']; reloadAfterSave?: boolean; isEqual?: StandaloneSectionOptions['isEqual']; normalize?: StandaloneSectionOptions['normalize']; saveLabel?: string; resetLabel?: string; reloadLabel?: string; savedMessage?: string; useCurrentLabel?: string; keepDraftLabel?: string; stoppedMessage?: string; }` · [type source](../../ui/src/vue/props.ts#L109)
 
 ### SectionFieldSpec
 
@@ -810,11 +846,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L197)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### SectionResult
 
@@ -874,11 +910,11 @@ An independent section returned by flint.EditSections, ready for SectionEditor.
 
 ### StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L212)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L180)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### TabItem
 
@@ -944,7 +980,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### UsePanelRequestOptions
 
-`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L15)
+`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L16)
 
 ### UseTusUploadOptions
 
@@ -1102,11 +1138,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L84)
+`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L127)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L76)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L119)
 
 ### useLocale
 
@@ -1118,6 +1154,10 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 The current shell's unread count and inbox link, or null when unavailable.
 
+### useOneTimeSecret
+
+`useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {})` · [value source](../../ui/src/vue/composables.ts#L54)
+
 ### useOperationSummary
 
 `useOperationSummary(): ComputedRef<OperationSummary | null>` · [value source](../../ui/src/vue/panelSummary.ts#L33)
@@ -1126,7 +1166,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L20)
+`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L21)
 
 ### useResourceList
 
@@ -1134,7 +1174,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor | Ref<SectionDescriptor>, options?: StandaloneSectionOptions)` · [value source](../../ui/src/vue/composables.ts#L53)
+`useSectionEditor(initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>)` · [value source](../../ui/src/vue/composables.ts#L80)
 
 ### useTusUpload
 
@@ -1146,7 +1186,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L33)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L34)
 
 ## @gratiflow/flint-vue/build
 
@@ -1346,6 +1386,22 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 `interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L27)
 
+### controllers.OneTimeSecretClearReason
+
+`type OneTimeSecretClearReason = 'close' | 'expired' | 'navigation' | 'scope' | 'target' | 'owner' | 'unauthorized' | 'unmount' | 'replaced';` · [type source](../../ui/src/shared/oneTimeSecret.ts#L44)
+
+### controllers.OneTimeSecretController
+
+`interface OneTimeSecretController { getState(): OneTimeSecretState; subscribe(listener: () => void): () => void; begin(): number; reveal(token: string, generation?: number): boolean; copy(): Promise<void>; toggleConcealed(): void; setConcealed(concealed: boolean): void; close(): void; clear(reason?: OneTimeSecretClearReason): void; sync(options: Pick<OneTimeSecretOptions, 'scope' | 'target' | 'owner' | 'authorized' | 'concealable' | 'defaultConcealed' | 'expiresInMs'>): void; start(router?: Pick<Router, 'on'>): () => void; dispose(): void; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L97)
+
+### controllers.OneTimeSecretOptions
+
+`interface OneTimeSecretOptions { scope?: string; target?: string; owner?: string; authorized?: boolean; concealable?: boolean; defaultConcealed?: boolean; expiresInMs?: number; onClear?: (reason: OneTimeSecretClearReason) => void; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L59)
+
+### controllers.OneTimeSecretState
+
+`interface OneTimeSecretState extends SecretState { visible: boolean; concealed: boolean; expired: boolean; generation: number; expiresAt?: number; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L70)
+
 ### controllers.PendingWrite
 
 `interface PendingWrite { href: string; collectionUrl: string; ids: Set<string>; }` · [type source](../../ui/src/shared/writeState.ts#L9)
@@ -1378,21 +1434,25 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 `interface ResolvedProfileSection { key: string; title: string; titles?: Localized; description?: string; descriptions?: Localized; fields: ProfileField[]; }` · [type source](../../ui/src/shared/profileForm.ts#L46)
 
+### controllers.SecretState
+
+`interface SecretState { token: string; copyStatus: 'idle' | 'copied' | 'fallback'; }` · [type source](../../ui/src/shared/oneTimeSecret.ts#L31)
+
 ### controllers.SectionRequest
 
-`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L197)
+`interface SectionRequest { readonly key: string; readonly targetKey?: string; readonly version: string; readonly values: Readonly<Values>; readonly changes: Readonly<Values>; readonly signal: AbortSignal; }` · [type source](../../ui/src/shared/sectionEditor.ts#L210)
 
 ### controllers.SectionResponse
 
-`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L206)
+`interface SectionResponse extends SectionResult { targetKey?: string; values?: Values; version?: string; committed?: boolean; }` · [type source](../../ui/src/shared/sectionEditor.ts#L219)
 
 ### controllers.StandaloneSectionOptions
 
-`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L212)
+`interface StandaloneSectionOptions { load?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; save?: (request: SectionRequest) => Promise<WriteReply<SectionResponse>>; isEqual?: (left: EditorValue, right: EditorValue, key: string) => boolean; normalize?: (key: string, value: EditorValue) => EditorValue; reloadAfterSave?: boolean; onSaved?: (section: SectionDescriptor, result: SectionResult) => void; onRebased?: (section: SectionDescriptor) => void; stoppedMessage?: string; }` · [type source](../../ui/src/shared/sectionEditor.ts#L226)
 
 ### controllers.StandaloneSectionState
 
-`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L180)
+`interface StandaloneSectionState { section: SectionDescriptor; values: Values; phase: WritePhase; dirty: boolean; changedFields?: readonly string[]; loading: boolean; saving: boolean; stopped: boolean; canSave: boolean; committed?: boolean; reloadFailed?: boolean; canReload?: boolean; conflict?: SectionDescriptor; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; message: string; validation: number; }` · [type source](../../ui/src/shared/sectionEditor.ts#L189)
 
 ### controllers.TreeNode
 
@@ -1480,13 +1540,17 @@ Classify a raw response or a status-only reply without consuming its body.
 
 `createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L157)
 
+### controllers.createOneTimeSecret
+
+`createOneTimeSecret(options: OneTimeSecretOptions = {}): OneTimeSecretController` · [value source](../../ui/src/shared/oneTimeSecret.ts#L189)
+
 ### controllers.createProfileForm
 
 `createProfileForm(initial: ProfileFormDescriptor, options: { request?: ProfileFormRequestFn notifyOnOutcome?: boolean onSaved?: (form: ProfileFormDescriptor) => void } = {}): ProfileFormController` · [value source](../../ui/src/shared/profileForm.ts#L144)
 
 ### controllers.createSectionEditorState
 
-`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L230)
+`createSectionEditorState(initial: SectionDescriptor, options: StandaloneSectionOptions = {})` · [value source](../../ui/src/shared/sectionEditor.ts#L250)
 
 ### controllers.createTreePicker
 

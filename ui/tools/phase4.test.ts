@@ -113,17 +113,19 @@ test('selectableRows supports SnapshotConcurrency and LastWriteWins bulk trash',
 })
 
 test('sectionView resolves choice labels from manual SectionFieldSpec options on conflict', () => {
-  const section = { key: 'meta', title: 'Meta', url: '/admin/orders/1/sections/meta', revision: '1', values: { status: 'draft' } }
+  const section = { key: 'meta', saveUrl: '/admin/orders/1/sections/meta', snapshot: '1', values: { status: 'draft' } }
   const view = sectionView({
     section,
     values: { status: 'published' },
-    conflict: { ...section, revision: '2', values: { status: 'archived' } },
+    conflict: { ...section, snapshot: '2', values: { status: 'archived' } },
     errors: {},
+    errorCodes: {},
+    errorParams: {},
     dirty: true,
     saving: false,
     loading: false,
     stopped: false,
-    canSave: true,
+    canSave: false,
     validation: 0,
     phase: 'conflict',
     message: '',
@@ -132,12 +134,14 @@ test('sectionView resolves choice labels from manual SectionFieldSpec options on
     label: 'Status',
     kind: 'select',
     options: [
+      { value: 'draft', label: 'Draft' },
       { value: 'published', label: 'Published' },
       { value: 'archived', label: 'Archived' },
     ],
   }])
-  assert.equal(view.conflict?.[0]?.current, 'Archived')
-  assert.equal(view.conflict?.[0]?.mine, 'Published')
+  assert.deepEqual(view.conflict, [
+    { key: 'status', label: 'Status', original: 'Draft', current: 'Archived', mine: 'Published' },
+  ])
 })
 
 test('3-mode soft delete normalizes legacy deleted=true and supports forceDelete actions', () => {

@@ -25,6 +25,7 @@ export interface SectionComparison {
   key: string
   locked?: boolean
   label: string
+  original?: string
   current: string
   mine: string
 }
@@ -53,6 +54,7 @@ function conflictRows(
   for (const field of fields) {
     if (!comparable(field)) continue
     const key = field.key
+    const original = fieldEntry(state.section.values, key)
     const current = fieldEntry(state.conflict.values, key)
     const mine = fieldEntry(state.values, key)
     if (!scalar(current) || !scalar(mine) || current === mine) continue
@@ -60,13 +62,12 @@ function conflictRows(
     const text = (value: EditorValue, section: SectionDescriptor) => {
       if (fieldEntry(section.relations, key)) return relationLabel(section, key, value, language) ?? '—'
       const options = fieldEntry(form?.choices, key) ?? ('options' in field ? field.options : undefined)
-      const choice = options?.find(option => option.value === value)
-      return choice ? localized(language, choice.label, choice.labels)
-        : comparisonValue(value, language, 'currency' in field ? field.currency : undefined)
+      return comparisonValue(value, language, 'currency' in field ? field.currency : undefined, options)
     }
     rows.push({
       key, label: localized(language, field.label, field.labels),
       ...(fieldEntry(state.conflict.lockedRatings, key) && { locked: true }),
+      original: scalar(original) ? text(original, state.section) : '—',
       current: text(current, state.conflict), mine: text(mine, state.section),
     })
   }
@@ -98,17 +99,19 @@ export function sectionView(state: StandaloneSectionState, language: Language, f
       title: localized(language, form.title ?? '', form.titles),
       section: form, fields: form.fields.map(field => translatedControl(field, state.values)), choices: form.choices,
       dirty: state.dirty, saving: state.saving, busy: state.saving || state.loading,
-      conflict: !!state.conflict, stopped: state.stopped, failed: !!generalError,
+      conflict: !!state.conflict, stopped: state.stopped || !!state.committed, failed: !!generalError || !!state.reloadFailed,
     } : undefined,
     automatic: form?.fields.map(field => {
       const deps = fieldEntry(form.relations, field.key)
-      const changed = deps?.some(key => fieldEntry(state.values, key) !== fieldEntry(form.values, key))
+      const changed = deps?.some(key => state.changedFields?.includes(key) ??
+        fieldEntry(state.values, key) !== fieldEntry(form.values, key))
+      const drivers = changed ? state.values : form.values
       const options = fieldEntry(form.relationChoices, field.key) ?? fieldEntry(form.choices, field.key)
       return {
         field: translatedControl(field, state.values), value: fieldEntry(state.values, field.key), error: error(field.key),
         disabled: state.stopped || !!fieldEntry(state.conflict?.lockedRatings ?? form.lockedRatings, field.key) ||
-          !!deps?.some(key => !fieldEntry(state.values, key)),
-        searchUrl: sectionLookup(form, field.key, state.values),
+          !!deps?.some(key => !fieldEntry(drivers, key)),
+        searchUrl: sectionLookup(form, field.key, drivers),
         choices: changed ? [] : options?.map(choice => ({
           ...choice, label: localized(language, choice.label, choice.labels),
         })),

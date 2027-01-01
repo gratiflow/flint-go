@@ -29,6 +29,11 @@ export {
   type SectionRequest, type SectionResponse, type StandaloneSectionOptions, type StandaloneSectionState,
 } from '../shared/sectionEditor.ts'
 export {
+  createOneTimeSecret,
+  type OneTimeSecretClearReason, type OneTimeSecretController, type OneTimeSecretOptions,
+  type OneTimeSecretState, type SecretState,
+} from '../shared/oneTimeSecret.ts'
+export {
   createCommandEditorState,
   type CommandApplyRequest, type CommandAttemptRef, type CommandAttemptStorage, type CommandConfirmation,
   type CommandEditorOptions, type CommandEditorState, type CommandLookupPayload, type CommandLookupRequest,

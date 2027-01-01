@@ -311,6 +311,34 @@ useDraftGuard(() => delivery.state.value.dirty || delivery.state.value.saving)
 </script>`,
 }
 
+const secretSetup = `const { state, begin, reveal, copy, toggleConcealed, close } = useOneTimeSecret({ concealable: true })
+async function create() {
+  const ticket = begin()
+  // The host posts to its authorized endpoint and handles request failures.
+  const result = await issueToken()
+  if (result) reveal(result.token, ticket)
+}`
+
+const secret = {
+  title: 'One-time secret', target: 'gallery-secret',
+  go: `// Return the new token only in the creation response. Keep it out of page props.
+return web.JSON(map[string]string{"token": token}).
+    WithHeader("Cache-Control", "private, no-store")`,
+  react: `${secretSetup}
+return state.visible
+  ? <OneTimeSecret state={state} concealable onToggleConcealed={toggleConcealed}
+      onCopy={copy} onClose={close} />
+  : <Button onClick={create}>Create token</Button>`,
+  vue: `<script setup lang="ts">
+${secretSetup}
+</script>
+<template>
+  <OneTimeSecret v-if="state.visible" :state="state" concealable :on-toggle-concealed="toggleConcealed"
+    :on-copy="copy" :on-close="close" />
+  <Button v-else @click="create">Create token</Button>
+</template>`,
+}
+
 const html = {
   title: 'HTML', target: 'gallery-html-title',
   go: `// Validate submitted HTML against the application's policy.
@@ -364,7 +392,7 @@ fields.Gallery("gallery", "Photos", resource.GalleryUpload{
 }
 
 export function galleryGuide(hasCommand: boolean) {
-  return [controls, table, ...(hasCommand ? [command] : []), contact, delivery, html, rich, tools, status]
+  return [controls, table, ...(hasCommand ? [command] : []), contact, delivery, secret, html, rich, tools, status]
 }
 
 export const exampleLanguages = [

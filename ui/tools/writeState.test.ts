@@ -497,7 +497,7 @@ test('SectionForm keeps its typed controls and static choices after validation, 
   assert.equal(view().generalError, 'Outside this section')
   editor.setValue('code', 'C')
   await editor.save()
-  assert.deepEqual(view().conflict, [{ key: 'code', label: 'Code', current: 'B', mine: 'C' }])
+  assert.deepEqual(view().conflict, [{ key: 'code', label: 'Code', original: 'A', current: 'B', mine: 'C' }])
   editor.resolveConflict(true)
   assert.equal(view().conflict, undefined)
   assert.deepEqual(committed, ['B'])
@@ -537,12 +537,12 @@ test('section comparisons localize choices, distinguish null and blanks and refl
   editor.setValue('name', '')
   await editor.save()
   assert.deepEqual(rows(), [
-    { key: 'name', label: 'Название', current: '—', mine: '""' },
-    { key: 'color', label: 'Цвет', current: 'Синий', mine: 'Красный' },
+    { key: 'name', label: 'Название', original: 'initial', current: '—', mine: '""' },
+    { key: 'color', label: 'Цвет', original: 'Красный', current: 'Синий', mine: 'Красный' },
   ])
   editor.setValue('name', 'draft')
   editor.setValue('color', 'blue')
-  assert.deepEqual(rows(), [{ key: 'name', label: 'Название', current: '—', mine: 'draft' }])
+  assert.deepEqual(rows(), [{ key: 'name', label: 'Название', original: 'initial', current: '—', mine: 'draft' }])
   editor.resolveConflict(false)
   assert.equal(rows(), undefined)
 })
@@ -559,7 +559,7 @@ test('manual section comparisons exclude masked, hidden, nested and omitted valu
     { key: 'token', label: 'Token', type: 'hidden' }, { key: 'meta', label: 'Metadata' },
   ]
   const view = sectionView({ ...state, conflict }, 'en', fields)
-  assert.deepEqual(view.conflict, [{ key: 'name', label: 'Name', current: 'theirs', mine: 'mine' }])
+  assert.deepEqual(view.conflict, [{ key: 'name', label: 'Name', original: 'mine', current: 'theirs', mine: 'mine' }])
 })
 
 test('manual SectionEditor fields remain explicit and take precedence over the server form', () => {

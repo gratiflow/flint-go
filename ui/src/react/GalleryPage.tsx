@@ -18,6 +18,8 @@ import { Checkbox, IconButton, Input, Select, Tooltip } from './Controls.tsx'
 import { GalleryCommand } from './GalleryCommand.tsx'
 import { Alert, Badge, Button, Drawer, PageHeader, Panel, Tabs } from './primitives.tsx'
 import { GallerySection } from './GallerySection.tsx'
+import { useOneTimeSecret } from './hooks.ts'
+import { OneTimeSecret } from './OneTimeSecret.tsx'
 import { Shell } from './Shell.tsx'
 import { ComponentExamples } from './ComponentExamples.tsx'
 import ShellExample from '../shared/examples/Shell.tsx'
@@ -32,7 +34,10 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   const [showExamples, setShowExamples] = useState(false)
   const [selected, select] = useState('Button')
   const [fullPage, setFullPage] = useState<typeof import('./exampleCatalog.ts')>()
+  const secretTrigger = useRef<HTMLButtonElement>(null)
+  const { state: secret, reveal, copy, toggleConcealed, close } = useOneTimeSecret({ concealable: true })
   function previewPage(open?: typeof import('./exampleCatalog.ts')) {
+    if (open) close()
     setFullPage(open)
     requestAnimationFrame(() => document.querySelector<HTMLElement>(
       open ? '.flint-heading button, .flint-list > button' : '.flint-examples select',
@@ -78,6 +83,7 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
   }
   async function reset(trigger: EventTarget) {
     if (!await confirmGalleryReset(t, trigger)) return
+    close()
     resetSections(value => value + 1)
     setChosen(['info'])
     setRating('3')
@@ -179,6 +185,14 @@ export function GalleryPage(props: ShellProps & { galleryCommand?: GalleryRoutes
       {props.galleryCommand && <GalleryCommand key={generation} routes={props.galleryCommand} quantity={quantity} apply={setQuantity} />}
       <GallerySection key={'contact-' + generation} name="gallery-contact" label={t('Contact details')} initial={t('Reception')} />
       <GallerySection key={'delivery-' + generation} name="gallery-delivery" label={t('Delivery instructions')} initial={t('Main entrance')} />
+      <section className="flint-panel flint-section" aria-labelledby="gallery-secret">
+        <h2 id="gallery-secret">{t('One-time secret')}</h2>
+        {secret.visible ? <OneTimeSecret state={secret} concealable onToggleConcealed={toggleConcealed}
+          onCopy={copy} onClose={close} focusReturn={() => secretTrigger.current} /> :
+          <button ref={secretTrigger} type="button" className="flint-button" onClick={() => reveal('flint_gallery_demo')}>
+            {t('Create demo secret')}
+          </button>}
+      </section>
       <section className="flint-panel flint-section" aria-labelledby="gallery-html-title">
         <h2 id="gallery-html-title">HTML</h2>
         <HtmlEditor id="gallery-html" label="HTML" value={draft.html} change={html => setDraft(current => ({ ...current, html }))} />

@@ -41,6 +41,11 @@ export { MarkdownEditor } from './MarkdownEditor.tsx'
 export { MediaPreview } from './MediaPreview.tsx'
 export type { MediaPreviewKind, MediaPreviewProps } from '../shared/mediaPreview.ts'
 export { MetricCard } from './MetricCard.tsx'
+export { OneTimeSecret } from './OneTimeSecret.tsx'
+export type {
+  OneTimeSecretClearReason, OneTimeSecretCopy, OneTimeSecretKind, OneTimeSecretOptions,
+  OneTimeSecretProps, OneTimeSecretState, SecretProps, SecretState,
+} from '../shared/oneTimeSecret.ts'
 export { Popover } from './Popover.tsx'
 export { RowActions } from './RowActions.tsx'
 export { Skeleton } from './Skeleton.tsx'
@@ -57,7 +62,7 @@ export {
   defaultLocales, ensureLocale, normalizeLocaleTag, registerMessages, type Language, type LocaleSpec,
 } from '../shared/locale.ts'
 export {
-  useCommandEditor, useDraftGuard, useLocale, usePanelRequest, useSectionEditor, useWriteState,
+  useCommandEditor, useDraftGuard, useLocale, useOneTimeSecret, usePanelRequest, useSectionEditor, useWriteState,
   type PanelRequestResult, type UsePanelRequestOptions,
 } from './hooks.ts'
 export { useTusUpload, type TusUploadSession, type TusUploadController, type TusUploadState, type UseTusUploadOptions, type UseTusUploadResult } from './useTusUpload.ts'

@@ -38,6 +38,16 @@ async function save(page, key, status = 200) {
   return response.request().postDataJSON();
 }
 
+async function expectComparison(page, conflict, name, values) {
+  const table = conflict.getByRole('table');
+  await expect(table.getByRole('columnheader', { name: 'Original value', exact: true })).toBeVisible();
+  await expect(table.getByRole('columnheader')).toHaveText(['Field', 'Original value', 'Current value', 'Your change']);
+  const header = page.getByRole('rowheader', { name, exact: true });
+  const cells = table.getByRole('row').filter({ has: header }).getByRole('cell');
+  await expect(cells).toHaveText(values);
+  for (const index of values.keys()) await expect(cells.nth(index)).toBeVisible();
+}
+
 async function capture(page, client) {
   if (process.env.FLINT_TEST_SECTION_SCREENSHOTS !== '1') return;
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -127,8 +137,7 @@ test('order sections keep the local items and reconcile two open editors', async
   await field(page, 'Address').fill('43 Market Street');
   await save(page, 'shipping');
   const conflict = actions(page, 'billing').getByRole('alert');
-  await expect(conflict).toContainText('25 Ocean Road');
-  await expect(conflict).toContainText('18 Park Avenue');
+  await expectComparison(page, conflict, 'Billing address', ['""', '18 Park Avenue', '25 Ocean Road']);
   await expect(button(page, 'Save all changes')).toBeDisabled();
   await button(conflict, 'Use current values').click();
   await expect(field(page, 'Billing address')).toHaveValue('18 Park Avenue');
@@ -166,8 +175,7 @@ test('product conflict requires explicit resubmission and keeps an uncommitted p
   await save(other, 'name');
   await save(page, 'name', 409);
   const conflict = actions(page, 'name').getByRole('alert');
-  await expect(conflict).toContainText('Brass Lamp');
-  await expect(conflict).toContainText('Reading Lamp');
+  await expectComparison(page, conflict, 'Product', ['Signal Lamp', 'Brass Lamp', 'Reading Lamp']);
   await expect(button(page, 'Save all changes')).toBeDisabled();
   await expect(button(page, 'Move to trash')).toBeDisabled();
   if (project.name === 'vue') {
@@ -438,10 +446,9 @@ test('the client card commits one car, leaves sibling drafts alone and checks ev
   await expect(group(page, 'note')).toContainText('Call tomorrow.');
   await expect(field(other, 'Year')).toHaveValue('2019');
   await submit(other, 'car', 409);
-  await expect(group(other, 'car').getByRole('alert')).toContainText('Sportage');
-  await expect(group(other, 'car').getByRole('alert')).toContainText('Santa Fe');
-  await expect(group(other, 'car').getByRole('alert')).toContainText('2022');
-  await expect(group(other, 'car').getByRole('alert')).toContainText('2019');
+  const carConflict = group(other, 'car').getByRole('alert');
+  await expectComparison(other, carConflict, 'Model', ['Santa Fe', 'Sportage', 'Santa Fe']);
+  await expectComparison(other, carConflict, 'Year', ['2013', '2022', '2019']);
   await button(other, 'Use current values').click();
   await expect(group(other, 'car')).toContainText('Kia Sportage 2022');
   await other.reload();

@@ -5,6 +5,7 @@ import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRe
 import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
+import { createOneTimeSecret, type OneTimeSecretOptions } from '../shared/oneTimeSecret.ts'
 import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
@@ -58,6 +59,29 @@ export function useWriteState<TConflict = unknown>(options?: WriteStateOptions) 
   }
 }
 
+export function useOneTimeSecret(options: OneTimeSecretOptions = {}) {
+  const latestOptions = useRef(options)
+  const [controller] = useState(() => createOneTimeSecret({
+    ...options,
+    onClear: reason => latestOptions.current.onClear?.(reason),
+  }))
+  useLayoutEffect(() => { latestOptions.current = options })
+  useLayoutEffect(() => { controller.sync(options) })
+  useLayoutEffect(() => controller.start(router), [controller])
+  const state = useSyncExternalStore(controller.subscribe, controller.getState)
+  return {
+    state,
+    begin: controller.begin,
+    reveal: controller.reveal,
+    copy: controller.copy,
+    toggleConcealed: controller.toggleConcealed,
+    setConcealed: controller.setConcealed,
+    close: controller.close,
+    clear: controller.clear,
+    sync: controller.sync,
+  }
+}
+
 export function useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions) {
   const { saveForLeave: _save, ...editor } = useSectionDraftEditor(initial, options)
   return editor
@@ -68,6 +92,9 @@ export function useSectionDraftEditor(initial: SectionDescriptor, options?: Stan
   const [editor] = useState(() => createSectionDraftEditor(initial, {
     get load() { return latestOptions.current?.load },
     get save() { return latestOptions.current?.save },
+    get isEqual() { return latestOptions.current?.isEqual },
+    get normalize() { return latestOptions.current?.normalize },
+    get reloadAfterSave() { return latestOptions.current?.reloadAfterSave },
     get stoppedMessage() { return latestOptions.current?.stoppedMessage },
     onSaved: (section, result) => latestOptions.current?.onSaved?.(section, result),
     onRebased: section => latestOptions.current?.onRebased?.(section),
@@ -80,12 +107,16 @@ export function useSectionDraftEditor(initial: SectionDescriptor, options?: Stan
     if (identity.current !== nextIdentity) {
       identity.current = nextIdentity
       editor.sync(initial)
+    } else {
+      editor.refresh()
     }
   })
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   return {
     state,
     setValue: editor.setValue,
+    resetField: editor.resetField,
+    reset: editor.reset,
     load: editor.load,
     save: editor.save,
     saveForLeave: editor.saveForLeave,

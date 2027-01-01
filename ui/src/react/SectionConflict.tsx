@@ -10,15 +10,20 @@ export function SectionConflict({ rows, busy, useCurrentLabel, keepDraftLabel, o
   onResolve: (keepDraft: boolean) => void
 }) {
   const { t } = useLocale()
+  const hasOriginal = rows.some(row => row.original !== undefined)
   return <section role="alert" className="flint-conflict">
     <h2>{t('Section changed')}</h2>
     {rows.length > 0 && <TableScroll>
       <table className="flint-table">
         <thead><tr>
-          <th scope="col">{t('Field')}</th><th scope="col">{t('Current value')}</th><th scope="col">{t('Your change')}</th>
+          <th scope="col">{t('Field')}</th>
+          {hasOriginal && <th scope="col">{t('Original value')}</th>}
+          <th scope="col">{t('Current value')}</th><th scope="col">{t('Your change')}</th>
         </tr></thead>
         <tbody>{rows.map(row => <tr key={row.key}>
-          <th scope="row">{row.label}</th><td>{row.current}</td><td>{row.mine}</td>
+          <th scope="row">{row.label}</th>
+          {hasOriginal && <td>{row.original ?? '—'}</td>}
+          <td>{row.current}</td><td>{row.mine}</td>
         </tr>)}</tbody>
       </table>
     </TableScroll>}

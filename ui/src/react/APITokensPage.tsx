@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react'
-import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 
 import '../shared/apiTokens.css'
 import {
@@ -11,6 +11,7 @@ import {
   type APITokensScreen,
 } from '../shared/apiTokens.ts'
 import type { ShellProps } from '../shared/contracts.ts'
+import { restoreFocus } from '../shared/writeState.ts'
 import { useLocale } from './locale.ts'
 import { OneTimeSecret } from './OneTimeSecret.tsx'
 import { SettingsFrame } from './SettingsFrame.tsx'
@@ -21,6 +22,17 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
   const state = useSyncExternalStore(controller.subscribe, controller.getState)
   useLayoutEffect(controller.start, [controller])
   const idle = !state.creating && !state.revokingAll && !state.token && !state.busy
+  const createButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  function closeSecret() {
+    returnFocus.current = true
+    controller.close()
+  }
+  useLayoutEffect(() => {
+    if (!idle || !returnFocus.current) return
+    returnFocus.current = false
+    restoreFocus(() => createButton.current)
+  }, [idle])
 
   const fieldPrefix = state.creating ? 'api-token' : 'api-token-revoke-all'
 
@@ -46,7 +58,7 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
               </a>
             )}
             {screen.canIssue && idle && (
-              <button type="button" className="flint-button" onClick={controller.open}>
+              <button ref={createButton} type="button" className="flint-button" onClick={controller.open}>
                 {t('Create token')}
               </button>
             )}
@@ -176,7 +188,7 @@ export function APITokensPage({ apiTokens: screen, ...shell }: ShellProps & { ap
           </form>
         )}
 
-        {state.token && <OneTimeSecret kind="api" state={state} onCopy={controller.copy} onClose={controller.close} />}
+        {state.token && <OneTimeSecret kind="api" state={state} onCopy={controller.copy} onClose={closeSecret} />}
 
         {state.error ? (
           <p className="flint-field-error" role="alert">{t(state.error)}</p>

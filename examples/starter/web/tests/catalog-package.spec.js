@@ -113,7 +113,7 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
     await page.getByRole('button', { name: 'Save details' }).click();
     expect((await conflict).status()).toBe(409);
     const comparison = page.getByRole('alert').filter({ hasText: 'Section changed' });
-    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', 'MINE-7']);
+    await expect(comparison.getByRole('cell')).toHaveText([sku, 'FRESH-8', 'MINE-7']);
     const screenshotDir = process.env.FLINT_TEST_CATALOG_SCREENSHOTS;
     const client = process.env.FLINT_TEST_CUSTOM_CLIENT;
     const viewport = page.viewportSize();
@@ -123,7 +123,7 @@ if (host && process.env.FLINT_TEST_CATALOG_HINTS === 'false') {
     }
     const revised = 'SKU-' + '9'.repeat(64);
     await code.fill(revised);
-    await expect(comparison.getByRole('cell')).toHaveText(['FRESH-8', revised]);
+    await expect(comparison.getByRole('cell')).toHaveText([sku, 'FRESH-8', revised]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await comparison.getByRole('button', { name: 'Use current values' }).click();
     await expect(comparison).toHaveCount(0);
