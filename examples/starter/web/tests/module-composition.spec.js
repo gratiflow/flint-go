@@ -417,16 +417,61 @@ if (process.env.FLINT_TEST_MODULE_COMPOSITION === '1') {
         return route.fulfill({ status: 204, headers: { 'Upload-Offset': '6' } });
       });
       const session = { target: 'training:' + id, uploadUrl };
+      const recording = page.getByRole('group', { name: 'Recording', exact: true });
+      const videoDraft = desk + '/' + id + '/draft';
+      const videoUrl = new URL(videoDraft + '/recordings/private-video', page.url()).href;
+      const videoPatch = Promise.withResolvers();
+      const processing = ['pending', 'ready'];
+      await page.route(videoDraft + '/recordings', route =>
+        route.fulfill({ status: 201, headers: { Location: videoUrl } }));
+      await page.route(videoDraft + '/recording', route => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: { processing: processing.shift() } });
+        expect(route.request().postDataJSON()).toMatchObject({ target: 'recording:' + id, uploadUrl: videoUrl });
+        return route.fulfill({ status: 204 });
+      });
+      await page.route(videoUrl, async route => {
+        const request = route.request();
+        if (request.method() === 'HEAD') {
+          return route.fulfill({ status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '2' } });
+        }
+        if (request.headers()['upload-offset'] === '0') {
+          await videoPatch.promise;
+          return route.fulfill({ status: 400 });
+        }
+        return route.fulfill({ status: 204, headers: { 'Upload-Offset': '5' } });
+      });
       try {
         await chooser.setInputFiles(file);
         await expect(page.getByText('Draft handout created')).toBeVisible();
         await expect.poll(() => requests).toEqual(['POST', 'PATCH']);
         expect(drafts).toEqual([{ ...session, kind: 'created' }]);
         await expect(page.getByText('Upload complete')).toHaveCount(0);
+        await recording.getByLabel('Recording', { exact: true }).setInputFiles({
+          name: 'lesson.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video'),
+        });
+        await expect(recording.getByText('Recording started')).toBeVisible();
+        await recording.getByRole('button', { name: 'Pause' }).press('Enter');
+        await expect(recording.getByRole('button', { name: 'Resume' })).toBeVisible();
+        await expect(chooser).toBeDisabled();
+        videoPatch.resolve();
+        await recording.getByRole('button', { name: 'Resume' }).press('Enter');
+        await expect(recording.getByText('Recording resumed')).toBeVisible();
+        await expect(recording.getByText('Transfer complete')).toBeVisible();
+        const check = recording.getByRole('button', { name: 'Check processing' });
+        await check.click();
+        await expect(recording.getByText('Processing recording')).toBeVisible();
+        await expect(recording.getByText('Recording ready')).toHaveCount(0);
+        await check.click();
+        await expect(recording.getByText('Recording ready')).toBeVisible();
+        await expect(check).toHaveCount(0);
+        await expect(chooser).toBeDisabled();
+        expect(await page.locator('body').innerHTML()).not.toMatch(/private-video|file-42/);
       } finally {
+        videoPatch.resolve();
         firstPatch.resolve();
       }
       await expect(chooser).toBeEnabled();
+      await expect(page.getByRole('alert').filter({ hasText: 'Upload not confirmed' })).toBeVisible();
       await page.reload();
       await chooser.setInputFiles(file);
       await expect(page.getByText('Draft handout resumed')).toBeVisible();

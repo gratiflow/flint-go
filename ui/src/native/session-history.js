@@ -9,6 +9,27 @@
   if (!script && !base) return;
   const scope = script ? new URL('./', script.src).pathname : base.replace(/\/$/, '') + '/';
   const formResponse = script?.hasAttribute('data-flint-history-form-response');
+  // The TUS chunk is lazy. A login document still has to retire this mount's
+  // private resume URLs and notify other tabs, without loading the transport.
+  async function rotateUploads() {
+    const mount = encodeURIComponent(scope);
+    const marker = 'flint:tus-session:' + mount;
+    const previous = localStorage.getItem(marker);
+    if (!previous) return;
+    const token = binding || document.querySelector('meta[name="csrf-token"]')?.content;
+    const value = (binding ? 'panel:' : 'host:') + token;
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (previous.startsWith(session + ':') || localStorage.getItem(marker) !== previous) return;
+    try { localStorage.setItem(marker, session + ':'); }
+    catch { localStorage.removeItem(marker); }
+    const prefix = 'tus::flint-tus:' + mount + ':';
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix) && !key.startsWith(prefix + session + ':')) localStorage.removeItem(key);
+    }
+  }
+  void rotateUploads().catch(() => {}); // Storage can be blocked independently of history.
   if (binding) {
     const session = 'flint:history-session:' + scope;
     try {

@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { defaultOptions, type HttpRequest } from 'tus-js-client'
+import { effectScope, ref } from 'vue'
 
+import { materialLabels, materialUpload, type Attachment } from '../../examples/starter/web/testdata/consumer/trainingSchedule.ts'
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
-import { uploadTusWithStatus } from '../src/shared/tusUpload.ts'
+import { uploadFingerprint, uploadTusWithStatus } from '../src/shared/tusUpload.ts'
+import { useTusUpload } from '../src/vue/useTusUpload.ts'
 
 const origin = 'https://panel.test'
 const endpoint = '/admin/uploads'
@@ -14,7 +19,7 @@ const created = { kind: 'created', uploadUrl: location, target }
 const resumed = { ...created, kind: 'resumed' }
 
 type Reply = { status: number, headers?: Record<string, string>, body?: string }
-type Respond = (method: string, url: string) => Reply | undefined | Promise<Reply | undefined>
+type Respond = (method: string, url: string, headers: Headers) => Reply | undefined | Promise<Reply | undefined>
 
 function assertUploadError(error: Error, message: string) {
   assert.ok(error instanceof Error)
@@ -31,13 +36,35 @@ function deferred<T>() {
 
 // Keep the real tus-js-client request, fallback and retry sequence.
 function transport(t: TestContext, respond?: Respond, saved?: (key: string) => string | undefined) {
-  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin' } } })
-  t.after(() => {
-    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow)
-    else Reflect.deleteProperty(globalThis, 'window')
+  const binding = 'b'.repeat(64)
+  const meta = new Map([['flint-base-path', '/admin'], ['flint-session-binding', binding], ['csrf-token', 'private-csrf']])
+  const tab = new Map([['flint:history-session:/admin/', binding]])
+  const local = new Map<string, string>()
+  const localStorage = {
+    get length() { return local.size },
+    getItem: (key: string) => local.get(key) ?? null,
+    setItem: (key: string, value: string) => local.set(key, value),
+    removeItem: (key: string) => local.delete(key),
+    key: (i: number) => [...local.keys()][i] ?? null,
+  }
+  const browser = Object.assign(new EventTarget(), {
+    location: { href: origin + '/admin' }, localStorage,
+    sessionStorage: { getItem: (key: string) => tab.get(key) ?? null },
   })
+  const document = { querySelector(selector: string) {
+    const content = meta.get(selector.split('"')[1]!)
+    return content === undefined ? null : { content }
+  } }
+  for (const [name, value] of Object.entries({ window: browser, document, localStorage })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
   const requests: string[] = []
+  const aborted: string[] = []
   const chunks: Blob[] = []
   const storage = new Map<string, string>()
   t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', async (key: string) => {
@@ -59,12 +86,12 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
     return {
       getMethod: () => method, getURL: () => url, getUnderlyingObject() {},
       getHeader: name => headers.get(name) ?? undefined, setHeader: (name, value) => headers.set(name, value),
-      setProgressHandler() {}, abort: async () => {},
+      setProgressHandler() {}, abort: async () => { aborted.push(method) },
       async send(body: Blob | null) {
         requests.push(method + ' ' + new URL(url).pathname)
         if (method === 'PATCH' && body) chunks.push(body)
         const offset = Number(headers.get('Upload-Offset')) + (body?.size ?? 0)
-        const reply = await respond?.(method, url) ?? (
+        const reply = await respond?.(method, url, headers) ?? (
           method === 'POST' ? { status: 201, headers: { Location: location } } :
           method === 'HEAD' ? { status: 200, headers: { 'Upload-Length': String(file.size), 'Upload-Offset': '0' } } :
           method === 'PATCH' && !body?.size ? { status: 400 } :
@@ -80,14 +107,262 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
   })
   const fetchStatus = t.mock.method(globalThis, 'fetch', async (url: string) =>
     Response.json(url.endsWith('/complete') ? { file: { id: 'receipt' } } : { ready: true }))
-  return { requests, storage, chunks, fetchStatus }
+  async function webStorage() {
+    // Node's default adapter is a no-op. Use the actual browser adapter with
+    // a disposable Storage so keys, serialization and expiry are exercised.
+    const { WebStorageUrlStorage } = await import('tus-js-client/lib.es5/browser/urlStorage.js')
+    const store = new WebStorageUrlStorage()
+    for (const method of ['findUploadsByFingerprint', 'addUpload', 'removeUpload'] as const) {
+      t.mock.method(defaultOptions.urlStorage, method, store[method].bind(store))
+    }
+  }
+  async function reload() {
+    const base = meta.get('flint-base-path')!
+    const script = meta.has('flint-session-binding') ?
+      { src: origin + base.replace(/\/$/, '') + '/csrf-native.js', hasAttribute: () => false } : null
+    const sessionStorage = Object.assign(browser.sessionStorage, {
+      setItem: (key: string, value: string) => tab.set(key, value),
+      removeItem: (key: string) => tab.delete(key),
+      get length() { return tab.size },
+      key: (i: number) => [...tab.keys()][i] ?? null,
+    })
+    const done = deferred<void>()
+    const subtle = { async digest(algorithm: string, bytes: Uint8Array) {
+      const result = await crypto.subtle.digest(algorithm, bytes)
+      setImmediate(done.resolve)
+      return result
+    } }
+    const initialized = local.has('flint:tus-session:' + encodeURIComponent(base.replace(/\/$/, '') + '/'))
+    runInNewContext(readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8'), {
+      document: { ...document, currentScript: script }, window: browser, URL, sessionStorage, localStorage,
+      crypto: { subtle }, TextEncoder,
+    })
+    if (initialized) await done.promise
+  }
+  return { requests, aborted, storage, chunks, fetchStatus, meta, tab, local, browser, webStorage, reload }
 }
+
+for (const input of ['ref', 'getter']) test(`Vue TUS: ${input} keeps paused options until a fresh start`, async t => {
+  const { requests } = transport(t, (method, url) => method === 'POST' && url.endsWith('/other')
+    ? { status: 201, headers: { Location: '/other/two' } } : undefined)
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const first: TusUploadSession[] = []
+  const second: TusUploadSession[] = []
+  const options = ref<UseTusUploadOptions>({ endpoint, target, onSession(session) {
+    first.push(session)
+    if (session.kind === 'created') upload.pause()
+  } })
+  const upload = scope.run(() => useTusUpload(input === 'ref' ? options : () => options.value))!
+  const started = upload.start(file)
+  options.value = { endpoint: '/other', target: 'draft-2', onSession(session) { second.push(session) } }
+  assert.equal(await started, null)
+  assert.equal(upload.state.value.paused, true)
+  assert.equal(await upload.resume(), location)
+  assert.deepEqual(first, [created, resumed])
+  assert.deepEqual(second, [])
+  assert.equal(await upload.start(file), origin + '/other/two')
+  assert.deepEqual(second, [{ kind: 'created', uploadUrl: origin + '/other/two', target: 'draft-2' }])
+  assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one', 'POST /other', 'PATCH /other/two'])
+})
 
 for (const mode of ['custom', 'client']) {
   function options(): UseTusUploadOptions {
     return mode === 'custom' ? { endpoint, target } : { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target }
   }
   const result = mode === 'custom' ? location : 'receipt'
+
+  test(`TUS ${mode}: scoped browser records survive reload but never cross mounts or logins`, async t => {
+    const { meta, tab, local, requests, reload, webStorage, chunks } = transport(t, method =>
+      method === 'HEAD' ? { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '2' } } : undefined)
+    await webStorage()
+    const sessions: TusUploadSession[] = []
+    const config = options()
+    if (config.client) config.client.metadata = { context: 'private-context' }
+    else config.metadata = { context: 'private-context' }
+    const save = async () => {
+      const upload = createTusUploadController({ ...config, onSession(session) {
+        sessions.push(session)
+        upload.pause()
+      } })
+      assert.equal(await upload.start(file), null)
+      assert.equal(upload.getState().paused, true)
+      upload.dispose()
+    }
+    const entries = () => [...local.keys()].filter(key => key.startsWith('tus::flint-tus:'))
+    const unscoped = 'tus::' + JSON.stringify(['flint-tus', target, origin + endpoint, file.name, file.size, file.lastModified]) + '::legacy'
+    local.set(unscoped, JSON.stringify({ uploadUrl: location + '-unscoped' }))
+    const digest = await uploadFingerprint(file, new AbortController().signal)
+    const globalKey = mode === 'custom' ? ['flint-tus-custom-v1', target, origin + endpoint, file.name, file.size, digest] :
+      ['flint-tus-sha256-blocks-v1', target, origin + endpoint, file.name, file.size, digest, null]
+    local.set('tus::' + JSON.stringify(globalKey) + '::1', JSON.stringify({ uploadUrl: location + '-global' }))
+    local.set('tus::other-app::1', 'keep')
+    await save()
+    const [admin] = entries()
+    assert.ok(admin?.startsWith('tus::flint-tus:%2Fadmin%2F:'))
+    for (const secret of [file.name, endpoint, target, meta.get('flint-session-binding')!, 'private-']) {
+      assert.ok(!admin.includes(secret))
+    }
+    assert.equal(JSON.parse(local.get(admin)!).uploadUrl, location)
+    assert.doesNotMatch(local.get(admin)!, /private-/)
+    await reload()
+    assert.ok(local.has(admin))
+    const next = createTusUploadController({ ...config, onSession(session) { sessions.push(session) } })
+    assert.equal(await next.start(file), result)
+    assert.deepEqual(sessions.splice(0), [created, resumed])
+    assert.deepEqual(await Promise.all(chunks.map(chunk => chunk.text())), ['deo'])
+    assert.deepEqual(entries(), [])
+    next.dispose()
+
+    await save()
+    const [old] = entries()
+    for (const base of ['/', '/admin/sub', '/administrator']) {
+      meta.set('flint-base-path', base)
+      await reload()
+      await save()
+    }
+    const [, root, nested, sibling] = entries()
+    assert.equal(entries().length, 4)
+    meta.set('flint-base-path', '/')
+    meta.set('flint-session-binding', 'c'.repeat(64))
+    await reload()
+    assert.deepEqual(entries(), [old, nested, sibling])
+    assert.ok(!local.has(root!))
+    meta.set('flint-base-path', '/admin')
+    await reload()
+    assert.deepEqual(entries(), [nested, sibling])
+    assert.equal(tab.get('flint:history-session:/admin/'), meta.get('flint-session-binding'))
+    assert.ok(local.has(unscoped))
+    assert.equal(local.get('tus::other-app::1'), 'keep')
+    await save()
+    assert.equal(entries().length, 3)
+    assert.ok(!local.has(old!))
+    assert.deepEqual(sessions, Array(5).fill(created))
+    assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one',
+      ...Array(5).fill('POST /admin/uploads')])
+  })
+
+  test(`TUS ${mode}: host login needs an explicit owner and rotating credential`, async t => {
+    const { requests, meta, webStorage, reload, local } = transport(t)
+    await webStorage()
+    meta.delete('flint-session-binding')
+    const sessions: TusUploadSession[] = []
+    async function select(ownerScope?: string) {
+      const controller = createTusUploadController({ ...options(), ownerScope, onSession(session) {
+        sessions.push(session)
+        controller.pause()
+      } })
+      assert.equal(await controller.start(file), null)
+      assert.equal(controller.getState().paused, true)
+      controller.dispose()
+    }
+    await select()
+    await select()
+    await select('  ')
+    assert.equal(local.size, 0)
+    await select('private-owner')
+    assert.doesNotMatch([...local.keys()].join(''), /private-|draft|clip|uploads/)
+    await reload()
+    await select('private-owner')
+    await select('different-owner')
+    assert.equal([...local.keys()].filter(key => key.startsWith('tus::')).length, 1)
+    meta.set('csrf-token', 'other-login')
+    await reload()
+    assert.equal([...local.keys()].filter(key => key.startsWith('tus::')).length, 0)
+    await select('different-owner')
+    assert.deepEqual(sessions, [created, created, created, created, resumed, created, created])
+    assert.deepEqual(requests.map(request => request.split(' ')[0]), ['POST', 'POST', 'POST', 'POST', 'HEAD', 'POST', 'POST'])
+  })
+
+  test(`TUS ${mode}: storage failures keep only this run resumable`, async t => {
+    const { requests } = transport(t)
+    const unavailable = () => { throw new Error('private-storage') }
+    t.mock.method(defaultOptions.urlStorage, 'findUploadsByFingerprint', unavailable)
+    t.mock.method(defaultOptions.urlStorage, 'addUpload', unavailable)
+    const controller = createTusUploadController({ ...options(), onSession(session) {
+      if (session.kind === 'created') controller.pause()
+    } })
+    assert.equal(await controller.start(file), null)
+    assert.equal(await controller.resume(), result)
+    assert.equal(await controller.start(file), null)
+    assert.equal(controller.getState().paused, true)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one', 'POST /admin/uploads'])
+    controller.dispose()
+  })
+
+  test(`TUS ${mode}: a late storage write is retired on a Vue owner change`, async t => {
+    const { requests, storage } = transport(t)
+    const writing = deferred<void>()
+    const release = deferred<void>()
+    const scope = effectScope()
+    const optionsRef = ref<UseTusUploadOptions>({ ...options(), ownerScope: 'first' })
+    const observer = deferred<AbortSignal | undefined>()
+    optionsRef.value.onSession = (_, signal) => observer.resolve(signal)
+    const upload = scope.run(() => useTusUpload(optionsRef))!
+    t.mock.method(defaultOptions.urlStorage, 'addUpload', async (key: string, value: { uploadUrl: string }) => {
+      writing.resolve()
+      await release.promise
+      storage.set(key, value.uploadUrl)
+      return key
+    })
+    const start = upload.start(file)
+    await writing.promise
+    optionsRef.value.ownerScope = 'second'
+    assert.equal((await observer.promise)?.aborted, true)
+    assert.equal(upload.state.value.status, null)
+    assert.equal(await upload.resume(), null)
+    await upload.cancel()
+    release.resolve()
+    assert.equal(await start, null)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(requests, ['POST /admin/uploads'])
+    assert.equal(storage.size, 0)
+    scope.stop()
+  })
+
+  for (const stage of ['HEAD', 'PATCH', 'paused']) test(`TUS ${mode}: session switch while ${stage} cannot retry, complete or delete`, async t => {
+    const sent = deferred<void>()
+    const pending = deferred<Reply>()
+    let first = true
+    const { requests, aborted, meta, tab, fetchStatus, browser } = transport(t, method => {
+      if (first && method === stage) {
+        sent.resolve()
+        return pending.promise
+      }
+    }, () => first && stage === 'HEAD' ? location : undefined)
+    const sessions: TusUploadSession[] = []
+    const complete = t.mock.fn()
+    const error = t.mock.fn()
+    const controller = createTusUploadController({ ...options(), onSession(session) {
+      sessions.push(session)
+      if (first && stage === 'paused') controller.pause()
+    }, onComplete: complete, onError: error })
+    const start = controller.start(file)
+    if (stage === 'paused') {
+      assert.equal(await start, null)
+      assert.equal(controller.getState().paused, true)
+    } else await sent.promise
+    meta.set('flint-session-binding', 'c'.repeat(64))
+    tab.set('flint:history-session:/admin/', 'c'.repeat(64))
+    browser.dispatchEvent(new Event('storage'))
+    if (stage !== 'paused') assert.ok(aborted.includes(stage))
+    assert.equal(controller.getState().status, null)
+    assert.equal(await controller.resume(), null)
+    await controller.cancel()
+    pending.resolve({ status: stage === 'HEAD' ? 410 : 503 })
+    assert.equal(await start, null)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(sessions, stage === 'HEAD' ? [] : [created])
+    assert.equal(complete.mock.callCount(), 0)
+    assert.equal(error.mock.callCount(), 0)
+    assert.equal(fetchStatus.mock.callCount(), 0)
+    assert.deepEqual(requests, stage === 'HEAD' ? ['HEAD /admin/uploads/one'] :
+      stage === 'paused' ? ['POST /admin/uploads'] : ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    first = false
+    assert.equal(await controller.start(file), result)
+    assert.deepEqual(sessions.at(-1), created)
+    controller.dispose()
+  })
 
   test(`TUS ${mode}: option getters and callbacks keep their receiver across a run`, async t => {
     let reject = false
@@ -467,6 +742,74 @@ for (const mode of ['custom', 'client']) {
   })
 }
 
+for (const stage of ['complete', 'receipt', 'processing']) test(`TUS client: revoke stale ${stage} responses and associated status`, async t => {
+  const { fetchStatus, browser, local, requests } = transport(t)
+  const pending = deferred<Response>()
+  const sent = deferred<AbortSignal>()
+  const stages = ['complete', 'receipt', 'processing']
+  let call = 0
+  fetchStatus.mock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (stages[call++] === stage) {
+      sent.resolve(init!.signal!)
+      return pending.promise
+    }
+    return Response.json(url.endsWith('/complete') ? { file: { id: 'receipt' } } : { ready: true })
+  })
+  const complete = t.mock.fn()
+  const error = t.mock.fn()
+  const controller = createTusUploadController({
+    client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target, onComplete: complete, onError: error,
+  })
+  const start = controller.start(file)
+  const signal = await sent.promise
+  assert.equal(controller.getState().status?.step, stage === 'processing' ? 'ready' : 'finalizing')
+  if (stage === 'processing') assert.equal(await start, 'receipt')
+  const key = 'flint:tus-session:%2Fadmin%2F'
+  local.set(key, 'other-session')
+  browser.dispatchEvent(Object.assign(new Event('storage'), { key }))
+  assert.equal(signal.aborted, true)
+  pending.resolve(Response.json({ file: { id: 'late' }, ready: true, processing: 'ready' }))
+  assert.equal(await start, stage === 'processing' ? 'receipt' : null)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(controller.getState().status, null)
+  assert.equal(controller.getState().receipt, null)
+  assert.equal(error.mock.callCount(), 0)
+  assert.equal(complete.mock.callCount(), Number(stage === 'processing'))
+  assert.equal(call, stages.indexOf(stage) + 1)
+  assert.equal(await controller.start(file), null)
+  assert.equal(local.get(key), 'other-session')
+  assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+  controller.dispose()
+})
+
+test('TUS client: a lost completion reply stays unconfirmed until a verified reselect', async t => {
+  const { requests, fetchStatus, chunks, webStorage, reload } = transport(t, method => method === 'HEAD'
+    ? { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '5' } } : undefined)
+  await webStorage()
+  fetchStatus.mock.mockImplementationOnce(async () => { throw new Error('private-location') })
+  const complete = t.mock.fn()
+  const sessions: TusUploadSession[] = []
+  const config = { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target,
+    onSession(session: TusUploadSession) { sessions.push(session) }, onComplete: complete }
+  const first = createTusUploadController(config)
+  assert.equal(await first.start(file), null)
+  assert.equal(first.getState().receipt, null)
+  assert.equal(first.getState().status?.step, 'failed')
+  assert.equal(first.getState().status?.percent, 100)
+  assert.equal(first.getState().error, 'Upload failed.')
+  assert.equal(complete.mock.callCount(), 0)
+  assert.equal(fetchStatus.mock.callCount(), 1)
+  first.dispose()
+  await reload()
+  const next = createTusUploadController(config)
+  assert.equal(await next.start(file), 'receipt')
+  assert.deepEqual(sessions, [created, resumed])
+  assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one', 'HEAD /admin/uploads/one'])
+  assert.equal(chunks.length, 1)
+  assert.deepEqual(complete.mock.calls.map(call => call.arguments), [['receipt']])
+  next.dispose()
+})
+
 test('TUS client: direct uploads never expose transport or malformed JSON details', async t => {
   let deny = true
   const { fetchStatus } = transport(t, method => deny && method === 'POST'
@@ -576,7 +919,7 @@ for (const change of ['relative endpoint', 'transport', 'target', 'resumable opt
 for (const length of ['5', '3']) test(`TUS client: unverified legacy HEAD with length ${length} falls back to creation`, async t => {
   const headers = { 'Upload-Offset': length, 'Upload-Length': length }
   const { requests } = transport(t, method => method === 'HEAD' ? { status: 200, headers } : undefined,
-    key => JSON.parse(key)[0] === 'flint-tus' ? location + '-legacy' : undefined)
+    key => key.endsWith(':legacy-' + file.lastModified) ? location + '-legacy' : undefined)
   const events: TusUploadSession[] = []
   const controller = createTusUploadController({
     client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target,
@@ -599,4 +942,168 @@ test('TUS observer failures are isolated and never log uploads or application da
   }
   assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
   assert.deepEqual(log.mock.calls.map(call => call.arguments), Array(2).fill(['Flint upload session handler failed.']))
+})
+
+test('TUS client: only a scoped legacy upload with the exact server prefix can send the remaining bytes', async t => {
+  const digest = await uploadFingerprint(file.slice(0, 2), new AbortController().signal)
+  const { requests, chunks, webStorage, reload, local } = transport(t, (method, _, headers) => {
+    if (method === 'HEAD') {
+      assert.equal(headers.get('X-Flint-Upload-Prefix'), '1')
+      return { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '2', 'X-Flint-Upload-Prefix': digest } }
+    }
+    if (method === 'POST' && requests.length > 1) return { status: 413 }
+  })
+  await webStorage()
+  const config = { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target }
+  const first = createTusUploadController({ ...config, onSession() { first.pause() } })
+  assert.equal(await first.start(file), null)
+  first.dispose()
+  const key = [...local.keys()].find(key => key.startsWith('tus::flint-tus:'))!
+  const legacy = key.replace(/:[0-9a-f]{64}::[^:]+$/, ':legacy-' + file.lastModified + '::legacy')
+  assert.notEqual(key, legacy)
+  local.set(legacy, local.get(key)!)
+  local.delete(key)
+  await reload()
+
+  const sessions: TusUploadSession[] = []
+  const next = createTusUploadController({ ...config, onSession(session) { sessions.push(session) } })
+  assert.equal(await next.start(new File(['Xideo'], file.name, { lastModified: file.lastModified })), null)
+  assert.deepEqual(sessions, [])
+  assert.equal(chunks.length, 0)
+  assert.ok(local.has(legacy))
+  assert.equal(await next.start(file), 'receipt')
+  assert.deepEqual(sessions, [resumed])
+  assert.deepEqual(requests, ['POST /admin/uploads', 'HEAD /admin/uploads/one', 'POST /admin/uploads',
+    'HEAD /admin/uploads/one', 'PATCH /admin/uploads/one'])
+  assert.deepEqual(await Promise.all(chunks.map(chunk => chunk.text())), ['deo'])
+  assert.ok(!local.has(legacy))
+  next.dispose()
+})
+
+test('Training desk: separate files, draft acknowledgement, uncertain processing and a stale job read', async t => {
+  const draft = '/admin/training/1/draft'
+  const video = origin + draft + '/recordings/private-video'
+  const { requests, webStorage } = transport(t, (method, url) => {
+    if (method === 'POST' && url.endsWith('/recordings')) return { status: 201, headers: { Location: video } }
+    if (method === 'HEAD') return { status: 200, headers: { 'Upload-Length': '6', 'Upload-Offset': '3' } }
+  })
+  await webStorage()
+  const row = { id: '1', draft, handouts: endpoint, preview: '', publish: '', sections: { heading: {}, venue: {} } }
+  const attachments: Attachment[] = []
+  const recordings: Attachment[] = []
+  const sent: unknown[] = []
+  let reads = 0
+  const late = deferred<Response>()
+  const request: Parameters<typeof materialUpload>[3] = async <T>(url: string, init: { method: string; body?: unknown }) => {
+    if (init.method === 'POST') {
+      sent.push({ url, session: init.body })
+      return { response: new Response(null, { status: 204 }), data: undefined as T }
+    }
+    assert.equal(url, draft + '/recording')
+    if (++reads === 1) throw new Error('private-status')
+    return { response: reads === 2 ? Response.json({}) : await late.promise, data: { processing: reads === 2 ? 'pending' : 'ready' } as T }
+  }
+  const handout = createTusUploadController(materialUpload('handout', 'owner', row, request, result => {
+    attachments.push(result)
+    if (result.status === 'created') handout.pause()
+  }))
+  const recording = createTusUploadController(materialUpload('recording', 'owner', row, request, result => recordings.push(result)))
+  const selected = handout.start(new File(['lesson'], 'plan.txt'))
+  assert.equal(await recording.start(file), video)
+  assert.equal(await selected, null)
+  assert.equal(handout.getState().paused, true)
+  assert.equal(recording.getState().status?.step, 'ready')
+  assert.equal(await handout.resume(), location)
+  assert.deepEqual(recordings.map(value => value.status), ['created'])
+  await recordings.at(-1)!.check!()
+  assert.equal(recordings.at(-1)!.status, 'unknown')
+  await recordings.at(-1)!.check!()
+  assert.equal(recordings.at(-1)!.status, 'processing')
+  const polling = recordings.at(-1)!.check!()
+  recording.reset()
+  late.resolve(Response.json({}))
+  await polling
+  assert.deepEqual(recordings.map(value => value.status), ['created', 'checking', 'unknown', 'checking', 'processing', 'checking'])
+  assert.equal(requests.filter(line => line.startsWith('POST')).length, 2)
+  assert.equal(sent.length, 3)
+  assert.deepEqual(new Set(sent), new Set([
+    { url: draft, session: { ...created, target: 'training:1' } },
+    { url: draft, session: { ...resumed, target: 'training:1' } },
+    { url: draft + '/recording', session: { ...created, target: 'recording:1', uploadUrl: video } },
+  ]))
+  assert.deepEqual(attachments.map(item => item.status), ['created', 'resumed'])
+  assert.doesNotMatch(JSON.stringify({ recordings, attachments }), /private-|panel\.test/)
+  assert.equal(materialLabels('ru').attachment('recording', 'processing'), 'Запись обрабатывается')
+  assert.equal(materialLabels('en').attachment('handout', 'resumed'), 'Draft handout resumed')
+  handout.dispose()
+  recording.dispose()
+})
+
+test('TUS: an independently bound custom draft and a built-in field do not displace each other', async t => {
+  let seq = 0
+  const { requests, webStorage, local } = transport(t, method => method === 'POST'
+    ? { status: 201, headers: { Location: location + ++seq } } : undefined)
+  await webStorage()
+  const draft = createTusUploadController({ endpoint, target, ownerScope: 'workspace',
+    onSession(event) { if (event.kind === 'created') draft.pause() },
+  })
+  const field = createTusUploadController({ client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target,
+    onSession(event) { if (event.kind === 'created') field.pause() },
+  })
+  assert.equal(await draft.start(file), null)
+  assert.equal(await field.start(file), null)
+  assert.equal([...local.keys()].filter(key => key.startsWith('tus::')).length, 2)
+  assert.equal(await draft.resume(), location + '1')
+  assert.equal(await field.resume(), 'receipt')
+  assert.deepEqual(requests, ['POST /admin/uploads', 'POST /admin/uploads', 'HEAD /admin/uploads/one1',
+    'PATCH /admin/uploads/one1', 'HEAD /admin/uploads/one2', 'PATCH /admin/uploads/one2'])
+  assert.equal([...local.keys()].filter(key => key.startsWith('tus::')).length, 0)
+  draft.dispose()
+  field.dispose()
+})
+
+test('TUS: invalid or unavailable document bindings cannot read or persist a candidate', async t => {
+  const { meta, tab, storage, requests, browser } = transport(t, undefined, () => location + '-stale')
+  const config = { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target }
+  const first = createTusUploadController(config)
+  tab.set('flint:history-session:/admin/', 'bad-binding')
+  assert.equal(await first.start(file), null)
+  assert.deepEqual(requests, [])
+  tab.clear()
+  assert.equal(await first.start(file), 'receipt')
+  meta.set('flint-base-path', '/bad//mount')
+  assert.equal(await first.start(file), 'receipt')
+  meta.set('flint-base-path', '/admin')
+  t.mock.method(browser.sessionStorage, 'getItem', () => { throw new Error('unavailable') })
+  assert.equal(await first.start(file), 'receipt')
+  const custom = createTusUploadController({ endpoint, target, ownerScope: 'explicit' })
+  assert.equal(await custom.start(file), location)
+  assert.deepEqual(requests, Array(4).fill(['POST /admin/uploads', 'PATCH /admin/uploads/one']).flat())
+  assert.equal(storage.size, 0)
+  custom.dispose()
+  first.dispose()
+})
+
+test('Vue TUS: changing owner aborts an in-flight DELETE and suppresses retries', async t => {
+  const terminating = deferred<void>()
+  const pending = deferred<Reply>()
+  const { requests, aborted } = transport(t, method => {
+    if (method === 'DELETE') {
+      terminating.resolve()
+      return pending.promise
+    }
+  })
+  const scope = effectScope()
+  const options = ref<UseTusUploadOptions>({ ownerScope: 'first', endpoint, target, onSession() { upload.pause() } })
+  const upload = scope.run(() => useTusUpload(options))!
+  assert.equal(await upload.start(file), null)
+  const cancelled = upload.cancel()
+  await terminating.promise
+  options.value.ownerScope = 'next'
+  assert.ok(aborted.includes('DELETE'))
+  pending.resolve({ status: 503 })
+  await cancelled
+  assert.deepEqual(requests, ['POST /admin/uploads', 'DELETE /admin/uploads/one'])
+  assert.equal(upload.state.value.status, null)
+  scope.stop()
 })

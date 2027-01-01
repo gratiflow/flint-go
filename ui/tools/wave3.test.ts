@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { defaultOptions, type HttpRequest } from 'tus-js-client'
 
 import { isGridInteractiveTarget } from '../src/datagrid/contract.ts'
@@ -207,16 +207,31 @@ test('Wave 3: React and Vue SDK entrypoints export useTusUpload and MediaPreview
   }
 })
 
+function uploadDocument(t: TestContext, origin: string) {
+  const binding = 'b'.repeat(64)
+  let marker: string | null = null
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    location: { href: origin + '/admin/lessons' },
+    sessionStorage: { getItem: (key: string) => key === 'flint:history-session:/admin/' ? binding : null },
+    localStorage: { getItem: () => marker, setItem: (_key: string, value: string) => { marker = value } },
+  } })
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    querySelector: (key: string) => key.includes('flint-base-path') ? { content: '/admin' } :
+      key.includes('flint-session-binding') ? { content: binding } : null,
+  } })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+}
+
 test('Wave 3: delayed cancel() of Upload A never aborts or clears newly started Upload B (different file)', async t => {
   const origin = 'https://panel.example.test'
   const endpoint = '/uploads/tus'
   const fileA = new File(['payload-a'], 'file-a.mp4', { type: 'video/mp4' })
   const fileB = new File(['payload-b-longer'], 'file-b.mp4', { type: 'video/mp4' })
 
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/lessons' } } })
-  t.after(() => {
-    Reflect.deleteProperty(globalThis, 'window')
-  })
+  uploadDocument(t, origin)
 
   const storage = new Map<string, { fingerprint: string; uploadUrl: string; urlStorageKey: string }>()
   let seq = 0
@@ -331,10 +346,7 @@ for (const scenario of ['active', 'paused', 'resuming', 'failed', 'remounted']) 
     const endpoint = '/uploads/tus'
     const sameFile = new File(['identical-bytes'], 'same.mp4', { type: 'video/mp4' })
 
-    Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { href: origin + '/admin/lessons' } } })
-    t.after(() => {
-      Reflect.deleteProperty(globalThis, 'window')
-    })
+    uploadDocument(t, origin)
 
     const storage = new Map<string, { fingerprint: string; uploadUrl: string; urlStorageKey: string }>()
     let seq = 0

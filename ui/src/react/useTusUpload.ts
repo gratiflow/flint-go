@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createTusUploadController, type TusUploadController, type TusUploadState, type UseTusUploadOptions } from '../shared/tusController.ts'
 
 export type { TusUploadController, TusUploadState, UseTusUploadOptions }
@@ -14,14 +14,13 @@ export interface UseTusUploadResult extends TusUploadState {
 
 export function useTusUpload(options: UseTusUploadOptions): UseTusUploadResult {
   const optionsRef = useRef(options)
-  optionsRef.current = options
-  const controllerRef = useRef<TusUploadController | null>(null)
-  if (!controllerRef.current) {
-    controllerRef.current = createTusUploadController(() => optionsRef.current)
-  }
-  const controller = controllerRef.current
+  const [controller] = useState(() => createTusUploadController(() => optionsRef.current))
+  useLayoutEffect(() => {
+    optionsRef.current = options
+    controller.checkOwner()
+  })
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
-  useEffect(() => () => controller.dispose(), [controller])
+  useLayoutEffect(() => controller.dispose, [controller])
   return {
     ...state,
     start: controller.start,
