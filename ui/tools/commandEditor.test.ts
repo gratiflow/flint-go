@@ -752,6 +752,71 @@ for (const status of [401, 403, 404, 419]) {
   })
 }
 
+async function checkFailedLookups(lock: 'pending' | number, refusals: PanelFetchError[]) {
+  const expected = lock === 'pending'
+    ? { reconciliation: 'pending', denied: undefined }
+    : { reconciliation: undefined, denied: lock }
+  const failures = [
+    [503, 'unknown', 'Lookup unavailable'],
+    [new TypeError('offline'), 'unknown', 'The result could not be confirmed. Check the record before retrying.'],
+    [409, 'conflict', 'Stale version'],
+    [422, 'validation', 'Invalid reference'],
+    ...refusals.map(error => [error, 'local_refusal', error.message] as const),
+  ] as const
+
+  for (const result of ['unknown', 'committed'] as const) {
+    let lookup: NonNullable<CommandEditorOptions['lookup']> = async () =>
+      lock === 'pending' ? { status: 200, data: { status: 'pending' } } : { status: lock }
+    const { editor, writes, attempt, storage } = await lostRemoval({
+      idempotent: true, lookup: request => lookup(request),
+    })
+    await editor.lookup()
+    assert.partialDeepStrictEqual(editor.getState(), expected)
+    assertLocked(editor, attempt)
+    assert.deepEqual(JSON.parse(storage.getItem(removalKey)!), attempt)
+    for (const [failure, outcome, message] of failures) {
+      lookup = async () => {
+        if (failure instanceof Error) throw failure
+        return { status: failure, data: { message } }
+      }
+      await editor.lookup()
+      assert.partialDeepStrictEqual(editor.getState(), { ...expected, outcome, message })
+      assertLocked(editor, attempt)
+      await editor.retry()
+      assert.equal(writes.length, 1)
+      assert.deepEqual(JSON.parse(storage.getItem(removalKey)!), attempt)
+    }
+
+    lookup = async () => ({ status: 200, data: { status: result } })
+    await editor.lookup()
+    assert.partialDeepStrictEqual(editor.getState(), { reconciliation: result, denied: undefined })
+    if (result === 'unknown') {
+      assertLocked(editor, attempt, true)
+      assert.deepEqual(JSON.parse(storage.getItem(removalKey)!), attempt)
+    } else {
+      assert.partialDeepStrictEqual(editor.getState(), {
+        applied: true, locked: false, canRetry: false, attempt: undefined,
+      })
+      assert.equal(storage.items.size, 0)
+    }
+    assert.equal(writes.length, 1)
+  }
+}
+
+test('failed lookups preserve the retry lock on a pending command until an authoritative reply', async () => {
+  await checkFailedLookups('pending', [
+    new PanelFetchError('route_not_enabled', 'Route not enabled for panelFetch'),
+    // @ts-expect-error A runtime refusal with an unrecognized code must also preserve the lock.
+    new PanelFetchError('route_not_allowed', 'Route not allowed'),
+  ])
+})
+
+test('failed lookups preserve the retry lock on a denied command until an authoritative reply', async () => {
+  for (const status of [401, 403, 404, 419]) {
+    await checkFailedLookups(status, [new PanelFetchError('invalid_policy', 'Invalid panel fetch policy')])
+  }
+})
+
 test('local refusals, conflicts, validation and transport failures leave the original attempt unresolved', async () => {
   const cases: [string, NonNullable<CommandEditorOptions['lookup']>][] = [
     ['local_refusal', async () => { throw new PanelFetchError('invalid_target', 'Invalid target') }],
