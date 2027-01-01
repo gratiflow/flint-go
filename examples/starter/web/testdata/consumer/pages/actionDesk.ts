@@ -5,6 +5,7 @@ export interface DeskRow {
   total?: string | number
   state: string
   closed?: boolean
+  historyUrl?: string
 }
 
 export interface DeskData<T, C = unknown> {
@@ -39,10 +40,16 @@ export function deskLabels(tickets: boolean, locale?: string) {
     oldest: ru ? 'Сначала старые' : 'Oldest first', newest: ru ? 'Сначала новые' : 'Newest first',
     selectAll: ru ? 'Выбрать все на странице' : 'Select all on this page',
     select: ru ? 'Выбрать' : 'Select', action: ru ? 'Действие' : 'Action',
+    history: ru ? 'История' : 'History',
     item: tickets ? (ru ? 'Обращение' : 'Ticket') : (ru ? 'Заказ' : 'Order'),
     empty: ru ? 'Нет записей' : 'No records', previous: ru ? 'Назад' : 'Previous',
     next: ru ? 'Далее' : 'Next', page: ru ? 'Страница' : 'Page',
   }
+}
+
+export function deskHistory(rows: DeskRow[], id: string) {
+  const options = rows.filter(row => row.historyUrl)
+  return { options, url: options.find(row => row.id === id)?.historyUrl }
 }
 
 export function deskLink(data: DeskData<unknown>, page: number) {

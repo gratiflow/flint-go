@@ -22,6 +22,7 @@ const commandLookupTypes = [
 ]
 
 const sharedSecretTypes = ['OneTimeSecretOptions', 'OneTimeSecretState', 'OneTimeSecretClearReason', 'SecretState']
+const sharedHistoryTypes = ['HistoryLoader', 'HistoryPage']
 
 const expectedRootExports = [
   ...listExports,
@@ -45,6 +46,7 @@ const expectedRootExports = [
   'FormField',
   'GalleryEditor',
   'HtmlEditor',
+  'HistoryPanel', 'HistoryPanelProps', ...sharedHistoryTypes,
   'Icon',
   'MediaPreview',
   'Modal',
@@ -94,6 +96,7 @@ const controllerValues = [
   'createWriteState',
   'createSectionEditorState',
   'createOneTimeSecret',
+  'createHistory',
   'createCommandEditorState',
   'createBatchEditor',
   'createGalleryEditor',
@@ -131,6 +134,7 @@ const controllerTypes = [
   'BatchEditorOptions',
   'BatchEditorState',
   'OneTimeSecretController',
+  'HistoryController', 'HistoryState',
   'WriteEngine',
   'ClassifiedWriteOutcome',
   'RequestOutcome',
@@ -160,7 +164,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 259 + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
+    assert.equal(rootNames.size, 261 + sharedHistoryTypes.length + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }
@@ -170,7 +174,7 @@ for (const client of ['react', 'vue']) {
 
     const controllersPath = `${root}/src/${client}/controllers.ts`
     const controllerNames = namedExportNames(controllersPath)
-    for (const name of [...controllerValues, ...controllerTypes, ...commandLookupTypes, ...sharedSecretTypes, 'RequestOutcomeKind']) {
+    for (const name of [...controllerValues, ...controllerTypes, ...commandLookupTypes, ...sharedSecretTypes, ...sharedHistoryTypes, 'RequestOutcomeKind']) {
       assert.ok(controllerNames.has(name), `Missing ./controllers export ${name}`)
     }
   })

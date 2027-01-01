@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   auditFilterError, auditInvalidField, auditPeriod, secondaryAuditFilter, auditGrid, auditSuggestions, createHistory, createViewReporter,
-  eventActor, eventTitle, versionLabel,
+  eventActor, eventTitle, versionLabel, type HistoryLoader, type HistoryPage,
 } from '../src/shared/history.ts'
 import { display } from '../src/shared/list.ts'
+import { deskHistory } from '../../examples/starter/web/testdata/consumer/pages/actionDesk.ts'
 
 const url = '/office/products/12/history'
 const first = {
@@ -18,6 +19,16 @@ const page = { entries: [second, attached, first], revision: '2', compareUrl: ur
 const price = { key: 'price', label: 'Price', before: '2', after: '1' }
 
 await ensureLocale('ru')
+
+test('desks resolve the selected timeline from the latest authorized rows only', () => {
+  const row = { id: '1', revision: '2', state: 'inbox' }
+  const allowed = { ...row, historyUrl: '/panel/tickets/1/history' }
+  const other = { ...row, id: '2' }
+  assert.deepEqual(deskHistory([allowed, other], '1'), { options: [allowed], url: allowed.historyUrl })
+  assert.equal(deskHistory([allowed, other], '2').url, undefined)
+  assert.deepEqual(deskHistory([row, other], '1'), { options: [], url: undefined })
+  assert.equal(deskHistory([], '1').url, undefined)
+})
 
 test('reporting views is opt-in and runs once per opening even on failure', async t => {
   const report = createViewReporter()
@@ -126,10 +137,202 @@ test('a read-only timeline can be compared, but never advertises or submits a re
   reader.toggle('price')
   await reader.restore()
   assert.equal(reader.getState().preview, undefined)
+  reader.getState().preview = { version: first.id, revision: '2', changes: [price], fields: ['price'] }
+  await reader.restore()
   assert.deepEqual(requests, [url, page.compareUrl + '?from=' + first.id + '&to=' + second.id])
 })
 
-for (const status of [200, 409]) {
+test('omitting onRefresh strips even an offered restore URL and keeps paging and comparison', async t => {
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (target: string) => {
+    requests.push(target)
+    if (target === url) return Response.json({ ...page, entries: [second], next: 'older' })
+    if (target === url + '?cursor=older') return Response.json({ ...page, entries: [first] })
+    return Response.json({ changes: [price], revision: '2' })
+  })
+  const reader = createHistory(url)
+  await reader.load()
+  assert.equal(reader.getState().page?.restoreUrl, undefined)
+  await reader.load(reader.getState().page?.next)
+  assert.equal(reader.getState().page?.restoreUrl, undefined)
+  await reader.compare()
+  assert.deepEqual(reader.getState().comparison, [price])
+  // A stale or forged projection alone cannot grant controller access.
+  reader.getState().page!.restoreUrl = page.restoreUrl
+  await reader.preview(first.id)
+  reader.toggle('price')
+  await reader.restore()
+  assert.equal(reader.getState().preview, undefined)
+  reader.getState().preview = { version: first.id, revision: '2', changes: [price], fields: ['price'] }
+  await reader.restore()
+  assert.deepEqual(requests, [url, url + '?cursor=older', page.compareUrl + '?from=' + first.id + '&to=' + second.id])
+})
+
+test('a partial event or a cleared selection offers no restore target even with refresh enabled', async t => {
+  const targets: string[] = []
+  t.mock.method(globalThis, 'fetch', (target: string) => {
+    targets.push(target)
+    if (target === url) return Response.json(page)
+    return Response.json({ changes: [price], revision: '2' })
+  })
+  const onRefresh = () => assert.fail()
+  const reader = createHistory(url, onRefresh)
+  await reader.load()
+  await reader.preview(attached.id)
+  assert.equal(reader.getState().preview, undefined)
+  await reader.preview(first.id)
+  reader.toggle('price')
+  assert.deepEqual(reader.getState().preview?.fields, ['price'])
+  reader.sync({ url: '', onRefresh })
+  assert.deepEqual(reader.getState(), { busy: false, writing: false, from: '', to: '' })
+  await reader.restore()
+  await reader.load()
+  assert.deepEqual(targets, [url, page.restoreUrl + '?version=' + first.id])
+})
+
+test('a loader can serve a standalone timeline and a remount cancels the abandoned read', async t => {
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', (target: string) => { requests.push(target) })
+  const late = Promise.withResolvers<HistoryPage>()
+  const calls: { url: string, cursor: string, signal: AbortSignal }[] = []
+  const load: HistoryLoader = async (url, cursor, signal) => {
+    calls.push({ url, cursor, signal })
+    if (calls.length === 1) return late.promise
+    return cursor ? { entries: [first] } : { entries: [second], next: 'older' }
+  }
+  const reader = createHistory(url, undefined, load)
+  const unsubscribe = reader.subscribe(() => {})
+  const abandoned = reader.sync({ url, load })
+  reader.dispose()
+  unsubscribe()
+  const close = reader.subscribe(() => {})
+  await reader.sync({ url, load })
+  assert.ok(calls[0].signal.aborted)
+  await reader.load(reader.getState().page?.next)
+  late.reject(new Error('late failure'))
+  await abandoned
+  assert.deepEqual(calls.map(call => [call.url, call.cursor]), [[url, ''], [url, ''], [url, 'older']])
+  assert.deepEqual(reader.getState().page?.entries, [second, first])
+  assert.equal(reader.getState().error, undefined)
+  await reader.sync({ url, load: async () => ({ entries: [] }) })
+  assert.deepEqual(reader.getState().page?.entries, [])
+  close()
+  assert.equal(reader.getState().page, undefined)
+  assert.deepEqual(requests, [])
+})
+
+for (const operation of ['head', 'cursor', 'compare', 'preview']) {
+  test('a URL change retires a late ' + operation + ' and clears every selection before the new reply', async t => {
+    const next = '/office/products/13/history'
+    const old = Promise.withResolvers<Response>()
+    const fresh = Promise.withResolvers<Response>()
+    const targets: string[] = []
+    let signal: AbortSignal | undefined
+    t.mock.method(globalThis, 'fetch', (target: string, init: RequestInit) => {
+      targets.push(target)
+      if (target === next) return fresh.promise
+      if (target === url && operation !== 'head') return Response.json({ ...page, next: 'older' })
+      signal = init.signal!
+      return old.promise
+    })
+    const onRefresh = () => assert.fail()
+    const reader = createHistory(url, onRefresh)
+    if (operation !== 'head') await reader.load()
+    const stale = operation === 'preview' ? reader.preview(first.id) : operation === 'compare' ? reader.compare()
+      : reader.load(operation === 'cursor' ? 'older' : '')
+    const loading = reader.sync({ url: next, onRefresh })
+    assert.ok(signal?.aborted)
+    const cleared = reader.getState()
+    assert.ok(cleared.busy)
+    assert.equal(cleared.page, undefined)
+    assert.equal(cleared.from, '')
+    assert.equal(cleared.to, '')
+    fresh.resolve(Response.json({ entries: [], revision: '9' }))
+    await loading
+    const current = reader.getState()
+    old.resolve(Response.json({ ...page, revision: '3', changes: [price] }))
+    await stale
+    assert.equal(reader.getState(), current)
+    assert.deepEqual(current.page?.entries, [])
+    assert.equal(current.preview, undefined)
+    assert.equal(current.comparison, undefined)
+    assert.equal(targets.at(-1), next)
+  })
+}
+
+for (const change of ['record', 'unmount', 'read-only', 'callback']) {
+  test('pending restoration uses only the current owner after a change of ' + change, async t => {
+    const reply = Promise.withResolvers<Response>()
+    const refreshes: string[] = []
+    const targets: string[] = []
+    const next = '/office/products/13/history'
+    t.mock.method(globalThis, 'fetch', (target: string, init: RequestInit) => {
+      targets.push(target)
+      if (init.method === 'POST') return reply.promise
+      if (target === next) return Response.json({ entries: [] })
+      if (target === url) return Response.json(page)
+      return Response.json({ changes: [price], revision: '2' })
+    })
+    const reader = createHistory(url, () => refreshes.push('old'))
+    const stop = reader.subscribe(() => {})
+    await reader.load()
+    await reader.preview(first.id)
+    reader.toggle('price')
+    const write = reader.restore()
+    const onRefresh = () => { refreshes.push('new') }
+    if (change === 'unmount') {
+      stop()
+      assert.equal(reader.getState().writing, false)
+      reader.subscribe(() => {})
+    }
+    await reader.sync({ url: change === 'record' ? next : url, onRefresh: change === 'read-only' ? undefined : onRefresh })
+    await reader.restore()
+    if (change === 'read-only') {
+      await reader.preview(first.id)
+      assert.equal(reader.getState().page?.restoreUrl, undefined)
+      await reader.sync({ url, onRefresh })
+      assert.equal(reader.getState().page?.restoreUrl, page.restoreUrl)
+      await reader.restore()
+    }
+    const latest = reader.getState()
+    reply.resolve(Response.json({ ok: true }))
+    await write
+    await reader.restore()
+    assert.deepEqual(refreshes, change === 'callback' ? ['new'] : [])
+    assert.deepEqual(targets, [url, page.restoreUrl + '?version=' + first.id, page.restoreUrl,
+      change === 'record' ? next : url, ...(change === 'read-only' ? [url] : [])])
+    if (change !== 'callback') assert.equal(reader.getState(), latest)
+    else assert.equal(reader.getState().notice, 'Selected fields restored.')
+    assert.equal(reader.getState().preview, undefined)
+    assert.equal(reader.getState().busy, false)
+  })
+}
+
+test('a refresh that switches the target must not reload the new page twice or overwrite its notice', async t => {
+  const next = '/office/products/13/history'
+  const targets: string[] = []
+  t.mock.method(globalThis, 'fetch', (target: string, init: RequestInit) => {
+    targets.push(target)
+    if (init.method === 'POST') return Response.json({ ok: true })
+    if (target === next) return Response.json({ entries: [] })
+    if (target === url) return Response.json(page)
+    return Response.json({ changes: [price], revision: '2' })
+  })
+  let loading: Promise<unknown> | void = undefined
+  const reader = createHistory(url, () => { loading = reader.sync({ url: next }) })
+  await reader.load()
+  await reader.preview(first.id)
+  reader.toggle('price')
+  await reader.restore()
+  await loading
+  assert.deepEqual(targets, [url, page.restoreUrl + '?version=' + first.id, page.restoreUrl, next])
+  assert.deepEqual(reader.getState().page?.entries, [])
+  assert.equal(reader.getState().notice, undefined)
+})
+
+for (const [status, message] of [
+  [200, /restored/], [403, /could not be restored/], [409, /changed/], [503, /Could not confirm/],
+] as const) {
   test('restore uses the preview revision, only checked fields and a single write on HTTP ' + status, async t => {
     let refreshes = 0
     const reader = createHistory(url, () => refreshes++)
@@ -158,7 +361,7 @@ for (const status of [200, 409]) {
     await Promise.all([reader.restore(), reader.restore()])
     assert.equal(reader.getState().preview, undefined)
     assert.equal(reader.getState().page?.revision, '4')
-    assert.match(reader.getState().notice!, status === 200 ? /restored/ : /changed/)
+    assert.match(reader.getState().notice!, message)
     assert.deepEqual(writes, [{ version: first.id, revision: '3', fields: ['price'] }])
     assert.equal(refreshes, 1)
     assert.equal(loads, 2)

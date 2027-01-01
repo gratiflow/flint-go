@@ -46,6 +46,22 @@ async function submit(dialog, name, path, status) {
 test('reviews three of five tickets, reconciles a conflict and confirms only the remaining two', async ({ page }, info) => {
   await page.setViewportSize({ width: 1350, height: 870 });
   await page.goto(tickets);
+  const history = button(row(page, 1), 'History');
+  await history.press('Enter');
+  const drawer = page.getByRole('dialog', { name: 'History' });
+  const timeline = drawer.getByRole('region', { name: 'History' });
+  await expect(timeline).toContainText('worker/router');
+  await expect(timeline.locator('ins')).toHaveText('inbox');
+  await button(timeline, 'Load more').press('Enter');
+  await expect(timeline).toContainText('customer/7');
+  await expect(timeline).not.toContainText('Original message');
+  await expect(button(timeline, 'Preview restoration')).toHaveCount(0);
+  await drawer.getByRole('combobox', { name: 'Ticket' }).selectOption('3');
+  await expect(timeline).toContainText('customer/19');
+  await expect(timeline.getByRole('listitem')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(history).toBeFocused();
+  await expect(button(row(page, 2), 'History')).toHaveCount(0);
   const filter = page.getByRole('combobox', { name: 'Queue', exact: true });
   const sort = page.getByRole('combobox', { name: 'Sort', exact: true });
   await filter.selectOption('inbox');
@@ -192,6 +208,11 @@ test('validates the original cancellation form in Russian on a phone', async ({ 
   await expect(button(row(page, 1), action)).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect((await readRows(page, orders)).rows[0].state).toBe('cancelled');
+  await button(row(page, 1), 'История').click();
+  const timeline = page.getByRole('dialog', { name: 'История' }).getByRole('region', { name: 'История' });
+  await expect(timeline).toContainText('Запись изменена · cancel');
+  await expect(timeline).toContainText('Отменён');
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1350, height: 870 });
   await page.locator('.flint-locale summary').click();
   await button(page, 'English').click();
@@ -243,6 +264,8 @@ test('revokes a live operator grant before confirmation and prevents a second su
     await operator.goto(tickets);
     const before = await readRows(operator);
     expect(before.rows.find(ticket => ticket.id === '3').state).toBe('archive');
+    const historyUrl = before.rows.find(ticket => ticket.id === '1').historyUrl;
+    expect(historyUrl).toBe('/panel/tickets/1/history');
     await button(row(operator, 1), 'Move').click();
     const dialog = operator.getByRole('dialog', { name: 'Move selected tickets?' });
     await dialog.getByLabel('Queue').selectOption('support');
@@ -254,6 +277,8 @@ test('revokes a live operator grant before confirmation and prevents a second su
     await grant('tickets.archive').uncheck();
     await button(page, 'Save').click();
     await expect.poll(async () => (await readRows(operator)).action).toBeNull();
+    expect((await readRows(operator)).rows[0].historyUrl).toBeUndefined();
+    expect((await operator.request.get(historyUrl + '?cursor=routed-1')).status()).toBe(403);
     await submit(archive, 'Retry', archivePath, 403);
     await expect(archive.getByRole('alert')).toHaveText('Result unknown.');
     await submit(dialog, 'Move', '/panel/tickets/1/actions/move', 403);

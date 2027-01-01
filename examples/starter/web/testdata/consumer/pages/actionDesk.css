@@ -29,6 +29,9 @@
 .action-desk thead th:first-child, .action-desk tbody td:first-child { width: 2.5rem; padding-inline-end: 0; }
 .action-desk td:last-child, .action-desk th:last-child { text-align: end; }
 .action-desk td dialog { text-align: start; }
+.desk-actions { display: flex; flex-wrap: wrap; justify-content: end; gap: .4rem; }
+.desk-history { display: grid; gap: .4rem; min-inline-size: 0; }
+.desk-history select { min-inline-size: 0; width: 100%; }
 .action-desk > section > footer { justify-content: end; }
 .action-desk > section > footer a { color: var(--flint-link); min-block-size: var(--flint-control-height); align-content: center; }
 .action-desk > section > footer { align-items: center; }
@@ -38,5 +41,5 @@
   .desk-toolbar > form > label { flex: auto; }
   .action-desk th, .action-desk td { padding: .65rem .5rem; }
   .action-desk tbody th > span { display: block; }
-  .action-desk td:last-child > button { white-space: normal; }
+  .desk-actions > button { white-space: normal; }
 }

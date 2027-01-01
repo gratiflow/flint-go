@@ -45,6 +45,8 @@ export { default as MarkdownEditor } from './MarkdownEditor.vue'
 export { default as MediaPreview } from './MediaPreview.vue'
 export type { MediaPreviewKind, MediaPreviewProps } from '../shared/mediaPreview.ts'
 export { default as MetricCard } from './MetricCard.vue'
+export { default as HistoryPanel } from './HistoryPanel.vue'
+export type { HistoryLoader, HistoryPage, HistoryPanelProps } from '../shared/history.ts'
 export { default as OneTimeSecret } from './OneTimeSecret.vue'
 export type {
   OneTimeSecretClearReason, OneTimeSecretCopy, OneTimeSecretKind, OneTimeSecretOptions,

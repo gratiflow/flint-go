@@ -65,17 +65,29 @@ test('loads history on demand, compares versions, rejects a stale restore and re
   await page.setViewportSize({ width: 1680, height: 960 });
   const panel = detail.getByRole('tabpanel', { name: 'History' });
   await expect(panel.getByText('Record created', { exact: true })).toBeVisible();
-  await button(panel, 'Compare').click();
+  for (const label of ['Before', 'After']) {
+    const select = panel.getByRole('combobox', { name: label, exact: true });
+    await panel.locator('label').filter({ hasText: label }).click();
+    await expect(select).toBeFocused();
+  }
+  await button(panel, 'Compare').press('Enter');
   const comparison = panel.getByRole('region', { name: 'Version comparison' });
+  await expect(button(comparison, 'Close')).toBeFocused();
   await expect(comparison.locator('del')).toContainText('120.10');
   await expect(comparison.locator('ins')).toContainText('120.20');
   await capture(page, info, 'history-compare');
-  await button(comparison, 'Close').click();
+  await button(comparison, 'Close').press('Enter');
+  await expect(button(panel, 'Compare')).toBeFocused();
 
   const original = panel.getByRole('listitem').filter({ hasText: 'Record created' });
   await button(original, 'Preview restoration').click();
   const preview = panel.getByRole('group', { name: 'Restore preview' });
   await expect(preview).toContainText('Proposed value');
+  await expect(preview.getByRole('checkbox').first()).toBeFocused();
+  await expect(preview.getByRole('checkbox', { name: /Price/ })).toHaveAccessibleDescription(/Proposed value/);
+  await button(preview, 'Cancel').press('Enter');
+  await expect(button(original, 'Preview restoration')).toBeFocused();
+  await button(original, 'Preview restoration').press('Enter');
   const apply = button(preview, 'Restore selected fields');
   await expect(apply).toBeDisabled();
   await preview.getByRole('checkbox', { name: /Price/ }).check();

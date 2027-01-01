@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
-import { Button, Checkbox, CollectionActionButton, PageHeader, Panel, RecordActionButton, Select, panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-vue'
-import { deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
+import { Button, Checkbox, CollectionActionButton, Drawer, HistoryPanel, PageHeader, Panel, RecordActionButton, Select,
+  panelRequest, type ActionDescriptor, type CollectionAction } from '@gratiflow/flint-vue'
+import { deskHistory, deskLabels, deskLink, remainingSelection, type DeskData } from './pages/actionDesk'
 import './pages/actionDesk.css'
 
 type Desk = DeskData<ActionDescriptor, CollectionAction>
@@ -9,6 +10,8 @@ type Desk = DeskData<ActionDescriptor, CollectionAction>
 const props = defineProps<{ title: string, data: Desk, locale?: string, tickets: boolean }>()
 const desk = shallowRef(props.data)
 const selected = ref<string[]>([])
+const historyId = ref('')
+const history = computed(() => deskHistory(desk.value.rows, historyId.value))
 const all = ref<HTMLTableCellElement>()
 const fallback = () => all.value?.querySelector('input') ?? null
 const filter = ref(props.data.filter)
@@ -74,7 +77,10 @@ async function refreshCollection() {
                 @update:model-value="selected = $event ? [...selected, row.id] : selected.filter(id => id !== row.id)" /></td>
               <th scope="row"><span>#{{ row.id }}</span> {{ labels.description(row) }}</th>
               <td>{{ labels.state(row) }}</td>
-              <td><RecordActionButton :action="desk.action" :record-id="row.id" :on-refresh="refreshPage" :focus-fallback="fallback" /></td>
+              <td><div class="desk-actions">
+                <Button v-if="row.historyUrl" variant="secondary" @click="historyId = row.id">{{ labels.history }}</Button>
+                <RecordActionButton :action="desk.action" :record-id="row.id" :on-refresh="refreshPage" :focus-fallback="fallback" />
+              </div></td>
             </tr>
           </tbody>
         </table>
@@ -85,5 +91,15 @@ async function refreshCollection() {
         <a v-if="desk.hasNext" :href="deskLink(desk, desk.page + 1)">{{ labels.next }}</a>
       </footer>
     </Panel>
+    <Drawer :title="labels.history" :open="!!history.url" :focus-fallback="fallback" @close="historyId = ''">
+      <template v-if="history.url">
+        <label class="desk-history">{{ labels.item }}
+          <Select v-model="historyId">
+            <option v-for="row in history.options" :key="row.id" :value="row.id">#{{ row.id }} · {{ labels.description(row) }}</option>
+          </Select>
+        </label>
+        <HistoryPanel :url="history.url" />
+      </template>
+    </Drawer>
   </div>
 </template>

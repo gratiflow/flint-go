@@ -41,6 +41,8 @@ export { MarkdownEditor } from './MarkdownEditor.tsx'
 export { MediaPreview } from './MediaPreview.tsx'
 export type { MediaPreviewKind, MediaPreviewProps } from '../shared/mediaPreview.ts'
 export { MetricCard } from './MetricCard.tsx'
+export { HistoryPanel } from './HistoryPanel.tsx'
+export type { HistoryLoader, HistoryPage, HistoryPanelProps } from '../shared/history.ts'
 export { OneTimeSecret } from './OneTimeSecret.tsx'
 export type {
   OneTimeSecretClearReason, OneTimeSecretCopy, OneTimeSecretKind, OneTimeSecretOptions,

@@ -19,6 +19,7 @@ import (
 	"github.com/gratiflow/flint-go"
 	"github.com/gratiflow/flint-go/access"
 	"github.com/gratiflow/flint-go/datagrid"
+	"github.com/gratiflow/flint-go/history"
 	"github.com/gratiflow/flint-go/resource"
 	"github.com/gratiflow/flint-go/resource/fields"
 )
@@ -108,8 +109,8 @@ func tickets() flint.Registration {
 		Pagination:  datagrid.Pagination{DefaultSize: 5},
 		Fields: []flint.Field{
 			fields.Integer("id", "ID", fields.Sortable()),
-			fields.Text("subject", "Subject"),
-			fields.Text("queue", "Queue", fields.Filterable()),
+			fields.Text("subject", "Subject", fields.Labels(map[string]string{"ru": "Тема"})),
+			fields.Text("queue", "Queue", fields.Filterable(), fields.Labels(map[string]string{"ru": "Очередь"})),
 			fields.Boolean("closed", "Closed"),
 		},
 
@@ -120,6 +121,17 @@ func tickets() flint.Registration {
 			}
 			return resource.ErrForbidden
 		},
+		// Routing staff may inspect the original intake log for open tickets.
+		// Both the list and each history request check this policy.
+		History: history.For[Ticket]().Fields("queue", "subject").Mask("subject").
+			AuthorizeView(func(ctx context.Context, row Ticket) error {
+				if row.Closed || row.Queue == "archive" {
+					return resource.ErrForbidden
+				}
+				return flint.From(ctx).Access().Check(ctx, "tickets.move")
+			}).
+			Scope(func(context.Context, Ticket) (string, error) { return supportScope, nil }).
+			ExternalSource(ticketIntake()),
 		Actions:           []flint.RecordAction[Ticket]{move},
 		CollectionActions: []flint.CollectionAction{archiveTickets()},
 	},
@@ -193,6 +205,9 @@ func (desk actionDesk) load(r *web.Request) (any, error) {
 	for _, row := range page.Records {
 		refs = append(refs, resource.RevisionedID{ID: row.ID, Revision: row.Revision})
 		view := map[string]any{"id": row.ID, "revision": row.Revision, "state": row.Values[desk.filter]}
+		if row.CanViewHistory {
+			view["historyUrl"] = flint.PanelURL(r, "/"+desk.resource+"/"+url.PathEscape(row.ID)+"/history")
+		}
 		if desk.resource == "tickets" {
 			view["subject"], view["closed"] = row.Values["subject"], row.Values["closed"]
 		} else {
