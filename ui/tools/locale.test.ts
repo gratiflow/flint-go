@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import type { Router } from '@inertiajs/core'
 import { createEditor } from '../src/shared/editor.ts'
@@ -7,6 +8,39 @@ import {
   currentLocale, ensureLocale, errorPageText, feedbackMessage, hostLabel, localized, localizedError, localizedTitle, normalizeLocaleTag, recordCount, registerMessages, translate,
 } from '../src/shared/locale.ts'
 import { richTextFormattingLabels } from '../src/shared/richTextFormattingLabels.ts'
+import { russianMessages } from '../src/shared/locales/ru.ts'
+
+test('Russian messages cover built-in client literals and monitor keys sent by Go', () => {
+  const keys = new Set([
+    'Service health', 'Service and background process checks.', 'Check', 'Checked at', 'Healthy', 'Skipped',
+    'No health checks reported.', 'Permission templates', 'Resource editor', 'Team administrator',
+    'Retry queued task', 'Schedule another attempt for this task?', 'Confirm action', 'The task has changed.',
+    'The task has changed. Nothing was removed.', 'The operation could not be completed.',
+    'Attempt history', 'Pending', 'Remove queued wake-up',
+  ])
+  for (const dir of ['shared', 'react', 'vue']) {
+    const root = new URL('../src/' + dir + '/', import.meta.url)
+    for (const file of readdirSync(root, { recursive: true })) {
+      // Guest pages receive a separate dictionary from the server with private document data.
+      if (!/\.(tsx?|vue)$/.test(file) || /(^|\/)(examples\/|GuestPage\.)/.test(file)) continue
+      const source = readFileSync(new URL(file, root), 'utf8')
+      // Include simple conditional labels such as the password visibility toggle.
+      for (const match of source.matchAll(/\bt\(\s*(?:[^'"()\n]+\?\s*)?(['"])([^'"\n]+)\1\s*(?::\s*(['"])([^'"\n]+)\3\s*)?[,)]/g)) {
+        for (const key of [match[2], match[4]]) if (key && /[a-zA-Z]/.test(key)) keys.add(key)
+      }
+    }
+  }
+  assert.deepEqual(Array.from(keys).filter(key => !russianMessages[key]?.trim()), [])
+})
+
+test('a regional application label overrides built-in health text without changing its fallback', async () => {
+  await ensureLocale('ru')
+  registerMessages('ru-KZ', { Healthy: 'Исправно' })
+  assert.equal(translate('ru-KZ', 'Healthy'), 'Исправно')
+  assert.equal(translate('ru', 'Healthy'), 'В норме')
+  assert.equal(translate('ru-KZ', 'Checked at'), 'Время проверки')
+  assert.equal(translate('ru', 'Attempt history'), 'История попыток')
+})
 
 const key = 'Could not confirm the language change.'
 const originalNotice = { type: 'error', title: 'Error', message: key } as const

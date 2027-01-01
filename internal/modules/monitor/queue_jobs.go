@@ -1,7 +1,9 @@
 package monitor
 
 import (
+	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"go.laravel.com/web"
@@ -12,6 +14,8 @@ const (
 	Reserved      = "Reserved"
 	Pending       = "Pending"
 	Delayed       = "Delayed"
+	delayMinutes  = "In {minutes} min"
+	delayHours    = "In {hours} h {minutes} min"
 )
 
 // QueueJob contains only the visible projection. Raw queue envelopes stay in the handler.
@@ -30,15 +34,16 @@ type JobAction struct {
 	Confirmation string `json:"confirmation"`
 }
 
-func EligibilityDelay(delay time.Duration, text func(string) string) string {
+func EligibilityDelay(ctx context.Context, delay time.Duration) string {
 	minutes := int64(delay / time.Minute)
 	switch {
-	case minutes == 0:
-		return text("In less than a minute")
+	case minutes < 1:
+		return monitorText(ctx, "In less than a minute")
 	case minutes < 60:
-		return fmt.Sprintf(text("In %d min"), minutes)
+		return monitorText(ctx, delayMinutes, "{minutes}", strconv.FormatInt(minutes, 10))
 	default:
-		return fmt.Sprintf(text("In %d h %02d min"), minutes/60, minutes%60)
+		return monitorText(ctx, delayHours,
+			"{hours}", strconv.FormatInt(minutes/60, 10), "{minutes}", fmt.Sprintf("%02d", minutes%60))
 	}
 }
 

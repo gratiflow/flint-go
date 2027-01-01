@@ -2,10 +2,10 @@ import { useWidget } from './widgetContext.ts'
 import { Link, router } from '@inertiajs/react'
 import { Fragment, useLayoutEffect, useState } from 'react'
 
-import { DataGrid, type GridNarrowMode } from '../datagrid/react/DataGrid.tsx'
+import { DataGrid } from '../datagrid/react/DataGrid.tsx'
 import type { ShellProps } from '../shared/contracts.ts'
 import { pageShell } from '../shared/page.ts'
-import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
+import { gridActions, gridControls, gridLinks, gridProps, initialGridMode, rowControlGroups, visitGrid, type GridState, type StandaloneGrid } from '../shared/standaloneGrid.ts'
 import { restoreToolbarFocus, type ToolbarControl } from '../shared/toolbarFocus.ts'
 import '../shared/list.css'
 import '../shared/standaloneGrid.css'
@@ -21,7 +21,7 @@ import { Shell } from './Shell.tsx'
 export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: StandaloneGrid }) {
   const widget = useWidget()
   const { language, t } = useLocale()
-  const [mode, setMode] = useState<GridNarrowMode>('summary')
+  const [mode, setMode] = useState(() => initialGridMode(grid))
   const [state, setState] = useState<GridState>({ busy: false })
   const [actions] = useState(() => gridActions(router, setState, widget))
   useLayoutEffect(() => actions.dispose, [actions])
@@ -30,8 +30,9 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
   useLayoutEffect(() => restoreToolbarFocus(grid), [grid])
   const navigate = (url: string, control?: ToolbarControl, index?: number) => {
     if (widget) return widget.navigate(url)
-    if (!state.busy) visitGrid(router, url, control, index)
+    if (!state.busy) visitGrid(router, url, mode, control, index)
   }
+  const refresh = () => actions.refresh(mode)
   const reset = () => navigate(controls.filterURL(), 'filters')
   const table = gridProps(grid, language, t)
 
@@ -42,7 +43,7 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
       </Link>)}
     </PageHeader>
     <section className="flint-panel flint-list flint-standalone-grid" aria-label={table.label}>
-      {state.error && <Alert tone={state.saved ? 'warning' : 'error'} actions={<Button variant="secondary" onClick={actions.refresh}>{t('Refresh list')}</Button>}>
+      {state.error && <Alert tone={state.saved ? 'warning' : 'error'} actions={<Button variant="secondary" onClick={refresh}>{t('Refresh list')}</Button>}>
         {state.error}
       </Alert>}
       {(grid.searchable || controls.fields.length > 0) && <div className="flint-list-toolbar">
@@ -51,7 +52,7 @@ export function StandaloneGridPage({ grid, ...shell }: ShellProps & { grid: Stan
         {controls.fields.length > 0 && <ListFiltersButton open={filtersOpen} count={controls.applied.length}
           onToggle={() => setFiltersOpen(open => !open)} />}
         {!state.error && <button className="flint-button flint-button-secondary flint-list-tool" type="button" disabled={state.busy}
-          aria-label={t('Refresh')} title={t('Refresh')} onClick={actions.refresh}>
+          aria-label={t('Refresh')} title={t('Refresh')} onClick={refresh}>
           <Icon name="refresh" /><span>{t('Refresh')}</span>
         </button>}
       </div>}

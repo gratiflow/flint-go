@@ -463,15 +463,62 @@ const job = {
   rows: [
     [
       { text: '12345' },
-      { text: 'workflow.wake' },
-      { text: t('Pending', 'Ожидание'), tone: 'warning' },
+      { key: 'Workflow wake-up' },
+      { key: 'Pending', tone: 'warning' },
       { time: when, localTime: true },
       { text: '1' },
-      { text: t('Administrator invitation', 'Приглашение администратора') },
-      { text: t('Delete', 'Удалить'), remove: { url: '/admin/jobs', confirmation: 'test' } },
+      { text: t('Administrator invitation', 'Приглашение администратора'), url: '/admin/workflows/1' },
+      { key: 'Remove queued wake-up', remove: { url: '/admin/jobs', confirmation: 'test' } },
     ],
   ],
 }
+
+async function checkJobLayout(page) {
+  const region = page.locator('.flint-monitor')
+  const actions = region.getByRole('button', { name: t('Remove queued wake-up', 'Удалить пробуждение'), exact: true })
+  const table = region.getByRole('table')
+  if (await actions.count() !== 1 || await table.getByRole('columnheader').count() !== job.columns.length)
+    throw Error('Queue must keep one action and all accessible headings')
+  const contentWidth = await region.locator('.flint-table-wrap').evaluate(el => el.clientWidth)
+  const toggle = region.getByRole('button', { name: t('Table', 'Таблица'), exact: true })
+  if (contentWidth >= 640) {
+    if (await toggle.isVisible() || await table.evaluate(el => getComputedStyle(el).display) !== 'table')
+      throw Error('Wide queue must remain a table')
+    return
+  }
+  const status = table.getByText(t('Pending', 'Ожидает'), { exact: true })
+  const visible = await status.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const scroller = el.closest('.flint-table-wrap')
+    const action = scroller.querySelector('tbody button').getBoundingClientRect()
+    return scroller.scrollWidth === scroller.clientWidth && box.height > 0 && box.bottom < action.top &&
+      el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))
+  })
+  const label = table.locator('tbody .flint-monitor-label').nth(2)
+  if (!visible || !await label.isVisible() || await label.innerText() !== t('Status', 'Статус'))
+    throw Error('Queue action obscures the status or its translated heading')
+  await toggle.press('Enter')
+  await region.locator('table[data-layout="table"]').waitFor({ timeout: 3000 })
+  if (await table.locator('td[data-actions]').evaluate(el => getComputedStyle(el).position) !== 'static')
+    throw Error('In narrow table mode actions must scroll with the job')
+  await region.getByRole('button', { name: t('Adaptive', 'Адаптивно'), exact: true }).press('Enter')
+  await region.locator('table[data-layout="adaptive"]').waitFor({ timeout: 3000 })
+}
+
+async function checkJobHistory(page) {
+  const table = page.locator('.flint-monitor table')
+  const rows = table.locator('tbody tr')
+  const retry = table.getByRole('button', { name: t('Retry', 'Повторить'), exact: true })
+  if (await table.getAttribute('data-layout') || await rows.count() !== 2 ||
+    await retry.count() !== 1 || await rows.last().locator('button, a').count())
+    throw Error('A read-only job must keep its history without a retry or link')
+  const history = rows.last().locator('details')
+  await history.locator('summary').press('Enter')
+  if (!await history.getByText('Delivery failed', { exact: false }).isVisible() ||
+    await history.locator('time').getAttribute('datetime') !== when)
+    throw Error('Attempt details did not open with the original error and time')
+}
+
 const data = {
   // These pages use the shared shell or private guest document data alone.
   Access: {},
@@ -639,6 +686,10 @@ const data = {
       columns: [t('Queue', 'Очередь'), t('Status', 'Статус'), t('Start time', 'Время запуска')],
       rows: [[
         { text: t('Default', 'Основная'), url: '/admin/jobs' },
+        { text: t('Active', 'Активна'), tone: 'success' },
+        { time: when },
+      ], [
+        { text: 'Reports' },
         { text: t('Active', 'Активна'), tone: 'success' },
         { time: when },
       ]],
@@ -956,6 +1007,15 @@ function states() {
     ['Access/AdministratorGrid', 'empty', { rows: [], total: 0 }, '.datagrid-empty'],
     ['Access/Administrators', 'empty', { administrators: [] }],
     ['Access', 'readonly', { accessData: { ...access, writable: false } }],
+    ['Monitor/QueueJobs', 'history', { monitor: {
+      ...job,
+      columns: ['Job ID', 'Task', 'Status', 'Eligible from', 'Attempts', 'Error', 'Actions'],
+      rows: [
+        [{ text: '12' }, { text: 'Digest' }, { key: 'Failed' }, {}, { text: '1' }, {}, { key: 'Retry', action: { url: '/admin/jobs/12/retry' } }],
+        [{ text: '13' }, { text: 'Export' }, { key: 'Failed' }, {}, { text: '1' },
+          { history: [{ attempt: 1, failedAt: when, error: 'Delivery failed' }] }, {}],
+      ],
+    } }],
     ['Dashboard', 'empty', { dashboardWidgets: [], resources: [] }],
     ['AuditLog', 'empty', { audit: { ...data.AuditLog.audit, entries: [] } }, '.datagrid-empty'],
     ...['Monitor/Health', 'Monitor/Queues', 'Monitor/QueueJobs', 'Monitor/Workflows'].map(name =>
@@ -981,6 +1041,7 @@ async function checkStates(client, width, theme, extras) {
       try {
         if (visible) await p.locator(visible).first().waitFor({ state: 'visible', timeout: 4000 })
         if (absent && await p.locator(absent).count()) throw Error('Unexpected controls: ' + absent)
+        if (name === 'Monitor/QueueJobs' && state === 'history') await checkJobHistory(p)
         if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Page overflow')
         await capture(p, [client, width, page.replaceAll('/', '-'), state].join('-'))
         tested++
@@ -1086,6 +1147,13 @@ try {
                 if (process.env.FLINT_UX_STRICT === '1') failures.push([client, page, width, metric])
               }
               await capture(p, [client, width, page.replaceAll('/', '-')].join('-'))
+              if (page === 'Flint/Monitor/QueueJobs' && !captureOnly) await checkJobLayout(p)
+              if (page === 'Flint/Monitor/Queues' && !captureOnly) {
+                const rows = p.locator('.flint-monitor tbody tr')
+                if (await rows.first().getByRole('link').getAttribute('href') !== '/admin/jobs' ||
+                  !await rows.last().getByText('Reports', { exact: true }).isVisible() ||
+                  await rows.last().locator('button, a').count()) throw Error('Wrong queue inspection access')
+              }
               if (page === 'Flint/Form') {
                 const checkbox = p.locator('.flint-standalone-form label.flint-checkbox')
                 const spacing = await checkbox.evaluate(label => getComputedStyle(label).marginBlockEnd)

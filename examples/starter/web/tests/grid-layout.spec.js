@@ -93,6 +93,18 @@ test('Tab reaches a scrollable product table only while it overflows', async ({ 
   await expect(area).not.toHaveAttribute('tabindex');
   await page.setViewportSize({ width: 320, height: 650 });
   await expect(area).toHaveAttribute('tabindex', '0');
+  const sku = area.getByRole('columnheader', { name: 'SKU' });
+  await expect(sku).toBeVisible();
+  expect(await sku.evaluate(header => {
+    const text = document.createTreeWalker(header, NodeFilter.SHOW_TEXT);
+    while (text.nextNode()) {
+      if (text.currentNode.textContent.trim() !== 'SKU') continue;
+      const range = document.createRange();
+      range.selectNodeContents(text.currentNode);
+      return range.getClientRects().length;
+    }
+    return 0;
+  })).toBe(1);
 });
 
 test('gallery preserves Unicode paste and ignores stale server choices', async ({ page, context }) => {

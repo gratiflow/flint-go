@@ -76,6 +76,28 @@ test('queues and workflow details stay in the admin shell', async ({ page }) => 
   await expect(wake.locator('time')).toContainText('GMT+5');
   await expect(wake.getByText(/^In (?:\d+ h )?\d+ min$/)).toBeVisible();
   await expect(wake.getByRole('link', {name: 'Demo order'})).toBeVisible();
+  const jobs = page.getByRole('region', { name: 'Queued tasks' });
+  const status = wake.getByRole('cell').nth(2);
+  const action = wake.getByRole('button', { name: 'Remove queued wake-up' });
+  // Measure the embedded section independently of the shell and its sidebar.
+  for (const width of [320, 639, 640]) {
+    await jobs.evaluate((el, width) => {
+      el.style.boxSizing = 'content-box';
+      el.style.width = width + 'px';
+    }, width);
+    await expect(jobs.getByRole('table')).toHaveCSS('display', width < 640 ? 'block' : 'table');
+    await expect(action).toHaveCount(1);
+    if (width < 640) {
+      await expect(status.getByText('Status', { exact: true })).toBeVisible();
+      await status.scrollIntoViewIfNeeded();
+      expect(await status.evaluate(el => {
+        const box = el.getBoundingClientRect();
+        const button = el.closest('tr').querySelector('button').getBoundingClientRect();
+        return box.bottom <= button.top && el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      })).toBe(true);
+    }
+  }
+  await jobs.evaluate(el => { el.style.removeProperty('width'); el.style.removeProperty('box-sizing'); });
   await wake.getByRole('button', {name: 'Remove queued wake-up'}).click();
   await page.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect(wake).toBeVisible();

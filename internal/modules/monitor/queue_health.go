@@ -2,8 +2,8 @@ package monitor
 
 import (
 	"context"
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,7 +59,7 @@ func QueueHealthSource(cfg QueueHealthConfig) HealthSource {
 	if failLag < warnLag {
 		failLag = warnLag
 	}
-	targets := slices.Clone(cfg.Targets)
+	targets := cloneQueueTargets(cfg.Targets)
 	snapshots := slices.Clone(cfg.Snapshots)
 
 	return HealthSource{
@@ -68,17 +68,21 @@ func QueueHealthSource(cfg QueueHealthConfig) HealthSource {
 		Read: func(ctx context.Context) ([]HealthCheckResult, error) {
 			now := safeNow(ctx)
 			results := make([]HealthCheckResult, 0, len(targets)+len(snapshots))
-			if len(targets) > 0 {
-				native, ok := safeQueueManager(ctx)
-				for _, target := range targets {
-					if !ok || native == nil {
-						results = append(results, unavailableNativeQueueHealth(target, now))
-						continue
-					}
-					results = append(results, checkNativeQueueHealth(ctx, native, target, now, warnLag, failLag))
+			for _, target := range targets {
+				if target.Policy.check(ctx, QueueViewSummary) != nil {
+					continue
 				}
+				native, ok := safeQueueManager(ctx)
+				if !ok || native == nil {
+					results = append(results, unavailableNativeQueueHealth(ctx, target, now))
+					continue
+				}
+				results = append(results, checkNativeQueueHealth(ctx, native, target, now, warnLag, failLag))
 			}
 			for _, src := range snapshots {
+				if !sourceVisible(ctx, src.Authorize) {
+					continue
+				}
 				results = append(results, checkSnapshotQueueHealth(ctx, src, now, warnLag, failLag))
 			}
 			return results, nil
@@ -113,21 +117,23 @@ func checkNativeQueueHealth(
 	res := HealthCheckResult{Name: name, Label: label, CheckedAt: now}
 	if err := native.CheckConnection(conn); err != nil {
 		res.Status = HealthFailed
-		res.Summary = "Queue connection unavailable"
+		res.Summary = monitorText(ctx, "Queue connection unavailable")
 		return res
 	}
 	counts, supported, err := native.Sizes(ctx, conn, queueName)
 	if err != nil {
 		res.Status = HealthFailed
-		res.Summary = "Queue status unavailable"
+		res.Summary = monitorText(ctx, "Queue status unavailable")
 		return res
 	}
 	if !supported {
 		res.Status = HealthSkipped
-		res.Summary = "Driver does not report queue sizes"
+		res.Summary = monitorText(ctx, "Driver does not report queue sizes")
 		return res
 	}
-	return classifyQueueLag(res, counts.Pending, counts.Reserved, counts.OldestPending, now, warnLag, failLag)
+	return classifyQueueLag(ctx, res, QueueSnapshot{
+		Ready: &counts.Pending, Active: &counts.Reserved, OldestEligibleAt: counts.OldestPending,
+	}, now, warnLag, failLag)
 }
 
 func checkSnapshotQueueHealth(
@@ -144,19 +150,25 @@ func checkSnapshotQueueHealth(
 	res := HealthCheckResult{Name: name, Label: label, CheckedAt: now}
 	if src.Read == nil {
 		res.Status = HealthFailed
-		res.Summary = "Queue snapshot reader is not configured"
+		res.Summary = monitorText(ctx, "Queue snapshot reader is not configured")
+		return res
+	}
+	if ctx.Err() != nil {
+		res.Status = HealthFailed
+		res.Summary = monitorText(ctx, "Check timed out")
 		return res
 	}
 	snap, err := src.Read(ctx)
 	if err != nil {
 		res.Status = HealthFailed
-		res.Summary = "Queue snapshot unavailable"
+		res.Summary = checkFailure(ctx, err, "Queue snapshot unavailable")
 		return res
 	}
-	return classifySnapshotQueueHealth(res, snap, now, warnLag, failLag)
+	return classifyQueueLag(ctx, res, snap, now, warnLag, failLag)
 }
 
-func classifySnapshotQueueHealth(
+func classifyQueueLag(
+	ctx context.Context,
 	res HealthCheckResult,
 	snap QueueSnapshot,
 	now time.Time,
@@ -167,7 +179,7 @@ func classifySnapshotQueueHealth(
 	hasOldest := !snap.OldestEligibleAt.IsZero()
 	if !hasReady && !hasActive && !hasOldest {
 		res.Status = HealthSkipped
-		res.Summary = "Queue snapshot reported no metrics"
+		res.Summary = monitorText(ctx, "Queue snapshot reported no metrics")
 		return res
 	}
 	var ready, active int64
@@ -178,63 +190,37 @@ func classifySnapshotQueueHealth(
 		active = *snap.Active
 	}
 	oldest := snap.OldestEligibleAt
-	if (!hasReady || ready > 0) && !oldest.IsZero() && now.After(oldest) {
-		lag := now.Sub(oldest)
-		prefix := "Oldest job waiting"
-		if hasReady {
-			prefix = fmt.Sprintf("%d pending; oldest job waiting", ready)
-		}
-		switch {
-		case lag >= failLag:
+	lag := now.Sub(oldest)
+	if (!hasReady || ready > 0) && hasOldest && lag >= warnLag {
+		res.Status = HealthWarning
+		if lag >= failLag {
 			res.Status = HealthFailed
-			res.Summary = fmt.Sprintf("%s %s", prefix, lag.Round(time.Second))
-			return res
-		case lag >= warnLag:
-			res.Status = HealthWarning
-			res.Summary = fmt.Sprintf("%s %s", prefix, lag.Round(time.Second))
-			return res
 		}
+		age := waitAge(ctx, lag)
+		if hasReady {
+			res.Summary = monitorText(ctx, "{pending} pending; oldest job waiting {age}",
+				"{pending}", strconv.FormatInt(ready, 10), "{age}", age)
+		} else {
+			res.Summary = monitorText(ctx, "Oldest job waiting {age}", "{age}", age)
+		}
+		return res
 	}
 	res.Status = HealthOK
 	switch {
 	case hasReady && hasActive:
-		res.Summary = fmt.Sprintf("%d pending, %d active", ready, active)
+		res.Summary = monitorText(ctx, "{pending} pending, {active} active",
+			"{pending}", strconv.FormatInt(ready, 10), "{active}", strconv.FormatInt(active, 10))
 	case hasReady:
-		res.Summary = fmt.Sprintf("%d pending, active unknown", ready)
+		res.Summary = monitorText(ctx, "{pending} pending, active unknown", "{pending}", strconv.FormatInt(ready, 10))
 	case hasActive:
-		res.Summary = fmt.Sprintf("pending unknown, %d active", active)
+		res.Summary = monitorText(ctx, "pending unknown, {active} active", "{active}", strconv.FormatInt(active, 10))
 	default:
-		res.Summary = "Queue lag within threshold; counts unknown"
+		res.Summary = monitorText(ctx, "Queue lag within threshold; counts unknown")
 	}
 	return res
 }
 
-func classifyQueueLag(
-	res HealthCheckResult,
-	ready, active int64,
-	oldest time.Time,
-	now time.Time,
-	warnLag, failLag time.Duration,
-) HealthCheckResult {
-	if ready > 0 && !oldest.IsZero() && now.After(oldest) {
-		lag := now.Sub(oldest)
-		switch {
-		case lag >= failLag:
-			res.Status = HealthFailed
-			res.Summary = fmt.Sprintf("%d pending; oldest job waiting %s", ready, lag.Round(time.Second))
-			return res
-		case lag >= warnLag:
-			res.Status = HealthWarning
-			res.Summary = fmt.Sprintf("%d pending; oldest job waiting %s", ready, lag.Round(time.Second))
-			return res
-		}
-	}
-	res.Status = HealthOK
-	res.Summary = fmt.Sprintf("%d pending, %d active", ready, active)
-	return res
-}
-
-func unavailableNativeQueueHealth(target QueueMonitorTarget, now time.Time) HealthCheckResult {
+func unavailableNativeQueueHealth(ctx context.Context, target QueueMonitorTarget, now time.Time) HealthCheckResult {
 	conn := strings.TrimSpace(target.Connection)
 	if conn == "" {
 		conn = defaultQueueName
@@ -252,7 +238,7 @@ func unavailableNativeQueueHealth(target QueueMonitorTarget, now time.Time) Heal
 		Name:      name,
 		Label:     label,
 		Status:    HealthFailed,
-		Summary:   "Queue manager unavailable",
+		Summary:   monitorText(ctx, "Queue manager unavailable"),
 		CheckedAt: now,
 	}
 }

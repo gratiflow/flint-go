@@ -1,6 +1,7 @@
 package monitor
 
 import (
+	"context"
 	"time"
 
 	"go.laravel.com/web"
@@ -26,9 +27,9 @@ type Snapshot struct {
 	OldestEligibleAt        time.Time
 }
 
-func RenderQueues(rows []Queue, snapshots []Snapshot) *web.Response {
+func RenderQueues(ctx context.Context, rows []Queue, snapshots []Snapshot) *web.Response {
 	if len(rows) == 0 && len(snapshots) != 0 {
-		t := snapshotTable(nil, snapshots)
+		t := snapshotTable(ctx, nil, snapshots)
 		return render(QueuesPage, screen{
 			Title:       cell{Key: QueuesTitle},
 			Description: t.Description,
@@ -60,19 +61,20 @@ func RenderQueues(rows []Queue, snapshots []Snapshot) *web.Response {
 		}
 	}
 	if len(snapshots) != 0 {
-		s.Snapshots = snapshotTable(rows, snapshots)
+		s.Snapshots = snapshotTable(ctx, rows, snapshots)
 	}
 	return render(QueuesPage, s)
 }
 
-func snapshotTable(native []Queue, snapshots []Snapshot) *table {
+func snapshotTable(ctx context.Context, native []Queue, snapshots []Snapshot) *table {
 	t := &table{
 		Description: "Queue snapshots",
 		Columns:     []string{"Backend", "Queue", "Ready", "Active / reserved", "Oldest ready job"},
 		Rows:        make([][]cell, 0, len(native)+len(snapshots)),
 	}
+	backend := monitorText(ctx, "Laravel Queue")
 	for _, row := range native {
-		metrics := Snapshot{Backend: "Laravel Queue", Title: row.Title}
+		metrics := Snapshot{Backend: backend, Title: row.Title}
 		if row.Status == Available {
 			metrics.Ready, metrics.Active = &row.Pending, &row.Reserved
 		}

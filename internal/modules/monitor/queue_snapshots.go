@@ -16,13 +16,20 @@ type QueueSnapshot struct {
 	OldestEligibleAt time.Time
 }
 
-// QueueSnapshotSource reads one queue from a host-owned backend. Flint calls
-// Read on the authorized queue page only. Read must respect the supplied
+// QueueSnapshotSource reads one queue from a host-owned backend for the
+// queue monitor and QueueHealthSource. Read must respect the supplied
 // context deadline and must not enqueue, claim or mutate work.
 type QueueSnapshotSource struct {
 	Backend string
 	Title   string
 	Read    func(context.Context) (QueueSnapshot, error)
+	// Authorize optionally restricts this source on both Queues and Health.
+	// Any error hides the source without reading it.
+	Authorize func(context.Context) error
+}
+
+func sourceVisible(ctx context.Context, authorize func(context.Context) error) bool {
+	return authorize == nil || (ctx.Err() == nil && authorize(ctx) == nil && ctx.Err() == nil)
 }
 
 func validateQueueSnapshotSources(sources []QueueSnapshotSource) error {
@@ -43,6 +50,9 @@ func validateQueueSnapshotSources(sources []QueueSnapshotSource) error {
 func readQueueSnapshots(ctx context.Context, sources []QueueSnapshotSource) []Snapshot {
 	snapshots := make([]Snapshot, 0, len(sources))
 	for _, source := range sources {
+		if !sourceVisible(ctx, source.Authorize) {
+			continue
+		}
 		var metrics QueueSnapshot
 		if ctx.Err() == nil {
 			snapshot, err := source.Read(ctx)

@@ -215,6 +215,13 @@ whose placement settings require separate sections keep the original layout.
 
 ## Queue monitor
 
+In React and Vue, simple job tables switch to a labeled list of values
+when the available width drops below 640 CSS pixels. **Adaptive** keeps
+each action below its job. Select **Table** to compare columns. The browser
+remembers the choice per panel and workspace if it can use local storage.
+Jobs with attempt history or multiple links keep their scrollable table.
+On narrow screens the actions scroll with the other columns.
+
 `monitor.Queues(...)` is an optional panel module. It reports
 counts of pending, delayed and reserved jobs for explicitly configured queues,
 plus the oldest pending job's dispatch timestamp when the driver reports it.
@@ -242,10 +249,28 @@ monitor.Queues(monitor.QueueOptions{
 ```
 
 Omit the name of the connection or queue to use its Laravel default. Each
-target must have a title. The `queues:view` permission grants visibility into
-all configured targets: use this for operators, not tenant-specific access to
-a shared queue. When a driver does not implement native queue sizing, or sizing
-fails, the UI shows that status instead of reporting zero. Configuration and
+target must have a title. By default, `queues:view` grants visibility into
+all configured Laravel targets. To restrict one, set its `Policy` field.
+
+```go
+target.Policy = &monitor.QueuePolicy{
+    Authorize: func(ctx context.Context, action monitor.QueueAction) error {
+        return emailQueuePolicy.Check(ctx, action)
+    },
+}
+```
+
+Return `nil` to allow an action or `resource.ErrForbidden` to deny it.
+Flint checks `monitor.QueueViewSummary` before reading counts or showing
+the target in Queues, Health or its dashboard widget. It also checks
+`monitor.QueueInspectJobs` before linking to database jobs, opening their
+URL or removing a completed workflow's wake-up, including for the owner.
+The existing workflow and ownership checks still apply. Use the same target
+in `monitor.Queues` and `monitor.QueueHealthSource`. A nil policy preserves
+global access. An empty `&monitor.QueuePolicy{}` hides the target.
+
+When a driver cannot report the size of a queue, the UI shows its status
+instead of reporting zero. Configuration and
 backend errors are not sent to the browser. React and Vue use the same
 Inertia contract. Flint checks the manifest at startup for
 `Flint/Monitor/Queues` and, when any target enables `DatabaseJobs`,
@@ -365,8 +390,13 @@ On the jobs page, **Eligible from** is the earliest time a listening worker can 
 Pass `Snapshots` in `monitor.QueueOptions` to `monitor.Queues` to add a read-only
 comparison on the same **Queues** page. This does not register Outbox, start a
 worker, inspect jobs, or change the native queues or their actions. It uses the
-existing `queues:view` permission. Pass only sources that all queue viewers are
-allowed to see. The full Dokploy starter shows the running upload finalizer’s
+existing `queues:view` permission. To restrict an individual source, set
+`QueueSnapshotSource.Authorize` to a `func(context.Context) error`. Return
+`nil` for viewers who may see the source. Any error omits its row and skips
+`Read`. Reuse the same source in `monitor.QueueHealthSource` to apply the
+restriction to the health page and dashboard widget, too.
+
+The full Dokploy starter shows the running upload finalizer’s
 real Outbox counts while video is enabled. The plain starter stays
 Laravel-only, except that its opt-in loopback SQLite monitoring demo can
 show a row labeled as a synthetic Outbox fixture.
@@ -380,6 +410,7 @@ import (
     "time"
 
     "github.com/gratiflow/flint-go"
+    "github.com/gratiflow/flint-go/monitor"
     "github.com/assurrussa/outbox/outbox"
 )
 
@@ -442,6 +473,9 @@ queues := monitor.Queues(monitor.QueueOptions{
         Summary: readOutboxSummary,
         Jobs:    listOutboxJobs,
         Retry:   retryOutboxJob,
+        Authorize: func(ctx context.Context, action monitor.QueueAction) error {
+            return outboxPolicy.Check(ctx, action)
+        },
     }},
 })
 ```
@@ -449,6 +483,21 @@ queues := monitor.Queues(monitor.QueueOptions{
 Enabling `Retry` registers a protected `POST` route gated by the global
 `monitor.QueuesRetry` (`queues:retry`) permission and records each retry in
 `Config.Journal` when configured.
+
+The optional `Authorize` callback narrows these grants for this adapter.
+The host can use `flint.PrincipalFrom(ctx)` in its policy. Return `nil` to
+allow an action or `resource.ErrForbidden` to deny it. Keep the policy read-only.
+
+| Action | What a denial prevents |
+| --- | --- |
+| `monitor.QueueViewSummary` | Reading counts, showing the source, inspecting or retrying jobs |
+| `monitor.QueueInspectJobs` | Linking to or reading jobs and retrying them |
+| `monitor.QueueRetryJob` | Showing a retry button or triggering the retry |
+
+Flint checks the applicable actions again on direct requests, including all
+three on retry. The adapter still owns job eligibility and idempotence.
+Omitting `Authorize` keeps the existing global grants, including the independent
+`queues:retry` permission. Role preview cannot retry jobs.
 
 ### Built-in service health monitor (`monitor.Health`)
 
@@ -470,6 +519,14 @@ healthMod := monitor.Health(monitor.HealthConfig{
 `MonitorWidget` (disable with `DisableWidget: true`), bounds source callbacks
 with `Timeout` (default `3s`), and gates both page and widget on
 `monitor.HealthView` (`health:view`).
+
+Set `HealthSource.Authorize` to a `func(context.Context) error` to limit an
+entire group of checks. Any error hides the group before Flint calls `Read`.
+Native targets and snapshots retain their own restrictions within an allowed group.
+Built-in counts, wait times and failures use the request language on both
+surfaces. Override templates such as `{pending} pending, {active} active`
+or `Oldest job waiting {age}` in `LocaleOptions.Messages` or Laravel lang.
+Flint displays a host-supplied `HealthCheckResult.Summary` verbatim.
 
 ## Workflow monitor
 

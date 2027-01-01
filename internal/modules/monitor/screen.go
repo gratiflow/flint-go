@@ -10,6 +10,7 @@ import (
 
 const (
 	statusKey        = "Status"
+	unknownStatus    = "Unknown status"
 	queuedTasksTitle = "Queued tasks"
 	attemptsColumn   = "Attempts"
 )
@@ -83,5 +84,5 @@ func statusCell(value string) cell {
 	if label, ok := labels[value]; ok {
 		return label
 	}
-	return cell{Key: "Unknown status", Tone: neutral}
+	return cell{Key: unknownStatus, Tone: neutral}
 }

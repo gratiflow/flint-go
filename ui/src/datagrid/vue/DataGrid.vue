@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="Row extends GridRow">
 import { type VNodeChild, computed, ref, watch } from 'vue'
-import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { type GridViewport, changeColumn, gridHeaders, gridMode, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { actionContext, gridRenderer, type GridRenderers, isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
@@ -42,16 +42,14 @@ const summaryTotals = computed(() => headers.value.flatMap(({ column }) => (prop
 }))))
 const viewport = ref<GridViewport>({ narrow: false })
 const local = ref<GridNarrowMode>('table')
-const summary = computed(() => gridSummary(headers.value, props.summaryFields, props.sort))
-const enabled = computed(() => summary.value.primary.length > 0)
-const compact = computed(() => enabled.value && (viewport.value.editing
-  ? viewport.value.editing === 'summary'
-  : viewport.value.narrow && (props.narrowMode ?? local.value) === 'summary'))
+const summary = computed(() => gridSummary(headers.value, props.summaryFields, props.sort, props.narrowBreakpoint))
+const mode = computed(() => gridMode(summary.value.minimumWidth, viewport.value, props.narrowMode ?? local.value))
+const compact = computed(() => mode.value.compact)
 watch(scroll, (element, _, cleanup) => {
   if (element) cleanup(observeTooltips(element.ownerDocument))
 }, { flush: 'post' })
-watch([scroll, enabled], ([element, active], _, cleanup) => {
-  if (element && active) cleanup(observeNarrow(element, value => { viewport.value = value }))
+watch([scroll, () => summary.value.minimumWidth], ([element, minimumWidth], _, cleanup) => {
+  if (element && minimumWidth) cleanup(observeNarrow(element, minimumWidth, value => { viewport.value = value }))
 }, { flush: 'post' })
 function changeMode(mode: GridNarrowMode) {
   if (props.narrowMode === undefined) local.value = mode
@@ -73,7 +71,7 @@ function resize(key: string) {
 </script>
 
 <template>
-  <div v-if="enabled && (viewport.narrow || compact)" class="datagrid-mode" role="group" :aria-label="t('Record layout')">
+  <div v-if="mode.showMode" class="datagrid-mode" role="group" :aria-label="t('Record layout')">
     <button type="button" :disabled="busy || !!viewport.editing" :aria-pressed="!compact" @click="changeMode('table')">{{ t('Table') }}</button>
     <button type="button" :disabled="busy || !!viewport.editing" :aria-pressed="compact" @click="changeMode('summary')">{{ t('Summary') }}</button>
     <span v-if="viewport.editing" role="status">{{ t('Save or cancel cell edits before changing views.') }}</span>

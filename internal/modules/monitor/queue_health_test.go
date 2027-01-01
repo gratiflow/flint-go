@@ -19,9 +19,12 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/gratiflow/flint-go/internal/accesscheck"
+	"github.com/gratiflow/flint-go/internal/locale"
 	"github.com/gratiflow/flint-go/internal/modules/monitor"
 	"github.com/gratiflow/flint-go/internal/panel"
+	"github.com/gratiflow/flint-go/internal/panelweb"
 	"github.com/gratiflow/flint-go/internal/rbac"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 type allowAllDecision struct{}
@@ -110,11 +113,28 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 	var auditCalls atomic.Int32
 	failedAt := time.Date(2026, 12, 27, 8, 15, 0, 0, time.UTC)
 
+	var hiddenReads atomic.Int32
+	hidden := monitor.QueueSnapshotSource{
+		Backend: "Sensitive backend", Title: "Restricted snapshot",
+		Authorize: func(context.Context) error { return resource.ErrForbidden },
+		Read: func(context.Context) (monitor.QueueSnapshot, error) {
+			hiddenReads.Add(1)
+			return monitor.QueueSnapshot{Ready: new(int64(977))}, nil
+		},
+	}
 	mod := monitor.QueueModule(monitor.QueueMonitorOptions{
+		Snapshots: []monitor.QueueSnapshotSource{hidden},
 		Adapters: []monitor.ExternalQueueAdapter{{
 			ID:      "outbox",
 			Backend: "Postgres Outbox",
 			Title:   "Lesson Outbox",
+			Authorize: func(ctx context.Context, action monitor.QueueAction) error {
+				p, _ := panel.PrincipalFrom(ctx)
+				if p.Subject == string(action) {
+					return resource.ErrForbidden
+				}
+				return nil
+			},
 			Summary: func(context.Context) (monitor.QueueSnapshot, error) {
 				var ready int64 = 1
 				return monitor.QueueSnapshot{Ready: &ready}, nil
@@ -145,7 +165,10 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 				return errors.New("audit sink temporarily offline")
 			},
 		}},
-	}, func(_, text string) string { return text })
+	})
+	health := monitor.HealthModule(monitor.HealthConfig{
+		Sources: healthProjectionSources(hidden, &hiddenReads),
+	})
 
 	client := laraveltest.New(t, laravel.Options{
 		Drivers: []db.Driver{sqlite.Driver},
@@ -154,11 +177,17 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 				r = r.Middleware(
 					inertia.Middleware{},
 					web.MiddlewareFunc(func(req *web.Request, next web.Next) *web.Response {
-						ctx := panel.WithPrincipal(req.Context(), panel.Principal{Namespace: "staff", Subject: "1"})
+						subject := req.Header.Get("X-Deny")
+						if subject == "" {
+							subject = "admin"
+						}
+						ctx := panel.WithPrincipal(req.Context(), panel.Principal{Namespace: "staff", Subject: subject})
 						ctx = accesscheck.Bind(ctx, allowAllDecision{})
+						ctx = monitorRussianContext(ctx)
 						return next(req.WithContext(ctx))
 					}),
 				)
+				r.Get("/admin/health", health.Routes[0].Handler)
 				for _, route := range mod.Routes {
 					switch route.Method {
 					case http.MethodGet:
@@ -171,12 +200,27 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 		},
 	})
 
+	const jobs = "/admin/queues/external/outbox/jobs"
+	page := client.WithHeader("X-Inertia", "true")
+	page.Get("/admin/queues").AssertOK().
+		AssertProp("monitor.rows.0.1.text", "Lesson Outbox").
+		AssertProp("monitor.rows.0.1.url", jobs).
+		AssertProp("monitor.rows.0.2.text", "1").
+		AssertPropMissing("monitor.rows.1")
+	page.WithHeader("X-Deny", "summary").Get("/admin/queues").AssertOK().
+		AssertPropMissing("monitor.rows.0").AssertDontSee("Lesson Outbox").AssertDontSee("Postgres Outbox")
+	page.WithHeader("X-Deny", "inspect").Get("/admin/queues").AssertOK().
+		AssertProp("monitor.rows.0.2.text", "1").AssertPropMissing("monitor.rows.0.1.url")
+	page.WithHeader("X-Deny", "retry").Get(jobs).AssertOK().
+		AssertProp("monitor.rows.0.0.text", "job-42").AssertPropMissing("monitor.rows.0.6.action")
+
 	// External jobs page serializes cell.history for attempt inspection.
-	client.WithHeader("X-Inertia", "true").
-		Get("/admin/queues/external/outbox/jobs").
+	page.Get(jobs).
 		AssertOK().
 		AssertInertia("Flint/Monitor/QueueJobs").
 		AssertProp("monitor.rows.0.5.text", "upstream 503").
+		AssertProp("monitor.rows.0.5.note.text", "Записано попыток — 2").
+		AssertProp("monitor.rows.0.6.action.url", jobs+"/job-42/retry").
 		AssertProp("monitor.rows.0.5.history.0.attempt", 1).
 		AssertProp("monitor.rows.0.5.history.0.error", "timeout").
 		AssertProp("monitor.rows.0.5.history.1.attempt", 2).
@@ -189,6 +233,64 @@ func TestExternalQueueAttemptHistoryAndAuditFailureHandling(t *testing.T) {
 
 	if retries.Load() != 1 || auditCalls.Load() != 1 {
 		t.Fatalf("expected 1 retry and 1 audit callback, got retries=%d audit=%d", retries.Load(), auditCalls.Load())
+	}
+
+	page.Get("/admin/health").AssertOK().AssertInertia("Flint/Monitor/Health").
+		AssertProp("monitor.title.key", "Service health").
+		AssertProp("monitor.rows.0.0.text", "Visible").
+		AssertProp("monitor.rows.0.2.text", "В работе 7 из очереди 0").
+		AssertProp("monitor.rows.1.2.text", "Check failed").
+		AssertProp("monitor.rows.2.2.text", "Проверка завершилась ошибкой").
+		AssertProp("monitor.rows.3.2.text", "Время проверки истекло").
+		AssertPropMissing("monitor.rows.4").AssertDontSee("Restricted").AssertDontSee("private-error")
+	req := monitorRequest(monitorRussianContext(t.Context()), monitorAccess{}, http.MethodGet, "/admin")
+	data, err := health.Widgets[0].Load(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"В работе 7 из очереди 0", "Check failed", "Проверка завершилась ошибкой", "Время проверки истекло"}
+	if len(data.Items) != len(want) || data.Items[0].Label != "Visible" || hiddenReads.Load() != 0 {
+		t.Fatalf("widget items = %+v, hidden reads = %d", data.Items, hiddenReads.Load())
+	}
+	for i, item := range data.Items {
+		if item.Detail != want[i] {
+			t.Errorf("widget detail %d = %q, want %q", i, item.Detail, want[i])
+		}
+	}
+}
+
+func monitorRussianContext(ctx context.Context) context.Context {
+	ctx = panelweb.WithNoticeLocaleContext(ctx, "ru-RU")
+	return panelweb.WithLocaleOptions(ctx, locale.Options{Messages: map[string]map[string]string{
+		"ru": {"{pending} pending, {active} active": "В работе {active} из очереди {pending}"},
+	}})
+}
+
+func healthProjectionSources(hidden monitor.QueueSnapshotSource, hiddenReads *atomic.Int32) []monitor.HealthSource {
+	visible := monitor.QueueSnapshotSource{
+		Backend: "Outbox", Title: "Visible",
+		Read: func(context.Context) (monitor.QueueSnapshot, error) {
+			return monitor.QueueSnapshot{Ready: new(int64(0)), Active: new(int64(7))}, nil
+		},
+	}
+	return []monitor.HealthSource{
+		monitor.QueueHealthSource(monitor.QueueHealthConfig{Snapshots: []monitor.QueueSnapshotSource{hidden, visible}}),
+		{
+			ID: "hidden", Title: "Restricted health", Authorize: hidden.Authorize,
+			Read: func(context.Context) ([]monitor.HealthCheckResult, error) {
+				hiddenReads.Add(1)
+				return nil, errors.New("private-error")
+			},
+		},
+		{ID: "host", Read: func(context.Context) ([]monitor.HealthCheckResult, error) {
+			return []monitor.HealthCheckResult{{Summary: "Check failed"}}, nil
+		}},
+		{ID: "failed", Read: func(context.Context) ([]monitor.HealthCheckResult, error) {
+			return nil, errors.New("private-error")
+		}},
+		{ID: "late", Read: func(context.Context) ([]monitor.HealthCheckResult, error) {
+			return nil, context.DeadlineExceeded
+		}},
 	}
 }
 
