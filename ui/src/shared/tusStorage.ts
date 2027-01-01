@@ -1,26 +1,5 @@
 import { defaultOptions, type PreviousUpload, type UrlStorage } from 'tus-js-client'
-import { panelBasePath } from './panelPath.ts'
-
-function context() {
-  const meta = (name: string) => typeof document === 'undefined' ? undefined :
-    document.querySelector?.<HTMLMetaElement>(`meta[name="${name}"]`)?.content
-  const base = meta('flint-base-path')
-  const mount = base && base === panelBasePath() ? base.replace(/\/$/, '') + '/' : ''
-  const binding = meta('flint-session-binding')
-  // Host sessions have no independent history binding. An explicit account
-  // scope is required as well as the login's rotating CSRF token.
-  const credential = binding ?? meta('csrf-token')
-  let stored: string | null | undefined
-  try {
-    if (binding && mount) stored = window.sessionStorage.getItem('flint:history-session:' + mount)
-  } catch { /* A blocked tab store cannot prove a durable binding. */ }
-  return { mount, binding, credential, stored }
-}
-
-async function hash(value: string) {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
-  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
-}
+import { uploadContext, uploadHash } from './uploadLogin.ts'
 
 export type TusOwner = ReturnType<typeof tusOwner>
 
@@ -28,7 +7,7 @@ export type TusOwner = ReturnType<typeof tusOwner>
 // Only this run can resume in memory when the browser refuses storage.
 export function tusOwner(readOwner: () => string | undefined = () => undefined, persist = true) {
   const browser = globalThis.window
-  const initial = context()
+  const initial = uploadContext()
   const owner = readOwner()
   const lifetime = new AbortController()
   const { signal } = lifetime
@@ -51,7 +30,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
 
   function current() {
     if (signal.aborted) return false
-    const next = context()
+    const next = uploadContext()
     const switched = next.binding !== initial.binding || next.credential !== initial.credential
     const changed = switched || owner !== readOwner()
     let replaced = false
@@ -105,14 +84,14 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
     check()
     const { binding, credential, stored } = initial
     if (!mount || prior === undefined || !credential?.trim() || !globalThis.crypto?.subtle) return
-    session = await hash((binding ? 'panel:' : 'host:') + credential)
+    session = await uploadHash((binding ? 'panel:' : 'host:') + credential)
     if (!persist ||
         (binding !== undefined && stored !== binding) || (!binding && !owner) ||
         (owner !== undefined && (!owner || owner.trim() !== owner))) {
       check()
       return
     }
-    const scoped = session + ':' + (owner ? await hash(JSON.stringify([mount, session, owner])) : '-')
+    const scoped = session + ':' + (owner ? await uploadHash(JSON.stringify([mount, session, owner])) : '-')
     // Independent login already includes the actor. A custom draft's extra
     // scope must not displace a built-in field sharing the same login.
     const next = binding ? session + ':-' : scoped
@@ -141,7 +120,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   }
   async function fingerprint(parts: unknown[]) {
     await ready()
-    const key = await hash(JSON.stringify(parts))
+    const key = await uploadHash(JSON.stringify(parts))
     check()
     return prefix + (identity ?? 'memory') + ':' + key
   }

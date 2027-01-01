@@ -352,7 +352,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### FileRemoval
 
-`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L117)
+`type FileRemoval = 'available' | 'staged';` · [type source](../../ui/src/shared/editor.ts#L119)
 
 ### FileUpload
 
@@ -396,7 +396,7 @@ Public field renderer for custom admin pages, exposing Flint's built-in editors 
 
 ### GalleryEditorOptions
 
-`interface GalleryEditorOptions { uploadFile?: (url: string, file: File, signal: AbortSignal) => Promise<StagedGalleryUpload>; saveGallery?: (url: string, body: unknown, signal: AbortSignal) => Promise<WriteReply<GallerySavePayload>>; loadGallery?: (url: string, signal: AbortSignal) => Promise<GalleryState>; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/shared/galleryEditor.ts#L46)
+`interface GalleryEditorOptions { uploadFile?: (url: string, file: File, signal: AbortSignal) => Promise<StagedGalleryUpload>; saveGallery?: (url: string, body: unknown, signal: AbortSignal) => Promise<WriteReply<GallerySavePayload>>; loadGallery?: (url: string, signal: AbortSignal) => Promise<GalleryState>; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/shared/galleryEditor.ts#L47)
 
 ### GalleryEditorProps
 
@@ -1396,19 +1396,19 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.GalleryDraftItem
 
-`interface GalleryDraftItem { uid: string; status: 'saved' | 'staged' | 'uploading' | 'failed'; id?: string; revision?: string; uploadReceipt?: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; previewUrl?: string; downloadUrl?: string; localObjectUrl?: string; file?: File; error?: string; removed?: boolean; }` · [type source](../../ui/src/shared/galleryEditor.ts#L10)
+`interface GalleryDraftItem { uid: string; status: 'saved' | 'staged' | 'uploading' | 'failed'; id?: string; revision?: string; uploadReceipt?: string; label: string; mime?: string; kind: 'image' | 'video' | 'file'; previewUrl?: string; downloadUrl?: string; localObjectUrl?: string; file?: File; error?: string; removed?: boolean; }` · [type source](../../ui/src/shared/galleryEditor.ts#L11)
 
 ### controllers.GalleryEditorController
 
-`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L512)
+`type GalleryEditorController = ReturnType<typeof createGalleryEditor>;` · [type source](../../ui/src/shared/galleryEditor.ts#L534)
 
 ### controllers.GalleryEditorOptions
 
-`interface GalleryEditorOptions { uploadFile?: (url: string, file: File, signal: AbortSignal) => Promise<StagedGalleryUpload>; saveGallery?: (url: string, body: unknown, signal: AbortSignal) => Promise<WriteReply<GallerySavePayload>>; loadGallery?: (url: string, signal: AbortSignal) => Promise<GalleryState>; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/shared/galleryEditor.ts#L46)
+`interface GalleryEditorOptions { uploadFile?: (url: string, file: File, signal: AbortSignal) => Promise<StagedGalleryUpload>; saveGallery?: (url: string, body: unknown, signal: AbortSignal) => Promise<WriteReply<GallerySavePayload>>; loadGallery?: (url: string, signal: AbortSignal) => Promise<GalleryState>; onSaved?: (gallery: GalleryState) => void; }` · [type source](../../ui/src/shared/galleryEditor.ts#L47)
 
 ### controllers.GalleryEditorState
 
-`interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L27)
+`interface GalleryEditorState { field: string; revision: string; items: GalleryDraftItem[]; coverUid?: string; upload?: GalleryUploadConfig; minItems: number; maxItems: number; allowCover: boolean; canUpload: boolean; canSave: boolean; canDelete: boolean; dirty: boolean; busyUploading: boolean; announcement: string; conflictCurrent?: GalleryState; write: WriteState; }` · [type source](../../ui/src/shared/galleryEditor.ts#L28)
 
 ### controllers.HistoryController
 
@@ -1580,7 +1580,7 @@ Classify a raw response or a status-only reply without consuming its body.
 
 ### controllers.createGalleryEditor
 
-`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L157)
+`createGalleryEditor(initial: GalleryState, options: GalleryEditorOptions = {})` · [value source](../../ui/src/shared/galleryEditor.ts#L158)
 
 ### controllers.createHistory
 

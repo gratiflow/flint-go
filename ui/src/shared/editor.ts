@@ -18,6 +18,7 @@ import {
   sectionErrors, sectionProblem, wholeFormBlocked, type SectionDraft,
 } from './sectionEditor.ts'
 import type { MediaProcessingStatus, UploadStatus } from './tusUpload.ts'
+import { watchUploadLogin } from './uploadLogin.ts'
 
 import { resourceWizard, wizardInitial, wizardValues } from './wizard.ts'
 
@@ -37,6 +38,7 @@ export interface EditorState {
   files: Record<string, File>
   tus: Record<string, UploadStatus>
   savedProcessing: Record<string, MediaProcessingStatus>
+  uploadsExpired?: boolean
   values: Values
   changed: Values
   pivotValues: PivotMap
@@ -379,6 +381,19 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   let savedWatch: AbortController | undefined
   const uploads = new Map<string, { file: File, controller: AbortController, processing: boolean }>()
   const multipartProcessing = new Set<string>()
+  let login: ReturnType<typeof watchUploadLogin>
+
+  function watchFiles() {
+    if (state.uploadsExpired) return false
+    login ??= watchUploadLogin(() => {
+      editRevision++
+      savedWatch?.abort()
+      uploads.forEach(upload => upload.controller.abort())
+      uploads.clear()
+      show({ tus: {}, savedProcessing: {}, uploadsExpired: true })
+    })
+    return login?.check() ?? true
+  }
 
   function shouldGuardExit() {
     // Empty create forms may be submitted, but have no draft to discard.
@@ -659,6 +674,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
     editRevision++
     const field = fields.find(field => field.key === key)?.upload
     if (field?.mode === 'tus') {
+      if (!watchFiles()) return
       uploads.get(key)?.controller.abort()
       uploads.delete(key)
       const tus = { ...state.tus }
@@ -715,13 +731,17 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function retrySavedProcessing(key: string) {
+    if (login) {
+      await login.ready
+      if (!login?.check()) return
+    }
     const config = props.fileProcessing?.[key]
     const previous = state.savedProcessing[key]
     const signal = savedWatch?.signal
     if (!config?.retryUrl || previous?.state !== 'failed' || !previous.retryable || !signal || signal.aborted ||
         state.busy || state.files[key] || state.tus[key] || state.changed[key] === null) return
     setSavedProcessing(key, { state: 'pending' })
-    const result = await requestJSON(config.retryUrl, 'POST', {}).catch(() => undefined)
+    const result = await requestJSON(config.retryUrl, 'POST', {}, undefined, signal).catch(() => undefined)
     if (signal.aborted) return
     const status = result?.response.status
     if (status !== 202) {
@@ -739,12 +759,12 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
 
   function pendingUpload(key: string) {
     const pending = props.tusUploads?.[key]?.pending
-    if (props.mode !== 'edit' || !props.submitUrl || state.tus[key] || !pending?.receipt || !pending.name) return
+    if (state.uploadsExpired || props.mode !== 'edit' || !props.submitUrl || state.tus[key] || !pending?.receipt || !pending.name) return
     if (Date.parse(pending.expiresAt) > Date.now()) return pending
   }
 
   function adoptPendingUpload(key: string) {
-    if (state.busy) return
+    if (state.busy || !watchFiles()) return
     editRevision++
     const pending = pendingUpload(key)
     if (!pending) {
@@ -904,6 +924,11 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
   }
 
   async function submit(operation: Mutation, compare = false, continueEditing = false, forLeave = false) {
+    if (login && Object.keys(state.tus).length) {
+      const owner = login
+      await owner.ready
+      if (login !== owner || !owner.check()) return
+    }
     if (wholeFormBlocked(state) || (state.conflict && !compare)) return
     const deleting = operation === 'delete'
     if (compare && state.conflict?.reopen) return
@@ -1069,7 +1094,7 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
       form?.start()
       void wizard?.load()
       syncGuard()
-      if (!savedWatch && typeof window !== 'undefined') {
+      if (!savedWatch && typeof window !== 'undefined' && (props.fileProcessing || props.tusUploads) && watchFiles()) {
         const controller = new AbortController()
         savedWatch = controller
         const fileProcessingEntries = Object.entries(props.fileProcessing ?? {})
@@ -1102,6 +1127,8 @@ export function createEditor(props: FormProps, navigate: (location: string) => v
           uploads.forEach(upload => upload.controller.abort())
           savedWatch?.abort()
           savedWatch = undefined
+          login?.stop()
+          login = undefined
         })
       }
     },

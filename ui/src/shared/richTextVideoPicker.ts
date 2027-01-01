@@ -1,5 +1,6 @@
 import type { RichTextImageOption, RichTextUpload } from './contracts.ts'
 import type { richTextVideoActions, uploadRichTextMedia } from './richTextUpload.ts'
+import { watchUploadLogin } from './uploadLogin.ts'
 
 interface Controls {
   videoActions: typeof richTextVideoActions
@@ -67,21 +68,25 @@ export function videoAttachmentPicker(
     let signature: string | undefined
     let delay = 1_000
     let timer: number | undefined
+    function unavailable(reason: string) {
+      choices.replaceChildren()
+      status.textContent = t(reason)
+      upload.disabled = compress.disabled = true
+      connection.remove()
+      paint = undefined
+      session.abort()
+    }
+    const login = watchUploadLogin(() => unavailable('Your session expired. Sign in again before retrying.'))
+    function current() {
+      return !signal.aborted && (!login || login.check())
+    }
     async function refresh() {
-      if (active || signal.aborted) return
+      if (active || !current()) return
       active = true
       try {
         const state = await videoActions.choices(choicesUrl, signal)
-        if (signal.aborted) return
-        if (state.unavailable) {
-          choices.replaceChildren()
-          status.textContent = t(state.unavailable)
-          upload.disabled = compress.disabled = true
-          connection.remove()
-          paint = undefined
-          session.abort()
-          return
-        }
+        if (!current()) return
+        if (state.unavailable) return unavailable(state.unavailable)
         const next = JSON.stringify(state)
         if (next === signature) return
         signature = next
@@ -89,7 +94,7 @@ export function videoAttachmentPicker(
         choices.replaceChildren()
         for (const item of state.items.filter(option => option.kind === 'video')) {
           const select = (option: RichTextImageOption) => {
-            if (controls().disabled || signal.aborted) return
+            if (controls().disabled || !current()) return
             dialog.close()
             choose(option, state.items)
           }
@@ -106,6 +111,7 @@ export function videoAttachmentPicker(
             row.append(detail)
             if (config && item.retryUrl) {
               const retry = button(t('Retry compressed copy'), async () => {
+                if (!current()) return
                 retry.disabled = true
                 try { await videoActions.retry(item.retryUrl!); signature = undefined; await refresh() }
                 catch { if (!signal.aborted) { retry.disabled = false; status.textContent = t('Compressed copy failed.') } }
@@ -117,6 +123,7 @@ export function videoAttachmentPicker(
         }
         if (config) for (const pending of state.pending ?? []) {
           const confirm = button(t('Confirm attachment') + ' · ' + pending.name, async () => {
+            if (!current()) return
             confirm.disabled = true
             try {
               await videoActions.confirm(config, pending.receipt)
@@ -142,7 +149,7 @@ export function videoAttachmentPicker(
     file.addEventListener('change', async () => {
       const selected = file.files?.[0]
       file.value = ''
-      if (!config || !selected || transferring || controls().disabled || signal.aborted) return
+      if (!config || !selected || transferring || controls().disabled || !current()) return
       const mp4 = selected.type === 'video/mp4' || ((!selected.type || selected.type === 'application/octet-stream') && /\.mp4$/i.test(selected.name))
       if (!mp4 && (compress.checked || processingRequired)) {
         message = t('Choose an MP4 file to create a compressed copy.')
@@ -183,8 +190,9 @@ export function videoAttachmentPicker(
       connection.dataset.uploadUpdates = updates
       connection.textContent = t(videoActions.updatesLabel[updates])
     })
-    signal.addEventListener('abort', () => { window.clearTimeout(timer); stop?.() }, { once: true })
+    signal.addEventListener('abort', () => { login?.stop(); window.clearTimeout(timer); stop?.() }, { once: true })
     dialog.addEventListener('close', () => { session.abort(); paint = undefined }, { once: true })
-    void poll()
+    if (login?.ready) void login.ready.then(poll)
+    else void poll()
   } }
 }

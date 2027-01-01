@@ -242,6 +242,28 @@ test('crops and inserts photos and playable videos in the same saved message', a
   await expect(videoDialog.getByRole('status')).toHaveText('Your session expired. Sign in again before retrying.');
   await page.clock.runFor(20_000);
   expect(expiredReads).toBe(1);
+
+  // A prepared attachment can outlive the upload itself. Retire the visible
+  // confirmation and stop polling when another tab clears this login.
+  await videoDialog.getByRole('button', { name: 'Close' }).click();
+  await page.unroute('**/richtext-images/body');
+  let pendingReads = 0;
+  await page.route('**/richtext-images/body', route => {
+    pendingReads++;
+    return route.fulfill({ json: { items: [], pending: [{ name: 'prepared.mp4', receipt: 'pending' }] } });
+  });
+  const second = await page.context().newPage();
+  await second.goto(postURL);
+  await page.getByRole('button', { name: 'Insert video', exact: true }).click();
+  const confirm = videoDialog.getByRole('button', { name: /Confirm attachment.*prepared.mp4/ });
+  await expect(confirm).toBeVisible();
+  await second.evaluate(() => localStorage.removeItem('flint:tus-session:%2Fadmin%2F'));
+  await expect(confirm).toHaveCount(0);
+  await expect(videoDialog.getByRole('status')).toHaveText('Your session expired. Sign in again before retrying.');
+  const stopped = pendingReads;
+  await page.clock.runFor(20_000);
+  expect(pendingReads).toBe(stopped);
+  await second.close();
 });
 
 async function checkCropFormats(page, editHref) {

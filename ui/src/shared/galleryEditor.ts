@@ -1,4 +1,5 @@
 import { fetchCommand, fetchResource } from './panelFetch.ts'
+import { watchUploadLogin } from './uploadLogin.ts'
 import type { GalleryItem, GalleryState, GalleryUploadConfig, StagedGalleryUpload } from './contracts.ts'
 import { createWriteState, type WritePayload, type WriteReply, type WriteState } from './writeState.ts'
 
@@ -179,6 +180,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   const listeners = new Set<() => void>()
   const uploadAborts = new Map<string, AbortController>()
   let reloadController: AbortController | undefined
+  let login: ReturnType<typeof watchUploadLogin>
 
   let baseline: GalleryState = initial
   const converted = toSavedItems(initial.items)
@@ -247,6 +249,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   })
 
   function applyAuthoritative(next: GalleryState, announcement = '') {
+    if (login && !login.check()) return
     revokeLocalUrls(state.items)
     uploadAborts.forEach(ctrl => ctrl.abort())
     uploadAborts.clear()
@@ -315,6 +318,20 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
 
   function addFiles(files: FileList | File[]) {
     if (!state.canUpload || !baseline.uploadUrl) return
+    if (baseline.upload?.mode === 'tus') {
+      login ??= watchUploadLogin(() => {
+        uploadAborts.forEach(ctrl => ctrl.abort())
+        uploadAborts.clear()
+        reloadController?.abort()
+        engine.abort()
+        revokeLocalUrls(state.items)
+        const items = state.items.filter(item => item.status === 'saved')
+        const coverUid = items.some(item => item.uid === state.coverUid) ? state.coverUid :
+          items.find(item => !item.removed && baseline.items.some(saved => saved.id === item.id && saved.cover))?.uid
+        emit({ items, coverUid, canUpload: false, canSave: false, canDelete: false, announcement: '' })
+      })
+      if (login && !login.check()) return
+    }
     const list = Array.from(files)
     const activeCount = state.items.filter(item => !item.removed).length
     const allowedSlots = Math.max(0, state.maxItems - activeCount)
@@ -409,6 +426,10 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   }
 
   async function save(leaving = false): Promise<boolean> {
+    if (login) {
+      await login.ready
+      if (!login.check()) return false
+    }
     if (!baseline.saveUrl || !(leaving ? canSaveForLeave() : canSaveGallery(state))) return false
     const submitted = state
     const active = state.items.filter(item => !item.removed)
@@ -465,7 +486,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   }
 
   async function reload() {
-    if (!baseline.loadUrl || state.write.busy) return
+    if (!baseline.loadUrl || state.write.busy || (login && !login.check())) return
     reloadController?.abort()
     const ctrl = new AbortController()
     reloadController = ctrl
@@ -481,6 +502,7 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
   }
 
   function dispose() {
+    login?.stop()
     reloadController?.abort()
     stopEngine()
     engine.abort()

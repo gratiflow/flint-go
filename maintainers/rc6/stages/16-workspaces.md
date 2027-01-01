@@ -66,4 +66,6 @@ repeated gap justifies a small public helper.
   callbacks and recovery decisions. `module-composition.spec.js` runs the two
   training uploads. [Starter video](../../../examples/starter/VIDEO.md#verify)
   tests exercise a committed offset across reload, account isolation and a
-  fresh transfer after signing back in.
+  fresh transfer after signing back in. The old tab must also clear the DOM
+  file selection. The same login lifetime covers an early pause, pending
+  receipts, processing retries and staged gallery previews.

@@ -218,7 +218,8 @@ function apply(event: MouseEvent) {
                                    @update:model-value="editor.setRow(field.repeater!, uid, cell.field.key, $event)" />
                     </Repeater>
                     <ComputedField v-else-if="field.computed" :id="prefix + 'field-' + field.key" v-bind="computedField(field, state, locale.language)" />
-                    <EditorField v-else :prefix="prefix" :preview-aside="field === photo && !!src && !file"
+                    <EditorField v-else :key="state.uploadsExpired && field.upload?.mode === 'tus' ? 'expired' : undefined"
+                               :prefix="prefix" :preview-aside="field === photo && !!src && !file"
                                :field="field.kind === 'password' && props.record?.hasSavedValues?.[field.key] && !field.placeholder ? { ...field, placeholder: '••••••••' } : field"
                                :text-tool="formTextTool(slots, field, props, state, !relation && !wizardPage?.summary && section === active, contentLocale)"
                                :record="state.values"

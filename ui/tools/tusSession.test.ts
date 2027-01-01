@@ -9,6 +9,9 @@ import { materialLabels, materialUpload, type Attachment } from '../../examples/
 import { createTusUploadController, type TusUploadSession, type UseTusUploadOptions } from '../src/shared/tusController.ts'
 import { uploadFingerprint, uploadTusWithStatus, watchMediaProcessing } from '../src/shared/tusUpload.ts'
 import { useTusUpload } from '../src/vue/useTusUpload.ts'
+import { createEditor } from '../src/shared/editor.ts'
+import { canSaveGallery, createGalleryEditor } from '../src/shared/galleryEditor.ts'
+import type { FormProps, GalleryState } from '../src/shared/contracts.ts'
 
 const origin = 'https://panel.test'
 const endpoint = '/admin/uploads'
@@ -209,6 +212,148 @@ test('TUS: changing login during the first file hash retires the old transfer', 
   assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
 })
 
+function videoForm(): FormProps {
+  const field = { kind: 'text', read: true, create: true, update: true,
+    nullable: true, required: false, filter: false, sortable: false } as const
+  const url = '/admin/lessons'
+  return {
+    mode: 'edit', submitUrl: url + '/1',
+    resource: { key: 'lessons', title: 'Lessons', url, canCreate: false, fields: [
+      { ...field, key: 'title', label: 'Title' },
+      { ...field, key: 'video', label: 'Video', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100 } },
+    ] },
+    record: { id: '1', revision: '2', values: { title: 'Old', video: '/original' } },
+    tusUploads: { video: { endpoint, statusUrl: '/status', chunkSize: 64,
+      pending: { receipt: 'pending', name: file.name, expiresAt: new Date(Date.now() + 60000).toISOString() },
+    } },
+  }
+}
+
+for (const stage of ['offered', 'adopted', 'failed', 'ready', 'processing', 'processed', 'retry']) {
+  test(`Editor: switching login retires ${stage} uploads and preserves text`, async t => {
+    const { visitOtherTab, requests, fetchStatus, reload } = transport(t)
+    await reload()
+    const props = videoForm()
+    const saves: unknown[] = []
+    let retries = 0
+    const processed = stage === 'processing' || stage === 'processed'
+    if (processed) props.tusUploads!.video!.processingMetadata = { process: 'yes' }
+    if (stage === 'retry') props.fileProcessing = { video: { statusUrl: '/processing', retryUrl: '/retry' } }
+    let reads = 0
+    fetchStatus.mock.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/complete')) return Response.json({ file: { id: 'receipt' } })
+      if (url === props.submitUrl) {
+        saves.push(JSON.parse(String(init?.body)))
+        return Response.json({ location: props.resource.url })
+      }
+      if (url === '/retry') retries++
+      if (stage === 'retry') return Response.json({ processing: 'failed', retryable: true })
+      if (reads++ === 0) return Response.json({ ready: true })
+      return Response.json({ processing: stage === 'processing' ? 'pending' : 'ready' })
+    })
+    const editor = createEditor(props, () => {})
+    const observed = deferred<void>()
+    t.after(editor.subscribe(() => {
+      const { tus, savedProcessing } = editor.getState()
+      if (savedProcessing.video?.retryable || tus.video?.step === 'failed' ||
+          (processed ? tus.video?.processing : tus.video?.step === 'ready')) observed.resolve()
+    }))
+    editor.set('title', 'Draft')
+    if (stage === 'adopted') editor.adoptPendingUpload('video')
+    else if (stage === 'failed') editor.setFile('video', new File([], file.name))
+    else if (stage !== 'offered' && stage !== 'retry') editor.setFile('video', file, processed)
+    if (stage !== 'offered') await observed.promise
+    await visitOtherTab(true)
+    if (stage === 'offered') assert.equal(editor.pendingUpload('video')?.receipt, 'pending')
+    if (stage === 'ready' || processed) assert.equal(editor.getState().tus.video?.receipt, 'receipt')
+    if (processed) assert.equal(editor.getState().tus.video?.processing?.state, stage === 'processing' ? 'pending' : 'ready')
+    if (stage === 'retry') assert.ok(editor.getState().savedProcessing.video?.retryable)
+    const before = requests.slice()
+    await visitOtherTab()
+    assert.deepEqual(editor.getState().tus, {})
+    assert.deepEqual(editor.getState().savedProcessing, {})
+    assert.equal(editor.pendingUpload('video'), undefined)
+    editor.adoptPendingUpload('video')
+    editor.retryFile('video')
+    await editor.retrySavedProcessing('video')
+    assert.deepEqual(editor.getState().tus, {})
+    assert.equal(editor.getState().values.title, 'Draft')
+    assert.equal(retries, 0)
+    assert.deepEqual(requests, before)
+    await editor.submit('save')
+    assert.deepEqual(saves, [{ values: { title: 'Draft' }, revision: '2' }])
+  })
+}
+
+test('Editor: removing a previously observed login marker also retires a pending upload', async t => {
+  const { local, browser, reload } = transport(t)
+  await reload()
+  const editor = createEditor(videoForm(), () => {})
+  t.after(editor.subscribe(() => {}))
+  editor.adoptPendingUpload('video')
+  assert.equal(editor.getState().tus.video?.receipt, 'pending')
+  const key = 'flint:tus-session:%2Fadmin%2F'
+  assert.equal(local.delete(key), true)
+  browser.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: null }))
+  assert.deepEqual(editor.getState().tus, {})
+  assert.equal(editor.pendingUpload('video'), undefined)
+})
+
+test('Gallery: switching login drops staged, failed and active files but keeps saved item edits', async t => {
+  const { reload, visitOtherTab } = transport(t)
+  await reload()
+  const gallery: GalleryState = {
+    field: 'gallery', revision: '1', allowCover: true, canSave: true, canUpload: true, canDelete: true,
+    items: ['1', '2'].map((id, i) => ({ id, label: id, revision: '1', kind: 'image', position: i + 1,
+      cover: !i, previewUrl: '/gallery/' + id })),
+    uploadUrl: endpoint, saveUrl: '/admin/gallery', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100,
+      tus: { endpoint, chunkSize: 64 } },
+  }
+  const waiting = deferred<void>()
+  const staged = deferred<void>()
+  const revoked = t.mock.method(URL, 'revokeObjectURL')
+  const save = t.mock.fn(async () => ({ status: 409, data: {} }))
+  const calls: AbortSignal[] = []
+  const editor = createGalleryEditor(gallery, { saveGallery: save, async uploadFile(_url, input, signal) {
+    calls.push(signal)
+    if (input.name === 'wait.mp4') await waiting.promise
+    return { receipt: 'staged', label: input.name, mime: input.type, size: input.size, kind: 'video' }
+  } })
+  t.after(editor.dispose)
+  t.after(editor.subscribe(() => {
+    if (editor.getState().items.some(item => item.uploadReceipt)) staged.resolve()
+  }))
+  editor.moveItem(1, 0)
+  editor.setCover(editor.getState().items[0].uid)
+  editor.addFiles([file])
+  await staged.promise
+  await visitOtherTab(true)
+  assert.ok(canSaveGallery(editor.getState()))
+  editor.addFiles([new File(['waiting'], 'wait.mp4', { type: file.type }), new File(['bad'], 'invalid', { type: 'text/plain' })])
+  const invalid = editor.getState().items.at(-1)!
+  assert.equal(invalid.status, 'failed')
+  assert.equal(editor.getState().busyUploading, true)
+  await visitOtherTab()
+  waiting.resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  const current = editor.getState()
+  assert.deepEqual(current.items.map(item => item.id), ['2', '1'])
+  assert.equal(current.coverUid, current.items[0].uid)
+  assert.equal(current.busyUploading, false)
+  assert.equal(current.announcement, '')
+  assert.equal(current.dirty, true)
+  assert.equal(calls[1].aborted, true)
+  assert.equal(revoked.mock.callCount(), 2)
+  editor.retryUpload(invalid.uid)
+  assert.equal(calls.length, 2)
+  assert.equal(canSaveGallery(current), false)
+  assert.equal(await editor.save(), false)
+  assert.equal(save.mock.callCount(), 0)
+  editor.discard()
+  assert.equal(editor.getState().canUpload, false)
+  assert.equal(editor.getState().canSave, false)
+})
+
 test('TUS: a standalone processing read retires on a different login in another tab', async t => {
   const { fetchStatus, visitOtherTab } = transport(t)
   const pending = deferred<Response>()
@@ -256,6 +401,32 @@ for (const mode of ['custom', 'client']) {
     return mode === 'custom' ? { endpoint, target } : { client: { endpoint, statusUrl: '/status', chunkSize: 64 }, target }
   }
   const result = mode === 'custom' ? location : 'receipt'
+
+  test(`TUS ${mode}: pause during the first file read belongs to the original login`, async t => {
+    const { requests, visitOtherTab } = transport(t)
+    const started = deferred<void>()
+    const release = deferred<void>()
+    const slow = new File(['video'], file.name)
+    t.mock.method(slow, 'slice', () => ({ async arrayBuffer() {
+      started.resolve()
+      await release.promise
+      return file.arrayBuffer()
+    } }))
+    const controller = createTusUploadController(options())
+    t.after(controller.dispose)
+    const start = controller.start(slow)
+    await started.promise
+    controller.pause()
+    release.resolve()
+    assert.equal(await start, null)
+    await visitOtherTab(true)
+    assert.equal(controller.getState().paused, true)
+    await visitOtherTab()
+    assert.equal(controller.getState().status, null)
+    assert.equal(controller.getState().paused, false)
+    assert.equal(await controller.resume(), null)
+    assert.deepEqual(requests, [])
+  })
 
   test(`TUS ${mode}: scoped browser records survive reload but never cross mounts or logins`, async t => {
     const { meta, tab, local, requests, reload, webStorage, chunks } = transport(t, method =>

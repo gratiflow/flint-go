@@ -40,7 +40,8 @@ async function login(page, email = owner) {
 
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
-  const page = await browser.newPage({ ...browserContext, viewport: { width: 390, height: 844 } })
+  const context = await browser.newContext({ ...browserContext, viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
   await login(page)
   await page.goto(origin + '/admin/queues')
   const snapshots = page.getByRole('region', { name: 'Queue snapshots' })
@@ -397,6 +398,9 @@ try {
   await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:')))
   await localizedField.getByRole('button', { name: 'Повторить загрузку' }).waitFor()
   assert.ok(partial)
+  const nextTab = await context.newPage()
+  await nextTab.goto(origin + edit)
+  assert.equal(await localizedInput.evaluate(element => element.files.length), 1)
   const result = await page.request.post(origin + '/admin/logout', {
     form: { _token: await page.locator('meta[name="csrf-token"]').getAttribute('content') }, maxRedirects: 0,
   })
@@ -405,16 +409,18 @@ try {
     headers: { 'Tus-Resumable': '1.0.0' }, maxRedirects: 0,
   })
   assert.ok([302, 303, 401, 403].includes(denied.status()), 'Logged-out session could read the offset.')
-  await login(page)
-  await page.goto(origin + edit)
-  await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:')))
   let reused = false
-  page.on('request', request => { if (request.url() === partial) reused = true })
-  await page.route(origin + uploadPath, route => route.fulfill({ status: 413 }))
-  const freshInput = input.or(localizedInput)
+  context.on('request', request => { if (request.url() === partial) reused = true })
+  await login(nextTab)
+  await nextTab.goto(origin + edit)
+  await page.waitForFunction(() => !Object.keys(localStorage).some(key => key.startsWith('tus::flint-tus:%2Fadmin%2F:')))
+  await localizedField.getByRole('button', { name: 'Повторить загрузку' }).waitFor({ state: 'hidden' })
+  assert.ok(await localizedInput.evaluate(element => element.disabled && element.files.length === 0))
+  await nextTab.route(origin + uploadPath, route => route.fulfill({ status: 413 }))
+  const freshInput = nextTab.getByLabel(videoLabel, { exact: true }).or(nextTab.getByLabel(localizedLabel, { exact: true }))
   await freshInput.waitFor({ state: 'attached' })
   const [fresh] = await Promise.all([
-    page.waitForResponse(r => r.url() === origin + uploadPath && r.request().method() === 'POST'),
+    nextTab.waitForResponse(r => r.url() === origin + uploadPath && r.request().method() === 'POST'),
     freshInput.setInputFiles(fixture),
   ])
   assert.equal(fresh.status(), 413)

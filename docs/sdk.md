@@ -429,6 +429,11 @@ account and rotate the CSRF token on sign-in. Without a verified storage
 scope or access to browser storage, only the current run can resume in memory.
 Older unscoped entries cannot prove ownership and are ignored.
 
+When a different login is detected in another tab, the old form clears its
+resumable file selections, pending receipts and processing controls. The
+gallery drops local previews and staged files. Text edits stay in the form.
+Reopen the record under the current login before choosing files again.
+
 When checking a saved URL with HEAD, Flint treats only HTTP 404 and 410 as
 an expired session. A temporary failure such as 429 or 503 retries the same
 URL. A 401 or 403 stops the transfer. A later attempt can reuse a saved URL

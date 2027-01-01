@@ -260,6 +260,8 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     })
 
     try {
+      // Pausing the very first file read must not pause login observation.
+      await owner.ready()
       owner.check()
       controller.signal.throwIfAborted()
       // A relative endpoint must not move to a new draft's route after a pause.
