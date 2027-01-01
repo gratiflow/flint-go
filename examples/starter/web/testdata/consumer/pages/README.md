@@ -14,9 +14,16 @@ No resource or grid registration is required.
   The activity links use `useNotificationSummary()` and `useOperationSummary()`
   to share the header's counts and refresh requests.
 - [Reviews](Reviews/Index.tsx) ([Vue](Reviews/Index.vue)) renders the
-  application's own moderation table. The [host model and handlers](../reviews.go)
-  restrict access by role and team. Publishing a review and creating its
-  personal notification share one database transaction.
+  application's own moderation table. Choose **Pending** and open **Preview**
+  to read a submission, check its author and download the attached visit
+  pass in a `Drawer`. Use the arrow keys to switch `Tabs` and Escape to
+  return to the same row. The [shared queue](reports.ts) keeps the filter,
+  URL and scroll position. If approval removes that row, focus returns to
+  the filter. Review titles still open full pages.
+  The [host](../reviews.go) restricts reviews and authors to the moderator's
+  team. It sends the permitted preview fields with the list and checks
+  access again on every download, detail visit and approval. Only **Approve**
+  sends a POST. Publication and the personal notice share one transaction.
 - [Review details](Reviews/Show.tsx) ([Vue](Reviews/Show.vue)) uses the
   server's authorized parent link. The inbox resolves record links against
   the current viewer's permissions.

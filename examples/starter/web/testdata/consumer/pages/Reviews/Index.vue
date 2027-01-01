@@ -1,54 +1,65 @@
 <script setup lang="ts">
-import { onScopeDispose, ref } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { Link } from '@inertiajs/vue3'
-import { Alert, Badge, Button, PageHeader, Panel, notify, panelRequest, refreshNavigationBadges, refreshNotificationCenter, type PageProps } from '@gratiflow/flint-vue'
-import type { Review } from '../reports'
+import {
+  Alert, Badge, Button, Drawer, PageHeader, Panel, Select, Tabs, notify, panelRequest,
+  refreshNavigationBadges, refreshNotificationCenter, useLocale, type PageProps,
+} from '@gratiflow/flint-vue'
+import { createReviewQueue, reviewLabels, type Review } from '../reports'
 import '../reports.css'
 
 const props = defineProps<PageProps<Review[]>>()
-const rows = ref(props.data.map(row => ({ ...row })))
-const pending = ref(false)
-let active: AbortController | undefined
-onScopeDispose(() => active?.abort())
-
-async function approve(row: Review) {
-  if (active || !row.approveUrl) return
-  const request = new AbortController()
-  active = request
-  pending.value = true
-  try {
-    const result = await panelRequest<{ published: boolean }>(row.approveUrl, { method: 'POST', signal: request.signal })
-    if (request.signal.aborted) return
-    if (!result.response.ok || !result.data.published) throw new Error()
-    row.approveUrl = undefined
-    notify({ type: 'success', message: 'Review approved.' })
-    refreshNavigationBadges()
-    refreshNotificationCenter()
-  } catch {
-    if (!request.signal.aborted) notify({ type: 'error', message: 'Reload to check the review status.' })
-  } finally {
-    active = undefined
-    pending.value = false
-  }
-}
+const { locale } = useLocale()
+const labels = computed(() => reviewLabels(locale.value.language))
+const filter = ref<HTMLLabelElement>()
+const queue = computed(() => createReviewQueue(props.data, {
+  panelRequest, notify, refreshNavigationBadges, refreshNotificationCenter,
+}))
+const view = shallowRef(queue.value.state)
+watch(queue, (current, _, cleanup) => {
+  cleanup(current.listen(state => { view.value = state }))
+}, { immediate: true })
+const selected = computed(() => view.value.selected)
 </script>
 
 <template>
-  <PageHeader :title="page.title" />
-  <Alert v-if="!rows.length" tone="info">No reviews yet.</Alert>
+  <PageHeader :title="page.title">
+    <label class="review-filter" ref="filter">{{ labels.filter }}
+      <Select :model-value="view.filter" @update:model-value="queue.filter(String($event))">
+        <option v-for="item in labels.filters" :key="item.key" :value="item.key">{{ item.label }}</option>
+      </Select>
+    </label>
+  </PageHeader>
+  <Alert v-if="!view.rows.length" tone="info">{{ data.length ? labels.noMatches : labels.empty }}</Alert>
   <Panel v-else :padded="false" class="review-queue">
-    <table aria-label="Review queue">
-      <thead><tr><th>Review</th><th>Author</th><th>Publication</th></tr></thead>
+    <table :aria-label="labels.queue">
+      <thead><tr><th>{{ labels.review }}</th><th>{{ labels.author }}</th><th>{{ labels.publication }}</th></tr></thead>
       <tbody>
-        <tr v-for="row in rows" :key="row.url">
+        <tr v-for="row in view.rows" :key="row.url">
           <th scope="row"><Link :href="row.url">{{ row.title }}</Link></th>
           <td>{{ row.author }}</td>
-          <td>
-            <Button v-if="row.approveUrl" :disabled="pending" @click="approve(row)">Approve</Button>
-            <Badge v-else tone="success">Published</Badge>
-          </td>
+          <td><div class="review-actions">
+            <Button variant="secondary" aria-haspopup="dialog" :aria-label="labels.preview + ' · ' + row.title"
+              @click="queue.select(row)">{{ labels.preview }}</Button>
+            <Button v-if="row.approveUrl" :disabled="view.pending" @click="queue.approve(row, labels)">{{ labels.approve }}</Button>
+            <Badge v-else :tone="row.published ? 'success' : 'warning'">{{ row.published ? labels.published : labels.pending }}</Badge>
+          </div></td>
         </tr>
       </tbody>
     </table>
   </Panel>
+  <Drawer :open="!!selected" :title="selected?.title ?? ''" :focus-fallback="() => filter?.control" @close="queue.select()">
+    <div v-if="selected" class="review-preview">
+      <Tabs v-slot="{ item }" :key="selected.url" :items="labels.tabs" :label="selected.title">
+        <p v-if="item.key === 'review'">{{ selected.body }}</p>
+        <p v-else-if="item.key === 'author'">{{ selected.author }} · {{ selected.authorHandle }}</p>
+        <a v-else-if="selected.fileUrl" :href="selected.fileUrl" download>{{ labels.download }}</a>
+        <p v-else>{{ labels.noFiles }}</p>
+      </Tabs>
+    </div>
+    <template v-if="selected" #actions>
+      <Button v-if="selected.approveUrl" :disabled="view.pending" @click="queue.approve(selected, labels)">{{ labels.approve }}</Button>
+      <Badge v-else :tone="selected.published ? 'success' : 'warning'">{{ selected.published ? labels.published : labels.pending }}</Badge>
+    </template>
+  </Drawer>
 </template>

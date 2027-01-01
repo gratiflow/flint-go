@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 import { fulfillModified, signIn } from './support.js';
@@ -8,12 +9,71 @@ const reviews = panel + '/reviews';
 const bell = page => page.getByRole('button', { name: 'Notifications', exact: true });
 const menu = page => page.getByRole('navigation', { name: 'Administration' });
 const reviewLink = page => menu(page).getByRole('link', { name: 'Reviews', exact: true });
+const reviewStatus = page => page.getByRole('combobox', { name: 'Review status', exact: true });
+const preview = row => row.getByRole('button', { name: /^Preview · / });
 
 async function approvalStatus(page, id) {
   const token = await page.locator('meta[name="csrf-token"]').getAttribute('content');
   return (await page.request.post(reviews + '/' + id + '/approve', {
     headers: { Accept: 'application/json', 'X-CSRF-TOKEN': token }, data: {},
   })).status();
+}
+
+// Exercise the actual dialog, native download, tab order and document scroll.
+async function previewOnPhone(page, table, first) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 300 });
+  const url = reviews + '?source=moderation';
+  await page.goto(url);
+  const { props } = JSON.parse(await page.locator('script[data-page]').first().textContent());
+  expect(props.data.map(item => item.url)).toEqual([reviews + '/1', reviews + '/2']);
+  expect(JSON.stringify(props.data)).not.toMatch(/Sam Lee|@samlee|Private team|Day pass|teamId|\/reviews\/3\//);
+  expect(props.data[1]).not.toHaveProperty('fileUrl');
+  const filter = reviewStatus(page);
+  await filter.selectOption('published');
+  await expect(page.getByText('No reviews with this status.')).toBeVisible();
+  await filter.selectOption('pending');
+  await expect(table.getByRole('row')).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await table.evaluate(el => el.scrollWidth <= el.parentElement.clientWidth)).toBe(true);
+
+  const trigger = preview(first);
+  await trigger.focus();
+  await trigger.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const scroll = await page.evaluate(() => window.scrollY);
+  expect(scroll).toBeGreaterThan(0);
+  await page.keyboard.press('Enter');
+  const drawer = page.getByRole('dialog', { name: 'A quiet workspace' });
+  await expect(drawer.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await expect(drawer.getByRole('tabpanel', { name: 'Review' })).toHaveText('Light, spacious, and quiet even at lunchtime.');
+  await expect(drawer.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  await expect(page).toHaveURL(url);
+  await page.keyboard.press('Tab');
+  await expect(drawer.getByRole('tab', { name: 'Review' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(drawer.getByRole('tab', { name: 'Author', selected: true })).toBeFocused();
+  await expect(drawer.getByRole('tabpanel', { name: 'Author' })).toHaveText('Alex Rivera · @alexrivera');
+  await page.keyboard.press('ArrowRight');
+  await expect(drawer.getByRole('tab', { name: 'Files', selected: true })).toBeFocused();
+  const file = drawer.getByRole('link', { name: 'Download visit pass' });
+  await expect(file).toHaveAttribute('href', reviews + '/1/file');
+  expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  expect(await drawer.getByRole('tablist').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(file).toBeFocused();
+  const downloading = page.waitForEvent('download');
+  await page.keyboard.press('Enter');
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe('visit-pass.txt');
+  expect(await readFile(await download.path(), 'utf8')).toBe('Day pass for desk 14, 11:30–14:00.\n');
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page).toHaveURL(url);
+  await expect(filter).toHaveValue('pending');
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+  await filter.selectOption('all');
+  await page.setViewportSize(viewport);
 }
 
 if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
@@ -141,6 +201,15 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
 
   test('custom moderation, badges, personal history and direct access', async ({ page, browser, baseURL }) => {
     await signIn(page);
+    const posts = [];
+    const approvals = () => posts.filter(path => path.startsWith(reviews + '/'));
+    page.on('request', request => {
+      if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+    });
+    await page.goto(reviews + '/1');
+    await expect(page.getByText('Alex Rivera · Pending')).toBeVisible();
+    expect(await page.locator('script[data-page]').first().textContent()).not.toContain('/approve');
+    expect(posts).toEqual([]);
     await page.goto(analytics);
     await expect(reviewLink(page)).toHaveAttribute('aria-description', '2');
     await reviewLink(page).click();
@@ -165,10 +234,15 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
     await note.clear();
     await page.getByRole('link', { name: 'Back to reviews' }).click();
     await expect(page).toHaveURL(reviews);
+    await previewOnPhone(page, table, first);
+    expect(posts).toEqual([]);
     expect((await page.request.get(reviews + '/3')).status()).toBe(404);
+    expect((await page.request.get(reviews + '/3/file')).status()).toBe(404);
+    expect((await page.request.get(reviews + '/2/file')).status()).toBe(404);
     expect(await approvalStatus(page, 3)).toBe(404);
     await first.getByRole('button', { name: 'Approve' }).click();
     await expect(first).toContainText('Published');
+    expect(approvals()).toEqual([reviews + '/1/approve']);
     await expect(page.locator('.flint-notification')).toContainText('Review approved.');
     await expect(reviewLink(page)).toHaveAttribute('aria-description', '1');
     await expect(bell(page).locator('strong')).toHaveText('1');
@@ -194,6 +268,7 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
       await expect(reviewLink(editor)).toHaveCount(0);
       expect((await editor.request.get(reviews)).status()).toBe(403);
       expect((await editor.request.get(reviews + '/1')).status()).toBe(403);
+      expect((await editor.request.get(reviews + '/1/file')).status()).toBe(403);
       expect(await approvalStatus(editor, 2)).toBe(403);
       await bell(editor).click();
       await expect(editor.getByText('No notifications yet.')).toBeVisible();
@@ -220,8 +295,35 @@ if (process.env.FLINT_TEST_CUSTOM_PAGES === '1') {
       // Marking all on that page must leave the newer notice unread.
       await page.getByRole('link', { name: 'Back to reviews' }).click();
       const second = table.getByRole('row').filter({ hasText: 'Great coffee' });
-      await second.getByRole('button', { name: 'Approve' }).click();
+      const status = reviewStatus(page);
+      const beforePreview = posts.length;
+      await status.selectOption('published');
+      await expect(second).toHaveCount(0);
+      await preview(first).press('Enter');
+      const published = page.getByRole('dialog', { name: 'A quiet workspace' });
+      await expect(published.getByText('Published', { exact: true })).toBeVisible();
+      await expect(published.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(preview(first)).toBeFocused();
+      await status.selectOption('pending');
+      await expect(first).toHaveCount(0);
+      await preview(second).press('Enter');
+      const pending = page.getByRole('dialog', { name: 'Great coffee' });
+      await expect(pending.getByRole('tabpanel')).toHaveText('The single origin espresso was my favorite.');
+      await pending.getByRole('tab', { name: 'Review' }).press('End');
+      await expect(pending.getByRole('tabpanel', { name: 'Files' })).toHaveText('No attachments.');
+      await expect(pending.getByRole('link')).toHaveCount(0);
+      expect(posts).toHaveLength(beforePreview);
+      expect(approvals()).toEqual([reviews + '/1/approve']);
+      await pending.getByRole('button', { name: 'Approve' }).press('Enter');
+      await expect(pending).toBeHidden();
+      await expect(status).toBeFocused();
+      await expect(status).toHaveValue('pending');
+      await expect(page).toHaveURL(reviews);
+      await expect(page.getByText('No reviews with this status.')).toBeVisible();
+      await status.selectOption('all');
       await expect(second).toContainText('Published');
+      expect(approvals()).toEqual([reviews + '/1/approve', reviews + '/2/approve']);
       await history.getByRole('button', { name: 'Mark all as read' }).click();
       await expect(history.getByRole('link', { name: 'Published · Great coffee' })).toBeVisible();
       await expect(history.getByRole('link', { name: notice })).toHaveCount(0);
