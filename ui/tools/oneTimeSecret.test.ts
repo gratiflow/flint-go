@@ -120,6 +120,25 @@ test('begin reserves a single-use ticket and a newer request invalidates earlier
   assert.equal(controller.reveal(plaintext), false)
 })
 
+for (const [kind, token] of [['blank', '   '], ['empty', ''], ['non-string', null as unknown as string]] as const) {
+  test(`a rejected reply (${kind}) consumes only its own reservation`, () => {
+    const reasons: OneTimeSecretClearReason[] = []
+    const controller = createOneTimeSecret({ onClear: reason => reasons.push(reason) })
+    const ticket = controller.begin()
+    assert.equal(controller.reveal(token, ticket), false)
+    assertCleared(controller)
+    assert.equal(controller.reveal('valid-token', ticket), false)
+    assertCleared(controller)
+    assert.ok(controller.getState().generation > ticket)
+
+    const next = controller.begin()
+    assert.deepEqual(reasons, [], 'no pending reservation left to replace')
+    assert.equal(controller.reveal(token, ticket), false)
+    assert.equal(controller.reveal('valid-token', next), true)
+    assert.equal(controller.getState().token, 'valid-token')
+  })
+}
+
 test('synchronous reveal rejects blank or unauthorized values and retires a pending request', async t => {
   browser(t)
   const write = clipboard(t)
@@ -164,6 +183,26 @@ for (const [action, reason] of [
       assertCleared(controller)
     }
   })
+}
+
+for (const [from, to] of [[true, undefined], [undefined, true]] as const) {
+  for (const phase of ['visible', 'pending']) {
+    test(`changing authorized from ${from} to ${to} retires a ${phase} secret and permits a fresh reveal`, () => {
+      const reasons: OneTimeSecretClearReason[] = []
+      const controller = createOneTimeSecret({ authorized: from, onClear: reason => reasons.push(reason) })
+      const ticket = controller.begin()
+      if (phase === 'visible') assert.equal(controller.reveal(plaintext, ticket), true)
+      const before = controller.getState()
+      controller.sync({ authorized: to })
+      assert.deepEqual(reasons, ['unauthorized'])
+      assertCleared(controller)
+      assert.equal(before.token, '')
+      assert.equal(controller.reveal('late', ticket), false)
+      assertCleared(controller)
+      assert.equal(controller.reveal('fresh'), true)
+      assert.equal(controller.getState().token, 'fresh')
+    })
+  }
 }
 
 test('copy and concealment retain the original deadline and redact every serializable snapshot', async t => {
@@ -239,6 +278,28 @@ test('already queued expiry callbacks cannot clear a closed or replaced generati
   assertCleared(controller, true)
   assert.deepEqual(reasons, ['close', 'replaced', 'expired'])
 })
+
+for (const status of ['copied', 'fallback']) {
+  test(`the latest copy keeps its ${status} status when an older copy of the same secret settles`, async t => {
+    const write = clipboard(t)
+    const controller = createOneTimeSecret()
+    assert.equal(controller.reveal(plaintext), true)
+    const generation = controller.getState().generation
+    const pending = Promise.withResolvers<void>()
+    write.mock.mockImplementationOnce(() => pending.promise)
+    const first = controller.copy()
+    if (status === 'fallback') write.mock.mockImplementationOnce(async () => { throw new Error('Blocked') })
+    await controller.copy()
+    assert.deepEqual(write.mock.calls.map(call => call.arguments), [[plaintext], [plaintext]])
+    assert.equal(controller.getState().copyStatus, status)
+    if (status === 'copied') pending.reject(new Error('Blocked'))
+    else pending.resolve()
+    await first
+    assert.equal(controller.getState().copyStatus, status)
+    assert.equal(controller.getState().generation, generation)
+    assert.equal(controller.getState().token, plaintext)
+  })
+}
 
 test('late clipboard success and failure cannot change a closed, expired or replaced secret', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })

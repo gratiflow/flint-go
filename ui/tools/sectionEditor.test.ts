@@ -7,8 +7,8 @@ import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
 import { firstInvalidSection, formSections, invalidSection, recordTitle, shownSection } from '../src/shared/presentation.ts'
 import {
-  createSectionDraftEditor, createSectionEditorState, sectionControls, type SectionRequest, type StandaloneSectionOptions,
-  wholeFormBlocked,
+  createSectionDraftEditor, createSectionEditorState, sectionControls, type SectionRequest, type SectionResponse,
+  type StandaloneSectionOptions, wholeFormBlocked,
 } from '../src/shared/sectionEditor.ts'
 import { sectionView } from '../src/shared/sectionFields.ts'
 
@@ -759,6 +759,56 @@ test('custom equality sees normalized operands while live input stays raw and bo
   assert.deepEqual(editor.getState().changedFields, [])
 })
 
+test('refresh publishes only changes to field comparisons and available transports for the same draft', async t => {
+  const options: StandaloneSectionOptions = {}
+  const editor = createSectionDraftEditor({ ...baseline().sections.shipping, saveUrl: '' }, options)
+  editor.setValue('city', 'PARIS')
+  editor.setValue('address', ' Market ')
+  const notify = t.mock.fn()
+  t.after(editor.subscribe(notify))
+  function refresh(change: StandaloneSectionOptions, fields: string[], phase: string, canSave: boolean, canReload = false) {
+    const calls = notify.mock.callCount()
+    Object.assign(options, change)
+    editor.refresh()
+    const state = editor.getState()
+    assert.deepEqual(state.changedFields, fields)
+    assert.equal(state.dirty, fields.length > 0)
+    assert.equal(state.phase, phase)
+    assert.equal(state.canSave, canSave)
+    assert.equal(state.canReload, canReload)
+    assert.equal(notify.mock.callCount(), calls + 1)
+  }
+  function unchanged(change: StandaloneSectionOptions) {
+    const before = editor.getState()
+    const calls = notify.mock.callCount()
+    Object.assign(options, change)
+    editor.refresh()
+    assert.equal(editor.getState(), before)
+    assert.equal(notify.mock.callCount(), calls)
+  }
+
+  const ignoreCase = () => (a: unknown, b: unknown) => String(a).toLowerCase() === String(b).toLowerCase()
+  const trim = () => (_key: string, value: unknown) => String(value).trim()
+  const save = async () => ({ status: 200, data: { committed: true } })
+  const load = async () => ({ status: 503 })
+  unchanged({})
+  refresh({ isEqual: ignoreCase() }, ['address'], 'dirty', false)
+  refresh({ isEqual: undefined, normalize: trim() }, ['city'], 'dirty', false)
+  refresh({ save }, ['city'], 'dirty', true)
+  refresh({ save: undefined }, ['city'], 'dirty', false)
+  refresh({ save }, ['city'], 'dirty', true)
+  refresh({ isEqual: ignoreCase() }, [], 'idle', false)
+  unchanged({ isEqual: ignoreCase(), normalize: trim(), save: () => save() })
+  refresh({ normalize: undefined, load }, ['address'], 'dirty', true)
+  assert.deepEqual(editor.getState().values, { city: 'PARIS', address: ' Market ' })
+
+  await editor.save()
+  assert.partialDeepStrictEqual(editor.getState(), { committed: true, reloadFailed: true, canReload: true })
+  refresh({ load: undefined }, ['address'], 'error', false)
+  refresh({ load }, ['address'], 'error', false, true)
+  unchanged({ load: () => load(), save: () => save(), isEqual: ignoreCase() })
+})
+
 test('an explicit reversal survives a conflict even when normalized input matches the original', async () => {
   const editor = createSectionEditorState(baseline().sections.shipping, {
     normalize: (_, value) => String(value).trim().toLowerCase(),
@@ -816,6 +866,92 @@ const freshShipping = { ...shipping, snapshot: '3', values: { city: 'Rome', addr
 const confirmed = { key: 'shipping', targetKey: '42', committed: true, changed: true }
 const fullSave = { key: 'shipping', targetKey: '42', version: '2', values: { city: 'Rome', address: 'Market' } }
 const freshRead = { status: 200, data: { version: freshShipping.snapshot, values: freshShipping.values } }
+
+const lyon = { ...shipping, snapshot: 'v2', values: { city: 'Lyon', address: 'Market' } }
+const lyonState = { revision: '2', remainderSnapshot: 'other', sections: { shipping: lyon } }
+const inconsistentReplies: [string, SectionResponse][] = [
+  ['wrong target', { sectionState: { ...lyonState, sections: { shipping: { ...lyon, targetKey: '43' } } } }],
+  ['wrong save URL', { sectionState: { ...lyonState, sections: { shipping: { ...lyon, saveUrl: url('billing') } } } }],
+  ['missing section', { sectionState: { ...lyonState, sections: {} } }],
+  ['different version', { sectionState: lyonState, version: 'v9', values: lyon.values }],
+  ['different values', { sectionState: lyonState, version: 'v2', values: { ...lyon.values, city: 'Rome' } }],
+]
+for (const [problem, reply] of inconsistentReplies) {
+  test(`a commit flag cannot confirm an inconsistent section reply (${problem})`, async t => {
+    const load = t.mock.fn(async () => freshRead)
+    const onSaved = t.mock.fn()
+    const editor = createSectionDraftEditor(shipping, {
+      save: async () => ({ status: 200, data: { committed: true, ...reply } }), load, onSaved,
+    })
+    editor.setValue('city', 'Lille')
+    assert.equal(await editor.saveForLeave(), false)
+    const state = editor.getState()
+    assert.partialDeepStrictEqual(state, {
+      phase: 'unknown', stopped: true, dirty: true, committed: false, canSave: false, reloadFailed: false,
+    })
+    assert.deepEqual(state.section, shipping)
+    assert.deepEqual(state.values, { city: 'Lille', address: 'Market' })
+    assert.equal(load.mock.callCount(), 0)
+    assert.equal(onSaved.mock.callCount(), 0)
+  })
+}
+
+for (const edit of ['save', 'reload', 'reload failure', 'none']) {
+  const scenario = edit === 'none' ? 'disables retry during reads' : `guards a reversal during ${edit}`
+  test(`commit-only recovery ${scenario} until the committed baseline arrives`, async t => {
+    const write = Promise.withResolvers<void>()
+    const read = Promise.withResolvers<void>()
+    const save = t.mock.fn(async () => {
+      await write.promise
+      return { status: 200, data: { committed: true } }
+    })
+    const load = t.mock.fn<NonNullable<StandaloneSectionOptions['load']>>(async () => ({
+      status: 200, data: { version: lyon.snapshot, values: lyon.values },
+    }))
+    load.mock.mockImplementationOnce(async () => {
+      await read.promise
+      return { status: 503 }
+    })
+    const onSaved = t.mock.fn()
+    const editor = createSectionDraftEditor(shipping, { save, load, onSaved })
+    const guarded = { dirty: true, canSave: false, committed: true }
+    editor.setValue('city', 'Lyon')
+    const saving = editor.save()
+    assert.equal(editor.getState().saving, true)
+    if (edit === 'save') editor.setValue('city', 'Paris')
+    write.resolve()
+    await setImmediate()
+    if (edit === 'reload') editor.setValue('city', 'Paris')
+    assert.partialDeepStrictEqual(editor.getState(), { ...guarded, loading: true, canReload: false })
+    read.resolve()
+    await saving
+    if (edit === 'reload failure') editor.setValue('city', 'Paris')
+    const failed = { ...guarded, loading: false, reloadFailed: true, canReload: true }
+    assert.partialDeepStrictEqual(editor.getState(), failed)
+    if (edit !== 'none') assert.equal(editor.getState().values.city, 'Paris')
+
+    load.mock.mockImplementationOnce(async () => ({ status: 503 }))
+    const retry = editor.load()
+    assert.partialDeepStrictEqual(editor.getState(), { ...guarded, loading: true, canReload: false })
+    await retry
+    assert.partialDeepStrictEqual(editor.getState(), failed)
+    assert.equal(onSaved.mock.callCount(), 0)
+    const recovery = editor.load()
+    assert.partialDeepStrictEqual(editor.getState(), { ...guarded, loading: true, canReload: false })
+    await recovery
+    const state = editor.getState()
+    const reversed = edit !== 'none'
+    assert.deepEqual(state.section, lyon)
+    assert.equal(state.values.city, reversed ? 'Paris' : 'Lyon')
+    assert.deepEqual(state.changedFields, reversed ? ['city'] : [])
+    assert.partialDeepStrictEqual(state, {
+      phase: reversed ? 'dirty' : 'idle', dirty: reversed, canSave: reversed, committed: false, reloadFailed: false, canReload: false,
+    })
+    assert.equal(save.mock.callCount(), 1)
+    assert.equal(load.mock.callCount(), 3)
+    assert.equal(onSaved.mock.callCount(), 1)
+  })
+}
 
 test('save for leave waits for the read and rejects newer edits even if the latest values match', async () => {
   for (const edit of ['none', 'save', 'reload']) {

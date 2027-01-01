@@ -5,7 +5,7 @@ import type { Field, FormProps, SectionForm } from '../src/shared/contracts.ts'
 import { createEditor } from '../src/shared/editor.ts'
 import { inlineSummary } from '../src/shared/inlineSection.ts'
 import { starCount } from '../src/shared/rating.ts'
-import { createSectionEditorState, resolveSectionConflict, sectionDraft } from '../src/shared/sectionEditor.ts'
+import { createSectionEditorState, resolveSectionConflict, sectionDraft, type SectionRequest } from '../src/shared/sectionEditor.ts'
 import { sectionView } from '../src/shared/sectionFields.ts'
 
 const field = (key: string, kind = 'integer'): Field => ({
@@ -44,6 +44,30 @@ test('a standalone group invalidates stale models and never displays raw relatio
   updated.relationChoices = {}
   editor.sync(updated)
   assert.equal(summary().text, '2013')
+})
+
+test('resetting the model cannot restore a choice from a different make', async t => {
+  const save = t.mock.fn(async (_request: SectionRequest) => ({
+    status: 422, data: { errors: { model: 'Required' } },
+  }))
+  const editor = createSectionEditorState(car(), { save })
+  editor.setValue('make', '15')
+  assert.equal(editor.getState().values.model, null)
+  editor.setValue('model', '99')
+  assert.equal(editor.getState().values.model, '99')
+  editor.resetField('model')
+  assert.equal(editor.getState().values.model, null)
+  assert.deepEqual(editor.getState().changedFields, ['make', 'model'])
+
+  await editor.save()
+  assert.equal(save.mock.callCount(), 1)
+  const [request] = save.mock.calls[0].arguments
+  assert.deepEqual(request.values, { make: '15', model: null, year: '2013' })
+  assert.deepEqual(request.changes, { make: '15', model: null })
+  editor.resetField('make')
+  assert.deepEqual(editor.getState().values, car().values)
+  assert.deepEqual(editor.getState().changedFields, [])
+  assert.equal(editor.getState().dirty, false)
 })
 
 test('cancelling one inline edit restores only its own values and invalidated choices', () => {
