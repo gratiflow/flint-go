@@ -52,7 +52,7 @@ repeated gap justifies a small public helper.
   reuse public components and links. `reviewQueue.test.ts` checks selection and
   stale replies. `custom-pages.spec.js` covers real keyboard focus, scroll,
   navigation and team access without registering CRUD.
-- `internal/modules/dashboard/widgets_test.go`, `dashboard.test.ts` and the
+- `internal/modules/dashboard/widgets_internal_test.go`, `dashboard.test.ts` and the
   consumer's `attention_test.go` cover tone, thresholds and destinations.
   [Compiled SDK examples](../../../testdata/docs/ui/dashboard.ts) check the
   full `DashboardWidget` and preserve existing exhaustive `Widget` switches.
