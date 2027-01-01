@@ -293,6 +293,10 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
       items: state.items.map(item => item.uid === uid ? { ...item, status: 'uploading', error: undefined } : item),
     })
     try {
+      // The first selection may follow a login change in another tab. A host
+      // upload callback need not perform the built-in transport's own check.
+      if (login) await login.ready
+      if (ctrl.signal.aborted || !current()) return
       const staged = await uploadFn(baseline.uploadUrl, target.file, ctrl.signal)
       if (ctrl.signal.aborted || !current()) return
       emit({
@@ -500,6 +504,8 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
     reloadController = ctrl
     const requested = state
     try {
+      if (login) await login.ready
+      if (ctrl.signal.aborted || state !== requested || !current()) return
       const fresh = await loadFn(baseline.loadUrl, ctrl.signal)
       if (ctrl.signal.aborted || state !== requested) return
       if (applyAuthoritative(fresh, 'Reloaded current gallery.')) options.onSaved?.(fresh)

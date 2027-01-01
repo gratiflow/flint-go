@@ -149,6 +149,7 @@ export function videoAttachmentPicker(
     file.addEventListener('change', async () => {
       const selected = file.files?.[0]
       file.value = ''
+      if (login) await login.ready
       if (!config || !selected || transferring || controls().disabled || !current()) return
       const mp4 = selected.type === 'video/mp4' || ((!selected.type || selected.type === 'application/octet-stream') && /\.mp4$/i.test(selected.name))
       if (!mp4 && (compress.checked || processingRequired)) {
@@ -186,13 +187,18 @@ export function videoAttachmentPicker(
       timer = window.setTimeout(() => void poll(), delay)
       delay = Math.min(delay * 2, 10_000)
     }
-    const stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
-      connection.dataset.uploadUpdates = updates
-      connection.textContent = t(videoActions.updatesLabel[updates])
-    })
+    let stop: (() => void) | undefined
+    function start() {
+      if (!current()) return
+      stop = config && videoActions.watch(config, signal, () => void refresh(), updates => {
+        connection.dataset.uploadUpdates = updates
+        connection.textContent = t(videoActions.updatesLabel[updates])
+      })
+      void poll()
+    }
     signal.addEventListener('abort', () => { login?.stop(); window.clearTimeout(timer); stop?.() }, { once: true })
     dialog.addEventListener('close', () => { session.abort(); paint = undefined }, { once: true })
-    if (login?.ready) void login.ready.then(poll)
-    else void poll()
+    if (login?.ready) void login.ready.then(start)
+    else start()
   } }
 }

@@ -15,6 +15,8 @@ import { useTusUpload as useReactTusUpload } from '../src/react/useTusUpload.ts'
 import { createEditor } from '../src/shared/editor.ts'
 import { canSaveGallery, createGalleryDraftEditor, createGalleryEditor } from '../src/shared/galleryEditor.ts'
 import { trackHistoryCorrection } from '../src/shared/renderedPage.ts'
+import { videoAttachmentPicker } from '../src/shared/richTextVideoPicker.ts'
+import { richTextVideoActions } from '../src/shared/richTextUpload.ts'
 import type { FormProps, GalleryState } from '../src/shared/contracts.ts'
 
 const origin = 'https://panel.test'
@@ -399,6 +401,50 @@ for (const outcome of ['success', 'denied', 'conflict', 'native', 'correction', 
   })
 }
 
+for (const type of ['video/mp4', 'video/webm']) {
+  test(`Video picker: a first selection after a login switch never reaches a host callback (${type})`, async t => {
+    const { browser, reload, visitOtherTab } = transport(t)
+    await reload()
+    await visitOtherTab()
+    const retired = deferred<void>()
+    const inputs: EventTarget[] = []
+    // Only the input event and session lifetime matter here. The paired
+    // rich text browser scenario exercises the rendered dialog.
+    function element(tag: string) {
+      const el = Object.assign(new EventTarget(), {
+        append() {}, replaceChildren() {}, setAttribute() {}, remove() {}, showModal() {},
+      })
+      if (tag === 'input') inputs.push(el)
+      return el
+    }
+    Object.assign(document, { createElement: element, createTextNode: String })
+    Object.assign(browser, { clearTimeout, setTimeout })
+    const actions: string[] = []
+    const dialog = element('dialog') as unknown as HTMLDialogElement
+    const picker = videoAttachmentPicker(dialog, new AbortController().signal, () => ({
+      disabled: false,
+      translate(message) {
+        if (message.startsWith('Your session expired')) retired.resolve()
+        return message
+      },
+      videoActions: {
+        ...richTextVideoActions,
+        watch() { actions.push('watch'); return () => {} },
+        async choices() { actions.push('read'); return { items: [] } },
+        async upload() { actions.push('upload'); return 'receipt' },
+      },
+      async sendMedia() { actions.push('send'); return { uploaded: true as const } },
+    }), () => {})
+    picker.open(document.createElement('header'), '/admin/options', {
+      createUrl: '/admin/create', choicesUrl: '/admin/options', fileField: 'video', idPrefix: '', values: {}, videoTypes: [type],
+      video: { endpoint, maxBytes: 100, statusUrl: '/admin/status', confirmUrl: '/admin/confirm', chunkSize: 64 },
+    })
+    Object.assign(inputs[0], { files: [new File(['video'], 'selection', { type })] }).dispatchEvent(new Event('change'))
+    await retired.promise
+    assert.deepEqual(actions, [])
+  })
+}
+
 function videoGallery(): GalleryState {
   return {
     field: 'gallery', revision: '1', allowCover: true, canSave: true, canUpload: true, canDelete: true,
@@ -407,6 +453,45 @@ function videoGallery(): GalleryState {
     uploadUrl: endpoint, saveUrl: '/admin/gallery', loadUrl: '/admin/gallery', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100,
       tus: { endpoint, chunkSize: 64 } },
   }
+}
+
+for (const action of ['same login', 'new login', 'reload', 'remove', 'discard', 'dispose']) {
+  test(`Gallery: check the first selection before calling host uploadFile (${action})`, async t => {
+    const { reload, visitOtherTab, requests } = transport(t)
+    await reload()
+    const activity: string[] = []
+    const gallery = videoGallery()
+    const editor = createGalleryEditor(gallery, {
+      async loadGallery() { activity.push('load'); return gallery },
+      async uploadFile(_, input, signal) {
+        activity.push(signal.aborted ? 'aborted' : 'upload')
+        return { receipt: 'accepted', label: input.name, mime: input.type, size: input.size, kind: 'video' }
+      },
+    })
+    t.after(editor.dispose)
+    t.after(editor.subscribe(() => {
+      const state = editor.getState()
+      if (state.items.some(item => item.uploadReceipt)) activity.push('adopt')
+      if (!state.canUpload) activity.push('retire')
+    }))
+    const switched = action === 'new login' || action === 'reload'
+    await visitOtherTab(!switched)
+    const checked = deferred<void>()
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    t.mock.method(crypto.subtle, 'digest', async (...args: Parameters<typeof digest>) => {
+      const value = await digest(...args)
+      setImmediate(checked.resolve)
+      return value
+    })
+    editor.addFiles([file])
+    if (action === 'reload') await editor.reload()
+    if (action === 'remove') editor.toggleRemove(editor.getState().items.at(-1)!.uid)
+    if (action === 'discard') editor.discard()
+    if (action === 'dispose') editor.dispose()
+    await checked.promise
+    assert.deepEqual(activity, action === 'same login' ? ['upload', 'adopt'] : switched ? ['retire'] : [])
+    assert.deepEqual(requests, [])
+  })
 }
 
 for (const action of ['save', 'leave', 'conflict', 'reload', 'upload']) {
