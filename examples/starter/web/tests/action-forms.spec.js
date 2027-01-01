@@ -221,12 +221,28 @@ test('validates the original cancellation form in Russian on a phone', async ({ 
 
 test('revokes a live operator grant before confirmation and prevents a second submission', async ({ page, browser }) => {
   test.setTimeout(60_000);
+  const deliveries = '/panel/deliveries?filter.state=failed';
+  const reconciliation = '/panel/reconciliation?filter.state=unconfirmed';
+  const attention = viewer => viewer.getByRole('region', { name: 'Needs attention', exact: true });
+  await page.goto('/panel');
+  await expect(attention(page).getByRole('listitem')).toHaveText([
+    'Failed deliveriesCritical · 2 · oldest 34 min', 'Unconfirmed operationsCheck · 1 · oldest 12 min',
+  ]);
+  await expect(attention(page).locator('[data-tone="danger"]')).toHaveText('Failed deliveries');
+  await expect(attention(page).locator('[data-tone="warning"]')).toHaveText('Unconfirmed operations');
+  const pending = attention(page).getByRole('link', { name: 'Unconfirmed operations' });
+  await expect(pending).toHaveAttribute('href', reconciliation);
+  await pending.click();
+  await expect(page).toHaveURL(reconciliation);
+  await expect(page.getByText('Transfer 24', { exact: true })).toBeVisible();
+  await expect(page.getByText('Transfer 25', { exact: true })).toHaveCount(0);
   await page.goto('/panel/access');
   await button(page, 'Create role').click();
   await page.getByLabel('Role ID').fill('support');
   await page.getByLabel('Role name').fill('Ticket operator');
   const grant = permission => page.getByRole('checkbox', { name: permission });
   await grant('resource.tickets.list').check();
+  await grant('resource.deliveries.list').check();
   await grant('resource.tickets.update').check();
   await grant('tickets.move').check();
   await grant('tickets.archive').check();
@@ -248,6 +264,15 @@ test('revokes a live operator grant before confirmation and prevents a second su
   const operator = await context.newPage();
   try {
     await signInDirectory(operator, 'directory-member@example.test');
+    await expect(attention(operator).getByRole('link')).toHaveCount(1);
+    await expect(attention(operator).getByRole('link')).toHaveAttribute('href', deliveries);
+    await expect(operator.getByText('Unconfirmed operations', { exact: true })).toHaveCount(0);
+    expect((await operator.request.get(reconciliation)).status()).toBe(403);
+    await attention(operator).getByRole('link').click();
+    await expect(operator).toHaveURL(deliveries);
+    await expect(operator.getByText('Receipt 71', { exact: true })).toBeVisible();
+    await expect(operator.getByText('Receipt 73', { exact: true })).toBeVisible();
+    await expect(operator.getByText('Receipt 72', { exact: true })).toHaveCount(0);
     const archivePage = await context.newPage();
     await archivePage.goto(tickets);
     await row(archivePage, 3).getByRole('checkbox').check();

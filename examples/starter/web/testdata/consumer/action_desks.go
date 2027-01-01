@@ -33,6 +33,7 @@ func runActionForms(env *config.Env) error {
 		modules = slices.DeleteFunc(modules, func(m flint.Module) bool { return m.ID == "orders.desk" })
 		return append(modules,
 			flint.Module{ID: "support", Resources: []flint.Registration{tickets(), ticketFeed()}},
+			needsAttention(),
 			actionDesk{"tickets", "move", "queue", "/ticket-desk", "TicketDesk", "Ticket desk", "Обращения"}.page(),
 			actionDesk{"demo-orders", "cancel", "status", "/order-desk", "OrderDesk", "Order desk", "Заказы операторов"}.page(),
 		)
@@ -40,8 +41,12 @@ func runActionForms(env *config.Env) error {
 	host.Migrations = append(host.Migrations,
 		db.Migration{Name: "2026_12_15_200000_create_tickets", Run: createTickets},
 		db.Migration{Name: "2026_12_18_200000_create_archive_receipts", Run: createArchiveReceipts},
+		db.Migration{Name: "2026_12_19_200000_create_attention_cases", Run: createAttentionCases},
 	)
-	host.Seeders = append(slices.Clone(host.Seeders), laravel.Seeder{Name: "tickets", Run: seedTickets})
+	host.Seeders = append(slices.Clone(host.Seeders),
+		laravel.Seeder{Name: "tickets", Run: seedTickets},
+		laravel.Seeder{Name: "attention", Run: seedAttentionCases},
+	)
 	return panel.Run(host)
 }
 
