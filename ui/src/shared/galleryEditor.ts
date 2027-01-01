@@ -324,20 +324,19 @@ export function createGalleryDraftEditor(initial: GalleryState, options: Gallery
 
   function addFiles(files: FileList | File[]) {
     if (!state.canUpload || !baseline.uploadUrl) return
-    if (baseline.upload?.mode === 'tus') {
-      login ??= watchUploadLogin(() => {
-        uploadAborts.forEach(ctrl => ctrl.abort())
-        uploadAborts.clear()
-        reloadController?.abort()
-        engine.abort()
-        revokeLocalUrls(state.items)
-        const items = state.items.filter(item => item.status === 'saved')
-        const coverUid = items.some(item => item.uid === state.coverUid) ? state.coverUid :
-          items.find(item => !item.removed && baseline.items.some(saved => saved.id === item.id && saved.cover))?.uid
-        emit({ items, coverUid, canUpload: false, canSave: false, canDelete: false, announcement: '' })
-      })
-      if (!current()) return
-    }
+    // Multipart and TUS both produce login-bound staging receipts.
+    login ??= watchUploadLogin(() => {
+      uploadAborts.forEach(ctrl => ctrl.abort())
+      uploadAborts.clear()
+      reloadController?.abort()
+      engine.abort()
+      revokeLocalUrls(state.items)
+      const items = state.items.filter(item => item.status === 'saved')
+      const coverUid = items.some(item => item.uid === state.coverUid) ? state.coverUid :
+        items.find(item => !item.removed && baseline.items.some(saved => saved.id === item.id && saved.cover))?.uid
+      emit({ items, coverUid, canUpload: false, canSave: false, canDelete: false, announcement: '' })
+    })
+    if (!current()) return
     const list = Array.from(files)
     const activeCount = state.items.filter(item => !item.removed).length
     const allowedSlots = Math.max(0, state.maxItems - activeCount)

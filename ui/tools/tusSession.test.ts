@@ -445,148 +445,172 @@ for (const type of ['video/mp4', 'video/webm']) {
   })
 }
 
-function videoGallery(): GalleryState {
-  return {
-    field: 'gallery', revision: '1', allowCover: true, canSave: true, canUpload: true, canDelete: true,
-    items: ['1', '2'].map((id, i) => ({ id, label: id, revision: '1', kind: 'image', position: i + 1,
-      cover: !i, previewUrl: '/gallery/' + id })),
-    uploadUrl: endpoint, saveUrl: '/admin/gallery', loadUrl: '/admin/gallery', upload: { mode: 'tus', mediaTypes: [file.type], maxBytes: 100,
-      tus: { endpoint, chunkSize: 64 } },
-  }
-}
-
-for (const action of ['same login', 'new login', 'reload', 'remove', 'discard', 'dispose']) {
-  test(`Gallery: check the first selection before calling host uploadFile (${action})`, async t => {
-    const { reload, visitOtherTab, requests } = transport(t)
-    await reload()
-    const activity: string[] = []
-    const gallery = videoGallery()
-    const editor = createGalleryEditor(gallery, {
-      async loadGallery() { activity.push('load'); return gallery },
-      async uploadFile(_, input, signal) {
-        activity.push(signal.aborted ? 'aborted' : 'upload')
-        return { receipt: 'accepted', label: input.name, mime: input.type, size: input.size, kind: 'video' }
-      },
-    })
-    t.after(editor.dispose)
-    t.after(editor.subscribe(() => {
-      const state = editor.getState()
-      if (state.items.some(item => item.uploadReceipt)) activity.push('adopt')
-      if (!state.canUpload) activity.push('retire')
-    }))
-    const switched = action === 'new login' || action === 'reload'
-    await visitOtherTab(!switched)
-    const checked = deferred<void>()
-    const digest = crypto.subtle.digest.bind(crypto.subtle)
-    t.mock.method(crypto.subtle, 'digest', async (...args: Parameters<typeof digest>) => {
-      const value = await digest(...args)
-      setImmediate(checked.resolve)
-      return value
-    })
-    editor.addFiles([file])
-    if (action === 'reload') await editor.reload()
-    if (action === 'remove') editor.toggleRemove(editor.getState().items.at(-1)!.uid)
-    if (action === 'discard') editor.discard()
-    if (action === 'dispose') editor.dispose()
-    await checked.promise
-    assert.deepEqual(activity, action === 'same login' ? ['upload', 'adopt'] : switched ? ['retire'] : [])
-    assert.deepEqual(requests, [])
-  })
-}
-
-for (const action of ['save', 'leave', 'conflict', 'reload', 'upload']) {
-  test(`Gallery: a queued login change takes precedence over a delayed ${action}`, async t => {
-    const { reload, local } = transport(t)
-    await reload()
-    const gallery = videoGallery()
-    const fresh = { ...gallery, revision: '2', items: [...gallery.items,
-      { ...gallery.items[1], id: '3', position: 3 }] }
-    const staged = deferred<void>()
-    const onSaved = t.mock.fn()
-    const gallerySaved = t.mock.fn()
-    function switchLogin() {
-      assert.ok(local.delete('flint:tus-session:%2Fadmin%2F'))
+for (const mode of ['multipart', 'tus'] as const) {
+  function videoGallery(): GalleryState {
+    return {
+      field: 'gallery', revision: '1', allowCover: true, canSave: true, canUpload: true, canDelete: true,
+      items: ['1', '2'].map((id, i) => ({ id, label: id, revision: '1', kind: 'image', position: i + 1,
+        cover: !i, previewUrl: '/gallery/' + id })),
+      uploadUrl: endpoint, saveUrl: '/admin/gallery', loadUrl: '/admin/gallery', upload: { mode, mediaTypes: [file.type], maxBytes: 100,
+        tus: mode === 'tus' ? { endpoint, chunkSize: 64 } : undefined },
     }
-    const editor = createGalleryDraftEditor(gallery, {
-      onSaved, async uploadFile() {
-        if (action === 'upload') switchLogin()
-        return { receipt: 'staged', label: file.name, mime: file.type, size: file.size, kind: 'video' }
-      },
-      async saveGallery() {
-        switchLogin()
-        return action === 'conflict' ? { status: 409, data: { current: fresh } } : { status: 200, data: { gallery: fresh } }
-      },
-      async loadGallery() { switchLogin(); return fresh },
-    }, { gallerySaved })
+  }
+
+  for (const action of ['same login', 'new login', 'reload', 'remove', 'discard', 'dispose']) {
+    test(`Gallery ${mode}: check the first selection before calling host uploadFile (${action})`, async t => {
+      const { reload, visitOtherTab, requests } = transport(t)
+      await reload()
+      const activity: string[] = []
+      const gallery = videoGallery()
+      const editor = createGalleryEditor(gallery, {
+        async loadGallery() { activity.push('load'); return gallery },
+        async uploadFile(_, input, signal) {
+          activity.push(signal.aborted ? 'aborted' : 'upload')
+          return { receipt: 'accepted', label: input.name, mime: input.type, size: input.size, kind: 'video' }
+        },
+      })
+      t.after(editor.dispose)
+      t.after(editor.subscribe(() => {
+        const state = editor.getState()
+        if (state.items.some(item => item.uploadReceipt)) activity.push('adopt')
+        if (!state.canUpload) activity.push('retire')
+      }))
+      const switched = action === 'new login' || action === 'reload'
+      await visitOtherTab(!switched)
+      const checked = deferred<void>()
+      const digest = crypto.subtle.digest.bind(crypto.subtle)
+      t.mock.method(crypto.subtle, 'digest', async (...args: Parameters<typeof digest>) => {
+        const value = await digest(...args)
+        setImmediate(checked.resolve)
+        return value
+      })
+      editor.addFiles([file])
+      if (action === 'reload') await editor.reload()
+      if (action === 'remove') editor.toggleRemove(editor.getState().items.at(-1)!.uid)
+      if (action === 'discard') editor.discard()
+      if (action === 'dispose') editor.dispose()
+      await checked.promise
+      assert.deepEqual(activity, action === 'same login' ? ['upload', 'adopt'] : switched ? ['retire'] : [])
+      assert.deepEqual(requests, [])
+    })
+  }
+
+  for (const action of ['save', 'leave', 'conflict', 'reload', 'upload']) {
+    test(`Gallery ${mode}: a queued login change takes precedence over a delayed ${action}`, async t => {
+      const { reload, local } = transport(t)
+      await reload()
+      const gallery = videoGallery()
+      const fresh = { ...gallery, revision: '2', items: [...gallery.items,
+        { ...gallery.items[1], id: '3', position: 3 }] }
+      const staged = deferred<void>()
+      const onSaved = t.mock.fn()
+      const gallerySaved = t.mock.fn()
+      function switchLogin() {
+        assert.ok(local.delete('flint:tus-session:%2Fadmin%2F'))
+      }
+      const editor = createGalleryDraftEditor(gallery, {
+        onSaved, async uploadFile() {
+          if (action === 'upload') switchLogin()
+          return { receipt: 'staged', label: file.name, mime: file.type, size: file.size, kind: 'video' }
+        },
+        async saveGallery() {
+          switchLogin()
+          return action === 'conflict' ? { status: 409, data: { current: fresh } } : { status: 200, data: { gallery: fresh } }
+        },
+        async loadGallery() { switchLogin(); return fresh },
+      }, { gallerySaved })
+      t.after(editor.dispose)
+      t.after(editor.subscribe(() => {
+        if (!editor.getState().busyUploading) staged.resolve()
+      }))
+      editor.addFiles([file])
+      await staged.promise
+      if (action === 'reload') await editor.reload()
+      else if (action !== 'upload') {
+        assert.ok(canSaveGallery(editor.getState()))
+        assert.equal(await (action === 'leave' ? editor.saveForLeave!() : editor.save()), false)
+      }
+      assert.equal(gallerySaved.mock.callCount(), 0)
+      assert.equal(onSaved.mock.callCount(), 0)
+      const state = editor.getState()
+      assert.equal(state.canSave, false)
+      assert.equal(state.revision, '1')
+      assert.equal(state.conflictCurrent, undefined)
+      assert.deepEqual(state.items.map(item => item.id), ['1', '2'])
+    })
+  }
+
+  test(`Gallery ${mode}: a previously saveable receipt cannot be submitted after switching login`, async t => {
+    const { reload, visitOtherTab } = transport(t)
+    await reload()
+    const staged = deferred<void>()
+    const save = t.mock.fn(async () => ({ status: 409, data: {} }))
+    const editor = createGalleryEditor(videoGallery(), {
+      saveGallery: save,
+      async uploadFile() { return { receipt: 'ready', label: file.name, mime: file.type, size: file.size, kind: 'video' } },
+    })
     t.after(editor.dispose)
     t.after(editor.subscribe(() => {
-      if (!editor.getState().busyUploading) staged.resolve()
+      if (canSaveGallery(editor.getState())) staged.resolve()
     }))
     editor.addFiles([file])
     await staged.promise
-    if (action === 'reload') await editor.reload()
-    else if (action !== 'upload') {
-      assert.ok(canSaveGallery(editor.getState()))
-      assert.equal(await (action === 'leave' ? editor.saveForLeave!() : editor.save()), false)
-    }
-    assert.equal(gallerySaved.mock.callCount(), 0)
-    assert.equal(onSaved.mock.callCount(), 0)
-    const state = editor.getState()
-    assert.equal(state.canSave, false)
-    assert.equal(state.revision, '1')
-    assert.equal(state.conflictCurrent, undefined)
-    assert.deepEqual(state.items.map(item => item.id), ['1', '2'])
+    await visitOtherTab()
+    assert.equal(await editor.save(), false)
+    assert.equal(save.mock.callCount(), 0)
+    assert.equal(editor.saveForLeave, undefined)
+    assert.deepEqual(editor.getState().items.map(item => item.id), ['1', '2'])
+  })
+
+  test(`Gallery ${mode}: switching login drops staged, failed and active files but keeps saved item edits`, async t => {
+    const { reload, visitOtherTab } = transport(t)
+    await reload()
+    const gallery = videoGallery()
+    const waiting = deferred<void>()
+    const staged = deferred<void>()
+    const revoked = t.mock.method(URL, 'revokeObjectURL')
+    const save = t.mock.fn(async () => ({ status: 409, data: {} }))
+    const calls: AbortSignal[] = []
+    const editor = createGalleryEditor(gallery, { saveGallery: save, async uploadFile(_url, input, signal) {
+      calls.push(signal)
+      if (input.name === 'wait.mp4') await waiting.promise
+      return { receipt: 'staged', label: input.name, mime: input.type, size: input.size, kind: 'video' }
+    } })
+    t.after(editor.dispose)
+    t.after(editor.subscribe(() => {
+      if (editor.getState().items.some(item => item.uploadReceipt)) staged.resolve()
+    }))
+    editor.moveItem(1, 0)
+    editor.setCover(editor.getState().items[0].uid)
+    editor.addFiles([file])
+    await staged.promise
+    await visitOtherTab(true)
+    assert.ok(canSaveGallery(editor.getState()))
+    editor.addFiles([new File(['waiting'], 'wait.mp4', { type: file.type }), new File(['bad'], 'invalid', { type: 'text/plain' })])
+    const invalid = editor.getState().items.at(-1)!
+    assert.equal(invalid.status, 'failed')
+    assert.equal(editor.getState().busyUploading, true)
+    await visitOtherTab()
+    waiting.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    const current = editor.getState()
+    assert.deepEqual(current.items.map(item => item.id), ['2', '1'])
+    assert.equal(current.coverUid, current.items[0].uid)
+    assert.equal(current.busyUploading, false)
+    assert.equal(current.announcement, '')
+    assert.equal(current.dirty, true)
+    assert.equal(calls[1].aborted, true)
+    assert.equal(revoked.mock.callCount(), 2)
+    editor.retryUpload(invalid.uid)
+    assert.equal(calls.length, 2)
+    assert.equal(canSaveGallery(current), false)
+    assert.equal(await editor.save(), false)
+    assert.equal(save.mock.callCount(), 0)
+    editor.discard()
+    assert.equal(editor.getState().canUpload, false)
+    assert.equal(editor.getState().canSave, false)
   })
 }
-
-test('Gallery: switching login drops staged, failed and active files but keeps saved item edits', async t => {
-  const { reload, visitOtherTab } = transport(t)
-  await reload()
-  const gallery = videoGallery()
-  const waiting = deferred<void>()
-  const staged = deferred<void>()
-  const revoked = t.mock.method(URL, 'revokeObjectURL')
-  const save = t.mock.fn(async () => ({ status: 409, data: {} }))
-  const calls: AbortSignal[] = []
-  const editor = createGalleryEditor(gallery, { saveGallery: save, async uploadFile(_url, input, signal) {
-    calls.push(signal)
-    if (input.name === 'wait.mp4') await waiting.promise
-    return { receipt: 'staged', label: input.name, mime: input.type, size: input.size, kind: 'video' }
-  } })
-  t.after(editor.dispose)
-  t.after(editor.subscribe(() => {
-    if (editor.getState().items.some(item => item.uploadReceipt)) staged.resolve()
-  }))
-  editor.moveItem(1, 0)
-  editor.setCover(editor.getState().items[0].uid)
-  editor.addFiles([file])
-  await staged.promise
-  await visitOtherTab(true)
-  assert.ok(canSaveGallery(editor.getState()))
-  editor.addFiles([new File(['waiting'], 'wait.mp4', { type: file.type }), new File(['bad'], 'invalid', { type: 'text/plain' })])
-  const invalid = editor.getState().items.at(-1)!
-  assert.equal(invalid.status, 'failed')
-  assert.equal(editor.getState().busyUploading, true)
-  await visitOtherTab()
-  waiting.resolve()
-  await new Promise(resolve => setImmediate(resolve))
-  const current = editor.getState()
-  assert.deepEqual(current.items.map(item => item.id), ['2', '1'])
-  assert.equal(current.coverUid, current.items[0].uid)
-  assert.equal(current.busyUploading, false)
-  assert.equal(current.announcement, '')
-  assert.equal(current.dirty, true)
-  assert.equal(calls[1].aborted, true)
-  assert.equal(revoked.mock.callCount(), 2)
-  editor.retryUpload(invalid.uid)
-  assert.equal(calls.length, 2)
-  assert.equal(canSaveGallery(current), false)
-  assert.equal(await editor.save(), false)
-  assert.equal(save.mock.callCount(), 0)
-  editor.discard()
-  assert.equal(editor.getState().canUpload, false)
-  assert.equal(editor.getState().canSave, false)
-})
 
 test('TUS: a standalone processing read retires on a different login in another tab', async t => {
   const { fetchStatus, visitOtherTab } = transport(t)
