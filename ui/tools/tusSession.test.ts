@@ -16,7 +16,7 @@ import { createEditor } from '../src/shared/editor.ts'
 import { canSaveGallery, createGalleryDraftEditor, createGalleryEditor } from '../src/shared/galleryEditor.ts'
 import { trackHistoryCorrection } from '../src/shared/renderedPage.ts'
 import { videoAttachmentPicker } from '../src/shared/richTextVideoPicker.ts'
-import { richTextVideoActions } from '../src/shared/richTextUpload.ts'
+import { richTextVideoActions, uploadRichTextMedia } from '../src/shared/richTextUpload.ts'
 import type { FormProps, GalleryState } from '../src/shared/contracts.ts'
 
 const origin = 'https://panel.test'
@@ -698,6 +698,49 @@ for (const action of ['choices', 'retry', 'confirm', 'upload']) for (const chang
   })
 }
 
+for (const state of ['open', 'closed', 'switched', 'unmounted']) {
+  test(`Video picker: a multipart creation refreshes only the current open picker (${state})`, async t => {
+    const lifetime = new AbortController()
+    t.after(() => lifetime.abort())
+    const { browser, reload, visitOtherTab, fetchStatus } = transport(t)
+    await reload()
+    Object.assign(browser.location, { origin })
+    const { dialog, find } = pickerElements(browser)
+    const started = deferred<void>()
+    const created = deferred<Response>()
+    const calls: string[] = []
+    fetchStatus.mock.mockImplementation(async (url: string, init?: RequestInit) => {
+      const request = new URL(url, origin)
+      calls.push((init?.method ?? 'GET') + ' ' + request.pathname + request.search)
+      if (init?.method === 'POST') {
+        started.resolve()
+        return created.promise
+      }
+      return Response.json({ items: [] })
+    })
+    const opened = deferred<void>()
+    const picker = videoAttachmentPicker(dialog, lifetime.signal, () => ({
+      disabled: false, translate: value => value, sendMedia: uploadRichTextMedia,
+      videoActions: { ...richTextVideoActions, watch() { opened.resolve() } },
+    }), () => {})
+    picker.open(document.createElement('header'), '/admin/options', {
+      createUrl: '/admin/create', choicesUrl: '/admin/options', fileField: 'video', idPrefix: 'v-', values: {},
+      videoTypes: ['video/webm'], video: { endpoint, maxBytes: 100, statusUrl: '/admin/status', confirmUrl: '/admin/confirm', chunkSize: 64 },
+    })
+    await opened.promise
+    await new Promise(resolve => setImmediate(resolve))
+    Object.assign(find('input'), { files: [new File(['video'], 'selection.webm', { type: 'video/webm' })] })
+      .dispatchEvent(new Event('change'))
+    await started.promise
+    if (state === 'switched') await visitOtherTab()
+    if (state === 'closed') dialog.dispatchEvent(new Event('close'))
+    if (state === 'unmounted') lifetime.abort()
+    created.resolve(Response.json({ recordId: '42' }))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.deepEqual(calls, ['GET /admin/options', 'POST /admin/create', ...(state === 'open' ? ['GET /admin/options'] : [])])
+  })
+}
+
 for (const mode of ['multipart', 'tus'] as const) {
   function videoGallery(): GalleryState {
     return {
@@ -1136,12 +1179,13 @@ for (const mode of ['custom', 'client']) {
     })
   }
 
-  for (const change of ['same', 'switched', 'removed']) {
-    test(`TUS ${mode}: a login observed after storage becomes readable still owns the pause (${change})`, async t => {
-      const { browser, requests, storage, reload, visitOtherTab, local } = transport(t)
+  for (const auth of ['host', 'panel']) for (const change of ['same', 'switched', 'removed']) {
+    test(`TUS ${mode}: a login observed after storage becomes readable still owns the pause (${auth}, ${change})`, async t => {
+      const { browser, requests, storage, reload, visitOtherTab, local, meta } = transport(t)
+      if (auth === 'host') meta.delete('flint-session-binding')
       await reload()
       const read = t.mock.method(browser.localStorage, 'getItem', () => { throw new DOMException('Unavailable', 'SecurityError') })
-      const current = createTusUploadController({ ...options(), onSession(session) {
+      const current = createTusUploadController({ ...options(), ownerScope: 'author', onSession(session) {
         if (session.kind === 'created') current.pause()
       } })
       t.after(current.dispose)

@@ -170,7 +170,9 @@ export function videoAttachmentPicker(
             paint?.()
           }, compress.checked)
         } else {
-          const result = await controls().sendMedia(config, selected)
+          // Only the open picker refreshes the list. A multipart video
+          // never needs the image picker's automatic insertion lookup.
+          const result = await controls().sendMedia(config, selected, 'attach')
           if (!result.uploaded) throw new Error('Attachment upload failed.')
         }
         message = t('Upload finished. Select the attachment to insert it.')
