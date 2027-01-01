@@ -1,12 +1,14 @@
 package adminauth
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
 
 	"go.laravel.com/db"
 	"go.laravel.com/middleware"
+	"go.laravel.com/rate"
 	"go.laravel.com/routing"
 	"go.laravel.com/session"
 	"go.laravel.com/web"
@@ -27,8 +29,49 @@ func (h *Handler) registerAdminSignIn(group *routing.Router) {
 		return h.adminLoginPage(r, "", http.StatusOK)
 	}).Name("flint.admin.login")
 	group.Post(panelweb.AdminLoginPath, h.signInAdmin).
-		Middleware(middleware.ThrottlePerMinute(8).WithBucket("flint.admin.login")).
+		Middleware(h.authThrottle("login")).
 		Name("flint.admin.authenticate")
+}
+
+// Keep Laravel's separate POST buckets and exact retry headers. A throttled
+// document offers a fresh GET without replaying the submitted credentials.
+func (h *Handler) authThrottle(path string) web.Middleware {
+	limit := middleware.ThrottlePerMinute(8).WithBucket("flint.admin." + path)
+	switch path {
+	case "login", "factor", "account", "recover":
+	default:
+		return limit
+	}
+	return web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		res := limit.Handle(r, next)
+		if res.Status != http.StatusTooManyRequests || r.ExpectsJSON() || r.Header.Get("X-Inertia") != "" {
+			return res
+		}
+		limited, ok := errors.AsType[*rate.TooManyAttemptsError](res.Cause())
+		if !ok {
+			return res
+		}
+		headers := limited.Header()
+		seconds, _ := strconv.Atoi(headers.Get("Retry-After"))
+		back := h.authPath(path)
+		switch path {
+		case "login":
+			back = h.config.LoginURL
+		case "account":
+			_, back = h.accountPresentation(r)
+		case "factor":
+			if r.URL.Query().Get("recovery") == "1" {
+				back += "?recovery=1"
+			}
+		}
+		res = authPage(r, "Request could not be completed", map[string]any{
+			"RetryAfterSeconds": seconds, viewContinue: back,
+		}, http.StatusTooManyRequests)
+		for name, values := range headers {
+			res.Header[name] = values
+		}
+		return res
+	})
 }
 
 const (
@@ -137,7 +180,7 @@ func (h *Handler) passwordFactor(
 	} else {
 		pending.Kind = factor.Kind
 	}
-	r.Session().Put(pendingKey, pending)
+	pending.store(r)
 	return Redirect(h.authPath("factor"))
 }
 

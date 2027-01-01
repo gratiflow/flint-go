@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/gratiflow/flint-go/internal/adminauth"
 	"github.com/gratiflow/flint-go/internal/locale"
 )
 
@@ -309,6 +310,9 @@ func (b *guestScreenBuilder) invitation() {
 
 func (b *guestScreenBuilder) security() {
 	b.Message = b.text.securityMessage(b.read(viewMessage), b.maxPasswordBytes)
+	if seconds, ok := b.data["RetryAfterSeconds"].(int); ok && seconds > 0 {
+		b.Message = b.text.TwoFactorMessage("", seconds)
+	}
 	action := b.read(viewAction)
 	if b.flag("Forgot") || b.flag("Recover") || b.flag("SSO") {
 		b.enableUtilities()
@@ -330,6 +334,10 @@ func (b *guestScreenBuilder) security() {
 	}
 	if b.flag("Factor") {
 		b.factor(action)
+		if b.read("Mode") == factorEnrollMode {
+			f := b.add(action, b.text("Cancel setup"))
+			f.Operation, f.Variant = "cancel", "secondary"
+		}
 	}
 	if codes, ok := b.data["Codes"].([]string); ok {
 		b.Codes = codes
@@ -354,7 +362,7 @@ func (b *guestScreenBuilder) security() {
 			target += "?" + attemptQuery + "=" + url.QueryEscape(attempt)
 		}
 		b.Links = append(b.Links, b.link(target, "Back to sign in"))
-	} else if b.read(viewContinue) == "" {
+	} else if b.read(viewContinue) == "" && b.read("Mode") != factorEnrollMode {
 		b.Links = append(b.Links, b.link(b.base, "Back to Flint"))
 	}
 }
@@ -394,20 +402,36 @@ func (b *guestScreenBuilder) factor(action string) {
 		return
 	}
 	b.QR, b.Key = b.read("SetupQR"), b.read("Secret")
-	if b.flag("RecoveryOnly") {
+	if retry := b.read("RetrySetupURL"); retry != "" {
+		b.Links = append(b.Links, b.link(retry, "Show the setup key again"))
+	}
+	if b.flag("LostPhone") {
+		b.Info = b.text("Use one saved recovery code to sign in, then confirm your password to replace your authenticator.")
+		if owner := b.read("OwnerRecoveryURL"); owner != "" {
+			b.Links = append(b.Links, b.link(owner, "Recover administrator access"))
+		} else {
+			b.Info += " " + b.text("If you have no codes, contact the installation owner.")
+		}
+		b.Links = append(b.Links, b.link(b.path("/auth/factor"), "Back to verification"))
+	} else if b.flag("RecoveryOnly") {
 		b.Info = b.text("Email verification is unavailable. Use a saved recovery code to sign in.")
+	}
+	if lost := b.read("LostPhoneURL"); lost != "" {
+		b.Links = append(b.Links, b.link(lost, "I lost my phone"))
 	}
 	if b.flag("EmailCode") {
 		f := b.add(action, b.text("Send a new email code"))
 		f.Operation, f.Variant = sendCodeAction, "secondary"
 	}
 	label := "Verification code"
-	if b.flag("RecoveryOnly") {
+	if b.flag("RecoveryOnly") || b.flag("LostPhone") {
 		label = "Recovery code"
 	} else if b.read("Mode") == factorLoginMode {
 		label = "Verification or recovery code"
 	}
-	field := guestField{Name: securityCodeField, Label: b.text(label), Auto: securityOTPAutocomplete, Max: 32}
+	field := guestField{
+		Name: securityCodeField, Label: b.text(label), Auto: securityOTPAutocomplete, Max: adminauth.RecoveryCodeLength,
+	}
 	b.add(action, b.text("Verify"), field).Operation = factorConfirmAction
 }
 

@@ -17,6 +17,11 @@ func TestGuestHistoryURLUsesOnlyValidatedNavigationState(t *testing.T) {
 		loginPage           bool
 	}{
 		{
+			name:    "a validated lost-phone view keeps its mode and drops credentials",
+			request: "/panel/auth/factor?recovery=1&token=secret&code=private",
+			want:    "/panel/auth/factor?recovery=1", data: map[string]any{"LostPhone": true},
+		},
+		{
 			name:    "new login attempt replaces raw destination and drops unrelated data",
 			request: "/panel/login?lang=en&return_to=%2Fpanel%2Fsettings&attempt=untrusted&code=secret",
 			want:    "/panel/login?attempt=saved&lang=en",

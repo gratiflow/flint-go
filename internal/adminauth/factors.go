@@ -24,6 +24,8 @@ import (
 const (
 	PendingLifetime = 5 * time.Minute
 	MaxAttempts     = 5
+	// RecoveryCodeLength distinguishes a saved code from a short authenticator or email code.
+	RecoveryCodeLength = 32
 )
 
 type Factor struct {
@@ -63,7 +65,7 @@ func (f Factor) NeedsVerification(settings Settings) bool {
 }
 
 func (f Factor) canVerify(s Settings, code string) bool {
-	return s.MFAOn() && (f.Allowed(s) || f.Kind == FactorEmail && len(code) == 32)
+	return s.MFAOn() && (f.Allowed(s) || f.Kind == FactorEmail && len(code) == RecoveryCodeLength)
 }
 
 func NewTOTP() string {
@@ -123,7 +125,7 @@ func totpStep(secret, code string, now time.Time) (int64, bool) {
 
 func consumeFactor(ctx context.Context, factor Factor, proofID, code string) (bool, error) {
 	owner := strconv.FormatInt(factor.AccountID, 10)
-	if len(code) == 32 {
+	if len(code) == RecoveryCodeLength {
 		records, err := securityTableQuery(ctx, AdminCodes).WhereEq(accountIDField, factor.AccountID).
 			WhereNull("used_at").Get[CodeDigest](ctx)
 		if err != nil {
@@ -185,7 +187,7 @@ func newRecoveryCodes(ctx context.Context, accountID int64) ([]string, error) {
 	}
 	codes := make([]string, 8)
 	for i := range codes {
-		code := hex.EncodeToString(randomBytes(16))
+		code := hex.EncodeToString(randomBytes(RecoveryCodeLength / 2))
 		hash, err := digest(ctx, "recovery-code", strconv.FormatInt(accountID, 10), code)
 		if err != nil {
 			return nil, err
@@ -232,6 +234,9 @@ func bumpVersion(ctx context.Context, account Account, updates db.Values) error 
 func CompleteFactor(
 	ctx context.Context, settings Settings, account Account, challengeID, kind, secret, code, recoveryDigest string,
 ) ([]string, error) {
+	if recoveryDigest == "" && ValidateFactorKind(settings, kind) != nil || recoveryDigest != "" && kind != FactorTOTP {
+		return nil, ErrUnavailable
+	}
 	ctx = WithOperation(ctx)
 	var codes []string
 	var rejected bool
@@ -274,10 +279,11 @@ func CompleteFactor(
 	if err == nil && rejected {
 		err = ErrInvalid
 	}
-	if err == nil {
-		LogSecurity(ctx, "factor_confirm", "accepted")
+	if err != nil {
+		return nil, err
 	}
-	return codes, err
+	LogSecurity(ctx, "factor_confirm", "accepted")
+	return codes, nil
 }
 
 func proveEnrollment(ctx context.Context, s Settings, id, kind, secret, code string) (int64, bool, error) {
@@ -361,12 +367,8 @@ func confirmFresh(
 	ctx context.Context, account Account, password, factorCode, emailProof string, settings Settings,
 ) (bool, error) {
 	ctx = WithOperation(ctx)
-	ref, ok, err := Authenticate(ctx, account.Email, password)
-	if err != nil {
+	if err := confirmCurrentPassword(ctx, account, password); err != nil {
 		return false, err
-	}
-	if !ok || !ref.sameSecurityState(account) {
-		return false, ErrInvalid
 	}
 	factor, err := ReadFactor(ctx, account.ID)
 	if err != nil {
@@ -383,7 +385,7 @@ func confirmFactor(ctx context.Context, account Account, settings Settings, fact
 	if !factor.canVerify(settings, factorCode) {
 		return ErrInvalid
 	}
-	if factor.Kind == FactorEmail && len(factorCode) != 32 {
+	if factor.Kind == FactorEmail && len(factorCode) != RecoveryCodeLength {
 		proof, err := liveProof(ctx, account, emailProof, "reauth")
 		if err != nil {
 			return err

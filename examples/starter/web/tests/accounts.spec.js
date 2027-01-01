@@ -744,6 +744,7 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   const code = String((digest.readUInt32BE(digest.at(-1) & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
   await page.getByLabel(codeLabel, { exact: true }).fill(code);
   const saved = await checkGuestDocument(page, await submitGuestForm(page, verify), recoveryTitle, [secret]);
+  await expect(page.getByRole('heading', { name: recoveryTitle })).toBeFocused();
   expect(saved.labels[recoveryKey]).toBe(recoveryHint);
   await expect(page.getByText(recoveryHint, { exact: true })).toBeVisible();
   const recovery = page.locator('.auth-codes code').first();
@@ -755,6 +756,47 @@ test('guest MFA renders and consumes enrollment without serializing secrets in I
   await page.getByRole('link', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   await expect(page.getByTestId('custom-guest-layout')).toHaveCount(0);
+
+  await page.goto('/admin/auth/account?section=security');
+  const replace = page.getByRole('button', { name: 'Replace verification method' });
+  const factorForm = page.getByRole('form').filter({ has: replace });
+  await expect(factorForm.getByRole('button', { name: 'Regenerate recovery codes' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Disable two-step verification' })).toHaveCount(0);
+  await factorForm.getByLabel('Current password').fill(password);
+  await factorForm.getByLabel('Verification or recovery code').fill(recoveryCode);
+  await page.keyboard.press('Tab');
+  await expect(replace).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByLabel(method).selectOption('totp');
+  await checkGuestDocument(page, await submitGuestForm(page, 'Continue'), challenge, [password, recoveryCode]);
+  const replacement = await page.locator('.auth-key code').innerText();
+  const cancel = page.getByRole('button', { name: 'Cancel setup' });
+  await page.getByRole('button', { name: verify, exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(replace).toBeVisible();
+  await expect(factorForm.getByLabel('Verification or recovery code')).toHaveValue('');
+  await page.goBack({ waitUntil: 'domcontentloaded' });
+  await expect(replace).toBeVisible();
+  await expect(page.locator('.auth-key, .auth-qr, .auth-codes')).toHaveCount(0);
+  const persisted = await page.evaluate(() => JSON.stringify([location.href, history.state, localStorage, sessionStorage]));
+  for (const value of [password, secret, replacement, ...saved.view.codes]) {
+    expect(persisted.includes(value), 'factor material persisted after leaving').toBe(false);
+  }
+
+  await page.locator('.flint-account summary').click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page).toHaveURL(/\/admin\/login(?:[?#]|$)/);
+  await page.getByLabel('Email', { exact: true }).fill(login);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await checkGuestDocument(page, await submitGuestForm(page, signIn), challenge, [login, password]);
+  await expect(page.getByRole('link', { name: 'I lost my phone' })).toBeVisible();
+  await page.goto('/admin/auth/factor?lang=ru');
+  await page.getByRole('link', { name: 'Я потерял телефон' }).press('Enter');
+  await expect(page.getByLabel('Резервный код', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Вернуться к проверке' }).press('Enter');
+  await expect(page.getByLabel('Код подтверждения или резервный код')).toBeVisible();
 });
 
 async function checkDraftHistory(page) {

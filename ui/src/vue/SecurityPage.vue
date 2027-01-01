@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, watchPostEffect } from 'vue'
+import { computed, useTemplateRef, watchPostEffect } from 'vue'
 
-import type { AccountSecurityView } from '../shared/accountSecurity.ts'
+import { mountSecurityDocument, type AccountSecurityView } from '../shared/accountSecurity.ts'
 import type { Localized, ShellProps } from '../shared/contracts.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
@@ -15,8 +15,10 @@ const props = defineProps<ShellProps & {
 const { locale } = useLocale()
 const message = computed(() => localized(locale.value.language, props.accountSecurity.message ?? '', props.accountSecurityMessages))
 
-watchPostEffect(() => {
+const content = useTemplateRef<HTMLElement>('content')
+watchPostEffect(cleanup => {
   if (props.accountSecurity && window.location.hash === '#confirm-email') document.getElementById('confirm-email')?.scrollIntoView()
+  if (content.value) cleanup(mountSecurityDocument(content.value))
 })
 </script>
 
@@ -24,7 +26,7 @@ watchPostEffect(() => {
   <SettingsFrame v-bind="props" :title="accountSecurity.title || (accountSection === 'account' ? 'Account' : 'Security')"
                  :account-section="accountSecurity.activeSettingsUrl ? undefined : (accountSection ?? 'security')"
                  :active-settings-url="accountSecurity.activeSettingsUrl">
-    <section class="flint-security-content" aria-labelledby="flint-settings-section">
+    <section ref="content" class="flint-security-content" aria-labelledby="flint-settings-section">
       <div class="security-account">
         <p v-if="message" class="security-message" role="status">{{ message }}</p>
         <p v-if="accountSecurity.lockedMessage" class="security-message">{{ accountSecurity.lockedMessage }}

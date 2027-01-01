@@ -176,8 +176,12 @@ func twoFactorOptions(t *testing.T, required bool, extraModules ...flint.Module)
 	locale := flint.Locale(flint.LocaleOptions{Messages: map[string]map[string]string{
 		"en": {"Two-factor authentication": "Security", "Security": "General settings"},
 	}})
+	cfg := flint.TwoFactorConfig{Required: required}
+	if required {
+		cfg.RecoveryURL = "/account/recover"
+	}
 	modules := append(
-		flint.Shell(flint.Settings(), locale, flint.TwoFactor[twoFactorUser](flint.TwoFactorConfig{Required: required})),
+		flint.Shell(flint.Settings(), locale, flint.TwoFactor[twoFactorUser](cfg)),
 		extraModules...,
 	)
 	panel := flint.New(flint.Config{
@@ -235,8 +239,9 @@ func twoFactorOptions(t *testing.T, required bool, extraModules ...flint.Module)
 				return web.Redirect("/login")
 			})
 			challenge := flint.TwoFactorChallenge[twoFactorUser](panel, flint.TwoFactorChallengeOptions{
-				RedirectTo: "/admin",
-				LoginURL:   "/login",
+				RedirectTo:  "/admin",
+				LoginURL:    "/login",
+				RecoveryURL: cfg.RecoveryURL,
 			})
 			route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Router) {
 				guest.Get("/two-factor-challenge", challenge.Show).Name("two-factor.challenge")
@@ -453,6 +458,15 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	}
 
 	// 11. Regenerate recovery codes replaces all 8 codes.
+	client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"regenerate_codes"}, "current": {"wrong"},
+	}).AssertStatus(http.StatusUnprocessableEntity)
+	stillValid := client.Post("/admin/settings/two-factor", url.Values{
+		"_token": {csrf}, "action": {"view_codes"}, "current": {"secret-pass-123"},
+	}).AssertOK()
+	if !slices.Equal(parseGuestDocument(t, stillValid.Body).View.Codes, confirmDoc.View.Codes) {
+		t.Fatal("a rejected regeneration changed the saved codes")
+	}
 	regenRes := client.Post("/admin/settings/two-factor", url.Values{
 		"_token": {csrf}, "action": {"regenerate_codes"}, "current": {"secret-pass-123"},
 	}).AssertOK()
@@ -478,6 +492,9 @@ func TestTwoFactorLifecycleAndChallenge(t *testing.T) {
 	csrf = challengePage.Request.Session().Token()
 
 	// Invalid challenge code returns 422.
+	client.Post("/two-factor-challenge", url.Values{
+		"_token": {csrf}, "code": {confirmDoc.View.Codes[0]},
+	}).AssertStatus(http.StatusUnprocessableEntity)
 	client.Post("/two-factor-challenge", url.Values{
 		"_token": {csrf}, "code": {"invalid-code"},
 	}).AssertStatus(http.StatusUnprocessableEntity)

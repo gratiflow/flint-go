@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	factorDisableAction      = "disable_factor"
 	accountPasswordField     = "password"
 	securityOTPAutocomplete  = "one-time-code"
 	securityNewPassword      = "new-password"
@@ -54,6 +55,7 @@ type securitySection struct {
 	ID      string           `json:"id"`
 	Title   string           `json:"title"`
 	Text    []string         `json:"text,omitempty"`
+	Links   []guestLink      `json:"links,omitempty"`
 	Inputs  []securityInput  `json:"inputs,omitempty"`
 	Buttons []securityButton `json:"buttons,omitempty"`
 }
@@ -68,6 +70,9 @@ type accountSecurityView struct {
 }
 
 type accountSecurityState struct {
+	RemainingCodes                                          int
+	RecoveryLogin                                           bool
+	RecoveryURL, ResumeFactorURL                            string
 	Section, Action, Email, PendingEmail, Message, LoginURL string
 	Factor                                                  accountFactorView
 	Mail                                                    bool
@@ -92,7 +97,8 @@ func securityAccountView(state accountSecurityState, t Translator) accountSecuri
 	reauth := []securityInput{current}
 	if factor.CodeLabel != "" {
 		reauth = append(reauth, securityInput{
-			Name: securityCodeField, Label: t(factor.CodeLabel), Autocomplete: securityOTPAutocomplete, Max: 32,
+			Name: securityCodeField, Label: t(factor.CodeLabel),
+			Autocomplete: securityOTPAutocomplete, Max: adminauth.RecoveryCodeLength,
 		})
 	}
 	add := func(id, title string, paragraphs []string, inputs []securityInput, buttons ...securityButton) {
@@ -149,9 +155,43 @@ func securityAccountView(state accountSecurityState, t Translator) accountSecuri
 		}
 	}
 	if state.Section != AccountSectionName && !factor.Locked {
-		add("security-factor-heading", "Two-step verification", []string{t(factor.Status)}, reauth, factor.buttons(t)...)
+		v.Sections = append(v.Sections, factorSections(state, t, reauth)...)
 	}
 	return v
+}
+
+func factorSections(state accountSecurityState, t Translator, reauth []securityInput) []securitySection {
+	factor := state.Factor
+	section := securitySection{
+		ID: "security-factor-heading", Title: t("Two-step verification"),
+		Text: []string{t(factor.Status)}, Inputs: reauth, Buttons: factor.buttons(t),
+	}
+	if state.ResumeFactorURL != "" {
+		section.Links = []guestLink{{URL: state.ResumeFactorURL, Label: t("Continue setup")}}
+	}
+	if !factor.Replace {
+		return []securitySection{section}
+	}
+	section.Text = append(section.Text, t.RecoveryCodeStatus(state.RemainingCodes)...)
+	section.Text = append(section.Text, t("Regenerating codes replaces all saved codes and signs you out."))
+	if state.RecoveryURL != "" && state.ResumeFactorURL == "" {
+		section.Links = []guestLink{{URL: state.RecoveryURL, Label: t("Recover administrator access")}}
+	}
+	if !state.RecoveryLogin {
+		return []securitySection{section}
+	}
+	section.Text = append(section.Text, t("Your recovery code was verified at sign-in. Confirm your password to continue."))
+	section.Inputs = reauth[:1]
+	if !factor.CanDisable {
+		return []securitySection{section}
+	}
+	factor.CanDisable = false
+	section.Buttons = factor.buttons(t)
+	label := t("Disable two-step verification")
+	return []securitySection{section, {
+		ID: "security-disable-heading", Title: label, Inputs: reauth,
+		Buttons: []securityButton{{Action: factorDisableAction, Label: label, Secondary: true}},
+	}}
 }
 
 func (factor accountFactorView) buttons(t func(string) string) []securityButton {
@@ -163,9 +203,12 @@ func (factor accountFactorView) buttons(t func(string) string) []securityButton 
 		label = "Replace verification method"
 	}
 	controls := []securityButton{{Action: "setup_factor", Label: t(label)}}
+	if factor.Replace {
+		controls = append(controls, securityButton{Action: "regenerate_codes", Label: t("Regenerate recovery codes"), Secondary: true})
+	}
 	if factor.CanDisable {
 		controls = append(controls, securityButton{
-			Action: "disable_factor", Label: t("Disable two-step verification"), Secondary: true,
+			Action: factorDisableAction, Label: t("Disable two-step verification"), Secondary: true,
 		})
 	}
 	return controls

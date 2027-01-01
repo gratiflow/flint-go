@@ -67,11 +67,12 @@ type securityButton struct {
 }
 
 type securitySection struct {
-	ID      string           `json:"id"`
-	Title   string           `json:"title"`
-	Text    []string         `json:"text,omitempty"`
-	Inputs  []securityInput  `json:"inputs,omitempty"`
-	Buttons []securityButton `json:"buttons,omitempty"`
+	ID      string                           `json:"id"`
+	Title   string                           `json:"title"`
+	Text    []string                         `json:"text,omitempty"`
+	Links   []modadminauth.GuestDocumentLink `json:"links,omitempty"`
+	Inputs  []securityInput                  `json:"inputs,omitempty"`
+	Buttons []securityButton                 `json:"buttons,omitempty"`
 }
 
 type accountSecurityView struct {
@@ -229,12 +230,15 @@ func (h *handler[U]) settingsResponse(
 		if enabledAt := creds.EnabledAt(); !enabledAt.IsZero() {
 			statusLines = append(statusLines, strings.Replace(t("Enabled on %s."), "%s", enabledAt.UTC().Format("2006-01-02"), 1))
 		}
-		statusLines = append(statusLines, strings.Replace(t("Unused recovery codes remaining: %d."), "%d", strconv.Itoa(remaining), 1))
+		statusLines = append(statusLines, t.RecoveryCodeStatus(remaining)...)
 
 		recoverySection := securitySection{
 			ID:    "host-two-factor-recovery-heading",
 			Title: t("Recovery codes"),
 			Text:  statusLines,
+		}
+		if path := recoveryPath(h.cfg.RecoveryURL); path != "" {
+			recoverySection.Links = []modadminauth.GuestDocumentLink{{URL: path, Label: t("Replace authenticator")}}
 		}
 		if hasPassword {
 			recoverySection.Inputs = []securityInput{currentPassword}
@@ -388,7 +392,7 @@ func (h *handler[U]) handleEnable(
 func (h *handler[U]) handleViewCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	if creds == nil {
@@ -403,7 +407,7 @@ func (h *handler[U]) handleViewCodes(
 func (h *handler[U]) handleRegenerateCodes(
 	r *web.Request, user *U, creds *auth.TwoFactorCredentials, password string,
 ) *web.Response {
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	if creds == nil {
@@ -461,16 +465,6 @@ func (h *handler[U]) renderSettingsError(r *web.Request, user *U, err error) *we
 	}), tfErr.headers)
 }
 
-func rejectNonDocumentPost(r *web.Request) *web.Response {
-	if r.Header.Get("X-Inertia") != "" {
-		return web.Abort(http.StatusBadRequest).WithHeader("Cache-Control", "private, no-store")
-	}
-	if r.ExpectsJSON() {
-		return web.Abort(http.StatusNotAcceptable).WithHeader("Cache-Control", "private, no-store")
-	}
-	return nil
-}
-
 func (h *handler[U]) showSetup(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
@@ -507,7 +501,7 @@ func (h *handler[U]) submitSetup(r *web.Request) *web.Response {
 	if !accesscheck.AllowsMutation(r.Context()) {
 		return web.Abort(http.StatusForbidden)
 	}
-	if res := rejectNonDocumentPost(r); res != nil {
+	if res := modadminauth.RejectNonDocumentPost(r); res != nil {
 		return res
 	}
 	user, err := h.currentUser(r)

@@ -24,3 +24,34 @@ export interface AccountSecurityView {
     buttons?: Array<{ action: string; label: string; secondary?: boolean }>
   }>
 }
+
+// Both settings and guest forms use native document navigation. A cached
+// document must never restore a code, setup key, or previous form submission.
+export function mountSecurityDocument(root: HTMLElement, clearGuest?: () => void) {
+  const notice = root.querySelector<HTMLElement>('[role="alert"], [role="status"]')
+  const focus = notice ?? (root.querySelector('.auth-key, .auth-codes') ? root.querySelector('h1') : null)
+  if (focus) {
+    focus.tabIndex = -1
+    focus.focus()
+  }
+  const clear = () => {
+    root.querySelectorAll<HTMLInputElement>('form input:not([name="_token"])').forEach(input => {
+      input.value = input.defaultValue = ''
+    })
+    root.querySelectorAll('.auth-qr, .auth-key, .auth-codes').forEach(element => element.replaceChildren())
+    clearGuest?.()
+  }
+  const restore = (event: PageTransitionEvent) => {
+    if (!event.persisted) return
+    // Reload could replay a native POST. Recheck the session with a GET.
+    const url = new URL(location.href)
+    url.hash = ''
+    location.replace(url.href)
+  }
+  window.addEventListener('pagehide', clear)
+  window.addEventListener('pageshow', restore)
+  return () => {
+    window.removeEventListener('pagehide', clear)
+    window.removeEventListener('pageshow', restore)
+  }
+}

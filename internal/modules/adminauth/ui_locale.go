@@ -74,6 +74,18 @@ func (t Translator) provider(key, label string) string {
 	return strings.Replace(t(key), "{provider}", label, 1)
 }
 
+// RecoveryCodeStatus exposes only the remaining count on account settings.
+func (t Translator) RecoveryCodeStatus(remaining int) []string {
+	lines := []string{strings.Replace(t("Unused recovery codes remaining: %d."), "%d", strconv.Itoa(remaining), 1)}
+	switch {
+	case remaining == 0:
+		lines = append(lines, t("No unused recovery codes remain. Regenerate codes to create a new set."))
+	case remaining <= 2:
+		lines = append(lines, t("You are running low on recovery codes. Regenerate them now."))
+	}
+	return lines
+}
+
 // TwoFactorMessage leaves arbitrary host feedback and session notices alone.
 func (t Translator) TwoFactorMessage(message string, retryAfter int) string {
 	if message == "" && retryAfter > 0 {

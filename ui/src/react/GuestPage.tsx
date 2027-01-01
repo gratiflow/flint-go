@@ -1,6 +1,7 @@
-import { Fragment, type ComponentType, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type ComponentType, type ReactNode } from 'react'
 import registry from 'virtual:flint-guest-slots'
 
+import { mountSecurityDocument } from '../shared/accountSecurity.ts'
 import { handleDisclosure } from '../shared/disclosure.ts'
 import { guestIcons, guestLocales, guestView } from '../shared/guest.ts'
 
@@ -14,7 +15,11 @@ function Icon({ name }: { name: string }) {
 const Layout = registry['flint.guest.layout'] as ComponentType<{ children: ReactNode }> | undefined
 
 export function GuestPage() {
-  const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID } = guestView()
+  const { screen, doc, t, csrf, manual, buttonClass, fieldID, fieldLabelID, clearSecrets } = guestView()
+  const frame = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (frame.current) return mountSecurityDocument(frame.current, clearSecrets)
+  }, [screen])
   const light = doc.logoLight || doc.logoDark
   const dark = doc.logoDark || doc.logoLight
   const locales = guestLocales(screen.utilities)
@@ -36,7 +41,7 @@ export function GuestPage() {
       </details>}
       <a className="flint-icon-button" href={screen.utilities.theme} aria-label={screen.utilities.themeLabel} title={screen.utilities.themeLabel}><Icon name={doc.mode} /></a>
     </nav>}
-    <main className={screen.codes.length ? 'auth-frame auth-frame--wide' : 'auth-frame'} aria-labelledby="auth-title">
+    <main ref={frame} className={screen.codes.length ? 'auth-frame auth-frame--wide' : 'auth-frame'} aria-labelledby="auth-title">
       <header className="auth-heading">
         <div className="auth-brand">
           {light ? <><img className="brand-logo brand-logo-light" src={light} alt="" /><img className="brand-logo brand-logo-dark" src={dark} alt="" /></>

@@ -235,9 +235,12 @@ func BeginReauth(ctx context.Context, s Settings, a Account, password string) er
 }
 
 func BeginMFAChange(ctx context.Context, s Settings, a Account, pw, code string) (string, error) {
+	if !s.MFAOn() {
+		return "", ErrUnavailable
+	}
 	var id string
 	err := accountSecurityUpdate(ctx, a, func(tx context.Context) error {
-		if err := RequireFresh(tx, a, pw, code, ReauthID(a), s); err != nil {
+		if err := confirmFactorManagement(tx, a, pw, code, s); err != nil {
 			return err
 		}
 		var err error

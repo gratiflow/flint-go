@@ -108,6 +108,14 @@ export function guestView() {
   }
   return {
     screen, doc, t: (key: string) => doc.labels[key] ?? key, csrf: csrfToken(),
+    clearSecrets: () => {
+      screen.key = screen.qr = undefined
+      screen.codes.length = 0
+      for (const form of screen.forms) {
+        form.hidden = {}
+        for (const field of form.fields) field.value = undefined
+      }
+    },
     fieldID, fieldLabelID: (name: string) => {
       const id = fieldID(name)
       return id && id + '-label'

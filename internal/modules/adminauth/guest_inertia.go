@@ -51,9 +51,9 @@ type GuestDocumentForm struct {
 
 // GuestDocumentLink describes a full-document link on a document-boundary guest screen.
 type GuestDocumentLink struct {
-	URL    string
-	Label  string
-	Button bool
+	URL    string `json:"url"`
+	Label  string `json:"label"`
+	Button bool   `json:"button,omitempty"`
 }
 
 // GuestDocumentOptions configures a document-boundary Flint/Guest security screen
@@ -347,7 +347,7 @@ func guestAuthPage(
 		return web.Handler(func(*web.Request) *web.Response {
 			return inertia.Render(GuestPage).WithStatus(status)
 		}).Respond(r)
-	})
+	}).WithHeader("Referrer-Policy", referrer)
 }
 
 // Inertia writes its page URL to browser history on initialization. Keep the
@@ -359,6 +359,9 @@ func guestHistoryURL(target *url.URL, data map[string]any, loginPage bool, local
 	}
 	if theme := query.Get("theme"); validGuestMode(theme) {
 		safe.Set("theme", theme)
+	}
+	if lost, _ := data["LostPhone"].(bool); lost && query.Get("recovery") == "1" {
+		safe.Set("recovery", "1")
 	}
 	for _, key := range []string{"manual", guestFreshParam} {
 		if query.Get(key) == "1" {

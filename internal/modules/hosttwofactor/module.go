@@ -35,6 +35,9 @@ type Config struct {
 	// complete enrollment before accessing other panel routes and blocks
 	// disabling 2FA from the panel settings screen.
 	Required bool
+	// RecoveryURL is a local absolute path to the host's verified replacement
+	// process. Omit it when the application has no such route.
+	RecoveryURL string
 }
 
 // HostRuntime supplies panel-level presentation and routing context bound at compile time.
