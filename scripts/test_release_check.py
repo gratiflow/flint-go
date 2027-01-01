@@ -71,7 +71,8 @@ def browser_log(skip_count=19):
                                for client in ('react', 'vue'))
     runs['main'].extend(('✓', ('vue', 'react')[i % 2], 'accounts', f'https://private.invalid/?secret={i}') for i in range(392))
     runs['appearance'].append(('✓', 'vue', 'appearance', 'vue controls'))
-    runs['accounts'].extend(('✓', client, 'accounts', 'sign in') for client in ('react', 'vue'))
+    runs['accounts'].extend(('✓', client, 'accounts', 'independent login, account settings and the public project brand')
+                            for client in ('react', 'vue'))
     for profile, (spec, titles) in DIRECTORY_CASES.items():
         runs[profile] = [('✓', client, spec, title) for client in ('react', 'vue') for title in titles]
     log = []
@@ -160,6 +161,31 @@ def extension_stages():
     return stages
 
 
+def analytics_log():
+    log = ''
+    for client in ('react', 'vue'):
+        log += f'--- PASS: TestReportRestart/{client} (1s)\n'
+        log += f'{client}: 7 days → 30 days → reload → 7 days, denied access, external requests: 0\n'
+        log += 'report restored from SQLite, outbound attempts after restart: 0\n'
+        log += f'--- PASS: TestConnectionsBrowser/{client} (1s)\n'
+        log += f'{client}: scoped GA4 and Search Console, role revocation, separate consent and reconnection passed\n'
+    return log
+
+
+def publication_lines():
+    lines = ['--- PASS: TestPublicationSettingsBrowser (9.01s)']
+    lines += [f'    --- PASS: TestPublicationSettingsBrowser/{case} (1.23s)' for case in PUBLICATIONS]
+    return lines + ['PASS', f'ok  {MODULE}/api/settings  9.2s']
+
+
+def video_log():
+    log = '--- PASS: TestVideoRuntimeFlagOnSharedBinary (1s)\n--- PASS: TestVideoAcrossProcessRestart (1s)'
+    for target in ('products', 'messages', 'sellers'):
+        for client in ('react', 'vue'):
+            log += f'\n    --- PASS: TestVideoAcrossProcessRestart/{target}/{client} (1s)'
+    return log
+
+
 class ReleaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -238,9 +264,7 @@ class ReleaseTest(unittest.TestCase):
 
     def test_publication_matrix_requires_each_case_in_accounts(self):
         stage = 'check-browser-ACCOUNTS'
-        lines = ['--- PASS: TestPublicationSettingsBrowser (9.01s)']
-        lines += [f'    --- PASS: TestPublicationSettingsBrowser/{case} (1.23s)' for case in PUBLICATIONS]
-        lines += ['PASS', f'ok  {MODULE}/api/settings  9.2s']
+        lines = publication_lines()
         log = '\n'.join(lines)
         self.assertEqual(evidence.publication_cases({stage: log}), PUBLICATIONS)
         for case in lines[1:9]:
@@ -778,6 +802,14 @@ class ReleaseTest(unittest.TestCase):
                 with self.assertRaisesRegex(Invalid, 'Missing or duplicate browser profile pass'):
                     browser('\n'.join(lines), True)
 
+    def test_role_scenario_requires_a_pass_in_accounts_on_both_clients(self):
+        log = browser_log(0)
+        for client in ('react', 'vue'):
+            case = f'[{client}] › tests/accounts.spec.js:1:1 › independent login, account settings and the public project brand'
+            self.assertEqual(log.count(case), 1)
+            with self.subTest(client=client), self.assertRaisesRegex(Invalid, 'Missing or duplicate browser profile pass'):
+                browser(log.replace(case, case + ' (different case)'), True)
+
     def test_consumer_groups_cannot_replace_each_other_or_lose_a_client(self):
         log = browser_log()
         for before, after in [
@@ -827,6 +859,21 @@ class ReleaseTest(unittest.TestCase):
             data['passed'] -= 4
             with self.subTest(name=name), self.assertRaisesRegex(Invalid, 'Incomplete consumer counts'):
                 evidence.verify_matrix(result)
+
+    def test_consumers_cannot_mask_missing_common_browser_cases(self):
+        result = json.loads(json.dumps(self.full))
+        data = result['browser']
+        consumers = sum(sum(counts) for name in evidence.CONSUMER_SPECS
+                        for counts in data['profiles'][name].values())
+        extra = data['passed'] - consumers - 453
+        self.assertGreater(extra, 0)
+        data['profiles']['main']['react'][0] -= extra
+        data['passed'] -= extra
+        evidence.verify_matrix(result)
+        data['profiles']['main']['react'][0] -= 1
+        data['passed'] -= 1
+        with self.assertRaisesRegex(Invalid, 'Incomplete common browser suite'):
+            evidence.verify_matrix(result)
 
     def test_primary_log_requires_distinct_cases_and_each_profile(self):
         log = browser_log(0)
@@ -897,7 +944,9 @@ class ReleaseTest(unittest.TestCase):
 
     def test_browser_report_preserves_each_skip_without_unrelated_output(self):
         self.assertNotIn('private.invalid', json.dumps(self.browser))
-        self.assertEqual(len(self.browser['required']), 24)
+        self.assertEqual(len(self.browser['required']), 26)
+        self.assertEqual([case['project'] for case in self.browser['required']
+                          if case['profile'] == 'accounts' and case['spec'] == 'accounts'], ['react', 'vue'])
         self.assertEqual([case['project'] for case in self.browser['required'] if case['profile'] == 'admin-tokens'],
                          ['react', 'vue'])
         self.assertEqual(len(self.browser['alternatives']), 19)
@@ -983,22 +1032,13 @@ class ReleaseTest(unittest.TestCase):
                 self.assertRaises(Invalid, sdk_archives, data, self.report, True, log)
 
     def test_offline_report_requires_both_clients_and_server(self):
-        log = ''
-        for client in ('react', 'vue'):
-            log += f'--- PASS: TestReportRestart/{client} (1s)\n'
-            log += f'{client}: 7 days → 30 days → reload → 7 days, denied access, external requests: 0\n'
-            log += 'report restored from SQLite, outbound attempts after restart: 0\n'
-            log += f'--- PASS: TestConnectionsBrowser/{client} (1s)\n'
-            log += f'{client}: scoped GA4 and Search Console, role revocation, separate consent and reconnection passed\n'
+        log = analytics_log()
         self.assertEqual(analytics_restart(log)['outboundAfterRestart'], 0)
         for marker in ('react:', 'Restart/vue', 'outbound attempts', 'external requests: 0', 'Browser/react', 'consent'):
             self.assertRaises(Invalid, analytics_restart, log.replace(marker, '', 1))
 
     def test_video_and_component_proofs_are_not_optional(self):
-        log = '--- PASS: TestVideoRuntimeFlagOnSharedBinary (1s)\n--- PASS: TestVideoAcrossProcessRestart (1s)'
-        for target in ('products', 'messages', 'sellers'):
-            for client in ('react', 'vue'):
-                log += f'\n    --- PASS: TestVideoAcrossProcessRestart/{target}/{client} (1s)'
+        log = video_log()
         self.assertEqual(len(video_restarts(log)), 6)
         self.assertRaises(Invalid, video_restarts, log.replace('sellers/vue', 'products/vue'))
         log = '--- PASS: TestGeneratedComponentPolicies (1s)'

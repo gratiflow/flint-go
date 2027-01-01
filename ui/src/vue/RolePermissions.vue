@@ -2,16 +2,19 @@
 import { computed, ref, shallowRef } from 'vue'
 
 import {
-  groupSelection, permissionGroups, permissionTemplates, selectedChoices, visibleChoices, withChoices,
+  groupSelection, permissionGroups, permissionTemplates, selectedChoices, templateChanges, visibleChoices, withChoices,
+  type PermissionTemplate,
 } from '../shared/accessPermissions.ts'
 import { useLocale } from './locale.ts'
 
-const props = defineProps<{ permissions: string[]; saved: string[] }>()
+const props = defineProps<{ permissions: string[]; saved: string[]; templates?: PermissionTemplate[] | null }>()
 const emit = defineEmits<{ selectTemplate: [] }>()
 const { t } = useLocale()
 const selected = shallowRef(selectedChoices(props.permissions, props.saved))
 const search = ref('')
-const templates = computed(() => permissionTemplates(props.permissions, t))
+const previewID = ref('')
+const choices = computed(() => permissionTemplates(props.permissions, props.templates, t))
+const preview = computed(() => choices.value.find(item => item.id === previewID.value))
 const groups = computed(() => permissionGroups(props.permissions, t).map(group => ({
   group, visible: visibleChoices(group, search.value), ...groupSelection(group, selected.value),
 })).filter(({ visible }) => visible.length))
@@ -22,6 +25,8 @@ function toggle(keys: string[], event: Event) {
 
 function applyTemplate(keys: string[]) {
   selected.value = new Set(keys)
+  previewID.value = ''
+  search.value = ''
   emit('selectTemplate')
 }
 </script>
@@ -30,12 +35,23 @@ function applyTemplate(keys: string[]) {
   <fieldset class="flint-permissions">
     <legend>{{ t('Permissions') }}</legend>
     <template v-if="permissions.length">
-      <div v-if="templates.length > 0" class="flint-permission-templates" role="group" :aria-label="t('Permission templates')">
-        <span class="flint-permission-templates-label">{{ t('Templates') }}:</span>
-        <button v-for="tpl in templates" :key="tpl.id" type="button" class="flint-button flint-button-secondary flint-button-sm"
-          @click="applyTemplate(tpl.keys)">{{ tpl.label }}</button>
+      <div v-if="choices.length > 0 || selected.size > 0" class="flint-permission-templates" role="group" :aria-label="t('Permission templates')">
+        <span v-if="choices.length > 0" class="flint-permission-templates-label">{{ t('Templates') }}:</span>
+        <button v-for="tpl in choices" :key="tpl.id" type="button" class="flint-button flint-button-secondary flint-button-sm"
+          :aria-expanded="preview?.id === tpl.id" @click="previewID = preview?.id === tpl.id ? '' : tpl.id">{{ tpl.label }}</button>
         <button v-if="selected.size > 0" type="button" class="flint-button flint-button-secondary flint-button-sm"
           @click="applyTemplate([])">{{ t('Clear') }}</button>
+      </div>
+      <div v-if="preview" class="flint-permission-preview" role="group" :aria-label="preview.label">
+        <strong>{{ preview.label }}</strong>
+        <div v-for="{ label, keys } in templateChanges(preview.keys, selected, t)" :key="label">
+          <span>{{ label }}</span>
+          <code v-for="key in keys" :key="key">{{ key }}</code>
+        </div>
+        <div class="flint-actions">
+          <button type="button" class="flint-button flint-button-sm" @click="applyTemplate(preview.keys)">{{ t('Apply template') }}</button>
+          <button type="button" class="flint-button flint-button-secondary flint-button-sm" @click="previewID = ''">{{ t('Close') }}</button>
+        </div>
       </div>
       <div class="flint-permissions-toolbar">
         <div class="flint-field">

@@ -1,38 +1,59 @@
 import { useState } from 'react'
 
 import {
-  groupSelection, permissionGroups, permissionTemplates, selectedChoices, visibleChoices, withChoices,
+  groupSelection, permissionGroups, permissionTemplates, selectedChoices, templateChanges, visibleChoices, withChoices,
+  type PermissionTemplate,
 } from '../shared/accessPermissions.ts'
 import { useLocale } from './locale.ts'
 
-export function RolePermissions({ permissions, saved, onSelectTemplate }: {
-  permissions: string[]; saved: string[]; onSelectTemplate?: () => void
+export function RolePermissions({ permissions, saved, templates, onSelectTemplate }: {
+  permissions: string[]; saved: string[]; templates?: PermissionTemplate[] | null; onSelectTemplate?: () => void
 }) {
   const { t } = useLocale()
   const [selected, setSelected] = useState(() => selectedChoices(permissions, saved))
   const [search, setSearch] = useState('')
-  const templates = permissionTemplates(permissions, t)
+  const [previewID, setPreviewID] = useState('')
+  const choices = permissionTemplates(permissions, templates, t)
+  const preview = choices.find(item => item.id === previewID)
   const groups = permissionGroups(permissions, t).map(group => ({
     group, visible: visibleChoices(group, search), ...groupSelection(group, selected),
   })).filter(({ visible }) => visible.length)
   function applyTemplate(keys: string[]) {
     setSelected(new Set(keys))
+    setPreviewID('')
+    setSearch('')
     onSelectTemplate?.()
   }
   return (
     <fieldset className="flint-permissions">
       <legend>{t('Permissions')}</legend>
       {permissions.length ? <>
-        {templates.length > 0 && <div className="flint-permission-templates" role="group" aria-label={t('Permission templates')}>
-          <span className="flint-permission-templates-label">{t('Templates')}:</span>
-          {templates.map(tpl => (
+        {(choices.length > 0 || selected.size > 0) && <div className="flint-permission-templates" role="group" aria-label={t('Permission templates')}>
+          {choices.length > 0 && <span className="flint-permission-templates-label">{t('Templates')}:</span>}
+          {choices.map(tpl => (
             <button key={tpl.id} type="button" className="flint-button flint-button-secondary flint-button-sm"
-              onClick={() => applyTemplate(tpl.keys)}>{tpl.label}</button>
+              aria-expanded={preview?.id === tpl.id}
+              onClick={() => setPreviewID(preview?.id === tpl.id ? '' : tpl.id)}>{tpl.label}</button>
           ))}
           {selected.size > 0 && (
             <button type="button" className="flint-button flint-button-secondary flint-button-sm"
               onClick={() => applyTemplate([])}>{t('Clear')}</button>
           )}
+        </div>}
+        {preview && <div className="flint-permission-preview" role="group" aria-label={preview.label}>
+          <strong>{preview.label}</strong>
+          {templateChanges(preview.keys, selected, t).map(({ label, keys }) => (
+            <div key={label}>
+              <span>{label}</span>
+              {keys.map(key => <code key={key}>{key}</code>)}
+            </div>
+          ))}
+          <div className="flint-actions">
+            <button type="button" className="flint-button flint-button-sm"
+              onClick={() => applyTemplate(preview.keys)}>{t('Apply template')}</button>
+            <button type="button" className="flint-button flint-button-secondary flint-button-sm"
+              onClick={() => setPreviewID('')}>{t('Close')}</button>
+          </div>
         </div>}
         <div className="flint-permissions-toolbar">
           <div className="flint-field">

@@ -113,6 +113,8 @@ DIRECTORY_CASES = {
 def required_cases():
     cases = [browser_case('diagnostics' if spec == 'feedback' else 'invitations', client, spec, title)
              for client, spec, title in sorted(REQUIRED)]
+    cases.extend(browser_case('accounts', client, 'accounts',
+                              'independent login, account settings and the public project brand') for client in CLIENTS)
     for profile, (spec, titles) in DIRECTORY_CASES.items():
         cases.extend(browser_case(profile, client, spec, title) for client in CLIENTS for title in titles)
     return cases
@@ -196,6 +198,15 @@ def verify_browser_evidence(data, legacy=False):
             and data.get('skipReason') == ('Separate browser project or configuration' if names else None)
             and set(data) == {'passed', 'skipped', 'profiles', 'required', 'alternatePasses', 'optional', 'alternatives', 'skipReason'},
             'Incomplete alternative browser evidence')
+    verify_skip_profiles(names, pairs, expected)
+
+
+def skip_pairs(omissions, expected):
+    return [dict(skipped=browser_case(source, *name.split(' ', 2)), passed=expected[name])
+            for name, source in omissions]
+
+
+def verify_skip_profiles(names, pairs, expected):
     seen = set()
     for name, pair in zip(names, pairs):
         client, spec, title = name.split(' ', 2)
@@ -326,8 +337,7 @@ def browser(log, allow_optional=False):
             'Incomplete browser evidence or unexpected skip')
     result.update(required=required_cases(), alternatePasses=list(expected.values()),
                   optional=[name for name, _ in omissions],
-                  alternatives=[dict(skipped=browser_case(source, *name.split(' ', 2)), passed=expected[name])
-                                for name, source in omissions])
+                  alternatives=skip_pairs(omissions, expected))
     for case in result['required'] + result['alternatePasses']:
         key = (case['profile'], case['project'], case['spec'], case['title'])
         require(successful[key] == 1, 'Missing or duplicate browser profile pass')
@@ -488,16 +498,24 @@ def verify_full_browser(result):
             'Incomplete video or Analytics browser evidence')
     require(all(type(result.get(k)) is int and result[k] == len(CLIENTS) for k in ('sections', 'actionForms'))
             and result.get('actionFormClients') == list(CLIENTS), 'Incomplete client browser evidence')
-    extensions = result.get('extensions')
+    verify_panel_profiles(result['browser']['profiles'], result.get('extensions'), result.get('sectionPasses'))
+
+
+def verify_panel_profiles(profiles, extensions, section_passes):
+    """Cross-check named cases and per-client counts for the shared browser stages."""
+    common = sum(sum(counts) for name, clients in profiles.items() if name not in CONSUMER_SPECS
+                 for counts in clients.values())
+    require(common >= 453, 'Incomplete common browser suite')
+    # RC.5 main runs 89 cases per client with five configuration-specific skips.
+    require(all(profiles['main'][client][0] >= 84 for client in CLIENTS), 'Incomplete main browser profile')
     require(isinstance(extensions, dict) and extensions.get('telemetry') == TELEMETRY
             and extensions.get('inspector') == {client: list(INSPECTOR) for client in CLIENTS}
             and extensions.get('modelFields') == {client: ['revocationOnBack'] for client in CLIENTS}
             and extensions.get('wizard') == {client: ['memory', 'drafts'] for client in CLIENTS},
             'Incomplete browser profiles')
-    profiles = result['browser']['profiles']
     sections = {client: profiles['check-browser-SECTIONS'][client][0] for client in CLIENTS}
     require(len(set(sections.values())) == 1 and min(sections.values()) >= 7
-            and result.get('sectionPasses') == sections, 'Inconsistent browser sections counts')
+            and section_passes == sections, 'Inconsistent browser sections counts')
     counts = extensions.get('browser')
     require(isinstance(counts, dict) and counts.keys() == MIN_PROFILE_CASES.keys(), 'Missing browser profiles')
     for profile, minimum in MIN_PROFILE_CASES.items():

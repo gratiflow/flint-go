@@ -11,7 +11,7 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Module
 
-`func Module(cfg ...Config) flint.Module` · [Source](../../access/access.go#L141)
+`func Module(cfg ...Config) flint.Module` · [Source](../../access/access.go#L143)
 
 Module installs RBAC runtime, authorization checks and, unless Headless is set, the access management UI. Set Administrators to include the local administrator directory (requires adminauth.Module and the built-in Access store).
 
@@ -19,7 +19,7 @@ Module installs RBAC runtime, authorization checks and, unless Headless is set, 
 
 ### AdministratorRestored
 
-`type AdministratorRestored struct` · [Source](../../access/access.go#L135)
+`type AdministratorRestored struct` · [Source](../../access/access.go#L137)
 
 AdministratorRestored is dispatched after the built-in administrator directory commits restoring an account.
 
@@ -30,7 +30,7 @@ AdministratorRestored is dispatched after the built-in administrator directory c
 
 ### AdministratorTrashed
 
-`type AdministratorTrashed struct` · [Source](../../access/access.go#L132)
+`type AdministratorTrashed struct` · [Source](../../access/access.go#L134)
 
 AdministratorTrashed is dispatched after the built-in administrator directory commits moving an account to the trash.
 
@@ -41,7 +41,7 @@ AdministratorTrashed is dispatched after the built-in administrator directory co
 
 ### AdmissionDecision
 
-`type AdmissionDecision struct` · [Source](../../access/access.go#L121)
+`type AdmissionDecision struct` · [Source](../../access/access.go#L123)
 
 AdmissionDecision grants panel admission.
 
@@ -53,7 +53,7 @@ AdmissionDecision grants panel admission.
 
 ### AdmissionRequest
 
-`type AdmissionRequest struct` · [Source](../../access/access.go#L119)
+`type AdmissionRequest struct` · [Source](../../access/access.go#L121)
 
 AdmissionRequest identifies the authenticated participant seeking panel access.
 
@@ -64,19 +64,19 @@ AdmissionRequest identifies the authenticated participant seeking panel access.
 
 ### Assignment
 
-`type Assignment struct` · [Source](../../access/access.go#L93)
+`type Assignment struct` · [Source](../../access/access.go#L95)
 
 Assignment gives a participant a role in a scope.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Principal`](../../internal/rbac/access.go#L140) | `flint.Principal` |
-| [`RoleID`](../../internal/rbac/access.go#L141) | `string` |
-| [`Scope`](../../internal/rbac/access.go#L142) | `ScopeRef` |
+| [`Principal`](../../internal/rbac/access.go#L84) | `flint.Principal` |
+| [`RoleID`](../../internal/rbac/access.go#L85) | `string` |
+| [`Scope`](../../internal/rbac/access.go#L86) | `ScopeRef` |
 
 ### Bus
 
-`type Bus interface` · [Source](../../access/access.go#L107)
+`type Bus interface` · [Source](../../access/access.go#L109)
 
 Bus broadcasts committed generations to every subscribing process.
 
@@ -87,28 +87,28 @@ Bus broadcasts committed generations to every subscribing process.
 
 ### BusinessPolicy
 
-`type BusinessPolicy func(context.Context, Request, SnapshotView) (Decision, error)` · [Source](../../access/access.go#L89)
+`type BusinessPolicy func(context.Context, Request, SnapshotView) (Decision, error)` · [Source](../../access/access.go#L91)
 
 BusinessPolicy provides the final grant for one operation.
 
 ### Change
 
-`type Change struct` · [Source](../../access/access.go#L101)
+`type Change struct` · [Source](../../access/access.go#L103)
 
 Change describes one change at an expected generation.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ExpectedGeneration`](../../internal/rbac/access.go#L171) | `uint64` |
-| [`Operation`](../../internal/rbac/access.go#L172) | `string` |
-| [`Principal`](../../internal/rbac/access.go#L173) | `flint.Principal` |
-| [`Role`](../../internal/rbac/access.go#L174) | `Role` |
-| [`Assignment`](../../internal/rbac/access.go#L175) | `Assignment` |
-| [`RemoveDormantPermissions`](../../internal/rbac/access.go#L178) | `[]string` RemoveDormantPermissions explicitly drops unregistered keys already stored on this role. Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager. |
+| [`ExpectedGeneration`](../../internal/rbac/access.go#L115) | `uint64` |
+| [`Operation`](../../internal/rbac/access.go#L116) | `string` |
+| [`Principal`](../../internal/rbac/access.go#L117) | `flint.Principal` |
+| [`Role`](../../internal/rbac/access.go#L118) | `Role` |
+| [`Assignment`](../../internal/rbac/access.go#L119) | `Assignment` |
+| [`RemoveDormantPermissions`](../../internal/rbac/access.go#L122) | `[]string` RemoveDormantPermissions explicitly drops unregistered keys already stored on this role. Panel.ChangeAccess consumes it for PutRole, then passes the complete role to the manager. |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Validate`](../../internal/rbac/access.go#L195) | `Validate() error` Validate checks the fields consumed by the selected mutation. |
+| [`Validate`](../../internal/rbac/access.go#L139) | `Validate() error` Validate checks the fields consumed by the selected mutation. |
 
 ### Config
 
@@ -120,20 +120,21 @@ Config configures Flint RBAC, optional headless mode and the local administrator
 | --- | --- |
 | [`Headless`](../../internal/modules/access/runtime.go#L103) | `bool` Headless installs RBAC storage, runtime and permission checks without the Access management UI pages. Cannot be combined with Administrators. |
 | [`Administrators`](../../internal/modules/access/runtime.go#L106) | `bool` Administrators adds the local administrator directory to the Access UI. Requires IndependentAuth and the built-in Access database store. |
-| [`SeedStarterRoles`](../../internal/modules/access/runtime.go#L110) | `bool` SeedStarterRoles seeds non-destructive initial roles (administrator, editor, viewer) when the role catalog is empty during owner/manager bootstrap. Enabled automatically by flint.BaseModules and flint.FullModules. |
+| [`SeedStarterRoles`](../../internal/modules/access/runtime.go#L110) | `bool` SeedStarterRoles creates administrator, editor and viewer at bootstrap only in an empty role catalog. Presets enable this by default. WithAccess uses the supplied value. WithoutStarterRoles disables seeding in either case. |
 | [`VerifyBootstrapTarget`](../../internal/modules/access/runtime.go#L116) | `func(context.Context, flint.Principal) error` VerifyBootstrapTarget verifies that an operator-supplied identity names a current account the host already admits to the panel, independently of this grant. A custom admission policy must be reflected in this check. Return an error to deny the grant. Required for host identities and custom admission; default independent Flint accounts are checked by the access store. |
 | [`Source`](../../internal/modules/access/runtime.go#L118) | `Source` Source defaults to Flint's database store. |
 | [`Permissions`](../../internal/modules/access/runtime.go#L120) | `[]string` Permissions declares additional permission keys for host operations. |
-| [`Policies`](../../internal/modules/access/runtime.go#L122) | `*Policies` Policies optionally replaces admission and business decisions. |
-| [`RefreshInterval`](../../internal/modules/access/runtime.go#L124) | `time.Duration` RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot. |
-| [`MaxAge`](../../internal/modules/access/runtime.go#L125) | `time.Duration` |
-| [`Bus`](../../internal/modules/access/runtime.go#L127) | `Bus` Bus is an optional host broadcast adapter. RedisConnection instead uses a named Laravel connection. |
-| [`RedisConnection`](../../internal/modules/access/runtime.go#L128) | `string` |
-| [`InstallationID`](../../internal/modules/access/runtime.go#L131) | `string` InstallationID namespaces a Redis channel. Set the same ID on replicas and distinct IDs for installations sharing a Redis server. By default it uses environment and table prefix. |
+| [`PermissionTemplates`](../../internal/modules/access/runtime.go#L123) | `[]PermissionTemplate` PermissionTemplates adds named selections to the role editor. Every key must be registered and assignable by the operator for a template to appear. |
+| [`Policies`](../../internal/modules/access/runtime.go#L125) | `*Policies` Policies optionally replaces admission and business decisions. |
+| [`RefreshInterval`](../../internal/modules/access/runtime.go#L127) | `time.Duration` RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot. |
+| [`MaxAge`](../../internal/modules/access/runtime.go#L128) | `time.Duration` |
+| [`Bus`](../../internal/modules/access/runtime.go#L130) | `Bus` Bus is an optional host broadcast adapter. RedisConnection instead uses a named Laravel connection. |
+| [`RedisConnection`](../../internal/modules/access/runtime.go#L131) | `string` |
+| [`InstallationID`](../../internal/modules/access/runtime.go#L134) | `string` InstallationID namespaces a Redis channel. Set the same ID on replicas and distinct IDs for installations sharing a Redis server. By default it uses environment and table prefix. |
 
 ### Decision
 
-`type Decision struct` · [Source](../../access/access.go#L111)
+`type Decision struct` · [Source](../../access/access.go#L113)
 
 Decision provides the grant and its optional freshness metadata.
 
@@ -146,13 +147,13 @@ Decision provides the grant and its optional freshness metadata.
 
 ### Intent
 
-`type Intent uint8` · [Source](../../access/access.go#L115)
+`type Intent uint8` · [Source](../../access/access.go#L117)
 
 Intent distinguishes an operation from a request for query grants.
 
 ### Invalidation
 
-`type Invalidation struct` · [Source](../../access/access.go#L125)
+`type Invalidation struct` · [Source](../../access/access.go#L127)
 
 Invalidation describes a published generation and the participants known to have changed.
 
@@ -163,24 +164,24 @@ Invalidation describes a published generation and the participants known to have
 
 ### Manager
 
-`type Manager interface` · [Source](../../access/access.go#L105)
+`type Manager interface` · [Source](../../access/access.go#L107)
 
 Manager applies authoritative changes atomically, including the last-manager check.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Apply`](../../internal/rbac/access.go#L166) | `Apply(ctx context.Context, actor flint.Principal, change Change) (uint64, error)` |
-| [`Load`](../../internal/rbac/access.go#L158) | `Load(ctx context.Context) (Snapshot, error)` |
+| [`Apply`](../../internal/rbac/access.go#L110) | `Apply(ctx context.Context, actor flint.Principal, change Change) (uint64, error)` |
+| [`Load`](../../internal/rbac/access.go#L102) | `Load(ctx context.Context) (Snapshot, error)` |
 
 ### Mode
 
-`type Mode uint8` · [Source](../../access/access.go#L113)
+`type Mode uint8` · [Source](../../access/access.go#L115)
 
 Mode identifies the kind of an explicit business grant.
 
 ### Observation
 
-`type Observation struct` · [Source](../../access/access.go#L123)
+`type Observation struct` · [Source](../../access/access.go#L125)
 
 Observation is the freshness of the sources used for an authorization.
 
@@ -190,9 +191,21 @@ Observation is the freshness of the sources used for an authorization.
 | [`ObservedAt`](../../internal/modules/access/policy.go#L119) | `time.Time` |
 | [`ValidUntil`](../../internal/modules/access/policy.go#L120) | `time.Time` |
 
+### PermissionTemplate
+
+`type PermissionTemplate struct` · [Source](../../access/access.go#L87)
+
+PermissionTemplate names an exact selection of registered permissions in the role editor.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/access/templates.go#L15) | `string` |
+| [`Label`](../../internal/modules/access/templates.go#L16) | `string` |
+| [`Keys`](../../internal/modules/access/templates.go#L17) | `[]string` |
+
 ### Policies
 
-`type Policies struct` · [Source](../../access/access.go#L87)
+`type Policies struct` · [Source](../../access/access.go#L89)
 
 Policies opts in to independent panel admission and business policies.
 
@@ -205,7 +218,7 @@ Policies opts in to independent panel admission and business policies.
 
 ### Request
 
-`type Request struct` · [Source](../../access/access.go#L117)
+`type Request struct` · [Source](../../access/access.go#L119)
 
 Request describes the operation and any verified target scopes.
 
@@ -223,31 +236,31 @@ Request describes the operation and any verified target scopes.
 
 ### Role
 
-`type Role struct` · [Source](../../access/access.go#L91)
+`type Role struct` · [Source](../../access/access.go#L93)
 
 Role groups permission keys, including stored inactive grants.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/rbac/access.go#L133) | `string` |
-| [`Name`](../../internal/rbac/access.go#L134) | `string` |
-| [`Permissions`](../../internal/rbac/access.go#L135) | `[]string` |
+| [`ID`](../../internal/rbac/access.go#L77) | `string` |
+| [`Name`](../../internal/rbac/access.go#L78) | `string` |
+| [`Permissions`](../../internal/rbac/access.go#L79) | `[]string` |
 
 ### ScopeRef
 
-`type ScopeRef struct` · [Source](../../access/access.go#L95)
+`type ScopeRef struct` · [Source](../../access/access.go#L97)
 
 ScopeRef identifies an application scope. Its zero value is panel-wide.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Kind`](../../internal/rbac/access.go#L119) | `string` |
-| [`ID`](../../internal/rbac/access.go#L120) | `string` |
+| [`Kind`](../../internal/rbac/access.go#L63) | `string` |
+| [`ID`](../../internal/rbac/access.go#L64) | `string` |
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Global`](../../internal/rbac/access.go#L124) | `Global() bool` Global indicates a panel-wide scope. |
-| [`Valid`](../../internal/rbac/access.go#L127) | `Valid() bool` Valid reports whether the scope is global or has a complete kind and identifier. |
+| [`Global`](../../internal/rbac/access.go#L68) | `Global() bool` Global indicates a panel-wide scope. |
+| [`Valid`](../../internal/rbac/access.go#L71) | `Valid() bool` Valid reports whether the scope is global or has a complete kind and identifier. |
 
 ### Service
 
@@ -279,21 +292,21 @@ Service exposes RBAC runtime lifecycle, authorization checks and catalogue manag
 
 ### Snapshot
 
-`type Snapshot struct` · [Source](../../access/access.go#L97)
+`type Snapshot struct` · [Source](../../access/access.go#L99)
 
 Snapshot is a complete, consistent generation from an access source.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Generation`](../../internal/rbac/access.go#L148) | `uint64` |
-| [`Members`](../../internal/rbac/access.go#L149) | `[]flint.Principal` |
-| [`Superusers`](../../internal/rbac/access.go#L150) | `[]flint.Principal` |
-| [`Roles`](../../internal/rbac/access.go#L151) | `[]Role` |
-| [`Assignments`](../../internal/rbac/access.go#L152) | `[]Assignment` |
+| [`Generation`](../../internal/rbac/access.go#L92) | `uint64` |
+| [`Members`](../../internal/rbac/access.go#L93) | `[]flint.Principal` |
+| [`Superusers`](../../internal/rbac/access.go#L94) | `[]flint.Principal` |
+| [`Roles`](../../internal/rbac/access.go#L95) | `[]Role` |
+| [`Assignments`](../../internal/rbac/access.go#L96) | `[]Assignment` |
 
 ### SnapshotView
 
-`type SnapshotView struct` · [Source](../../access/access.go#L99)
+`type SnapshotView struct` · [Source](../../access/access.go#L101)
 
 SnapshotView lets a policy read one immutable generation of Flint's usual grants.
 
@@ -307,7 +320,7 @@ SnapshotView lets a policy read one immutable generation of Flint's usual grants
 
 ### SocketAccess
 
-`type SocketAccess struct` · [Source](../../access/access.go#L127)
+`type SocketAccess struct` · [Source](../../access/access.go#L129)
 
 SocketAccess carries trusted metadata from a socket adapter.
 
@@ -323,23 +336,23 @@ SocketAccess carries trusted metadata from a socket adapter.
 
 ### SocketAccessAction
 
-`type SocketAccessAction uint8` · [Source](../../access/access.go#L129)
+`type SocketAccessAction uint8` · [Source](../../access/access.go#L131)
 
 SocketAccessAction distinguishes subscription admission from event delivery.
 
 ### Source
 
-`type Source interface` · [Source](../../access/access.go#L103)
+`type Source interface` · [Source](../../access/access.go#L105)
 
 Source returns consistent generations for one panel installation.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Load`](../../internal/rbac/access.go#L158) | `Load(ctx context.Context) (Snapshot, error)` |
+| [`Load`](../../internal/rbac/access.go#L102) | `Load(ctx context.Context) (Snapshot, error)` |
 
 ### Status
 
-`type Status struct` · [Source](../../access/access.go#L109)
+`type Status struct` · [Source](../../access/access.go#L111)
 
 Status reports the local authorization runtime to host operations code.
 

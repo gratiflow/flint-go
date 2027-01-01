@@ -45,12 +45,17 @@ describe('Wave 2 shared helpers', () => {
     assert.equal(resolveFieldCurrency({ currency: 'USD', currencyColumn: 'curr' }, {}), 'USD')
   })
 
-  it('builds role permission templates without umbrella or debug permissions', () => {
+  it('uses the exact registered role templates in a mixed catalogue', () => {
     const keys = [
       'access.manage',
       'access.roles.manage',
       'access.administrators.view',
+      'access.administrators.create',
+      'access.administrators.update',
       'access.administrators.delete',
+      'appearance.update',
+      'reports.update',
+      'resource.ghost.list',
       'flint.inspector.debug',
       'flint.inspector.view',
       'resource.orders.list',
@@ -58,12 +63,22 @@ describe('Wave 2 shared helpers', () => {
       'resource.orders.update',
       'resource.orders.delete',
     ]
-    const templates = permissionTemplates(keys, id)
+    const templates = permissionTemplates(keys, [
+      { id: 'readonly', label: 'Read-only', keys: ['resource.orders.list'] },
+      { id: 'editor', label: 'Resource editor', keys: ['resource.orders.list', 'resource.orders.create', 'resource.orders.update'] },
+      { id: 'team-admin', label: 'Team administrator', keys: [
+        'access.administrators.view', 'access.administrators.create', 'access.administrators.update',
+        'appearance.update', 'flint.inspector.view', 'resource.orders.list', 'resource.orders.create',
+        'resource.orders.update', 'resource.orders.delete',
+      ] },
+    ], id)
     const byId = Object.fromEntries(templates.map(t => [t.id, t.keys]))
     assert.deepEqual(byId.readonly, ['resource.orders.list'])
     assert.deepEqual(byId.editor, ['resource.orders.list', 'resource.orders.create', 'resource.orders.update'])
     assert.ok(byId['team-admin'].includes('access.administrators.view'))
     assert.ok(byId['team-admin'].includes('flint.inspector.view'))
+    assert.ok(byId['team-admin'].includes('appearance.update'))
+    assert.ok(!byId['team-admin'].includes('reports.update'))
     assert.ok(!byId['team-admin'].includes('access.manage'))
     assert.ok(!byId['team-admin'].includes('access.roles.manage'))
     assert.ok(!byId['team-admin'].includes('access.administrators.delete'))

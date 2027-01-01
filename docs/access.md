@@ -150,13 +150,61 @@ cannot create, edit, assign or revoke a role containing permissions outside
 their own active permissions, and cannot modify or trash an owner, themselves,
 the last global manager, or an administrator holding broader rights.
 
-Set `access.Config{SeedStarterRoles: true}` (enabled by default in
-`flint.BaseModules` and `flint.FullModules`; opt out with
-`flint.WithoutStarterRoles()`) to seed non-destructive `administrator`,
-`editor` and `viewer` starter roles once when the `rbac_roles` table is empty
-during initial bootstrap. On **Access → Roles**, operators can also apply quick
-permission templates and view or adjust role members directly inside each role
-card.
+With built-in storage, `access.Config{SeedStarterRoles: true}` creates
+`administrator`, `editor` and `viewer` during bootstrap only when the role
+catalogue is empty. Presets that install Access automatically enable this
+option unless you pass `flint.WithoutStarterRoles()`. When supplying
+`flint.WithAccess(cfg)`, set `cfg.SeedStarterRoles` explicitly if you want
+the initial roles. Operators can adjust members directly on each role card.
+
+### Preview permission templates
+
+On **Access → Roles**, create or edit a role and select a template. Review
+the exact keys to add, remove and keep. **Apply template** replaces only
+the editable selection. **Close** leaves the draft unchanged. Adjust individual
+choices or use **Clear** before **Save**. Saving checks the current catalogue
+and your authority again. It does not assign the role to anyone.
+
+Built-in templates use the same permission sets as the starter roles,
+limited to permissions the operator can assign. Empty suggestions are hidden.
+
+| Template | Starter role | Registered permissions |
+|---|---|---|
+| Read-only | `viewer` | List on each resource |
+| Resource editor | `editor` | List, create, update and export on resources |
+| Team administrator | `administrator` | Editor operations, delete, restore and import on resources, plus the platform permissions below |
+
+The platform list contains `access.administrators.view`,
+`access.administrators.create`, `access.administrators.update`,
+`access.assignments.manage`, `access.roles.view`, `access.preview`,
+`appearance.update`, `queues:view`, `workflows:view`, `audit.view`,
+`health:view` and `flint.inspector.view`. Only registered operations qualify.
+A host permission such as `reports.update` remains available for manual selection.
+
+To offer application workflows, pass a configuration like this to
+`access.Module(cfg)` or `flint.BaseModules(flint.WithAccess(cfg))`.
+
+```go
+cfg := access.Config{
+    Permissions: []string{"articles.review", "articles.publish", "tickets.view"},
+    PermissionTemplates: []access.PermissionTemplate{
+        {ID: "publishing", Label: "Review and publish", Keys: []string{"articles.review", "articles.publish"}},
+        {ID: "support", Label: "Support desk", Keys: []string{"tickets.view"}},
+    },
+}
+```
+
+Application templates never register permissions or seed roles. Each needs
+a unique role-style ID (excluding `readonly`, `editor` and `team-admin`),
+a nonblank label and a nonempty list of distinct registered keys. Invalid
+declarations fail panel registration. A template disappears when the
+operator loses any of its keys. Both clients translate built-in labels and
+display application labels as supplied.
+
+Upgrade the Go module and React or Vue assets together. Older clients still
+infer suggestions from key names. A current client with an older server
+keeps manual selection and clearing. Upgrading leaves saved roles unchanged.
+Review existing grants if earlier suggestions included unintended keys.
 
 A [record action](actions-and-data.md) can add a role permission with
 `.Permission("orders.cancel")`. Flint registers the key automatically when

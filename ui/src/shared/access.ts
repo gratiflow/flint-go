@@ -1,4 +1,5 @@
 import { laravelCSRFRejected } from './csrf.ts'
+import type { PermissionTemplate } from './accessPermissions.ts'
 import type { AccessTab } from './accessTabs.ts'
 import { panelURL } from './panelPath.ts'
 import { confirmAction, type ConfirmationRequest } from './feedback.ts'
@@ -33,6 +34,7 @@ export interface AccessData {
     assignments: AccessAssignment[] | null
   }
   permissions: string[] | null
+  permissionTemplates?: PermissionTemplate[] | null
   registeredPermissions: string[] | null
   writable: boolean
   capabilities?: AccessCapabilities
@@ -204,6 +206,7 @@ export function createAccessEditor(initial: AccessData, requestLeave: () => Prom
         url,
         snapshot: data.snapshot,
         permissions: data.permissions ?? [],
+        permissionTemplates: data.permissionTemplates,
         registeredPermissions: data.registeredPermissions ?? [],
         writable: data.writable === true,
         capabilities: data.capabilities,

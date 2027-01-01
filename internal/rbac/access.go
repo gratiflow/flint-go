@@ -35,62 +35,6 @@ var AllGranularAccessPermissions = []string{
 	AccessRolesManage,
 }
 
-// StarterRoles builds non-destructive initial roles from the panel's registered permissions.
-// Roles are seeded only into an empty role catalog and never grant access.manage,
-// access.roles.manage, access.administrators.delete, or flint.inspector.debug.
-func StarterRoles(registered map[string]bool) []Role {
-	var adminPerms, editorPerms, viewerPerms []string
-	for key := range registered {
-		switch {
-		case key == AccessManage || key == AccessRolesManage || key == AccessAdministratorsDelete || key == "flint.inspector.debug":
-			continue
-		case strings.HasPrefix(key, "access."):
-			if key == AccessAdministratorsView || key == AccessAdministratorsCreate ||
-				key == AccessAdministratorsUpdate || key == AccessAssignmentsManage ||
-				key == AccessRolesView || key == "access.preview" {
-				adminPerms = append(adminPerms, key)
-			}
-		case key == "flint.appearance.update" || key == "queues:view" || key == "workflows:view" ||
-			key == "audit.view" || key == "health:view" || key == "flint.inspector.view":
-			adminPerms = append(adminPerms, key)
-		case strings.HasSuffix(key, ".list"):
-			adminPerms = append(adminPerms, key)
-			editorPerms = append(editorPerms, key)
-			viewerPerms = append(viewerPerms, key)
-		case strings.HasSuffix(key, ".create") || strings.HasSuffix(key, ".update") || strings.HasSuffix(key, ".export"):
-			adminPerms = append(adminPerms, key)
-			editorPerms = append(editorPerms, key)
-		case strings.HasSuffix(key, ".delete") || strings.HasSuffix(key, ".restore") || strings.HasSuffix(key, ".import"):
-			adminPerms = append(adminPerms, key)
-		}
-	}
-	return []Role{
-		{ID: "administrator", Name: "Administrator", Permissions: sortedUnique(adminPerms)},
-		{ID: "editor", Name: "Editor", Permissions: sortedUnique(editorPerms)},
-		{ID: "viewer", Name: "Viewer", Permissions: sortedUnique(viewerPerms)},
-	}
-}
-
-func sortedUnique(keys []string) []string {
-	if len(keys) == 0 {
-		return nil
-	}
-	seen := make(map[string]struct{}, len(keys))
-	out := make([]string, 0, len(keys))
-	for _, k := range keys {
-		if _, dup := seen[k]; !dup {
-			seen[k] = struct{}{}
-			out = append(out, k)
-		}
-	}
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
-	return out
-}
-
 // Mutations of the role and membership catalog.
 const (
 	AddMember    = "add_member"

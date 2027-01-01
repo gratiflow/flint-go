@@ -1,5 +1,33 @@
 # Repository Guidelines
 
+## Continuing RC.6 work
+
+Start with the [RC.6 stage index](maintainers/rc6/README.md). Check the current
+branch, open PRs and merged changes before claiming a stage. Read its linked
+specification, work on the next unchecked outcome and update the index and
+acceptance evidence in the same PR. Keep private consumer details out of Git.
+
+## Design and verification decisions
+
+- Start with the operator's task and the code the host can reuse. Try native
+  Laravel Go services, routes, drivers, handlers, validation and lifecycle
+  hooks, then existing Flint composition. Prefer a runnable example when it
+  solves the problem. Keep application policy and external effects in the host.
+- Demonstrate a new abstraction on two independent use cases. A confirmed
+  defect needs just one reproduction. Keep broadly necessary behavior in core,
+  optional facilities in modules and provider bindings in adapters. Maintain
+  explicit registration, standalone imports and a small first installation.
+- Share TypeScript behavior across React and Vue. Require equivalent public
+  contracts, actions, accessible states, errors, translations and permissions.
+  Check each renderer against the expected result as well as against its peer.
+- Put every separable rule in Go or TypeScript units. Aim for 90–95% of behavior
+  there. Explain the boundary requiring each integration test and the observable
+  browser behavior requiring Playwright. Extend an existing scenario first.
+- Compare warm end-to-end `make check` time with main, including UI build.
+  Investigate regressions and the six-minute target before merge. Keep SQL
+  and release measurements separate. Preserve checks, assertions and timeouts.
+  See [testing](maintainers/rc6/testing.md) and [parity](maintainers/rc6/client-parity.md).
+
 ## Project Structure
 
 - Root `flint` package: public Go facade, panel composition (`flint.New(cfg, modules...)`), unified `flint.Model[T](flint.Resource[T]{...})` and sub-facades (`Records()`, `Access()`, `Auth()`, `Operations()`, `Appearance()`, `History()`, `Inbox()`).

@@ -34,9 +34,14 @@ const tscArgs = incrementalTS
   ? ['--noEmit', '--incremental', '--tsBuildInfoFile', 'node_modules/.cache/flint-fast.tsbuildinfo']
   : ['--noEmit']
 const serial = process.env.FLINT_TEST_SERIAL === '1'
+const fileReporter = process.env.FLINT_UI_FILE_REPORTER
+const reporters = fileReporter ? [
+  '--test-reporter=spec', '--test-reporter-destination=stdout',
+  `--test-reporter=${fileReporter}`, '--test-reporter-destination=stdout',
+] : []
 const tasks = [
   () => run(tscBin, tscArgs),
-  () => run(process.execPath, ['--test', ...tests]),
+  () => run(process.execPath, ['--test', ...reporters, ...tests]),
 ]
 const results = serial ? [await tasks[0](), await tasks[1]()] : await Promise.all(tasks.map(fn => fn()))
 let failed = false
@@ -44,4 +49,5 @@ for (const result of results) {
   if (result.output) process.stdout.write(result.output)
   if (result.code !== 0) failed = true
 }
-if (failed) process.exit(1)
+// A piped reporter can still be flushing a large failure summary.
+if (failed) process.exitCode = 1

@@ -1,4 +1,5 @@
 """Source discovery, local success stamps and the full-suite boundary."""
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -78,8 +79,10 @@ class DevelopmentChecks(unittest.TestCase):
                 self.assertIn('NODE_OPTIONS can change test selection', proc.stderr)
 
     def test_zero_exit_requires_complete_nonempty_node_summary_before_caching(self):
-        passed = '# tests 541\n# pass 541\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
-        invalid = ['', passed.replace('541', '0'), passed.replace('541', '540'), passed.replace('# pass 541', '# pass 540'),
+        summary = '# tests 541\n# pass 541\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+        passed = summary + 'Flint UI files [["tools/new.test.ts",541]]\n'
+        invalid = ['', summary, passed.replace('new.test', 'wrong.test'),
+                   passed.replace('541', '0'), passed.replace('541', '540'), passed.replace('# pass 541', '# pass 540'),
                    passed + passed, *(passed.replace(f'# {key} 0', f'# {key} 1')
                                       for key in ('fail', 'cancelled', 'skipped', 'todo'))]
         with patch('check_fast.subprocess.check_output', return_value='node24'), \
@@ -105,14 +108,54 @@ class DevelopmentChecks(unittest.TestCase):
             self.assertEqual(check_fast.full_ui_count(invalid), 0)
 
     def test_full_ui_entry_point_requires_success_and_a_complete_summary(self):
-        good = 'ℹ tests 564\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
+        (self.ui / 'tools/sdkIdentity.test.ts').touch()
+        summary = 'ℹ tests 564\nℹ pass 564\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n'
+        good = summary + 'Flint UI files [["tools/new.test.ts",563],["tools/sdkIdentity.test.ts",1]]\n'
         skipped = good.replace('pass 564', 'pass 563').replace('skipped 0', 'skipped 1')
-        with patch('check_fast.subprocess.run') as run, patch('builtins.print'):
-            for status, output in ((0, ''), (0, skipped), (0, good.replace('564', '563')), (1, good)):
+        with patch('check_fast.UI', self.ui), patch('check_fast.subprocess.run') as run, patch('builtins.print'):
+            for status, output in ((0, ''), (0, skipped), (0, good.replace('564', '563')), (1, good),
+                                   (0, summary), (0, good.replace('sdkIdentity', 'new')),
+                                   (0, good.replace('563', '562')), (0, good.replace('563', '564').replace(',1]', ',0]')),
+                                   (0, summary + 'Flint UI files [["tools/new.test.ts",564]]'),
+                                   (0, good + 'Flint UI files []'), (0, summary + 'Flint UI files {')):
                 run.return_value = subprocess.CompletedProcess([], status, output)
                 self.assertNotEqual(check_fast.full_ui_suite(), 0)
             run.return_value = subprocess.CompletedProcess([], 0, good)
             self.assertEqual(check_fast.full_ui_suite(), 0)
+            self.assertEqual(run.call_args.kwargs['env']['FLINT_UI_FILE_REPORTER'], check_fast.FILE_REPORTER.as_uri())
+
+    def test_node_reporter_observes_completed_files_in_both_modes(self):
+        test = "import { test } from 'node:test'; test('one', () => {});"
+        (self.ui / 'tools/new.test.ts').write_text(test)
+        (self.ui / 'tools/omitted.test.ts').write_text(test)
+        for flags in (['--test-isolation=none', *check_fast.reporters('tap')], check_fast.reporters('spec')):
+            cmd = ['node', '--test', *flags, 'tools/new.test.ts']
+            proc = subprocess.run(cmd, cwd=self.ui, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn('Flint UI files [["tools/new.test.ts",1]]', proc.stdout)
+
+    def test_npm_node_options_do_not_replace_the_full_suite_reporter_or_allow_filters(self):
+        (self.ui / 'package.json').write_text('{"type":"module","scripts":{"check":"node tools/check.mjs"}}')
+        (self.ui / 'tools/check.mjs').write_bytes((check_fast.UI / 'tools/check.mjs').read_bytes())
+        tsc = self.ui / 'node_modules/.bin/vue-tsc'
+        tsc.parent.mkdir()
+        tsc.write_text('#!/bin/sh\nexit 0\n')
+        tsc.chmod(0o700)
+        option = '--max-old-space-size=1024'
+        (self.ui / 'tools/new.test.ts').write_text(
+            "import { test } from 'node:test';\n"
+            f"if (!process.env.NODE_OPTIONS?.includes('{option}')) throw Error('lost npm options');\n"
+            f"for (let i=0; i<{check_fast.MIN_FULL_UI}; ++i) test('case '+i, () => {{}});\n")
+        for config, options, valid in ((option, '', True), ('', option, True), ('--test-name-pattern=none', '', False)):
+            (self.ui / '.npmrc').write_text('node-options=' + config if config else '')
+            env = dict(PATH=os.environ['PATH'], HOME=str(self.ui.parent), NPM_CONFIG_OFFLINE='true')
+            if options:
+                env['NPM_CONFIG_NODE_OPTIONS'] = options
+            with self.subTest(config=config, options=options), patch.dict(os.environ, env, clear=True), \
+                    patch('check_fast.UI', self.ui), patch('check_fast.ROOT', self.ui.parent), \
+                    patch('sys.stdout', new_callable=io.StringIO) as log, patch('sys.stderr'):
+                self.assertEqual(check_fast.full_ui_suite() == 0, valid, log.getvalue()[-320:])
+                self.assertIn('Flint UI files' if valid else 'NODE_OPTIONS can change test selection', log.getvalue())
 
     def test_new_test_between_discovery_and_hashing_cannot_seed_cache(self):
         def add_test(*args, **kwargs):
@@ -121,7 +164,7 @@ class DevelopmentChecks(unittest.TestCase):
 
         with patch('check_fast.subprocess.check_output', side_effect=add_test), \
                 patch('check_fast.timed', return_value=0) as call, patch('builtins.print'):
-            self.assertEqual(check_fast.ui_suite(self.ui), 0)
+            self.assertNotEqual(check_fast.ui_suite(self.ui), 0)
             self.assertFalse((self.ui / 'node_modules/.cache/flint-fast.json').exists())
             call.reset_mock()
             self.assertEqual(check_fast.ui_suite(self.ui), 0)
@@ -130,8 +173,8 @@ class DevelopmentChecks(unittest.TestCase):
     def test_changing_inputs_during_execution_cannot_seed_cache(self):
         with patch('check_fast.subprocess.check_output', return_value='node24'), \
                 patch('check_fast.together', return_value=0), \
-                patch('check_fast.fingerprint', side_effect=['before', 'after']):
-            check_fast.ui_suite(self.ui)
+                patch('check_fast.fingerprint', side_effect=['before', 'after']), patch('sys.stderr'):
+            self.assertNotEqual(check_fast.ui_suite(self.ui), 0)
             self.assertFalse((self.ui / 'node_modules/.cache/flint-fast.json').exists())
 
     def test_release_includes_each_shared_stage_once_and_all_external_installations(self):

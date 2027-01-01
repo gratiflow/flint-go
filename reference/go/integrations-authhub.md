@@ -41,16 +41,16 @@ Provider owns the SDK client and borrows the host's writer pool.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Begin`](../../integrations/authhub/provider.go#L259) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
-| [`Callback`](../../integrations/authhub/provider.go#L279) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
-| [`Check`](../../integrations/authhub/provider.go#L324) | `Check(ctx context.Context, proof adminauth.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
-| [`Discard`](../../integrations/authhub/provider.go#L346) | `Discard(ctx context.Context, proof adminauth.SSOProof) error` |
+| [`Begin`](../../integrations/authhub/provider.go#L271) | `Begin(w http.ResponseWriter, r *http.Request, fresh bool)` |
+| [`Callback`](../../integrations/authhub/provider.go#L291) | `Callback(w http.ResponseWriter, r *http.Request) (adminauth.SSOProof, error)` |
+| [`Check`](../../integrations/authhub/provider.go#L336) | `Check(ctx context.Context, proof adminauth.SSOProof) error` Check validates the exact previously verified proof without refreshing it. |
+| [`Discard`](../../integrations/authhub/provider.go#L358) | `Discard(ctx context.Context, proof adminauth.SSOProof) error` |
 | [`FactorSettingsURL`](../../integrations/authhub/provider.go#L114) | `FactorSettingsURL() string` |
-| [`Logout`](../../integrations/authhub/provider.go#L363) | `Logout(ctx context.Context, w http.ResponseWriter, _ *http.Request, proof adminauth.SSOProof, remote bool) (string, error)` Logout clears the local AuthHub browser cookie and, when remote is true, revokes the exact stored binding at AuthHub and returns any configured LogoutURL. |
+| [`Logout`](../../integrations/authhub/provider.go#L375) | `Logout(ctx context.Context, w http.ResponseWriter, _ *http.Request, proof adminauth.SSOProof, remote bool) (string, error)` Logout clears the local AuthHub browser cookie and, when remote is true, revokes the exact stored binding at AuthHub and returns any configured LogoutURL. |
 | [`Migrations`](../../integrations/authhub/provider.go#L118) | `Migrations() []db.Migration` |
-| [`Prepare`](../../integrations/authhub/provider.go#L242) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
-| [`Ready`](../../integrations/authhub/provider.go#L179) | `Ready(ctx context.Context) error` |
-| [`SupportsProviderLogout`](../../integrations/authhub/provider.go#L359) | `SupportsProviderLogout() bool` SupportsProviderLogout reports that AuthHub can revoke the provider session binding. |
+| [`Prepare`](../../integrations/authhub/provider.go#L254) | `Prepare(w http.ResponseWriter, r *http.Request) string` |
+| [`Ready`](../../integrations/authhub/provider.go#L191) | `Ready(ctx context.Context) error` |
+| [`SupportsProviderLogout`](../../integrations/authhub/provider.go#L371) | `SupportsProviderLogout() bool` SupportsProviderLogout reports that AuthHub can revoke the provider session binding. |
 | [`Validate`](../../integrations/authhub/provider.go#L60) | `Validate(origin string, requireMFA bool) error` |
 | [`ValidateCallback`](../../integrations/authhub/provider.go#L64) | `ValidateCallback(origin string, callbackPath string, requireMFA bool) error` |
-| [`Verify`](../../integrations/authhub/provider.go#L294) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |
+| [`Verify`](../../integrations/authhub/provider.go#L306) | `Verify(r *http.Request) (adminauth.SSOProof, error)` |

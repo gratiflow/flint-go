@@ -8,6 +8,7 @@ const apps = ['react', 'vue'].flatMap((client, index) => [true, false].map(enabl
 }));
 
 export default defineConfig({
+  ...(process.env.FLINT_CHECK_PROFILE && {reporter: 'list'}),
   testDir: './tests',
   testMatch: '**/minimal.spec.js',
   workers: 1,

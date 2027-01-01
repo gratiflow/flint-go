@@ -20,6 +20,7 @@ NODE_FILTERS = {'--test-name-pattern', '--test-skip-pattern', '--test-only', '--
 # Reviewed RC.3 baselines. New tests join automatically. A reduction needs review.
 MIN_FAST_UI = 541
 MIN_FULL_UI = 564
+FILE_REPORTER = Path(__file__).with_name('ui_test_files.mjs').resolve()
 
 
 def ensure_unfiltered_node(env):
@@ -43,6 +44,7 @@ def ui_inputs(ui):
                 yield Path(parent) / name
     yield from sorted(p for p in ui.iterdir() if p.is_file())
     yield Path(__file__)
+    yield FILE_REPORTER
 
 
 def fingerprint(ui, node, tests):
@@ -74,20 +76,40 @@ def full_ui_count(output):
     return node_count(output, 'ℹ', MIN_FULL_UI)
 
 
-def complete_node_run(output):
-    return bool(node_count(output, '#', MIN_FAST_UI))
+def reporters(primary):
+    return [f'--test-reporter={primary}', '--test-reporter-destination=stdout',
+            f'--test-reporter={FILE_REPORTER.as_uri()}', '--test-reporter-destination=stdout']
+
+
+def ui_count(output, tests, *, fast=False):
+    total = node_count(output, '#', MIN_FAST_UI) if fast else full_ui_count(output)
+    markers = re.findall(r'^Flint UI files (.*)$', output, re.M)
+    if not total or not tests or len(markers) != 1:
+        return 0
+    try:
+        rows = json.loads(markers[0])
+        if (isinstance(rows, list) and sorted(name for name, _ in rows) == sorted(tests)
+                and all(type(n) is int and n > 0 for _, n in rows)
+                and sum(n for _, n in rows) == total):
+            return total
+    except (ValueError, TypeError):
+        pass
+    return 0
 
 
 def full_ui_suite():
     """Shared entry point for local matrices, CI builds and tag verification."""
     ensure_unfiltered_node(os.environ)
+    tests = ui_tests(UI)
+    # npm may replace NODE_OPTIONS with the user's node-options setting.
+    env = dict(os.environ, FLINT_UI_FILE_REPORTER=FILE_REPORTER.as_uri())
     proc = subprocess.run([os.getenv('NPM', 'npm'), '--prefix', 'ui', 'run', 'check'],
-                          cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                          cwd=ROOT, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(proc.stdout, end='', flush=True)
     if proc.returncode:
         return proc.returncode
-    if not full_ui_count(proc.stdout):
-        print(f'Expected at least {MIN_FULL_UI} passing UI tests and no skips.', file=sys.stderr)
+    if tests != ui_tests(UI) or not ui_count(proc.stdout, tests):
+        print(f'Expected all UI files with at least {MIN_FULL_UI} passing tests and no skips.', file=sys.stderr)
         return 1
     return 0
 
@@ -96,8 +118,8 @@ def timed(label, cmd, cwd=ROOT, *, node_tests=False):
     start = time.monotonic()
     proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     status = proc.returncode
-    if node_tests and not status and not complete_node_run(proc.stdout):
-        print(f'Expected at least {MIN_FAST_UI} Node tests with every test passing.', file=sys.stderr)
+    if node_tests and not status and not ui_count(proc.stdout, node_tests, fast=True):
+        print(f'Expected all source UI files with at least {MIN_FAST_UI} passing tests and no skips.', file=sys.stderr)
         status = 1
     if status or label == 'Go':
         print(proc.stdout, end='', flush=True)
@@ -111,34 +133,38 @@ def together(tasks):
     return int(any(codes))
 
 
-def source_tests(ui):
-    return sorted(str(p.relative_to(ui)) for p in (ui / 'tools').glob('*.test.ts')
-                  if p.name[:-len('.test.ts')] not in PACKAGED)
+def ui_tests(ui, *, source=False):
+    return sorted(p.relative_to(ui).as_posix() for p in (ui / 'tools').glob('*.test.ts')
+                  if not source or p.name[:-len('.test.ts')] not in PACKAGED)
 
 
 def ui_suite(ui=UI):
     ensure_unfiltered_node(os.environ)
-    tests = source_tests(ui)
+    tests = ui_tests(ui, source=True)
     if not tests:
         raise SystemExit('No UI unit tests found')
     cache = ui / 'node_modules/.cache'
     stamp = cache / 'flint-fast.json'
     node = subprocess.check_output(['node', '-p', 'process.execPath+" "+process.version'], text=True)
     key = fingerprint(ui, node, tests)
-    if stamp.is_file() and stamp.read_text() == key:
+    if stamp.is_file() and stamp.read_text() == key and tests == ui_tests(ui, source=True):
         print(f'UI ({len(tests)} files) + TypeScript   cached', flush=True)
         return 0
     status = together([
         lambda: timed('TypeScript', [os.getenv('NPM', 'npm'), 'run', 'typecheck:fast'], ui),
         lambda: timed(f'UI ({len(tests)} files)', ['node', '--test', '--test-isolation=none',
-                                                  '--test-reporter=tap', *tests], ui, node_tests=True),
+                                                  *reporters('tap'), *tests], ui, node_tests=tests),
     ])
-    if not status and fingerprint(ui, node, source_tests(ui)) == key:
-        cache.mkdir(exist_ok=True)
-        with tempfile.NamedTemporaryFile('w', dir=cache, delete=False) as stream:
-            stream.write(key)
-        os.replace(stream.name, stamp)
-    return status
+    if status:
+        return status
+    if tests != ui_tests(ui, source=True) or fingerprint(ui, node, tests) != key:
+        print('UI inputs changed during the run.', file=sys.stderr)
+        return 1
+    cache.mkdir(exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', dir=cache, delete=False) as stream:
+        stream.write(key)
+    os.replace(stream.name, stamp)
+    return 0
 
 
 def main():

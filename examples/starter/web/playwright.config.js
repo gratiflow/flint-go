@@ -113,7 +113,7 @@ const stage = process.env.FLINT_CHECK_PROFILE;
 if (stage && !/^[A-Za-z0-9_-]+$/.test(stage)) throw new Error('Invalid browser profile');
 
 export default defineConfig({
-  ...(process.env.FLINT_CONSUMER_INCLUDE_UI_FEATURES === '1' && {reporter: 'list'}),
+  ...((stage || process.env.FLINT_CONSUMER_INCLUDE_UI_FEATURES === '1') && {reporter: 'list'}),
   ...(stage && {outputDir: `./test-results/${stage}${adminTokens ? '-api-tokens' : ''}`}),
   testDir: './tests',
   ...(bundleProfile ? {testMatch: '**/bundle-profile.spec.js'} :

@@ -197,7 +197,8 @@ decisions. A local pass or a verified RC always has `releaseReady: false`.
 Configuration-specific Playwright and Go skips are listed separately in
 the evidence. The six invitation and diagnostic runs are mandatory.
 Up to 19 configuration-specific skips are allowed. In `check-all.json`,
-inspect `result.browser.required` for all 24 required Playwright cases and
+inspect `result.browser.required` for all 26 required Playwright cases,
+including the independent account and role scenario on React and Vue. Check
 `result.browser.alternatePasses` for all 13 distinct alternatives, even when
 there are no skips. Each entry in `result.browser.alternatives` pairs an
 actual skip with a pass and records each profile, project, spec and title.
@@ -216,8 +217,9 @@ Regenerate reports that lack these checks.
 project. The total must agree with the browser summary. Every profile needs
 both clients, including each of the three translation configurations. The
 runner rejects repeated cases within a single Playwright invocation.
-The log and the saved report must show at least 411 browser passes and
-both clients for Orders, action forms, the model field revocation on Back,
+The log and the saved report must show at least 453 passes before counting
+the clean consumers, including 84 or more per client in the main profile.
+Both clients must pass Orders, action forms, the model field revocation on Back,
 Inspector and both Wizard storage modes. Regenerate older reports that
 lack these fields before publishing. The cross-host appearance test
 runs in the React project and covers both clients. The report includes

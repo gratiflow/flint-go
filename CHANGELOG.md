@@ -4,6 +4,8 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
+- Access now builds starter roles and permission templates from registered resource operations and explicit panel permissions. A custom permission ending in `.update` no longer makes it into the resource editor by accident. Existing roles keep their saved permissions. Review roles created with older templates and rebuild custom React and Vue clients to preview the changes before applying a template.
+- Applications can supply named sets through [`access.Config.PermissionTemplates`](docs/access.md). Use named fields in Go struct literals. A set is offered only when all its permissions are assignable. Applying it changes the draft and saving still checks current access. No migration is required.
 - The optional [dictation adapter](ui/speech/README.md) is available separately as `@gratiflow/flint-speech@1.0.0-rc.5` for custom React and Vue panels. It coordinates microphone access across tabs with Web Locks and retries local transcription once if streaming fails during capture.
 
 ## [v1.0.0-rc.5]

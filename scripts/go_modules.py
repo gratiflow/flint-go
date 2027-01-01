@@ -218,7 +218,7 @@ def test_results(output, rc):
             message = event['Output']
             if rc or (not key[1] and message != 'PASS\n'):
                 log.append(message)
-            if not key[1] and message.startswith('ok ') and '(cached)' in message:
+            if not key[1] and re.match(r'^ok\s', message) and '(cached)' in message:
                 rc = 1
                 log.append('Unexpected cached Go result\n')
     if not results or active or 'fail' in results.values():
@@ -266,16 +266,35 @@ def cmd_test(env, workers, *, paired=False):
     def run(module):
         prefix = [GO] if module == '.' else [GO, '-C', module]
         targets = root_patterns if module == '.' else ['./...']
+        if paired:
+            # Ask Go to apply the actual build constraints. A terminal package
+            # event alone doesn't prove that a single test was run there.
+            inventory = subprocess.check_output(
+                [*prefix, 'list', '-f', '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}', *targets],
+                cwd=ROOT, env=env, text=True)
+            expected = set(inventory.split())
         flags = ['-json'] if paired else []
         rc, output = run_step([*prefix, 'test', '-count=1', *flags, *targets], ROOT, env)
         if not paired:
             return rc, output
         rc, log, results[module] = test_results(output, rc)
+        actual = {pkg for (pkg, name) in results[module] if name and '/' not in name
+                  and results[module].get((pkg, '')) == 'pass'}
+        if not expected or actual != expected:
+            log += (f'{module}: incomplete Go packages: missing {sorted(expected - actual)}, '
+                    f'unexpected {sorted(actual - expected)}\n')
+            rc = 1
         return rc, log
 
     rc = execute_tasks([(m, lambda m=m: run(m)) for m in TEST_MODULES], workers)
     if not rc and paired:
-        check_local_cases({k: v for module in results.values() for k, v in module.items()})
+        if results.keys() != set(TEST_MODULES):
+            raise ValueError('Missing local Go modules')
+        cases = {k: v for module in results.values() for k, v in module.items()}
+        check_local_cases(cases)
+        packages = {pkg for pkg, name in cases if name}
+        skipped = sum(bool(name) and status == 'skip' for (_, name), status in cases.items())
+        print(f'Checked local Go: {len(results)} modules, {len(packages)} test packages, {skipped} classified skips')
     return rc
 
 

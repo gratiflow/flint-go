@@ -32,6 +32,7 @@ type operations interface {
 	AccessPermissions() []string
 	AssignablePermissions() []string
 	AssignablePermissionsFor(ctx context.Context, snapshot rbac.Snapshot) []string
+	PermissionTemplates(assignable []string) []PermissionTemplate
 	AccessWritable() bool
 }
 
@@ -81,12 +82,13 @@ type accessCapabilities struct {
 }
 
 type accessPageData struct {
-	URL                   string             `json:"url"`
-	Snapshot              rbac.Snapshot      `json:"snapshot"`
-	Permissions           []string           `json:"permissions"`
-	RegisteredPermissions []string           `json:"registeredPermissions"`
-	Writable              bool               `json:"writable"`
-	Capabilities          accessCapabilities `json:"capabilities"`
+	URL                   string               `json:"url"`
+	Snapshot              rbac.Snapshot        `json:"snapshot"`
+	Permissions           []string             `json:"permissions"`
+	RegisteredPermissions []string             `json:"registeredPermissions"`
+	PermissionTemplates   []PermissionTemplate `json:"permissionTemplates,omitempty"`
+	Writable              bool                 `json:"writable"`
+	Capabilities          accessCapabilities   `json:"capabilities"`
 }
 
 func computeAccessCapabilities(ctx context.Context, snapshot rbac.Snapshot, writable bool) accessCapabilities {
@@ -139,6 +141,9 @@ func readAccess(r *web.Request) *web.Response {
 		RegisteredPermissions: ops.AccessPermissions(),
 		Writable:              writable,
 		Capabilities:          caps,
+	}
+	if caps.CanManageRoles {
+		data.PermissionTemplates = ops.PermissionTemplates(data.Permissions)
 	}
 	if r.ExpectsJSON() {
 		return web.JSON(data)

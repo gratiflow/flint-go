@@ -130,7 +130,7 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
           <input id="access-role-name" name="roleName" defaultValue={editingRole?.name} autoFocus={!!editingRole} required />
         </div>
       </div>
-      <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []}
+      <RolePermissions permissions={permissions} saved={editingRole?.permissions ?? []} templates={data.permissionTemplates}
         onSelectTemplate={() => editor.markDraft('roles')} />
       {preservedPermissions.length > 0 && <small>
         {t('Preserved permissions')}: {preservedPermissions.join(', ')}
@@ -165,8 +165,9 @@ function AccessLists({ active, data, disabled, editor, filter, follow }: ListsPr
         <p className="flint-access-hint">{t('Define what someone can do. Assign the role to a member under Assignments to grant access.')}</p>
         {roles.length > 5 && <Input type="search" aria-label={t('Search roles')} placeholder={t('Search roles')}
           disabled={!!roleForm} value={roleSearch} onChange={event => setRoleSearch(event.currentTarget.value)} />}
-        {roleForm === 'new' && roleEditor}
-        {matches.length === 0 ? <p>{t(roles.length ? 'No matching roles.' : 'No roles.')}</p> : <ul>
+        {matches.length === 0 && <p>{t(roles.length ? 'No matching roles.' : 'No roles.')}</p>}
+        {(matches.length > 0 || roleForm === 'new') && <ul>
+          {roleForm === 'new' && <li className="flint-access-role" role="presentation">{roleEditor}</li>}
           {matches.map(role => (
             <li key={role.id} className="flint-access-role">
               <div className="flint-role-info">

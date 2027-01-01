@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 from fixture_env import fixture_environment
@@ -118,8 +119,10 @@ if __name__ == "__main__":
     environment = fixture_environment()
     ensure_unfiltered(environment)
     if sys.argv[1:] == ["--ci"]:
-        environment.update(GOPROXY='off', GONOPROXY='none')
-        status, summary = check('.', CI_PACKAGES, environment, ci=True)
+        # A developer's downloaded modules can hide an import that fails on a cold runner.
+        with tempfile.TemporaryDirectory(prefix='flint-ci-modules-') as empty:
+            environment.update(GOPROXY='off', GONOPROXY='none', GOMODCACHE=empty)
+            status, summary = check('.', CI_PACKAGES, environment, ci=True)
         print(summary, end='')
         sys.exit(status)
     elif sys.argv[1:] == ["--boundary-only"]:
