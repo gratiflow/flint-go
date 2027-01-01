@@ -980,7 +980,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### UsePanelRequestOptions
 
-`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L16)
+`interface UsePanelRequestOptions<T = unknown> extends Omit<PanelRequestControllerOptions<T>, 'scope'> { scope?: MaybeRefOrGetter<string | undefined>; editing?: MaybeRefOrGetter<boolean>; }` · [type source](../../ui/src/vue/composables.ts#L18)
 
 ### UseTusUploadOptions
 
@@ -1138,11 +1138,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L128)
+`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L136)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L120)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L128)
 
 ### useLocale
 
@@ -1156,7 +1156,7 @@ The current shell's unread count and inbox link, or null when unavailable.
 
 ### useOneTimeSecret
 
-`useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {})` · [value source](../../ui/src/vue/composables.ts#L54)
+`useOneTimeSecret(options: MaybeRefOrGetter<OneTimeSecretOptions> = {})` · [value source](../../ui/src/vue/composables.ts#L56)
 
 ### useOperationSummary
 
@@ -1166,7 +1166,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L21)
+`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/vue/composables.ts#L23)
 
 ### useResourceList
 
@@ -1174,7 +1174,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useSectionEditor
 
-`useSectionEditor(initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>)` · [value source](../../ui/src/vue/composables.ts#L80)
+`useSectionEditor(initial: MaybeRefOrGetter<SectionDescriptor>, options?: MaybeRefOrGetter<StandaloneSectionOptions>)` · [value source](../../ui/src/vue/composables.ts#L82)
 
 ### useTusUpload
 
@@ -1186,7 +1186,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L34)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/vue/composables.ts#L36)
 
 ## @gratiflow/flint-vue/build
 

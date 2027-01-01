@@ -2,6 +2,7 @@ import { ensureLocale } from '../src/shared/locale.ts'
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
+import { effectScope, ref, watch } from 'vue'
 
 import type { FormProps, SectionState, Values } from '../src/shared/contracts.ts'
 import { createEditor, editorHasChanges, editorMessage } from '../src/shared/editor.ts'
@@ -11,6 +12,7 @@ import {
   type StandaloneSectionOptions, wholeFormBlocked,
 } from '../src/shared/sectionEditor.ts'
 import { sectionView } from '../src/shared/sectionFields.ts'
+import { useDraftGuard, useSectionDraftEditor } from '../src/vue/composables.ts'
 
 const path = '/office/orders/42'
 const url = (key: string) => path + '/sections/' + key
@@ -869,8 +871,9 @@ const freshRead = { status: 200, data: { version: freshShipping.snapshot, values
 
 const lyon = { ...shipping, snapshot: 'v2', values: { city: 'Lyon', address: 'Market' } }
 const lyonState = { revision: '2', remainderSnapshot: 'other', sections: { shipping: lyon } }
+const wrongTarget = { ...lyonState, sections: { shipping: { ...lyon, targetKey: '43' } } }
 const inconsistentReplies: [string, SectionResponse][] = [
-  ['wrong target', { sectionState: { ...lyonState, sections: { shipping: { ...lyon, targetKey: '43' } } } }],
+  ['wrong target', { sectionState: wrongTarget }],
   ['wrong save URL', { sectionState: { ...lyonState, sections: { shipping: { ...lyon, saveUrl: url('billing') } } } }],
   ['missing section', { sectionState: { ...lyonState, sections: {} } }],
   ['different version', { sectionState: lyonState, version: 'v9', values: lyon.values }],
@@ -896,6 +899,120 @@ for (const [problem, reply] of inconsistentReplies) {
   })
 }
 
+function guardedSection(t: TestContext, options: StandaloneSectionOptions) {
+  const scope = effectScope()
+  t.after(() => scope.stop())
+  const { window } = mock(t)
+  return scope.run(() => {
+    const editor = useSectionDraftEditor(shipping, options)
+    const beforeLeave = t.mock.fn(() => false)
+    const guard = useDraftGuard(() => editor.state.value.dirty || editor.state.value.saving, { beforeLeave })
+    const canUnload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    return { ...editor, ...guard, beforeLeave, canUnload }
+  })!
+}
+
+for (const reply of [
+  { status: 200, data: { committed: true, sectionState: wrongTarget } },
+  { status: 503 },
+]) {
+  test(`an unconfirmed ${reply.status} write keeps a reversal guarded on a second leave`, async t => {
+    const write = Promise.withResolvers<void>()
+    const save = t.mock.fn(async () => {
+      await write.promise
+      return reply
+    })
+    const load = t.mock.fn(async () => freshRead)
+    const onSaved = t.mock.fn()
+    const editor = guardedSection(t, { save, load, onSaved })
+    editor.setValue('city', 'Lyon')
+    const leaving = editor.saveForLeave()
+    editor.setValue('city', 'Paris')
+    assert.equal(editor.canUnload(), false)
+    write.resolve()
+    assert.equal(await leaving, false)
+    assert.equal(await editor.requestLeave(), false)
+    assert.equal(editor.beforeLeave.mock.callCount(), 1)
+    assert.equal(editor.canUnload(), false)
+    assert.partialDeepStrictEqual(editor.state.value, {
+      phase: 'unknown', stopped: true, saving: false, dirty: true, canSave: false, committed: false,
+    })
+    assert.deepEqual(editor.state.value.changedFields, [])
+    assert.deepEqual(editor.state.value.values, shipping.values)
+    await editor.save()
+    assert.equal(save.mock.callCount(), 1)
+    assert.equal(load.mock.callCount(), 0)
+    assert.equal(onSaved.mock.callCount(), 0)
+    editor.sync(lyon)
+    assert.equal(await editor.requestLeave(), true)
+    assert.equal(editor.canUnload(), true)
+  })
+}
+
+test('a definitive rejection releases a reversal that matches the accepted baseline', async () => {
+  for (const status of [403, 422]) {
+    const editor = createSectionDraftEditor(shipping, { save: async () => ({ status }) })
+    editor.setValue('city', 'Lyon')
+    const saving = editor.save()
+    editor.setValue('city', 'Paris')
+    await saving
+    assert.deepEqual(editor.getState().changedFields, [])
+    assert.equal(editor.getState().dirty, false)
+    assert.equal(editor.getState().canSave, false)
+  }
+})
+
+for (const rule of ['normalize', 'isEqual']) {
+  test(`Vue tracks reactive reads inside a stable ${rule} for the current draft`, async t => {
+    const enabled = ref(true)
+    const raw = rule === 'normalize' ? 'Paris ' : 'PARIS'
+    const save = t.mock.fn(async ({ values }: SectionRequest) => ({ status: 200, data: { version: '2', values } }))
+    const editor = guardedSection(t, rule === 'normalize' ? {
+      save, normalize: (_, value) => enabled.value ? String(value).trim() : value,
+    } : {
+      // The dependency is first read after the user edits a field.
+      save, isEqual: (a, b) => a === b || (enabled.value && String(a).toLowerCase() === String(b).toLowerCase()),
+    })
+    editor.setValue('city', raw)
+    for (const dirty of [false, true, false, true]) {
+      enabled.value = !dirty
+      const state = editor.state.value
+      assert.equal(state.values.city, raw)
+      assert.equal(state.dirty, dirty)
+      assert.equal(state.phase, dirty ? 'dirty' : 'idle')
+      assert.equal(state.canSave, dirty)
+      assert.deepEqual(state.changedFields, dirty ? ['city'] : [])
+      assert.equal(editor.canUnload(), !dirty)
+      assert.equal(await editor.requestLeave(), !dirty)
+      if (!dirty) await editor.save()
+      assert.equal(save.mock.callCount(), 0)
+    }
+    assert.equal(editor.beforeLeave.mock.callCount(), 2)
+    await editor.save()
+    assert.equal(save.mock.callCount(), 1)
+    assert.deepEqual(save.mock.calls[0].arguments[0].changes, { city: raw })
+    assert.equal(editor.canUnload(), true)
+  })
+}
+
+test('a synchronous Vue subscriber can edit a second field and react to loader availability', async t => {
+  const load = ref<StandaloneSectionOptions['load']>(async () => ({ status: 503 }))
+  const editor = guardedSection(t, {
+    get load() { return load.value },
+    save: async () => ({ status: 200, data: confirmed }),
+  })
+  const stop = watch(() => editor.state.value.values.city, () => editor.setValue('address', 'New'), { flush: 'sync' })
+  t.after(() => stop())
+  editor.setValue('city', 'Lyon')
+  assert.deepEqual(editor.state.value.values, { city: 'Lyon', address: 'New' })
+  await editor.save()
+  assert.equal(editor.state.value.canReload, true)
+  load.value = undefined
+  assert.equal(editor.state.value.canReload, false)
+  load.value = async () => freshRead
+  assert.equal(editor.state.value.canReload, true)
+})
+
 for (const edit of ['save', 'reload', 'reload failure', 'none']) {
   const scenario = edit === 'none' ? 'disables retry during reads' : `guards a reversal during ${edit}`
   test(`commit-only recovery ${scenario} until the committed baseline arrives`, async t => {
@@ -918,7 +1035,11 @@ for (const edit of ['save', 'reload', 'reload failure', 'none']) {
     editor.setValue('city', 'Lyon')
     const saving = editor.save()
     assert.equal(editor.getState().saving, true)
-    if (edit === 'save') editor.setValue('city', 'Paris')
+    if (edit === 'save') {
+      editor.setValue('city', 'Paris')
+      assert.partialDeepStrictEqual(editor.getState(), { dirty: true, saving: true, canSave: false })
+      assert.deepEqual(editor.getState().changedFields, [])
+    }
     write.resolve()
     await setImmediate()
     if (edit === 'reload') editor.setValue('city', 'Paris')

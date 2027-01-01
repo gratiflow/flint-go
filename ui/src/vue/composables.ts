@@ -1,5 +1,7 @@
 import { router } from '@inertiajs/vue3'
-import { onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, watch, type MaybeRefOrGetter } from 'vue'
+import {
+  onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, triggerRef, watch, watchSyncEffect, type MaybeRefOrGetter,
+} from 'vue'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
 import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
@@ -98,12 +100,18 @@ export function useSectionDraftEditor(
     get onRebased() { return toValue(options)?.onRebased },
   })
   const state = shallowRef(editor.getState())
-  onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+  // Re-track conditional reads after edits and recovery transitions. Publish outside
+  // the effect so synchronous consumers can make further edits.
+  const revision = shallowRef<void>()
+  onScopeDispose(editor.subscribe(() => {
+    state.value = editor.getState()
+    triggerRef(revision)
+  }))
   watch(() => sectionIdentity(toValue(initial)), () => editor.sync(toValue(initial)), { flush: 'sync' })
-  watch(() => {
-    const current = toValue(options)
-    return [current?.isEqual, current?.normalize, Boolean(current?.save), Boolean(current?.load), current?.reloadAfterSave] as const
-  }, editor.refresh, { flush: 'sync' })
+  watchSyncEffect(() => {
+    void revision.value
+    editor.refresh()
+  })
   return {
     state,
     setValue: editor.setValue,

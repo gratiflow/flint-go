@@ -22,8 +22,11 @@
 
 - `ui/tools/sectionEditor.test.ts` and `ui/tools/writeState.test.ts` cover
   field resets, normalized changes, three-way conflicts and edits during
-  save and reload. After a confirmed write, retrying a failed read must
-  preserve the draft and issue no second write.
+  save and reload. Reverting a field during a write keeps the leave guard
+  active until the outcome is known. Vue tests change reactive comparison
+  rules after typing and check the guard, save controls and outgoing values.
+  After a confirmed write, retrying a failed read must preserve the draft
+  and issue no second write.
 - `ui/tools/oneTimeSecret.test.ts` covers expiry, concealment, redaction,
   cleanup on navigation and identity changes, and rejection of late replies.
 - `ui/tools/gallery-guide.test.ts` pairs public components with runnable

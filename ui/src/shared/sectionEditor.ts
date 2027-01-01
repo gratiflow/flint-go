@@ -291,8 +291,9 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     const changed = Object.freeze(changedFields())
     const committed = !!savedResult
     const recovering = committed || reloadFailed
-    const dirty = !!write.conflict || changed.length > 0 || (recovering && editedDuringRequest.size > 0)
     const isStopped = stopped || write.stopped
+    const pendingEdits = editedDuringRequest.size > 0 && (active?.mode === 'save' || recovering || isStopped)
+    const dirty = !!write.conflict || changed.length > 0 || pendingEdits
     let phase: WritePhase = active
       ? active.mode === 'save' ? 'saving' : 'previewing'
       : reloadFailed ? 'error' : isStopped ? 'unknown' : write.phase
@@ -380,6 +381,8 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
   }
 
   function failed(mode: SectionOperation, outcome?: ClassifiedWriteOutcome<SectionResponse>) {
+    const uncertain = mode === 'save' && (!outcome || outcome.kind === 'unknown')
+    if (mode !== 'reload' && !uncertain && !engine.getState().conflict) editedDuringRequest.clear()
     if (mode === 'reload') {
       // A read failure cannot turn a confirmed write into an unknown write,
       // a conflict or a validation error on the current draft.
@@ -390,8 +393,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     } else if (outcome?.kind === 'validation' && outcome.data.errorCodes?._form === 'invalid_snapshot') {
       stopped = true
       stopMessage = options.stoppedMessage ?? 'Reopen the record before saving.'
-    } else if (outcome?.kind === 'denied' || (outcome?.kind === 'conflict' && !engine.getState().conflict) ||
-        (mode === 'save' && (!outcome || outcome.kind === 'unknown'))) {
+    } else if (uncertain || outcome?.kind === 'denied' || (outcome?.kind === 'conflict' && !engine.getState().conflict)) {
       stopped = true
       stopMessage = options.stoppedMessage ?? 'Reopen the record to edit the latest version.'
     }
@@ -497,6 +499,7 @@ export function createSectionDraftEditor(initial: SectionDescriptor, options: St
     if (isDirty()) engine.markDirty()
     else engine.markClean()
     const untouched = !editedDuringRequest.size
+    editedDuringRequest.clear()
     publish()
     if (result && section === latest) options.onSaved?.(latest, result)
     return section === latest && !active && untouched && !snapshot.dirty && !snapshot.stopped && !snapshot.reloadFailed
