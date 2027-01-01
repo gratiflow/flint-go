@@ -1,4 +1,5 @@
 """Regression checks for release failures and evidence filtering."""
+from contextlib import chdir
 import hashlib
 import io
 import json
@@ -1302,36 +1303,51 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(env['FLINT_SDK_VERSION'], '1.0.0-rc.3')
             self.assertNotIn('FLINT_CANDIDATE_RC', env)
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            self._build_ui_fixture(Path(tmp), '1.0.0-rc.3', 'fp-rc3')
+            tools = self._fixture_versions('1.0.0-rc.3')
+            self.assertEqual(tools['sdk'], '1.0.0-rc.3')
+            self.assertRaisesRegex(Invalid, 'Unexpected client, SDK or protocol', self._fixture_versions, '1.0.0')
+
+    @staticmethod
+    def _fixture_versions(version):
+        for package in ('react', 'vue', 'typescript', 'vite', '@playwright/test'):
+            base = 'examples/starter/web' if package == '@playwright/test' else 'ui'
+            directory = Path(base) / 'node_modules' / package
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / 'package.json').write_text('{"version":"1.0.0"}')
+        with patch.object(gate, 'output', side_effect=[
+            f"go version {PINS['go']} darwin/arm64", PINS['laravel'],
+            f"v{PINS['nodeMajor']}.0.0", '10.0.0',
+        ]):
+            return gate.versions(version)
+
+    def test_release_requires_all_five_packages_at_the_selected_version(self):
+        version = '1.0.0-rc.6'
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
             root = Path(tmp)
-            self._build_ui_fixture(root, '1.0.0-rc.3', 'fp-rc3')
-            for pkg in ('react', 'vue', 'typescript', 'vite'):
-                p = root / 'ui' / 'node_modules' / pkg
-                p.mkdir(parents=True, exist_ok=True)
-                (p / 'package.json').write_text(json.dumps({'version': '1.0.0'}))
-            pw = root / 'examples' / 'starter' / 'web' / 'node_modules' / '@playwright/test'
-            pw.mkdir(parents=True, exist_ok=True)
-            (pw / 'package.json').write_text(json.dumps({'version': '1.0.0'}))
-            cwd = os.getcwd()
-            try:
-                os.chdir(root)
-                with patch.object(gate, 'output', side_effect=[
-                    f"go version {PINS['go']} darwin/arm64",
-                    PINS['laravel'],
-                    f"v{PINS['nodeMajor']}.0.0",
-                    '10.0.0',
-                ]):
-                    tools = gate.versions('1.0.0-rc.3')
-                    self.assertEqual(tools['sdk'], '1.0.0-rc.3')
-                with patch.object(gate, 'output', side_effect=[
-                    f"go version {PINS['go']} darwin/arm64",
-                    PINS['laravel'],
-                    f"v{PINS['nodeMajor']}.0.0",
-                    '10.0.0',
-                ]):
-                    self.assertRaisesRegex(Invalid, 'Unexpected client, SDK or protocol', gate.versions, '1.0.0')
-            finally:
-                os.chdir(cwd)
+            self._build_ui_fixture(root, version, 'current')
+            self._build_ui_fixture(root / 'old', '1.0.0-rc.5', 'old')
+
+            self.assertEqual(self._fixture_versions(version)['sdk'], version)
+            for name in ('flint-speech', 'flint-react', 'flint-vue', 'flint-react-components', 'flint-vue-components'):
+                with self.subTest(package=name):
+                    # A previous build left a matching manifest and tarball. Both are stale.
+                    files = [Path('ui/sdk') / (name + '.tgz'), Path('ui/packages') / name / 'package.json']
+                    for file in files:
+                        shutil.copyfile(root / 'old' / file, file)
+                    self.assertRaisesRegex(Invalid, name, self._fixture_versions, version)
+                    self._build_ui_fixture(root, version, 'current')
+            shutil.copyfile('ui/packages/flint-react/package.json', 'ui/packages/flint-speech/package.json')
+            self.assertRaisesRegex(Invalid, 'flint-speech', self._fixture_versions, version)
+
+    def test_proof_rejects_an_archive_without_package_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp, chdir(tmp):
+            self._build_ui_fixture(Path(tmp), '1.0.0-rc.6', 'current')
+            path = 'ui/sdk/flint-speech.tgz'
+            with tarfile.open(path, 'w:gz') as archive:
+                archive.addfile(tarfile.TarInfo('package/dist/react.js'), io.BytesIO())
+            self.assertRaisesRegex(Invalid, 'package.json', gate._normalized_archive_digest, 'flint-speech', path)
 
     def test_content_proof_promotion_and_tamper(self):
         with tempfile.TemporaryDirectory() as tmp:

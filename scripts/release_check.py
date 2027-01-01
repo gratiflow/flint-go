@@ -24,8 +24,8 @@ from fixture_env import fixture_environment
 from release_candidate import ReleasedSeries, candidate_number, next_candidate, rehearsal_versions, select_candidate
 from release_modules import MODULES
 from release_policy import BASELINE, CHECKPOINT, PINS, SERIES, matches, stable_sources
-from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, Invalid, local_git, require, sdk_archives,
-                              validate, verify_api_result, verify_matrix, verify_upgrade_paths)
+from release_evidence import (CHECK_STAGES, CLIENTS, MODULE, PACKAGE_BASE, PUBLISH_ARCHIVES, Invalid, local_git,
+                              require, sdk_archives, validate, verify_api_result, verify_matrix, verify_upgrade_paths)
 from release_fixtures import databases
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,19 +73,15 @@ def artifacts(head):
                 'Artifact differs from the selected commit')
         hashes[scaffold_pkg] = hashlib.sha256(scaffold_data).hexdigest()
 
-        for path in (f'ui/dist/{client}/flint-manifest.json',
-                     f'ui/packages/flint-{client}/package.json',
-                     f'ui/packages/flint-{client}-components/package.json',
-                     f'ui/sdk/flint-{client}.tgz',
-                     f'ui/sdk/flint-{client}-components.tgz'):
+        manifest = f'ui/dist/{client}/flint-manifest.json'
+        require(Path(manifest).is_file(), 'Missing built UI artifact: ' + manifest)
+        hashes[manifest] = hashlib.sha256(Path(manifest).read_bytes()).hexdigest()
+
+    for archive in PUBLISH_ARCHIVES.values():
+        for path in (archive, f'ui/packages/{Path(archive).stem}/package.json'):
             target = Path(path)
             require(target.is_file(), 'Missing built UI artifact: ' + path)
             hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest()
-
-    for path in ('ui/packages/flint-speech/package.json', 'ui/sdk/flint-speech.tgz'):
-        target = Path(path)
-        require(target.is_file(), 'Missing built UI artifact: ' + path)
-        hashes[path] = hashlib.sha256(target.read_bytes()).hexdigest()
 
     with tempfile.TemporaryDirectory(prefix='flint-assets-check-') as staged:
         out = Path(staged) / 'flint-assets'
@@ -138,23 +134,19 @@ def _normalized_archive_digest(pkg, path):
                 require(data == pkg_json_path.read_bytes(), 'Staged package.json mismatch for ' + pkg)
                 data = _normalized_package_json(data)
             members[key] = hashlib.sha256(data).hexdigest()
+    require('package.json' in members, 'Missing package.json in ' + path)
     return hashlib.sha256(json.dumps(members, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def content_proof(head):
     scaffold = {}
     manifests = {}
-    archives = {}
     for client in CLIENTS:
         scaffold_pkg = f'ui/scaffold/{client}/package.json'
         scaffold_data = local_git('show', head + ':' + scaffold_pkg)
         scaffold[client] = hashlib.sha256(scaffold_data).hexdigest()
         manifests[client] = _normalized_manifest_digest(f'ui/dist/{client}/flint-manifest.json')
-        for suffix in ('', '-components'):
-            pkg = f'flint-{client}{suffix}'
-            path = f'ui/sdk/{pkg}.tgz'
-            archives[path] = _normalized_archive_digest(pkg, path)
-    archives['ui/sdk/flint-speech.tgz'] = _normalized_archive_digest('flint-speech', 'ui/sdk/flint-speech.tgz')
+    archives = {path: _normalized_archive_digest(Path(path).stem, path) for path in PUBLISH_ARCHIVES.values()}
     with tempfile.TemporaryDirectory(prefix='flint-assets-proof-') as staged:
         out = Path(staged) / 'flint-assets'
         build_assets_module(Path('ui/dist'), out)
@@ -187,6 +179,12 @@ def versions(expected_sdk=None):
         manifest = json.loads(Path(f'ui/dist/{client}/flint-manifest.json').read_text())
         require(manifest['client'] == client and manifest['sdkVersion'] == expected_sdk and manifest['contract'] == PINS['contract'],
                 'Unexpected client, SDK or protocol')
+    # Promotion normalizes versions for content comparison. Check the exact
+    # identity of every package in the current build independently.
+    for name, archive in PUBLISH_ARCHIVES.items():
+        metadata = json.loads((Path('ui/packages') / Path(archive).stem / 'package.json').read_text())
+        require(metadata.get('name') == name and metadata.get('version') == expected_sdk,
+                f'Expected {name}@{expected_sdk} in the release build')
     tools = dict(go=go, laravel=laravel, node=node, npm=npm, sdk=expected_sdk, contract=PINS['contract'],
                  template=PINS['template'], python=platform.python_version())
     for package in ('react', 'vue', 'typescript', 'vite', '@playwright/test'):
