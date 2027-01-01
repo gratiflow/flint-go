@@ -158,6 +158,14 @@ func parseGuestDocument(t *testing.T, body string) parsedGuestDocument {
 
 func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Module) (*laraveltest.Client, *flint.Panel) {
 	t.Helper()
+	opts, panel := twoFactorOptions(t, required, extraModules...)
+	app := laraveltest.New(t, opts)
+	app.Command("migrate --force").AssertSuccessful()
+	return app, panel
+}
+
+func twoFactorOptions(t *testing.T, required bool, extraModules ...flint.Module) (laravel.Options, *flint.Panel) {
+	t.Helper()
 	admit := func(ctx context.Context, _ flint.Principal) error {
 		user := auth.User[twoFactorUser](ctx)
 		if user == nil || !user.Admin {
@@ -218,10 +226,7 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 				if err := r.BindInto(&form); err != nil {
 					return web.Fail(err)
 				}
-				if err := auth.Attempt(r, form.Email, form.Password, false); err != nil {
-					return web.Fail(err)
-				}
-				return web.Redirect("/admin")
+				return signInWithPassword(r, form.Email, form.Password)
 			})
 			route.Post("/logout", func(r *web.Request) *web.Response {
 				if err := auth.Logout(r); err != nil {
@@ -239,9 +244,7 @@ func newTwoFactorTestApp(t *testing.T, required bool, extraModules ...flint.Modu
 			})
 		}},
 	}
-	app := laraveltest.New(t, opts)
-	app.Command("migrate --force").AssertSuccessful()
-	return app, panel
+	return opts, panel
 }
 
 func seedTwoFactorUser(t *testing.T, ctx context.Context, email, password string, admin bool) twoFactorUser {
@@ -314,6 +317,23 @@ func TestTwoFactorConflictsWithIndependentAuthAndPresets(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Flint/Guest") {
 		t.Fatalf("expected missing Flint/Guest page error, got %v", err)
 	}
+}
+
+func TestSharedSecurityPagePreservesRoutePolicies(t *testing.T) {
+	const page = "Flint/Settings/Security"
+	module := func(id, path string, policy func(*web.Request) error) flint.Module {
+		return flint.Module{ID: id, Pages: []string{page}, Routes: []flint.Route{{
+			Method: http.MethodGet, Path: path, Page: page, Authorize: policy,
+			Handler: func(*web.Request) *web.Response { return web.NoContent() },
+		}}}
+	}
+	app, _ := newTwoFactorTestApp(t, false,
+		module("host.devices", "/devices", func(*web.Request) error { return nil }),
+		module("host.confirm", "/confirm", func(*web.Request) error { return resource.ErrForbidden }))
+	user := seedTwoFactorUser(t, app.Context(), "security@example.test", "a-strong-password", true)
+	client := app.ActingAs(&user)
+	client.Get("/admin/devices").AssertNoContent()
+	client.Get("/admin/confirm").AssertForbidden()
 }
 
 func TestTwoFactorLifecycleAndChallenge(t *testing.T) {

@@ -169,6 +169,68 @@ route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Route
   with `adminauth.Module` fails closed at startup because independent
   authentication supplies its own MFA (`TOTP`, email OTP, and owner recovery).
 
+### Complete sign-in after a password reset
+
+Use a browser session for interactive work. In your web routes, validate the
+submitted fields and enforce the host's password policy before calling these
+functions. They use `go.laravel.com/auth` and `go.laravel.com/web`. Call
+`signInWithPassword` for the login form. If the host signs users in immediately
+after reset, call `signInAfterReset[models.User]` with the submitted reset proof.
+
+<!-- source: host_login_test.go | func signInWithPassword | func signInAfterReset -->
+```go
+func signInWithPassword(r *web.Request, email, password string) *web.Response {
+    if err := auth.Attempt(r, email, password, false); err != nil {
+        return web.Fail(err)
+    }
+    return web.Redirect("/admin")
+}
+
+func signInAfterReset[U auth.TwoFactorAuthenticatable](r *web.Request, email, token, password string) *web.Response {
+    user, err := auth.ResetPassword[U](r, email, token, password)
+    if err != nil {
+        return web.Fail(err)
+    }
+    if err := auth.LoginWithTwoFactor(r, user, false); err != nil {
+        return web.Fail(err)
+    }
+    return web.Redirect("/admin")
+}
+```
+
+Keep `web.Fail` in both paths. For an enrolled user, Laravel redirects to
+`two-factor.challenge` or returns HTTP 200 with `{"two_factor":true}` for JSON.
+The user is still a guest. Wait for successful verification before opening
+the panel. Apply the same rule to any direct sign-in after the host verifies
+the user. Use scoped personal tokens for API clients. Revoke a lost token
+separately from ending browser sessions.
+
+### Check host and panel asset URLs
+
+For a Laravel Go v0.7.0 host using the Vite plugin, set `ASSET_URL` where
+you build the host and in the environment of the running Go process.
+
+```sh
+ASSET_URL=https://cdn.example.test/site npm run build
+```
+
+Set `ASSET_URL=https://cdn.example.test/site` at runtime and restart the host.
+Upload `public/build` under `/site/build` on the CDN and keep the manifest
+on the application server. Allow cross-origin requests from your application.
+In the browser's Network tab check that the host's script and stylesheet
+load from `https://cdn.example.test/site/build/assets/`.
+
+With the prebuilt client, [the panel template](../views/app.html) calls
+`vendorAsset` on the request origin. At `https://staff.example.test/admin`
+check `https://staff.example.test/vendor/flint/app.js?id=…` and
+`/vendor/flint/style.css?id=…`. A custom panel with Vite entries uses the
+Vite tags instead. The [runnable examples](../host_login_test.go) inspect
+the rendered HTML and both sign-in paths. Run them from the repository root.
+
+```sh
+go test -count=1 -run '^(TestHostPasswordAndResetSignIn|TestHostAndPanelAssetURLs)$' .
+```
+
 ## Personal access tokens (`apitokens`)
 
 When your Laravel Go application enables `m.Tokens = true` and runs

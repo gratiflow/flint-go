@@ -220,7 +220,7 @@ const sharedTypedSettingsMigration = "2026_12_26_000001_create_flint_typed_setti
 
 func sharedPage(page string) bool {
 	return page == InfoPage || page == FormPage || page == GridPage || page == panelweb.WidgetPageComponent ||
-		page == "Flint/Settings/Typed" || page == "Flint/Settings/APITokensAdmin"
+		page == "Flint/Settings/Typed" || page == "Flint/Settings/APITokensAdmin" || page == "Flint/Settings/Security"
 }
 
 func (reg *Registry) addPages(module panelweb.Module) error {

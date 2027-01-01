@@ -152,6 +152,71 @@ route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(guest *routing.Route
   подключение с `adminauth.Module` отклоняется fail-closed на старте (у
   независимой аутентификации есть собственный MFA).
 
+### Вход после сброса пароля
+
+Для работы в браузере используйте сессию. В обработчиках сайта проверьте
+входные данные и требования к новому паролю до вызова функций из примера.
+Они используют пакеты `go.laravel.com/auth` и `go.laravel.com/web`.
+Для обычного входа вызовите `signInWithPassword`. Если сайт сразу выполняет
+вход после сброса пароля, передайте токен сброса и новый пароль
+в `signInAfterReset[models.User]`.
+
+<!-- source: host_login_test.go | func signInWithPassword | func signInAfterReset -->
+```go
+func signInWithPassword(r *web.Request, email, password string) *web.Response {
+    if err := auth.Attempt(r, email, password, false); err != nil {
+        return web.Fail(err)
+    }
+    return web.Redirect("/admin")
+}
+
+func signInAfterReset[U auth.TwoFactorAuthenticatable](r *web.Request, email, token, password string) *web.Response {
+    user, err := auth.ResetPassword[U](r, email, token, password)
+    if err != nil {
+        return web.Fail(err)
+    }
+    if err := auth.LoginWithTwoFactor(r, user, false); err != nil {
+        return web.Fail(err)
+    }
+    return web.Redirect("/admin")
+}
+```
+
+Сохраните `web.Fail` в обоих обработчиках. Если у пользователя включён
+второй фактор, Laravel перенаправит его на маршрут `two-factor.challenge`.
+На JSON-запрос придёт HTTP 200 с `{"two_factor":true}`. Пользователь пока
+остаётся гостем. Откройте панель только после успешной проверки кода.
+Такое же правило действует при прямом входе после проверки личности на сайте.
+Для клиентов API выдавайте персональные токены с ограниченными правами.
+Потерянный токен отзывайте отдельно от завершения браузерных сессий.
+
+### Проверка адресов ресурсов сайта и панели
+
+Если сайт на Laravel Go v0.7.0 использует плагин Vite, задайте `ASSET_URL`
+и при сборке сайта, и в окружении работающего Go-процесса.
+
+```sh
+ASSET_URL=https://cdn.example.test/site npm run build
+```
+
+Задайте `ASSET_URL=https://cdn.example.test/site` в окружении сервера
+и перезапустите приложение. Загрузите содержимое `public/build` в
+`/site/build` на CDN. Сохраните манифест на сервере приложения и разрешите
+на CDN запросы с домена сайта. На вкладке Network браузера проверьте, что
+скрипт и стили сайта загружаются с `https://cdn.example.test/site/build/assets/`.
+
+Для готового клиента [шаблон панели](../../views/app.html) вызывает
+`vendorAsset` и использует адрес из запроса. Для страницы
+`https://staff.example.test/admin` проверьте адреса
+`https://staff.example.test/vendor/flint/app.js?id=…` и
+`/vendor/flint/style.css?id=…`. Панель с собственными точками входа Vite
+использует теги Vite. [Исполняемые примеры](../../host_login_test.go)
+проверяют полученный HTML и оба способа входа. Запустите их из корня проекта.
+
+```sh
+go test -count=1 -run '^(TestHostPasswordAndResetSignIn|TestHostAndPanelAssetURLs)$' .
+```
+
 ## Персональные API-токены (`apitokens`)
 
 Когда хост-приложение Laravel Go включает `m.Tokens = true` и применяет
