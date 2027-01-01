@@ -1140,11 +1140,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L146)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L148)
 
 ### useDraftGuard
 
-`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L128)
+`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L130)
 
 ### useLocale
 

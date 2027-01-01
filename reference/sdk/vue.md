@@ -1138,11 +1138,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L124)
+`useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>)` · [value source](../../ui/src/vue/composables.ts#L128)
 
 ### useDraftGuard
 
-`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L116)
+`useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeRefOrGetter<DraftGuardOptions> = {}): DraftGuard` · [value source](../../ui/src/vue/composables.ts#L120)
 
 ### useLocale
 
