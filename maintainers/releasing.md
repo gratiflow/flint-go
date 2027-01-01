@@ -217,8 +217,9 @@ Regenerate reports that lack these checks.
 project. The total must agree with the browser summary. Every profile needs
 both clients, including each of the three translation configurations. The
 runner rejects repeated cases within a single Playwright invocation.
-The log and the saved report must show at least 411 browser passes and
-both clients for Orders, action forms, the model field revocation on Back,
+The log and the saved report must show at least 453 passes before counting
+the clean consumers, including 84 or more per client in the main profile.
+Both clients must pass Orders, action forms, the model field revocation on Back,
 Inspector and both Wizard storage modes. Regenerate older reports that
 lack these fields before publishing. The cross-host appearance test
 runs in the React project and covers both clients. The report includes
