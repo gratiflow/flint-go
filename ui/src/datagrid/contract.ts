@@ -28,6 +28,8 @@ export interface GridColumn {
   sortable?: boolean
   /** Minimum automatic width in CSS pixels. Explicit widths take precedence. */
   minWidth?: number
+  /** Include in the automatic summary, lowest number first. Ties follow the visible layout. */
+  priority?: number
   image?: GridImageDisplay
   imageAlt?: string
 }
@@ -69,8 +71,10 @@ export interface GridProps<Row extends GridRow> {
   rows: readonly Row[]
   summaries?: Readonly<Record<string, readonly GridSummaryItem[]>>
   layout?: GridLayout
-  /** Opt in to a compact view below 640px. Only visible columns participate. */
+  /** Visible summary keys in order. Omit to use column priorities, or pass [] to disable. */
   summaryFields?: readonly string[]
+  /** Offer the switch below this container width (default 640px) or the visible column minimums. */
+  narrowBreakpoint?: number | 'fit'
   narrowMode?: GridNarrowMode
   onNarrowModeChange?: (mode: GridNarrowMode) => void
   translate?: (message: string) => string

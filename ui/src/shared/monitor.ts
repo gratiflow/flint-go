@@ -1,4 +1,5 @@
 import { confirmAction, notify } from './feedback.ts'
+import { panelBasePath } from './panelPath.ts'
 import { requestJSON } from './request.ts'
 
 export type MonitorAction = {
@@ -40,6 +41,38 @@ export type MonitorScreen = MonitorTable & {
   snapshots?: MonitorTable
   links?: MonitorCell[]
   highlights?: MonitorCell[]
+}
+
+// Keep a single focusable set of cells. CSS can stack them in the same
+// reading order only when the last column contains all row actions.
+export function canStackMonitorRows({ columns, rows }: MonitorTable) {
+  const last = columns.length - 1
+  return last > 0 && columns.indexOf('Actions') === last && rows.length > 0 &&
+    rows.every(row => {
+      if (row.length !== columns.length) return false
+      let links = 0
+      return row.every((cell, index) => !cell.history?.length &&
+        (!cell.url || ++links === 1) && (index === last || !(cell.action || cell.remove)))
+    })
+}
+
+export type MonitorLayout = 'adaptive' | 'table'
+
+export function monitorLayoutKey(scope = '') {
+  return 'flint:monitor:' + panelBasePath() + ':' + scope
+}
+
+export function readMonitorLayout(key: string): MonitorLayout {
+  try {
+    if (window.localStorage.getItem(key) === 'table') return 'table'
+  } catch { /* Storage is optional in private windows. */ }
+  return 'adaptive'
+}
+
+export function saveMonitorLayout(key: string, layout: MonitorLayout) {
+  try {
+    window.localStorage.setItem(key, layout)
+  } catch { /* Keep the selection for the current page. */ }
 }
 
 export function cellLabel(cell: MonitorCell, t: (key: string) => string) {

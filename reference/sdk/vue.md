@@ -1126,11 +1126,11 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### datagrid.GridAction
 
-`interface GridAction { tooltip?: string; key: string; label: string; }` · [type source](../../ui/src/datagrid/contract.ts#L35)
+`interface GridAction { tooltip?: string; key: string; label: string; }` · [type source](../../ui/src/datagrid/contract.ts#L37)
 
 ### datagrid.GridColumn
 
-`interface GridColumn { tooltip?: string; key: string; label: string; sortable?: boolean; minWidth?: number; image?: GridImageDisplay; imageAlt?: string; }` · [type source](../../ui/src/datagrid/contract.ts#L24)
+`interface GridColumn { tooltip?: string; key: string; label: string; sortable?: boolean; minWidth?: number; priority?: number; image?: GridImageDisplay; imageAlt?: string; }` · [type source](../../ui/src/datagrid/contract.ts#L24)
 
 ### datagrid.GridColumnState
 
@@ -1154,11 +1154,11 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### datagrid.GridPage
 
-`interface GridPage { page: number; pageSize: number; total: number; }` · [type source](../../ui/src/datagrid/contract.ts#L54)
+`interface GridPage { page: number; pageSize: number; total: number; }` · [type source](../../ui/src/datagrid/contract.ts#L56)
 
 ### datagrid.GridPagerData
 
-`interface GridPagerData { pageSize?: number; previous?: string; next?: string; first?: string; refresh?: string; links?: readonly { url?: string; label?: string; active?: boolean; }[]; sizes?: readonly { size: number; url: string; }[]; }` · [type source](../../ui/src/datagrid/contract.ts#L102)
+`interface GridPagerData { pageSize?: number; previous?: string; next?: string; first?: string; refresh?: string; links?: readonly { url?: string; label?: string; active?: boolean; }[]; sizes?: readonly { size: number; url: string; }[]; }` · [type source](../../ui/src/datagrid/contract.ts#L106)
 
 ### datagrid.GridPin
 
@@ -1166,17 +1166,17 @@ Default exports addressed by package specifiers or absolute paths. Extension pag
 
 ### datagrid.GridProps
 
-`interface GridProps<Row extends GridRow> { columns: readonly GridColumn[]; rows: readonly Row[]; summaries?: Readonly<Record<string, readonly GridSummaryItem[]>>; layout?: GridLayout; summaryFields?: readonly string[]; narrowMode?: GridNarrowMode; onNarrowModeChange?: (mode: GridNarrowMode) => void; translate?: (message: string) => string; onLayoutChange?: (layout: GridLayout) => void; resizeLabel?: (column: GridColumn) => string; label?: string; emptyLabel: string; actionsLabel?: string; busy?: boolean; sort?: GridSort; pagination?: GridPage; previousLabel?: string; nextLabel?: string; paginationLabel?: string; onAction?: (row: Row, action: GridAction) => void; onRowClick?: (row: Row) => void; onSort?: (sort: GridSort) => void; onPage?: (page: number) => void; pager?: GridPagerData; sizeLabel?: string; restartLabel?: string; onNavigate?: (url: string) => void; }` · [type source](../../ui/src/datagrid/contract.ts#L67)
+`interface GridProps<Row extends GridRow> { columns: readonly GridColumn[]; rows: readonly Row[]; summaries?: Readonly<Record<string, readonly GridSummaryItem[]>>; layout?: GridLayout; summaryFields?: readonly string[]; narrowBreakpoint?: number | 'fit'; narrowMode?: GridNarrowMode; onNarrowModeChange?: (mode: GridNarrowMode) => void; translate?: (message: string) => string; onLayoutChange?: (layout: GridLayout) => void; resizeLabel?: (column: GridColumn) => string; label?: string; emptyLabel: string; actionsLabel?: string; busy?: boolean; sort?: GridSort; pagination?: GridPage; previousLabel?: string; nextLabel?: string; paginationLabel?: string; onAction?: (row: Row, action: GridAction) => void; onRowClick?: (row: Row) => void; onSort?: (sort: GridSort) => void; onPage?: (page: number) => void; pager?: GridPagerData; sizeLabel?: string; restartLabel?: string; onNavigate?: (url: string) => void; }` · [type source](../../ui/src/datagrid/contract.ts#L69)
 
 ### datagrid.GridRenderers
 
-`interface GridRenderers<Row extends GridRow, Node> { cellRenderers?: Readonly<Record<string, (context: { row: Row; column: GridColumn; }) => Node>>; actionRenderers?: Readonly<Record<string, (context: { row: Row; action: GridAction; attrs: { type: 'button'; disabled?: boolean; 'data-flint-tooltip'?: string; onClick: () => void; }; }) => Node>>; }` · [type source](../../ui/src/datagrid/contract.ts#L147)
+`interface GridRenderers<Row extends GridRow, Node> { cellRenderers?: Readonly<Record<string, (context: { row: Row; column: GridColumn; }) => Node>>; actionRenderers?: Readonly<Record<string, (context: { row: Row; action: GridAction; attrs: { type: 'button'; disabled?: boolean; 'data-flint-tooltip'?: string; onClick: () => void; }; }) => Node>>; }` · [type source](../../ui/src/datagrid/contract.ts#L151)
 
 Per-key renderers for visible columns and the actions supplied by each row.
 
 ### datagrid.GridRow
 
-`interface GridRow { fieldTooltips?: Readonly<Record<string, string>>; id: string; values: Readonly<Record<string, GridValue>>; actions?: readonly GridAction[]; trashed?: boolean; }` · [type source](../../ui/src/datagrid/contract.ts#L41)
+`interface GridRow { fieldTooltips?: Readonly<Record<string, string>>; id: string; values: Readonly<Record<string, GridValue>>; actions?: readonly GridAction[]; trashed?: boolean; }` · [type source](../../ui/src/datagrid/contract.ts#L43)
 
 ### datagrid.GridRowClickMode
 
@@ -1184,11 +1184,11 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### datagrid.GridSort
 
-`interface GridSort { key: string; direction: 'ascending' | 'descending'; }` · [type source](../../ui/src/datagrid/contract.ts#L49)
+`interface GridSort { key: string; direction: 'ascending' | 'descending'; }` · [type source](../../ui/src/datagrid/contract.ts#L51)
 
 ### datagrid.GridSummaryItem
 
-`interface GridSummaryItem { kind: string; label: string; labels?: Readonly<Record<string, string | undefined>>; value: string; }` · [type source](../../ui/src/datagrid/contract.ts#L60)
+`interface GridSummaryItem { kind: string; label: string; labels?: Readonly<Record<string, string | undefined>>; value: string; }` · [type source](../../ui/src/datagrid/contract.ts#L62)
 
 ### datagrid.GridValue
 
@@ -1196,7 +1196,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### datagrid.isGridInteractiveTarget
 
-`isGridInteractiveTarget(target: EventTarget | null, rowEl: HTMLElement | null): boolean` · [value source](../../ui/src/datagrid/contract.ts#L133)
+`isGridInteractiveTarget(target: EventTarget | null, rowEl: HTMLElement | null): boolean` · [value source](../../ui/src/datagrid/contract.ts#L137)
 
 ### datagrid.normalizeGridLayout
 

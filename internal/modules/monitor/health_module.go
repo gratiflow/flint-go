@@ -52,6 +52,9 @@ type HealthSource struct {
 	ID    string
 	Title string
 	Read  func(context.Context) ([]HealthCheckResult, error)
+	// Authorize optionally narrows health:view on both page and widget.
+	// Any error hides the entire source, including its failure messages.
+	Authorize func(context.Context) error
 }
 
 // HealthConfig configures the built-in read-only service health module.
@@ -68,11 +71,12 @@ type HealthConfig struct {
 func HealthModule(cfg HealthConfig) panelweb.Module {
 	sources := slices.Clone(cfg.Sources)
 	title := strings.TrimSpace(cfg.Title)
+	titles := maps.Clone(cfg.Titles)
+	defaultTitle := title == "" && len(titles) == 0
 	if title == "" {
 		title = "Service health"
 	}
-	titles := maps.Clone(cfg.Titles)
-	if titles == nil {
+	if defaultTitle {
 		titles = map[string]string{"ru": "Состояние служб"}
 	}
 	timeout := cfg.Timeout
@@ -101,7 +105,11 @@ func HealthModule(cfg HealthConfig) panelweb.Module {
 			Permission:  HealthView,
 			Page:        HealthPage,
 			Handler: func(r *web.Request) *web.Response {
-				return healthPage(r, title, timeout, sources)
+				heading := cell{Key: title}
+				if !defaultTitle {
+					heading = cell{Text: panelweb.TranslateText(r.Context(), title, titles)}
+				}
+				return healthPage(r, heading, timeout, sources)
 			},
 		}},
 	}
@@ -128,10 +136,11 @@ func healthDashboardWidget(
 }
 
 func loadHealthWidget(r *web.Request, timeout time.Duration, sources []HealthSource) (panelweb.WidgetData, error) {
-	if r != nil && r.Request != nil {
-		if _, err := panelweb.VerifiedPrincipal(r.Context()); err != nil {
-			return panelweb.WidgetData{}, resource.ErrForbidden
-		}
+	if _, err := panelweb.VerifiedPrincipal(r.Context()); err != nil {
+		return panelweb.WidgetData{}, resource.ErrForbidden
+	}
+	if err := canViewHealth(r); err != nil {
+		return panelweb.WidgetData{}, err
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
@@ -142,9 +151,9 @@ func loadHealthWidget(r *web.Request, timeout time.Duration, sources []HealthSou
 		if label == "" {
 			label = item.Name
 		}
-		val := strings.ToUpper(string(item.Status))
-		if item.Summary != "" {
-			val = item.Summary
+		val := item.Summary
+		if val == "" {
+			val = monitorText(ctx, statusCell(string(item.Status)).Key)
 		}
 		var score int64
 		if item.Status == HealthOK {
@@ -190,12 +199,15 @@ func canViewHealth(r *web.Request) error {
 	return err
 }
 
-func healthPage(r *web.Request, title string, timeout time.Duration, sources []HealthSource) *web.Response {
+func healthPage(r *web.Request, title cell, timeout time.Duration, sources []HealthSource) *web.Response {
+	if err := canViewHealth(r); err != nil {
+		return web.Abort(panelweb.AdmissionStatus(err))
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	readings := collectHealthReadings(ctx, sources)
 	s := screen{
-		Title:       cell{Text: title},
+		Title:       title,
 		Description: "Service and background process checks.",
 		Columns:     []string{"Check", statusKey, "Summary", "Checked at"},
 		Empty:       "No health checks reported.",
@@ -223,22 +235,20 @@ func healthPage(r *web.Request, title string, timeout time.Duration, sources []H
 func collectHealthReadings(ctx context.Context, sources []HealthSource) []HealthCheckResult {
 	out := make([]HealthCheckResult, 0, len(sources))
 	for _, src := range sources {
-		if ctx.Err() != nil {
-			out = append(out, HealthCheckResult{
-				Name:    src.ID,
-				Label:   fallbackHealthTitle(src),
-				Status:  HealthFailed,
-				Summary: "Check timed out",
-			})
+		if !sourceVisible(ctx, src.Authorize) {
 			continue
 		}
-		results, err := src.Read(ctx)
-		if err != nil {
+		var results []HealthCheckResult
+		err := ctx.Err()
+		if err == nil {
+			results, err = src.Read(ctx)
+		}
+		if err != nil || ctx.Err() != nil {
 			out = append(out, HealthCheckResult{
 				Name:    src.ID,
 				Label:   fallbackHealthTitle(src),
 				Status:  HealthFailed,
-				Summary: "Check failed",
+				Summary: checkFailure(ctx, err, "Check failed"),
 			})
 			continue
 		}
@@ -256,6 +266,13 @@ func collectHealthReadings(ctx context.Context, sources []HealthSource) []Health
 		}
 	}
 	return out
+}
+
+func checkFailure(ctx context.Context, err error, fallback string) string {
+	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
+		return monitorText(ctx, "Check timed out")
+	}
+	return monitorText(ctx, fallback)
 }
 
 func fallbackHealthTitle(src HealthSource) string {

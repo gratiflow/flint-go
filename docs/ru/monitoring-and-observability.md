@@ -7,6 +7,14 @@ Flint предоставляет набор встроенных read-only мо�
 
 ## Мониторинг очередей (`monitor.Queues`)
 
+Когда в таблице заданий доступно меньше 640 CSS-пикселей, React и Vue
+показывают значения рядом с подписями. В режиме **Адаптивно** действия
+идут после данных задания. Для сравнения столбцов выберите **Таблица**.
+Браузер запоминает выбор для панели и рабочего пространства, если доступно
+локальное хранилище. Таблицы с историей попыток или несколькими ссылками
+сохраняют горизонтальную прокрутку. На узком экране действия прокручиваются
+вместе с остальными столбцами.
+
 Отображает глубину и состояние явно перечисленных очередей Laravel Go (а также
 опциональных кастомных источников `monitor.QueueSnapshotSource`), не регистрируя
 собственных воркеров и не изменяя задания:
@@ -21,6 +29,33 @@ queues := monitor.Queues(monitor.QueueOptions{
 ```
 
 Доступ к странице регулируется глобальным правом `queues:view`.
+По умолчанию оно открывает все перечисленные очереди Laravel. Чтобы ограничить
+доступ к одной из них, задайте поле `Policy` у соответствующего `QueueTarget`.
+
+```go
+target.Policy = &monitor.QueuePolicy{
+    Authorize: func(ctx context.Context, action monitor.QueueAction) error {
+        return emailQueuePolicy.Check(ctx, action)
+    },
+}
+```
+
+Верните `nil` для разрешения операции или `resource.ErrForbidden` для отказа.
+Flint проверяет `monitor.QueueViewSummary` до чтения счётчиков и показа
+очереди на страницах очередей и состояния служб, а также в виджете.
+Для ссылки на задания, перехода по прямому адресу и удаления задачи
+пробуждения завершённого сценария дополнительно нужен `monitor.QueueInspectJobs`.
+Ограничение действует и для владельца. Проверки владельца и доступа к
+сценарию сохраняются. Передавайте один и тот же `QueueTarget` в
+`monitor.Queues` и `monitor.QueueHealthSource`. При `Policy: nil` действуют
+глобальные права. Пустая политика `&monitor.QueuePolicy{}` скрывает очередь.
+
+Для внешнего источника можно задать `QueueSnapshotSource.Authorize` типа
+`func(context.Context) error`.
+Верните `nil`, чтобы разрешить чтение. При любой ошибке Flint пропустит
+источник и не вызовет `Read`. Если передать тот же источник в
+`monitor.QueueHealthSource`, ограничение сохранится на странице состояния
+служб и в виджете.
 
 `monitor.Queues` также работает **без** очередей Laravel (`len(Targets) == 0`),
 если передать `Snapshots` или `Adapters` (`monitor.ExternalQueueAdapter`) —
@@ -32,6 +67,28 @@ queues := monitor.Queues(monitor.QueueOptions{
 пользовательского callback `Audit` логируются предупреждением и фиксируются
 в журнале.
 
+Чтобы ограничить доступ к конкретному адаптеру, задайте
+`ExternalQueueAdapter.Authorize`. В обработчике можно получить пользователя
+через `flint.PrincipalFrom(ctx)`. Для разрешения операции верните `nil`,
+для отказа — `resource.ErrForbidden`. Проверка не должна менять данные.
+
+```go
+adapter.Authorize = func(ctx context.Context, action monitor.QueueAction) error {
+    return outboxPolicy.Check(ctx, action)
+}
+```
+
+| Операция | Что запрещает отказ |
+| --- | --- |
+| `monitor.QueueViewSummary` | Чтение счётчиков, показ источника, просмотр и повтор заданий |
+| `monitor.QueueInspectJobs` | Показ ссылки на задания, их чтение и повтор |
+| `monitor.QueueRetryJob` | Показ кнопки повтора и повторный запуск |
+
+Flint заново проверяет права при прямом запросе. Для повтора нужны все три
+разрешения адаптера и глобальное право `queues:retry`. В режиме предпросмотра
+роли повтор недоступен. Если `Authorize` не задан, действуют прежние глобальные
+права. Адаптер сам проверяет, можно ли повторить конкретное задание.
+
 ## Мониторинг состояния служб (`monitor.Health`)
 
 Модуль `monitor.Health(monitor.HealthConfig{Sources: ...})` добавляет страницу
@@ -42,6 +99,15 @@ queues := monitor.Queues(monitor.QueueOptions{
 задержки и простоя воркеров очередей — через готовый
 `monitor.QueueHealthSource(monitor.QueueHealthConfig{...})` (отслеживает
 возраст старейшей ожидающей задачи относительно `WarnLag` / `FailLag`).
+
+Поле `HealthSource.Authorize` типа `func(context.Context) error` позволяет
+ограничить целую группу проверок. При ошибке Flint скроет её до вызова
+`Read`. Внутри доступной группы действуют ограничения отдельных источников.
+Счётчики, время ожидания и штатные ошибки на странице и в виджете отображаются
+на языке пользователя. Шаблоны `{pending} pending, {active} active` и
+`Oldest job waiting {age}` можно переопределить через `LocaleOptions.Messages`
+или Laravel lang. Текст `HealthCheckResult.Summary` от приложения Flint
+показывает без изменений.
 
 ## Мониторинг воркфлоу (`monitor.Workflows`)
 

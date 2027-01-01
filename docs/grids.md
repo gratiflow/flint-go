@@ -127,10 +127,33 @@ grid.SummaryFields = []string{"number", "customer", "total"}
 ```
 
 Use distinct keys from `grid.Columns` in display order. An omitted or empty
-selection shows all declared columns, as before. Sorting and actions work
-in either layout. **Table** switches back to the full table. Exclude sensitive
-fields from `Columns` and the query. A collapsed field is still readable.
+selection shows all declared columns. Exclude sensitive fields from `Columns`
+and the query. A collapsed field is still readable.
 For a model resource use `resource.GridPresentation.SummaryFields`.
+
+The standalone page opens in **Summary** below 640 CSS pixels of grid width.
+Choose **Table** to scroll horizontally. Both views support row actions.
+Sorting, filtering and paging keep your choice for this grid. At 640 pixels
+or wider the table returns. Narrowing the grid again restores your choice.
+
+### Configure the React or Vue component
+
+The SDK component starts in table mode. Pass `summaryFields` to offer the
+switch, or set a numeric `priority` on each `GridColumn` you want in the
+summary. Lower numbers come first. Ties follow the visible layout. Columns
+without a priority go under **Show details**. An explicit `summaryFields`
+list overrides priorities, including its order. Pass `[]` to disable the
+summary. Hidden columns stay out of both views and the details. Without
+any visible summary fields the component shows only the table.
+
+Use `narrowMode` and `onNarrowModeChange` to control the choice. By default
+the switch appears below 640 CSS pixels. Set `narrowBreakpoint` to a number
+to change the threshold, or use `narrowBreakpoint="fit"` in React and
+`narrow-breakpoint="fit"` in Vue. With `fit`, the switch appears only when
+the container is narrower than the sum of visible data column widths. Each
+column contributes its saved width or, for automatic sizing, its `minWidth`
+(112 pixels by default). Row selectors and actions may still require
+horizontal scrolling above that threshold.
 
 ## Search, filter and sort rows
 

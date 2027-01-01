@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { type GridViewport, changeColumn, gridHeaders, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
+import { type GridViewport, changeColumn, gridHeaders, gridMode, gridSummary, observeNarrow, maxWidth, minWidth, normalizeGridLayout, observePins, resizeWithKeys, resizeWithPointer } from '../layout.ts'
 import { actionContext, gridRenderer, type GridRenderers, isGridInteractiveTarget, nextSort, type GridColumn, type GridNarrowMode, type GridProps, type GridRow, type GridSummaryItem } from '../contract.ts'
 import { cellTooltip, observeTooltips } from '../tooltips.ts'
 import '../grid.css'
@@ -26,13 +26,13 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
   const hasSummaries = Boolean(props.summaries && headers.some(({ column }) => (props.summaries?.[column.key]?.length ?? 0) > 0))
   function summaryLabel(item: GridSummaryItem) { return t(item.label || item.kind) }
   const [local, setLocal] = useState<GridNarrowMode>('table')
-  const [{ narrow, editing }, setViewport] = useState<GridViewport>({ narrow: false })
-  const summary = gridSummary(headers, props.summaryFields, sort)
-  const enabled = summary.primary.length > 0
-  const compact = enabled && (editing ? editing === 'summary' : narrow && (props.narrowMode ?? local) === 'summary')
+  const [viewport, setViewport] = useState<GridViewport>({ narrow: false })
+  const { editing } = viewport
+  const summary = gridSummary(headers, props.summaryFields, sort, props.narrowBreakpoint)
+  const { compact, showMode } = gridMode(summary.minimumWidth, viewport, props.narrowMode ?? local)
   useLayoutEffect(() => {
-    if (enabled && scroll.current) return observeNarrow(scroll.current, setViewport)
-  }, [enabled])
+    if (summary.minimumWidth && scroll.current) return observeNarrow(scroll.current, summary.minimumWidth, setViewport)
+  }, [summary.minimumWidth])
   function changeMode(mode: GridNarrowMode) {
     if (props.narrowMode === undefined) setLocal(mode)
     props.onNarrowModeChange?.(mode)
@@ -67,7 +67,7 @@ export function DataGrid<Row extends GridRow>(props: ReactGridProps<Row>) {
     </div>)}</dl>
   }
   return <>
-    {enabled && (narrow || compact) && <div className="datagrid-mode" role="group" aria-label={t('Record layout')}>
+    {showMode && <div className="datagrid-mode" role="group" aria-label={t('Record layout')}>
       <button type="button" disabled={busy || !!editing} aria-pressed={!compact} onClick={() => changeMode('table')}>{t('Table')}</button>
       <button type="button" disabled={busy || !!editing} aria-pressed={compact} onClick={() => changeMode('summary')}>{t('Summary')}</button>
       {editing && <span role="status">{t('Save or cancel cell edits before changing views.')}</span>}

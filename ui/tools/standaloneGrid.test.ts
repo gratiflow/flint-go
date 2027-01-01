@@ -3,8 +3,8 @@ import test, { type TestContext } from 'node:test'
 
 import type { ReloadOptions, Router } from '@inertiajs/core'
 
-import { actionContext, gridRenderer } from '../src/datagrid/contract.ts'
-import { gridActions, gridControls, gridLinks, gridProps, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
+import { actionContext, gridRenderer, type GridNarrowMode } from '../src/datagrid/contract.ts'
+import { gridActions, gridControls, gridLinks, gridProps, initialGridMode, rowControlGroups, visitGrid, type GridState } from '../src/shared/standaloneGrid.ts'
 import { restoreToolbarFocus } from '../src/shared/toolbarFocus.ts'
 
 test('standard row controls match the panel and custom actions keep their label', () => {
@@ -60,7 +60,7 @@ const action = {
 
 function setup(t: TestContext) {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
-    location: { href: 'https://example.test/admin/posts?trash=1' },
+    location: new URL('https://example.test/admin/posts?trash=1'),
   } })
   t.after(() => { Reflect.deleteProperty(globalThis, 'window') })
   const states: GridState[] = []
@@ -173,31 +173,78 @@ test('a grid uses resource display rules and keeps just the applied public selec
   assert.equal(empty.pager?.first, '/office/posts?page=1')
 })
 
+test('only the accepted response of the same grid inherits the layout, including pager-only grids', t => {
+  const { actions, visit } = setup(t)
+  const grid = { title: 'Posts', columns: [], rows: [], emptyLabel: 'Empty' }
+  const url = '/admin/posts?page=2'
+  visitGrid({ visit }, url, 'table')
+  assert.equal(visit.mock.calls[0].arguments[0], url)
+  const options = visit.mock.calls[0].arguments[1]
+  assert.equal(options.preserveState, undefined)
+  assert.equal(initialGridMode(grid), 'summary')
+  options.onBeforeUpdate({ component: 'Flint/Grid', url, props: { grid } })
+  assert.equal(initialGridMode(grid), 'table')
+  assert.equal(initialGridMode({ ...grid }), 'summary')
+
+  actions.refresh('table')
+  const refresh = visit.mock.calls[1].arguments[1]
+  assert.equal(refresh.replace, true)
+  const fresh = { ...grid, selection: { url: '/admin/posts?sort=title' } }
+  refresh.onBeforeUpdate({ component: 'Flint/Grid', url: fresh.selection.url, props: { grid: fresh } })
+  assert.equal(initialGridMode(fresh), 'table')
+})
+
+for (const request of ['sort', 'refresh']) {
+  for (const [from, to] of [['table', 'summary'], ['summary', 'table']] as const) {
+    test(`a pending grid ${request} keeps a switch from ${from} to ${to}`, t => {
+      const { actions, visit } = setup(t)
+      const url = request === 'sort' ? '/admin/posts?sort=title' : '/admin/posts?trash=1'
+      const grid = { title: 'Posts', columns: [], rows: [], emptyLabel: 'Empty', selection: { url } }
+      let mode: GridNarrowMode = from
+      const readMode = t.mock.fn(() => mode)
+      if (request === 'sort') visitGrid({ visit }, url, readMode)
+      else actions.refresh(readMode)
+
+      const options = visit.mock.calls[0].arguments[1]
+      assert.equal(options.preserveState, undefined)
+      assert.equal(readMode.mock.callCount(), 0)
+      mode = to
+      options.onBeforeUpdate({ component: 'Flint/Grid', url, props: { grid } })
+      assert.equal(readMode.mock.callCount(), 1)
+      assert.equal(initialGridMode(grid), to)
+    })
+  }
+}
+
 test('a grid reset restores focus once and only on its own response', t => {
   const body = {}
   const trigger = {}
   const focus = t.mock.fn()
   const doc = { body, activeElement: trigger, querySelector: () => ({ focus }) }
   Object.defineProperty(globalThis, 'document', { configurable: true, value: doc })
-  t.after(() => { Reflect.deleteProperty(globalThis, 'document') })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { pathname: '/office/posts' } } })
+  t.after(() => { Reflect.deleteProperty(globalThis, 'document'); Reflect.deleteProperty(globalThis, 'window') })
 
-  function navigate(component = 'Flint/Grid', path = '/office/posts', move = false) {
+  function navigate(component = 'Flint/Grid', path = '/office/posts', move = false, responsePath = path) {
     doc.activeElement = trigger
-    const grid = { selection: { url: path + '?trash=1' } }
+    const grid = { title: 'Posts', columns: [], rows: [], emptyLabel: '', selection: { url: path + '?trash=1' } }
     const visit: Router['visit'] = (_, options) => {
       if (move) doc.activeElement = {}
-      options?.onBeforeUpdate?.({ component, props: { grid } } as never)
+      options?.onBeforeUpdate?.({ component, url: responsePath, props: { grid } } as never)
     }
-    visitGrid({ visit }, '/office/posts?trash=1', 'filters')
+    visitGrid({ visit }, '/office/posts?trash=1', 'table', 'filters')
     doc.activeElement = body
     restoreToolbarFocus(grid)
     restoreToolbarFocus(grid)
+    return initialGridMode(grid)
   }
-  navigate('Flint/Form')
-  navigate('Flint/Grid', '/office/products')
-  navigate('Flint/Grid', '/office/posts', true)
+  assert.equal(navigate('Flint/Form'), 'summary')
+  assert.equal(navigate('Flint/Grid', '/office/products'), 'summary')
+  assert.equal(navigate('Flint/Grid', '/office/products', false, '/office/posts'), 'summary')
+  assert.equal(navigate('Flint/Grid', '/office/posts', false, '/office/products'), 'summary')
+  assert.equal(navigate('Flint/Grid', '/office/posts', true), 'table')
   assert.equal(focus.mock.callCount(), 0)
-  navigate()
+  assert.equal(navigate(), 'table')
   assert.equal(focus.mock.callCount(), 1)
 })
 

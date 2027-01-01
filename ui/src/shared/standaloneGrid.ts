@@ -1,6 +1,6 @@
-import type { Router } from '@inertiajs/core'
+import type { Page, Router } from '@inertiajs/core'
 
-import type { GridAction, GridColumn, GridProps, GridRow, GridSort, GridSummaryItem, GridPagerData } from '../datagrid/contract.ts'
+import type { GridAction, GridColumn, GridNarrowMode, GridProps, GridRow, GridSort, GridSummaryItem, GridPagerData } from '../datagrid/contract.ts'
 import type { Filter, Localized } from './contracts.ts'
 import { rowActionTrigger } from './disclosure.ts'
 import { confirmAction, notify } from './feedback.ts'
@@ -98,15 +98,29 @@ function changeSelection(grid: StandaloneGrid, changes: Record<string, string>) 
   return params.size ? pathname + '?' + params : pathname
 }
 
-export function visitGrid(router: Pick<Router, 'visit'>, url: string, control?: ToolbarControl, filterIndex?: number) {
-  if (!url) return
-  if (!control) return router.visit(url)
-  router.visit(url, {
-    onBeforeUpdate: afterToolbarReset(page => {
-      const grid = page.props.grid as StandaloneGrid | undefined
-      if (page.component === 'Flint/Grid' && grid?.selection?.url.split('?')[0] === url.split('?')[0]) return grid
-    }, control, filterIndex),
-  })
+// The layout can change while a GET is pending. Carry only the layout at
+// acceptance so remounting still discards unsubmitted search and filters.
+type GridModeSource = GridNarrowMode | (() => GridNarrowMode)
+const modes = new WeakMap<StandaloneGrid, GridNarrowMode>()
+
+export function initialGridMode(grid: StandaloneGrid) {
+  return modes.get(grid) ?? 'summary'
+}
+
+function onGridUpdate(mode: GridModeSource, control?: ToolbarControl, filterIndex?: number) {
+  const path = window.location.pathname
+  const focus = control && afterToolbarReset(page => page.props.grid as StandaloneGrid, control, filterIndex)
+  return (page: Page) => {
+    const grid = page.props.grid as StandaloneGrid | undefined
+    if (page.component !== 'Flint/Grid' || !grid || page.url.split(/[?#]/)[0] !== path) return
+    if (grid.selection && grid.selection.url.split('?')[0] !== path) return
+    modes.set(grid, typeof mode === 'function' ? mode() : mode)
+    if (grid.selection) focus?.(page)
+  }
+}
+
+export function visitGrid(router: Pick<Router, 'visit'>, url: string, mode: GridModeSource, control?: ToolbarControl, filterIndex?: number) {
+  if (url) router.visit(url, { onBeforeUpdate: onGridUpdate(mode, control, filterIndex) })
 }
 
 export function gridControls(grid: StandaloneGrid, t: Translate) {
@@ -251,7 +265,8 @@ export function gridActions(router: Pick<Router, 'reload' | 'visit'>, update: (s
 
   return {
     run,
-    refresh: () => widget ? widget.retry() : router.visit(window.location.href, { replace: true }),
+    refresh: (mode: GridModeSource = 'summary') => widget ? widget.retry()
+      : router.visit(window.location.href, { replace: true, onBeforeUpdate: onGridUpdate(mode) }),
     dispose: () => { pending?.abort(); waitForGrid?.() },
   }
 }

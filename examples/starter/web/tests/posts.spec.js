@@ -398,6 +398,16 @@ test('an embedded report keeps three columns on mobile and exposes only the proj
   });
   await link(page, 'My posts').click();
   const record = page.locator('.datagrid-summary > li');
+  // An Inertia sort remounts the toolbar. Keep the chosen view, discard the unsubmitted search.
+  await page.setViewportSize({ width: 600, height: 760 });
+  await expect(record).toBeVisible();
+  await button(page, 'Table').click();
+  const search = page.getByRole('searchbox', { name: 'Search' });
+  await search.fill('unsent');
+  await button(page.getByRole('columnheader'), 'Title').click();
+  await expect(page.getByRole('columnheader', { name: 'Title' })).toHaveAttribute('aria-sort', 'ascending');
+  await expect(search).toHaveValue('');
+  await button(page, 'Summary').click();
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 760 });
     await expect(record.locator('dd:visible')).toHaveText(['Value 3', 'Value 0', 'Value 11']);

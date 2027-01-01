@@ -20,6 +20,7 @@ import (
 	"github.com/gratiflow/flint-go"
 	flintaccess "github.com/gratiflow/flint-go/access"
 	flintmonitor "github.com/gratiflow/flint-go/monitor"
+	"github.com/gratiflow/flint-go/resource"
 )
 
 const queueSnapshotPath = "/panel/queues"
@@ -27,7 +28,24 @@ const queueSnapshotPath = "/panel/queues"
 func TestQueueMonitorHTTP(t *testing.T) {
 	for _, client := range []flint.Client{flint.React, flint.Vue} {
 		t.Run(string(client), func(t *testing.T) {
-			checkQueueMonitor(t, queueMonitorApp(t, client, nil, "", true))
+			app := queueMonitorApp(t, client, nil, "", true)
+			checkQueueMonitor(t, app)
+			// A filtered table must keep the original URL index of each
+			// remaining target, including after a summary-only row.
+			operator := app.WithHeader("X-Test-Subject", "operator")
+			operator.Get(queueSnapshotPath).AssertOK().AssertInertia("Flint/Monitor/Queues").
+				AssertDontSee("Visible jobs").AssertDontSee(queueSnapshotPath+"/0/jobs").
+				AssertProp("monitor.rows.2.0.text", "Depth only").
+				AssertProp("monitor.rows.2.1.text", "0").AssertPropMissing("monitor.rows.2.0.url").
+				AssertProp("monitor.rows.3.0.text", "Operations jobs").
+				AssertProp("monitor.rows.3.0.url", queueSnapshotPath+"/4/jobs").
+				AssertProp("monitor.rows.3.1.text", "1").
+				AssertProp("monitor.snapshots.rows.3.1.text", "Operations jobs").
+				AssertProp("monitor.snapshots.rows.3.2.text", "1")
+			operator.Get(queueSnapshotPath + "/0/jobs").AssertStatus(http.StatusForbidden)
+			operator.Get(queueSnapshotPath + "/3/jobs").AssertStatus(http.StatusForbidden)
+			operator.Get(queueSnapshotPath+"/4/jobs").AssertOK().
+				AssertProp("monitor.rows.0.1.key", "Application task").AssertPropMissing("monitor.rows.1")
 		})
 	}
 }
@@ -107,10 +125,11 @@ func queueMonitorApp(
 ) *laraveltest.Client {
 	t.Helper()
 	member, reader := flint.Principal{Namespace: "staff", Subject: "member"}, flint.Principal{Namespace: "staff", Subject: "reader"}
+	operator := flint.Principal{Namespace: "staff", Subject: "operator"}
 	access := flintaccess.Module(flintaccess.Config{Headless: true, Source: readOnlyAccessSource{flintaccess.Snapshot{
-		Generation: 1, Members: []flint.Principal{member, reader},
+		Generation: 1, Members: []flint.Principal{member, reader, operator},
 		Roles:       []flintaccess.Role{{ID: "viewer", Name: "Viewer", Permissions: []string{flintmonitor.QueuesView}}},
-		Assignments: []flintaccess.Assignment{{Principal: reader, RoleID: "viewer"}},
+		Assignments: []flintaccess.Assignment{{Principal: reader, RoleID: "viewer"}, {Principal: operator, RoleID: "viewer"}},
 	}}})
 	cfg := flint.Config{
 		BasePath: "/panel", Client: client,
@@ -146,10 +165,21 @@ func queueMonitorApp(
 			return flintmonitor.QueueSnapshot{Active: &active}, nil
 		}},
 	}
+	accessFor := func(viewer flint.Principal, inspect bool) *flintmonitor.QueuePolicy {
+		return &flintmonitor.QueuePolicy{Authorize: func(ctx context.Context, action flintmonitor.QueueAction) error {
+			actor, ok := flint.PrincipalFrom(ctx)
+			if !ok || actor != viewer || (action == flintmonitor.QueueInspectJobs && !inspect) {
+				return resource.ErrForbidden
+			}
+			return nil
+		}}
+	}
 	targets := []flintmonitor.QueueTarget{
-		{Title: "Visible jobs", DatabaseJobs: true},
+		{Title: "Visible jobs", DatabaseJobs: true, Policy: accessFor(reader, true)},
 		{Title: "Inline jobs", Connection: "sync"},
 		{Title: "Unconfigured driver", Connection: "private-test-backend"},
+		{Title: "Depth only", Queue: "billing", DatabaseJobs: true, Policy: accessFor(operator, false)},
+		{Title: "Operations jobs", Queue: "hidden", DatabaseJobs: true, Policy: accessFor(operator, true)},
 	}
 	monitorOpts := flintmonitor.QueueOptions{Targets: targets}
 	if snapshots {

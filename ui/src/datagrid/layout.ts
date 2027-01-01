@@ -60,30 +60,38 @@ export function gridHeaders(columns: readonly GridColumn[], layout: GridLayout |
     const position = pin === 'left' ? { left: offset } : pin === 'right' ? { right: offset } : {}
     const size = width ? width + 'px' : undefined
     const column = source.get(key)!
-    const minimum = column.minWidth && Number.isFinite(column.minWidth) ? clampWidth(column.minWidth) : 112
-    return { column, pin, width, position, header: { ...position, width: size, minWidth: size ?? minimum + 'px', maxWidth: size } }
+    const minimum = width ?? (column.minWidth && Number.isFinite(column.minWidth) ? clampWidth(column.minWidth) : 112)
+    return { column, pin, width, minimum, position, header: { ...position, width: size, minWidth: minimum + 'px', maxWidth: size } }
   })
 }
 
 // Work from the visible headers, never the row payload. A hidden or unavailable
 // field cannot become visible via either the summary or its expanded details.
-export function gridSummary(headers: ReturnType<typeof gridHeaders>, fields?: readonly string[], sort?: GridSort) {
+export function gridSummary(headers: ReturnType<typeof gridHeaders>, fields?: readonly string[], sort?: GridSort,
+  breakpoint: number | 'fit' = 640) {
   const available = new Map(headers.map(({ column }) => [column.key, column]))
   const primary: GridColumn[] = []
-  for (const key of fields ?? []) {
+  const keys = fields ?? headers
+    .filter(({ column }) => Number.isFinite(column.priority))
+    .sort((a, b) => a.column.priority! - b.column.priority!)
+    .map(({ column }) => column.key)
+  for (const key of keys) {
     const column = available.get(key)
     if (column) primary.push(column)
     available.delete(key)
   }
   const sorts: (GridSort & { label: string })[] = []
-  for (const { column } of headers) {
+  let required = 0
+  for (const { column, minimum } of headers) {
+    required += minimum
     if (!column.sortable) continue
     for (const direction of ['ascending', 'descending'] as const) {
       sorts.push({ key: column.key, direction, label: column.label + (direction === 'ascending' ? ' ↑' : ' ↓') })
     }
   }
   const selected = sorts.findIndex(option => option.key === sort?.key && option.direction === sort.direction)
-  return { primary, details: [...available.values()], sorts, selected }
+  const threshold = breakpoint === 'fit' ? required : Number.isFinite(breakpoint) && breakpoint >= 0 ? breakpoint : 640
+  return { primary, details: [...available.values()], sorts, selected, minimumWidth: primary.length ? threshold : 0 }
 }
 
 export interface GridViewport {
@@ -91,15 +99,21 @@ export interface GridViewport {
   editing?: GridNarrowMode
 }
 
+export function gridMode(minimumWidth: number, viewport: GridViewport, preference: GridNarrowMode) {
+  const { narrow, editing } = viewport
+  const compact = minimumWidth > 0 && (editing ? editing === 'summary' : narrow && preference === 'summary')
+  return { compact, showMode: minimumWidth > 0 && (narrow || compact) }
+}
+
 // A cell renderer can mark a mounted editor with data-grid-editing. Preserve
 // the actual DOM tree until the last editor closes, even if the device rotates
 // or a pending preference save rolls back while a cell still owns its draft.
-export function observeNarrow(container: HTMLElement, changed: (viewport: GridViewport) => void) {
+export function observeNarrow(container: HTMLElement, minimumWidth: number, changed: (viewport: GridViewport) => void) {
   let previous: GridViewport | undefined
   function measure() {
     const editor = container.querySelector('[data-grid-editing]')
     const editing = editor ? editor.closest('.datagrid-summary') ? 'summary' : 'table' : undefined
-    const narrow = container.clientWidth < 640
+    const narrow = container.clientWidth < minimumWidth
     if (previous && previous.narrow === narrow && previous.editing === editing) return
     previous = { narrow, editing }
     changed(previous)

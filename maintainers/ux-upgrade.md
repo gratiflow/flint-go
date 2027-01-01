@@ -11,6 +11,19 @@ for each renderer you ship. Keep your page, field and slot registrations. Check
 selectors in overrides and browser tests that assumed an always-visible filter
 form, all header utilities on one line, or a fixed-width dialog.
 
+## Monitor a queue on a phone
+
+With less than 640 CSS pixels available inside the panel, **Adaptive**
+shows each job's values alongside their column names and puts actions last.
+Choose **Table** to compare columns. The browser remembers the choice for
+this panel and workspace when local storage is available. If storage is
+blocked, the choice lasts for the page.
+
+Rows with attempt history or multiple links keep the scrollable table.
+Tab to the overflowing area and use the arrow keys to reach the next
+columns. Actions scroll with the job on small screens. Widening the
+container restores the regular table and its pinned actions.
+
 ## An optional summary for orders
 
 The full table remains the default. Add this to the resource declaration
@@ -29,7 +42,8 @@ duplicates, unknown keys and fields that cannot be read on the index. The
 renderer intersects the keys with the current visible columns. It hides the
 switch if no key remains. See [Starter orders](../examples/starter/bootstrap/orders.go).
 
-Below 640 CSS pixels of **grid width**, select Table or Summary. Expand an
+Select Table or Summary below 640 CSS pixels of **grid width** or when
+the visible columns need more room than the grid provides. Expand an
 individual summary for its other visible columns. Both modes use the same
 rows, selection, sort, filters, actions and pagination. Widen the container for
 the full table. Narrow it again to return to the chosen mode. An active inline

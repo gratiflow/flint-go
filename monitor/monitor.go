@@ -5,7 +5,6 @@ package monitor
 import (
 	"go.laravel.com/web"
 
-	modadminauth "github.com/gratiflow/flint-go/internal/modules/adminauth"
 	"github.com/gratiflow/flint-go/internal/modules/modelfields"
 	monitormod "github.com/gratiflow/flint-go/internal/modules/monitor"
 	"github.com/gratiflow/flint-go/internal/modules/workflowmonitor"
@@ -17,6 +16,12 @@ const (
 	QueuesView = monitormod.QueuesView
 	// QueuesRetry permits triggering an idempotent retry on an external queue job.
 	QueuesRetry = monitormod.QueuesRetry
+	// QueueViewSummary allows showing a queue's name, counts and health.
+	QueueViewSummary = monitormod.QueueViewSummary
+	// QueueInspectJobs allows linking and reading jobs after summary access.
+	QueueInspectJobs = monitormod.QueueInspectJobs
+	// QueueRetryJob allows external job retry after summary and inspection access.
+	QueueRetryJob = monitormod.QueueRetryJob
 	// HealthView permits reading the service health page and dashboard widget.
 	HealthView = monitormod.HealthView
 	// HealthOK indicates a healthy service check.
@@ -55,8 +60,10 @@ func AdminInvitationScenario() WorkflowScenario {
 type (
 	// QueueOptions configures read-only queue monitoring targets and optional snapshots.
 	QueueOptions = monitormod.QueueMonitorOptions
-	// QueueTarget names one queue the host exposes to operators.
+	// QueueTarget names a native queue with optional summary and inspection restrictions.
 	QueueTarget = monitormod.QueueMonitorTarget
+	// QueuePolicy narrows global permissions on a native queue and its health checks.
+	QueuePolicy = monitormod.QueuePolicy
 	// QueueSnapshot reports queue depth and optional timing from a host source.
 	QueueSnapshot = monitormod.QueueSnapshot
 	// QueueSnapshotSource reads one queue from a host-owned backend.
@@ -67,6 +74,8 @@ type (
 	ExternalQueueJob = monitormod.ExternalQueueJob
 	// ExternalQueueAdapter connects an inspectable external queue to the queue monitor.
 	ExternalQueueAdapter = monitormod.ExternalQueueAdapter
+	// QueueAction names an operation checked by QueuePolicy.Authorize or ExternalQueueAdapter.Authorize.
+	QueueAction = monitormod.QueueAction
 	// HealthStatus classifies one service health reading.
 	HealthStatus = monitormod.HealthStatus
 	// HealthCheckResult is one service or background worker health reading.
@@ -86,7 +95,7 @@ type (
 // Queues exposes read-only depths from Laravel's configured queue drivers,
 // optional host-owned queue snapshots, and external queue adapters.
 func Queues(options QueueOptions) panelweb.Module {
-	return monitormod.QueueModule(options, modadminauth.Text)
+	return monitormod.QueueModule(options)
 }
 
 // Health adds a read-only service health page and optional dashboard monitor

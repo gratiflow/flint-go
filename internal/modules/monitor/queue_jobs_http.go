@@ -157,23 +157,32 @@ func (s queueJobSource) removable(ctx context.Context, row queueJobRecord, run w
 	return native && s.database == "" && standalone && row.ReservedAt == nil && run.Status == workflow.Completed
 }
 
-func targetForJobs(r *web.Request, targets []QueueMonitorTarget) (QueueMonitorTarget, queueJobSource, bool) {
+func targetForJobs(r *web.Request, targets []QueueMonitorTarget) (QueueMonitorTarget, queueJobSource, *web.Response) {
+	if err := canViewQueues(r); err != nil {
+		return QueueMonitorTarget{}, queueJobSource{}, web.Abort(panelweb.AdmissionStatus(err))
+	}
 	i, err := strconv.Atoi(r.PathValue("target"))
-	if err != nil || i < 0 || i >= len(targets) {
-		return QueueMonitorTarget{}, queueJobSource{}, false
+	if err != nil || i < 0 || i >= len(targets) || !targets[i].DatabaseJobs {
+		return QueueMonitorTarget{}, queueJobSource{}, web.Abort(http.StatusNotFound)
 	}
 	target := targets[i]
+	if err := target.Policy.check(r.Context(), QueueViewSummary, QueueInspectJobs); err != nil {
+		return QueueMonitorTarget{}, queueJobSource{}, web.Abort(panelweb.AdmissionStatus(err))
+	}
 	s, ok := queueJobsSource(r.Context(), target)
-	return target, s, ok
+	if !ok {
+		return QueueMonitorTarget{}, queueJobSource{}, web.Abort(http.StatusNotFound)
+	}
+	return target, s, nil
 }
 
-func queueJobsPage(r *web.Request, targets []QueueMonitorTarget, translate Translate) *web.Response {
-	t, s, ok := targetForJobs(r, targets)
-	if !ok {
-		return web.Abort(http.StatusNotFound)
-	}
+func queueJobsPage(r *web.Request, targets []QueueMonitorTarget) *web.Response {
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
+	t, s, denied := targetForJobs(r.WithContext(ctx), targets)
+	if denied != nil {
+		return denied
+	}
 	q := s.projection().OrderBy("id").Limit(queueJobLimit + 1)
 	if v := r.URL.Query().Get("after"); v != "" {
 		id, err := strconv.ParseInt(v, 10, 64)
@@ -194,14 +203,12 @@ func queueJobsPage(r *web.Request, targets []QueueMonitorTarget, translate Trans
 	}
 	owner := accesscheck.IndependentOwner(r.Context()) == nil
 	now := date.Now(ctx)
-	lang := panelweb.NoticeLocale(r)
-	text := func(key string) string { return translate(lang, key) }
 	jobs := make([]QueueJob, 0, len(rows))
 	for _, row := range rows {
 		job := s.visibleJob(r.WithContext(ctx), t, row, path, owner)
 		job.Status = row.status(now)
 		if job.Status == Delayed {
-			job.Delay = EligibilityDelay(row.AvailableAt.Sub(now), text)
+			job.Delay = EligibilityDelay(ctx, row.AvailableAt.Sub(now))
 		}
 		jobs = append(jobs, job)
 	}
@@ -236,9 +243,14 @@ func (s queueJobSource) visibleJob(
 }
 
 func removeQueueJob(r *web.Request, targets []QueueMonitorTarget) *web.Response {
-	t, s, ok := targetForJobs(r, targets)
-	if !ok {
-		return web.Abort(http.StatusNotFound)
+	if err := accesscheck.IndependentOwner(r.Context()); err != nil {
+		return web.Abort(panelweb.AdmissionStatus(err))
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
+	defer cancel()
+	t, s, denied := targetForJobs(r.WithContext(ctx), targets)
+	if denied != nil {
+		return denied
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var form struct {
@@ -252,9 +264,7 @@ func removeQueueJob(r *web.Request, targets []QueueMonitorTarget) *web.Response 
 	if err != nil || actor <= 0 {
 		return web.Abort(http.StatusForbidden)
 	}
-	ctx, cancel := context.WithTimeout(adminauth.WithOperation(r.Context()), queueMonitorTimeout)
-	defer cancel()
-	err = s.remove(ctx, t, id, form.Confirmation, actor)
+	err = s.remove(adminauth.WithOperation(ctx), t, id, form.Confirmation, actor)
 	switch {
 	case errors.Is(err, rbac.ErrDenied):
 		return web.Abort(http.StatusForbidden)

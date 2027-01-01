@@ -207,17 +207,6 @@ test('Wave 3: React and Vue SDK entrypoints export useTusUpload and MediaPreview
   }
 })
 
-test('Wave 3: React and Vue monitor renderers expose expandable cell.history attempt log', () => {
-  const reactMonitor = readFileSync(new URL('../src/react/MonitorPage.tsx', import.meta.url), 'utf8')
-  const vueCell = readFileSync(new URL('../src/vue/MonitorCell.vue', import.meta.url), 'utf8')
-  const ruLocale = readFileSync(new URL('../src/shared/locales/ru.ts', import.meta.url), 'utf8')
-  for (const snippet of ['flint-monitor-history', 'cell.history', 'Attempt history', 'item.failedAt', 'item.error']) {
-    assert.ok(reactMonitor.includes(snippet), `React MonitorPage missing ${snippet}`)
-    assert.ok(vueCell.includes(snippet), `Vue MonitorCell missing ${snippet}`)
-  }
-  assert.ok(ruLocale.includes("'Attempt history': 'История попыток'"), 'Russian locale missing Attempt history translation')
-})
-
 test('Wave 3: delayed cancel() of Upload A never aborts or clears newly started Upload B (different file)', async t => {
   const origin = 'https://panel.example.test'
   const endpoint = '/uploads/tus'

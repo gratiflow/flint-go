@@ -3,11 +3,11 @@ package monitor
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +65,10 @@ type ExternalQueueAdapter struct {
 	Jobs    func(ctx context.Context, limit int) ([]ExternalQueueJob, error)
 	Retry   func(ctx context.Context, jobID string) error
 	Audit   func(ctx context.Context, actor panel.Principal, jobID string) error
+	// Authorize optionally narrows global permissions. Inspection also
+	// requires summary access, and retry requires both read operations.
+	// Return nil to allow the action, resource.ErrForbidden to deny it.
+	Authorize func(context.Context, QueueAction) error
 }
 
 func validateExternalAdapters(adapters []ExternalQueueAdapter) error {
@@ -85,6 +89,9 @@ func readExternalSnapshots(ctx context.Context, adapters []ExternalQueueAdapter)
 	snapshots := make([]Snapshot, 0, len(adapters))
 	basePath := panelweb.BasePath(ctx)
 	for _, adapter := range adapters {
+		if authorizeQueue(ctx, adapter.Authorize, QueueViewSummary) != nil {
+			continue
+		}
 		var metrics QueueSnapshot
 		if ctx.Err() == nil {
 			if snap, err := adapter.Summary(ctx); err == nil && ctx.Err() == nil {
@@ -93,10 +100,10 @@ func readExternalSnapshots(ctx context.Context, adapters []ExternalQueueAdapter)
 		}
 		backend := strings.TrimSpace(adapter.Backend)
 		if backend == "" {
-			backend = "External"
+			backend = monitorText(ctx, "External")
 		}
 		var jobsURL string
-		if adapter.Jobs != nil {
+		if adapter.Jobs != nil && authorizeQueue(ctx, adapter.Authorize, QueueInspectJobs) == nil {
 			jobsURL = panelweb.URL(basePath, queueMonitorPath+"/external/"+adapter.ID+"/jobs")
 		}
 		snapshots = append(snapshots, Snapshot{
@@ -132,17 +139,23 @@ func canRetryQueues(ctx context.Context) bool {
 }
 
 func externalQueueJobsPage(r *web.Request, adapters []ExternalQueueAdapter) *web.Response {
+	if err := canViewQueues(r); err != nil {
+		return web.Abort(panelweb.AdmissionStatus(err))
+	}
 	adapter, ok := findExternalAdapter(adapters, r.PathValue("adapter"))
 	if !ok || adapter.Jobs == nil {
 		return web.Abort(http.StatusNotFound)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
 	defer cancel()
+	if err := authorizeQueue(ctx, adapter.Authorize, QueueViewSummary, QueueInspectJobs); err != nil {
+		return web.Abort(panelweb.AdmissionStatus(err))
+	}
 	jobs, err := adapter.Jobs(ctx, externalJobLimit)
 	if err != nil {
 		return web.Abort(http.StatusServiceUnavailable)
 	}
-	allowRetry := adapter.Retry != nil && canRetryQueues(r.Context())
+	allowRetry := adapter.Retry != nil && canRetryQueues(ctx) && authorizeQueue(ctx, adapter.Authorize, QueueRetryJob) == nil
 	s := screen{
 		Title:       cell{Text: adapter.Title},
 		Description: queuedTasksTitle,
@@ -161,7 +174,7 @@ func externalQueueJobsPage(r *web.Request, adapters []ExternalQueueAdapter) *web
 			errCell = cell{Text: msg}
 		}
 		if len(job.History) > 0 {
-			errCell.Note = &cell{Text: fmt.Sprintf("%d recorded attempts", len(job.History))}
+			errCell.Note = &cell{Text: monitorText(ctx, "{count} recorded attempts", "{count}", strconv.Itoa(len(job.History)))}
 			history := make([]AttemptNote, 0, len(job.History))
 			for _, item := range job.History {
 				note := AttemptNote{
@@ -189,7 +202,7 @@ func externalQueueJobsPage(r *web.Request, adapters []ExternalQueueAdapter) *web
 			}
 		}
 		status := statusCell(strings.ToLower(strings.TrimSpace(job.Status)))
-		if status.Key == "Unknown status" && strings.TrimSpace(job.Status) != "" {
+		if status.Key == unknownStatus && strings.TrimSpace(job.Status) != "" {
 			status = cell{Text: job.Status}
 		}
 		s.Rows = append(s.Rows, []cell{
@@ -206,19 +219,22 @@ func externalQueueJobsPage(r *web.Request, adapters []ExternalQueueAdapter) *web
 }
 
 func retryExternalQueueJob(r *web.Request, adapters []ExternalQueueAdapter) *web.Response {
-	if !accesscheck.AllowsMutation(r.Context()) {
+	if !canRetryQueues(r.Context()) {
 		return web.Abort(http.StatusForbidden)
 	}
 	adapter, ok := findExternalAdapter(adapters, r.PathValue("adapter"))
 	if !ok || adapter.Retry == nil {
 		return web.Abort(http.StatusNotFound)
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
+	defer cancel()
+	if err := authorizeQueue(ctx, adapter.Authorize, QueueViewSummary, QueueInspectJobs, QueueRetryJob); err != nil {
+		return web.Abort(panelweb.AdmissionStatus(err))
+	}
 	jobID := strings.TrimSpace(r.PathValue("id"))
 	if !validExternalJobID(jobID) {
 		return web.Abort(http.StatusUnprocessableEntity)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), queueMonitorTimeout)
-	defer cancel()
 	if err := adapter.Retry(ctx, jobID); err != nil {
 		if errors.Is(err, resource.ErrForbidden) || errors.Is(err, rbac.ErrDenied) {
 			return web.Abort(http.StatusForbidden)

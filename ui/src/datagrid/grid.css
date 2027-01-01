@@ -172,8 +172,9 @@ th[aria-sort="descending"] .datagrid-sort-indicator::before { content: '↓'; }
 .datagrid-image[data-detail] { inline-size: min(100%, 15rem); block-size: 9rem; object-fit: contain; }
 .datagrid-image[data-detail][data-shape="avatar"] { inline-size: 4.5rem; block-size: 4.5rem; }
 
-.datagrid-table [data-grid-column] { box-sizing: border-box; overflow-wrap: anywhere; }
-.datagrid-table th[data-grid-column] { position: relative; }
+.datagrid-table [data-grid-column] { box-sizing: border-box; }
+.datagrid-table td[data-grid-column] { overflow-wrap: anywhere; }
+.datagrid-table th[data-grid-column] { position: relative; overflow-wrap: break-word; }
 .datagrid-table [data-grid-pin],
 .datagrid-table th[data-grid-pin] { position: sticky; z-index: 1; }
 .datagrid-table tbody td[data-grid-pin] { background: var(--datagrid-surface, #fff); }
