@@ -221,6 +221,50 @@ test('a loader can serve a standalone timeline and a remount cancels the abandon
   assert.deepEqual(requests, [])
 })
 
+for (const action of ['sync', 'clear', 'cursor', 'compare', 'preview', 'dispose']) {
+  test(`history keeps a reentrant record and its access together during ${action}`, async t => {
+    const calls: string[] = []
+    const onRefresh = () => { calls.push('refresh C') }
+    const load: HistoryLoader = async (target, cursor, signal) => {
+      calls.push(target + cursor)
+      if (target === '/a') signal.addEventListener('abort', () => {
+        void reader.sync({ url: '/c', load, onRefresh })
+      }, { once: true })
+      return { ...page, revision: target, restoreUrl: target + '/restore' }
+    }
+    t.mock.method(globalThis, 'fetch', async (target: string, init: RequestInit) => {
+      calls.push((init.method ?? 'GET') + ' ' + target)
+      if (init.method === 'POST') return Response.json({ ok: true })
+      return Response.json({ changes: [price], revision: '/c' })
+    })
+    const reader = createHistory('/a', () => assert.fail(), load)
+    await reader.load()
+    if (action === 'dispose') {
+      reader.dispose()
+      await Promise.resolve()
+      assert.deepEqual(calls, ['/a'])
+      assert.equal(reader.getState().page, undefined)
+      await reader.sync({ url: '/b', load })
+      assert.equal(reader.getState().page?.restoreUrl, undefined)
+      return
+    }
+    if (action === 'cursor') await reader.load('older')
+    else if (action === 'compare') await reader.compare()
+    else if (action === 'preview') await reader.preview(first.id)
+    else await reader.sync({ url: action === 'clear' ? '' : '/b', load })
+    await Promise.resolve()
+    await reader.preview(first.id)
+    reader.toggle('price')
+    await reader.restore()
+    assert.deepEqual(calls, ['/a', '/c', 'GET /c/restore?version=' + first.id, 'POST /c/restore', 'refresh C', '/c'])
+    assert.equal(reader.getState().page?.revision, '/c')
+    await reader.sync({ url: '/b', load })
+    assert.equal(reader.getState().page?.restoreUrl, undefined)
+    await reader.preview(first.id)
+    assert.equal(calls.at(-1), '/b')
+  })
+}
+
 for (const operation of ['head', 'cursor', 'compare', 'preview']) {
   test('a URL change retires a late ' + operation + ' and clears every selection before the new reply', async t => {
     const next = '/office/products/13/history'

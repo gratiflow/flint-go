@@ -177,6 +177,7 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
   let state = emptyHistory()
   let language = currentLocale.getState().language
   let active = false
+  let disposing = false
   let pending: AbortController | undefined
   const listeners = new Set<() => void>()
   function show(patch: Partial<HistoryState>) {
@@ -185,22 +186,28 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
   }
 
   function dispose() {
+    if (disposing) return
+    disposing = true
     const previous = pending
     pending = undefined
     active = false
     state = emptyHistory()
     previous?.abort()
+    disposing = false
   }
 
   // Changing the callback alone keeps the current preview and any submitted
   // write. A change of access or record retires both, even across a remount.
   function sync(props: HistoryPanelProps) {
+    if (disposing) return
     const nextLanguage = currentLocale.getState().language
     const reload = !active || url !== props.url || !!onRefresh !== !!props.onRefresh ||
       loader !== (props.load ?? readPage) || language !== nextLanguage
     onRefresh = props.onRefresh
     if (!reload) return
-    dispose()
+    // Install the complete selection before aborting the previous loader.
+    // Its synchronous abort handler can select another record or close the panel.
+    state = emptyHistory()
     language = nextLanguage
     url = props.url
     loader = props.load ?? readPage
@@ -209,9 +216,10 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
 
   async function request(run: (signal: AbortSignal) => Promise<Partial<HistoryState>>, patch: Partial<HistoryState>) {
     if (state.writing) return
-    pending?.abort()
+    const previous = pending
     const controller = pending = new AbortController()
     show({ busy: true, error: undefined, notice: undefined, ...patch })
+    previous?.abort()
     if (controller.signal.aborted) return
     try {
       const result = await run(controller.signal)
@@ -227,8 +235,15 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
   }
 
   function load(cursor = '', notice?: string) {
+    if (disposing) return
     active = true
-    if (!url) return show({})
+    if (!url) {
+      const previous = pending
+      pending = undefined
+      show({})
+      previous?.abort()
+      return
+    }
     const previous = cursor ? state.page : undefined
     return request(async signal => {
       let page = checkedPage(await loader(url, cursor, signal), !!onRefresh)
@@ -278,6 +293,7 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
     // commit it, so neither the old preview nor an automatic retry can survive.
     const controller = pending = new AbortController()
     show({ busy: true, writing: true, error: undefined, notice: undefined })
+    if (controller.signal.aborted) return
     let notice = 'Could not confirm restoration. Review the current version.'
     try {
       const { response, data } = await requestJSON<{ ok: boolean }>(
