@@ -2,9 +2,9 @@ import { router } from '@inertiajs/vue3'
 import { onScopeDispose, shallowReactive, shallowRef, toRefs, toValue, unref, watch, type InjectionKey, type MaybeRefOrGetter, type Ref } from 'vue'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions } from '../shared/editorGuard.ts'
-import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
-import type { SectionDescriptor, Values } from '../shared/contracts.ts'
+import type { EditorValue, SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
 import { createSectionDraftEditor, sectionIdentity, type StandaloneSectionOptions } from '../shared/sectionEditor.ts'
 import { createWriteState, type WriteStateOptions } from '../shared/writeState.ts'
@@ -81,16 +81,29 @@ export function useDraftGuard(active: MaybeRefOrGetter<boolean>, options: MaybeR
   return { requestLeave: release.requestLeave }
 }
 
-export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
-  const editor = createCommandEditorState(initial, options)
+export function useCommandEditor(initial: Values, options: MaybeRefOrGetter<CommandEditorOptions>) {
+  function createEditor() {
+    return createBoundCommandEditor(initial, toValue(options), () => toValue(options))
+  }
+  let editor = createEditor()
   const state = shallowRef(editor.getState())
-  onScopeDispose(editor.subscribe(() => { state.value = editor.getState() }))
+  const subscribe = () => editor.subscribe(() => { state.value = editor.getState() })
+  let unsubscribe = subscribe()
+  watch(() => commandEditorIdentity(toValue(options)), (next, previous) => {
+    if (next.every((value, i) => Object.is(value, previous[i]))) return
+    unsubscribe()
+    editor = createEditor()
+    unsubscribe = subscribe()
+    state.value = editor.getState()
+  }, { flush: 'sync' })
+  onScopeDispose(() => unsubscribe())
   return {
     state,
-    setValue: editor.setValue,
-    preview: editor.preview,
-    confirm: editor.confirm,
-    retry: editor.retry,
-    reset: editor.reset,
+    setValue: (key: string, value: EditorValue) => editor.setValue(key, value),
+    preview: () => editor.preview(),
+    confirm: () => editor.confirm(),
+    lookup: () => editor.lookup(),
+    retry: () => editor.retry(),
+    reset: (next?: Values) => editor.reset(next),
   }
 }

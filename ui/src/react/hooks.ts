@@ -1,8 +1,8 @@
 import { router } from '@inertiajs/react'
-import { createContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { guardEditor, type DraftGuard, type DraftGuardOptions, type DraftGuardRegistration } from '../shared/editorGuard.ts'
-import { createCommandEditorState, type CommandEditorOptions } from '../shared/commandEditor.ts'
+import { commandEditorIdentity, createBoundCommandEditor, type CommandEditorOptions } from '../shared/commandEditor.ts'
 import type { GalleryDraftOwner } from '../shared/galleryEditor.ts'
 import type { SectionDescriptor, Values } from '../shared/contracts.ts'
 import { createPanelRequest, initialPanelRequestState, type PanelRequestControllerOptions } from '../shared/panelRequest.ts'
@@ -115,21 +115,17 @@ export function useDraftGuard(active: boolean, options: DraftGuardOptions = {}):
 }
 
 export function useCommandEditor(initial: Values, options: CommandEditorOptions) {
-  const latestOptions = useRef(options)
-  const [editor] = useState(() => createCommandEditorState(initial, {
-    preview: request => latestOptions.current.preview(request),
-    apply: request => latestOptions.current.apply(request),
-    idempotent: options.idempotent,
-  }))
-  useLayoutEffect(() => {
-    latestOptions.current = options
-  })
+  const latest = useRef(options)
+  const editor = useMemo(() => createBoundCommandEditor(initial, options, () => latest.current),
+    commandEditorIdentity(options))
+  useLayoutEffect(() => { latest.current = options })
   const state = useSyncExternalStore(editor.subscribe, editor.getState)
   return {
     state,
     setValue: editor.setValue,
     preview: editor.preview,
     confirm: editor.confirm,
+    lookup: editor.lookup,
     retry: editor.retry,
     reset: editor.reset,
   }

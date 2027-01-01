@@ -6,12 +6,14 @@ import { Button, FormField, Modal } from './primitives.tsx'
 
 export function GalleryCommand({ routes, quantity: current, apply }: { routes: GalleryRoutes; quantity: number; apply: (value: number) => void }) {
   const { t } = useLocale()
-  const { state, setValue, preview, confirm } = useCommandEditor({ quantity: 25 }, galleryCommand(routes))
-  const quantity = Number(state.values.quantity)
+  const { state, setValue, preview, confirm, lookup } = useCommandEditor({ quantity: 25 }, galleryCommand(routes, apply))
+  const quantity = state.reconciliation === 'committed' ? current : Number(state.values.quantity)
   const input = useRef<HTMLInputElement>(null)
   const error = state.errors.quantity
   useDraftGuard(state.dirty || state.busy, { revision: () => state })
-  useEffect(() => { if (state.applied) apply(quantity) }, [state.applied, quantity, apply])
+  useEffect(() => {
+    if (state.applied && state.reconciliation !== 'committed') apply(quantity)
+  }, [state.applied, state.reconciliation, quantity, apply])
   useEffect(() => { if (error) input.current?.focus() }, [error])
   function cancel() {
     setValue('quantity', quantity)
@@ -30,7 +32,9 @@ export function GalleryCommand({ routes, quantity: current, apply }: { routes: G
           onChange={event => setValue('quantity', Number(event.target.value))} />
       </FormField>
       {state.applied ? <p role="status">{t('Sample table updated.')}</p> :
-        <Button type="submit" aria-haspopup="dialog" loading={state.busy} disabled={!state.canPreview}>{t('Preview change')}</Button>}
+        <Button type="submit" aria-haspopup="dialog" loading={state.busy && !state.checking} disabled={!state.canPreview}>{t('Preview change')}</Button>}
+      {(state.canLookup || state.checking) && <Button variant="secondary" disabled={state.busy} loading={state.checking}
+        onClick={() => void lookup()}>{t('Check status')}</Button>}
     </div>
     {state.message && !error && <p className="flint-alert" role="alert">{t(state.message)}</p>}
     <Modal title={t('Confirm stock adjustment')} open={!!state.confirmation} onClose={cancel}
