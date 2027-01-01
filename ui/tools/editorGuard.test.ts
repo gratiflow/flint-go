@@ -14,7 +14,7 @@ import { createStandaloneForm } from '../src/shared/standaloneForm.ts'
 
 const historyScript = readFileSync(new URL('../src/native/session-history.js', import.meta.url), 'utf8')
 
-function browser(t: TestContext, independent = false, navigationAPI = false) {
+function browser(t: TestContext, independent = false, navigationAPI = false, initialPosition?: number) {
   class Control extends EventTarget {
     children: Control[] = []
     dataset = {}
@@ -60,9 +60,10 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
   const visits: string[] = []
   const targets: [string, boolean][] = []
   const unloads: boolean[] = []
-  let cursor = 0
+  let cursor = initialPosition ?? 0
   const moves: number[] = []
-  const location = Object.assign(new URL('https://test.local/admin/0'), {
+  const deltas: number[] = []
+  const location = Object.assign(new URL('https://test.local/admin/' + cursor), {
     reload() { unloads.push(canUnload()) },
     assign(url: string) {
       unloads.push(canUnload())
@@ -70,7 +71,7 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
     },
   })
   const navigation = navigationAPI ? Object.assign(new EventTarget(), {
-    currentEntry: { key: '0' },
+    currentEntry: { key: String(cursor) },
     traverseTo(key: string) {
       moves.push(Number(key))
       return { finished: Promise.resolve() }
@@ -78,13 +79,17 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
   }) : undefined
   const window = Object.assign(new EventTarget(), {
     location, navigation, setTimeout, history: {
+      state: initialPosition === undefined ? undefined : { page: 'editor', flintHistoryPosition: initialPosition },
       pushState() {},
       replaceState(_state: unknown, _title: string, url: string) {
         const from = { url: location.href }
         location.href = new URL(url, location).href
         navigation?.dispatchEvent(Object.assign(new Event('currententrychange'), { from, navigationType: 'replace' }))
       },
-      go(delta: number) { moves.push(cursor + delta) },
+      go(delta: number) {
+        deltas.push(delta)
+        moves.push(cursor + delta)
+      },
     },
   })
   function canUnload() {
@@ -109,7 +114,8 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
     }
     cursor = index
     location.pathname = '/admin/' + index
-    const event = Object.assign(new Event('popstate'), { state: { flintHistoryPosition: index } })
+    window.history.state = { page: 'editor', flintHistoryPosition: index }
+    const event = Object.assign(new Event('popstate'), { state: window.history.state })
     window.dispatchEvent(event)
   }
   function nextMove(expected: number) {
@@ -194,7 +200,7 @@ function browser(t: TestContext, independent = false, navigationAPI = false) {
   return {
     visit, visits, router, register, trigger, document, window, canUnload, unloads, exit, before, buttons, choose,
     holdVisit: () => { hold = true }, finishVisit, succeedVisit, targets,
-    traverse, nextMove, moves, form: new ExitForm('form'), veto: (enabled: boolean) => { veto = enabled },
+    traverse, nextMove, moves, deltas, form: new ExitForm('form'), veto: (enabled: boolean) => { veto = enabled },
   }
 }
 
@@ -480,6 +486,82 @@ test('an earlier history decision cannot outlive changes during another listener
 
 for (const independent of [false, true]) {
   const session = independent ? 'independent' : 'host'
+  test(session + ' cold Back restores entry 3 and keeps a single draft dialog through repeated Back and Forward', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const page = browser(t, independent, false, 3)
+    const editor = createStandaloneForm({
+      title: 'Post', method: 'PATCH', url: '/admin/posts/3', submit: 'Save',
+      fields: [{ key: 'title', label: 'Title', kind: 'text' }], values: { title: 'Original' },
+    })
+    editor.change('title', 'Unsaved')
+    page.register({ revision: editor.getState })
+    const source = page.window.location.href
+    page.traverse(2)
+    assert.deepEqual(page.deltas, [1])
+    assert.equal(page.document.body.children.some(node => node.open), false)
+    page.nextMove(3)
+    await setImmediate()
+    const cancel = page.buttons()[0]
+    assert.equal(cancel.textContent, 'Cancel')
+    for (const index of [2, 4]) {
+      page.traverse(index)
+      page.nextMove(3)
+      await setImmediate()
+      assert.equal(page.buttons()[0], cancel)
+      assert.equal(page.window.location.href, source)
+    }
+    page.choose('Cancel')
+    await setImmediate()
+    t.mock.timers.runAll()
+    assert.deepEqual(page.deltas, [1, 1, -1])
+    assert.deepEqual(page.moves, [])
+    assert.deepEqual(page.visits, [])
+    assert.deepEqual(page.unloads, [])
+    assert.equal(page.window.location.href, 'https://test.local/admin/3')
+    assert.equal(page.window.history.state?.flintHistoryPosition, 3)
+    assert.equal(editor.getState().dirty, true)
+    assert.equal(editor.getState().values.title, 'Unsaved')
+    assert.equal(page.canUnload(), false)
+    assert.equal(page.document.body.children.some(node => node.open), false)
+  })
+
+  test(session + ' late consent for an earlier revision cannot discard edits, fresh consent can leave', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const page = browser(t, independent, false, 3)
+    let revision = 'first draft'
+    const decision = Promise.withResolvers<boolean>()
+    const approvals: string[] = []
+    page.register({
+      revision: () => revision,
+      beforeLeave() {
+        approvals.push(revision)
+        return approvals.length === 1 ? decision.promise : true
+      },
+    })
+    page.traverse(2)
+    page.nextMove(3)
+    assert.deepEqual(approvals, ['first draft'])
+    revision = 'edited during approval'
+    decision.resolve(true)
+    await setImmediate()
+    assert.deepEqual(page.moves, [])
+    assert.deepEqual(page.visits, [])
+    assert.deepEqual(page.unloads, [])
+    assert.equal(page.window.location.pathname, '/admin/3')
+    assert.equal(page.canUnload(), false)
+
+    page.traverse(2)
+    page.nextMove(3)
+    await setImmediate()
+    assert.deepEqual(approvals, ['first draft', 'edited during approval'])
+    page.nextMove(2)
+    t.mock.timers.runAll()
+    assert.deepEqual(page.deltas, [1, 1, -1])
+    assert.equal(page.window.location.pathname, '/admin/2')
+    assert.deepEqual(page.visits, independent ? [] : ['/admin/2'])
+    assert.deepEqual(page.unloads, independent ? [true] : [])
+  })
+
   test(session + ' Back reserves its destination before the correction, and Forward waits for confirmation', async t => {
     const page = browser(t, independent)
     const targets: string[] = []

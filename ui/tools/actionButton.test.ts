@@ -41,7 +41,7 @@ function setup(t: TestContext, ...responses: (Response | Promise<Response> | Err
   }
   const requests: { url: string, body: unknown }[] = []
   const signals: (AbortSignal | null | undefined)[] = []
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+  const send = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     signals.push(init.signal)
     requests.push({ url, body: JSON.parse(String(init.body)) })
     const result = responses.shift()
@@ -51,7 +51,7 @@ function setup(t: TestContext, ...responses: (Response | Promise<Response> | Err
   const button = createActionButton()
   const unsubscribe = button.subscribe(() => {})
   t.after(unsubscribe)
-  return { button, unsubscribe, requests, location, signals }
+  return { button, unsubscribe, requests, location, signals, send }
 }
 
 await ensureLocale('ru')
@@ -238,6 +238,63 @@ test('a failed conflict refresh preserves the draft until a successful read', as
   assert.equal(requests.length, 1)
 })
 
+test('a refused action keeps the editable draft, reports the reason and releases its rows without a read', async t => {
+  const { button, send } = setup(t, Response.json({ location: collectionUrl }))
+  const manifest = { content: JSON.stringify({ independent: true, routes: [['', 'POST', bulkUrl, '']] }) }
+  Object.assign(document, { head: { querySelector: () => manifest } })
+  const onRefresh = t.mock.fn(async () => descriptor)
+  const props = { ...action, onRefresh }
+  button.begin(props, trigger)
+  button.change('queue', 'billing')
+  const pending = button.submit(props)
+  assert.equal(button.getState().pending.length, 1)
+  await pending
+  const state = button.getState()
+  assert.equal(send.mock.callCount(), 0)
+  assert.equal(onRefresh.mock.callCount(), 0)
+  assert.equal(state.busy, false)
+  assert.deepEqual(state.pending, [])
+  assert.equal(state.retry, undefined)
+  assert.equal(state.draft?.message, 'Route scope is ambiguous or denied for panelFetch')
+  assert.equal(state.draft?.values.queue, 'billing')
+  manifest.content = JSON.stringify({ independent: true, routes: [['panel', 'POST', bulkUrl, '']] })
+  await button.submit(props)
+  assert.equal(send.mock.callCount(), 1)
+  assert.equal(onRefresh.mock.callCount(), 1)
+  assert.equal(button.getState().draft, undefined)
+})
+
+test('only a successful read releases an unknown action after a failed refresh', async t => {
+  const { button, requests } = setup(t, new TypeError('Failed to fetch'))
+  const reads: string[] = []
+  const fresh = Promise.withResolvers<ActionDescriptor>()
+  const props: RecordActionButtonProps = { ...action, onRefresh: async reason => {
+    reads.push(reason)
+    if (reads.length === 1) throw new Error('offline')
+    return fresh.promise
+  } }
+  button.begin(props, trigger)
+  await button.submit(props)
+  const claim = button.getState().pending[0]
+  assert.ok(claim)
+  await button.refresh(props)
+  assert.equal(button.getState().retry?.reason, 'unknown')
+  assert.equal(button.getState().pending[0], claim)
+  assert.equal(actionButtonView(action, 'en', button.getState().pending)?.control?.disabled, 'Refresh the list before continuing.')
+  button.begin(props, trigger)
+  await button.submit(props)
+  const reading = button.refresh(props)
+  assert.equal(button.getState().pending[0], claim)
+  fresh.resolve(descriptor)
+  await reading
+  assert.deepEqual(reads, ['unknown', 'unknown'])
+  assert.equal(requests.length, 1)
+  assert.equal(button.getState().retry, undefined)
+  assert.deepEqual(button.getState().pending, [])
+  button.begin(props, trigger)
+  assert.ok(button.getState().draft)
+})
+
 test('an uncertain write blocks another mutation until the current state has been checked', async t => {
   const { button, requests } = setup(t, new Error(), Response.json({}), Response.json({}, { status: 500 }))
   const events: string[] = []
@@ -310,12 +367,24 @@ for (const bulk of [true, false]) test((bulk ? 'bulk' : 'single') + ' failures b
   assert.ok(adjacent.getState().draft)
 })
 
-for (const status of [403, 404]) test(status + ' retires only the rejected grants on the old page', async t => {
-  const { button, requests } = setup(t, Response.json({}, { status }))
+for (const [label, response] of [
+  ['403', Response.json({}, { status: 403 })],
+  ['404', Response.json({}, { status: 404 })],
+  ['401', Response.json({}, { status: 401 })],
+  ['419', Response.json({}, { status: 419 })],
+  ['403 CSRF mismatch', Response.json({}, { status: 403, headers: { 'X-CSRF-Error': 'token-mismatch' } })],
+  ['403 with malformed JSON', new Response('{bad', { status: 403, headers: { 'Content-Type': 'application/json' } })],
+] as const) test(label + ' retires only the rejected grants on the old page', async t => {
+  const { button, requests } = setup(t, response)
   const old = { ...descriptor }
-  const props = { action: old, recordId: '1', onRefresh: async () => old }
+  const reads: string[] = []
+  const props: RecordActionButtonProps = { action: old, recordId: '1', onRefresh: async reason => {
+    reads.push(reason)
+    return old
+  } }
   button.begin(props, trigger)
   await button.submit(props)
+  assert.deepEqual(reads, ['denied'])
   assert.equal(button.getState().retry, undefined)
   assert.equal(button.getState().message, undefined)
   assert.equal(actionButtonView({ ...action, action: old }, 'en')?.stale, true)
