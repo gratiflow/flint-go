@@ -32,7 +32,7 @@ export function relationLabel(tab: RelationTab) {
   return tab.count === undefined ? tab.title : tab.title + ' (' + tab.count + ')'
 }
 
-interface ReadState {
+export interface ReadState {
   lastSuccessAt?: number
   stale?: boolean
   unavailable?: boolean

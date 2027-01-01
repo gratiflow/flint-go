@@ -12,7 +12,7 @@ Use a type-only import for entries marked as types.
 
 ### ActionDescriptor
 
-`interface ActionDescriptor { action: Omit<RecordAction, 'bulkUrl'>; collectionUrl: string; bulkUrl?: string; rows: { id: string; revision: string; url?: string; disabled?: string; disabledLabels?: Localized; stale?: boolean; }[]; }` · [type source](../../ui/src/shared/actionButton.ts#L16)
+`interface ActionDescriptor { action: Omit<RecordAction, 'bulkUrl'>; collectionUrl: string; bulkUrl?: string; rows: { id: string; revision: string; url?: string; disabled?: string; disabledLabels?: Localized; stale?: boolean; }[]; }` · [type source](../../ui/src/shared/actionButton.ts#L17)
 
 The server supplies both the action and the grants for this page of records.
 
@@ -26,7 +26,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### ActionRefreshReason
 
-`type ActionRefreshReason = 'success' | 'conflict' | 'denied' | 'unknown' | 'stale';` · [type source](../../ui/src/shared/actionButton.ts#L30)
+`type ActionRefreshReason = 'success' | 'conflict' | 'denied' | 'unknown' | 'stale';` · [type source](../../ui/src/shared/actionButton.ts#L31)
 
 ### Alert
 
@@ -190,7 +190,7 @@ The server supplies both the action and the grants for this page of records.
 
 ### CollectionActionButtonProps
 
-`interface CollectionActionButtonProps { action: CollectionAction | null; selectedRecords?: readonly { id: string; revision?: string; }[]; onRefresh: () => Promise<void>; onCommitted?: (key: string) => void; disabled?: boolean; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/collectionActionButton.ts#L12)
+`interface CollectionActionButtonProps { action: CollectionAction | null; selectedRecords?: readonly { id: string; revision?: string; }[]; onRefresh: () => Promise<void>; onCommitted?: (key: string) => void; disabled?: boolean; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/collectionActionButton.ts#L13)
 
 ### CollectionSelectionMode
 
@@ -572,9 +572,19 @@ Inertia props of an application screen registered with flint.Page.
 
 `Panel({ title, padded = true, className, children }: PanelProps)` · [value source](../../ui/src/react/uiPrimitives.tsx#L19)
 
+### PanelFetchError
+
+`PanelFetchError` · [value source](../../ui/src/shared/panelFetch.ts#L16)
+
+A local refusal. No request reached fetch.
+
+### PanelFetchErrorCode
+
+`type PanelFetchErrorCode = 'missing_document' | 'invalid_policy' | 'invalid_target' | 'route_not_enabled' | 'conflicting_scope' | 'invalid_method' | 'method_override_forbidden' | 'invalid_headers' | 'invalid_precognition_method';` · [type source](../../ui/src/shared/panelFetch.ts#L4)
+
 ### PanelFetchOptions
 
-`interface PanelFetchOptions extends Pick<RequestInit, 'method' | 'body' | 'headers' | 'signal' | 'cache'> { retryOnCsrf?: boolean; }` · [type source](../../ui/src/shared/panelFetch.ts#L5)
+`interface PanelFetchOptions extends Pick<RequestInit, 'method' | 'body' | 'headers' | 'signal' | 'cache'> { retryOnCsrf?: boolean; }` · [type source](../../ui/src/shared/panelFetch.ts#L32)
 
 Standard Fetch body and response. The mount owns credentials, redirects and CSRF.
 
@@ -584,11 +594,15 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### PanelRequestOptions
 
-`interface PanelRequestOptions { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal; precognition?: true | readonly string[]; }` · [type source](../../ui/src/shared/panelRequest.ts#L4)
+`interface PanelRequestOptions { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; signal?: AbortSignal; precognition?: true | readonly string[]; background?: boolean; scope?: string; }` · [type source](../../ui/src/shared/panelRequest.ts#L5)
 
 ### PanelRequestResult
 
-`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L37)
+`interface PanelRequestResult<T> { response: Response; data: T; ok: boolean; status: number; }` · [type source](../../ui/src/shared/panelRequest.ts#L44)
+
+### PanelRequestState
+
+`interface PanelRequestState<T> { data: T | undefined; status: number | undefined; loading: boolean; error: string; outcome: RequestOutcomeKind | undefined; lastSuccessAt: number | undefined; stale: boolean; unavailable: boolean; empty: boolean; }` · [type source](../../ui/src/shared/panelRequest.ts#L51)
 
 ### PendingUpload
 
@@ -668,13 +682,17 @@ Standard Fetch body and response. The mount owns credentials, redirects and CSRF
 
 ### RecordActionButtonProps
 
-`interface RecordActionButtonProps { action: ActionDescriptor | null; recordId?: string; selectedIds?: readonly string[]; onRefresh: (reason: ActionRefreshReason) => Promise<ActionDescriptor | null>; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/actionButton.ts#L32)
+`interface RecordActionButtonProps { action: ActionDescriptor | null; recordId?: string; selectedIds?: readonly string[]; onRefresh: (reason: ActionRefreshReason) => Promise<ActionDescriptor | null>; focusFallback?: () => HTMLElement | null; }` · [type source](../../ui/src/shared/actionButton.ts#L33)
 
 ### RecordDetailProps
 
 `interface RecordDetailProps { id: string; values: Readonly<Record<string, FieldValue>>; }` · [type source](../../ui/src/shared/recordDetail.ts#L50)
 
 Only the row's readable values reach a host detail component.
+
+### RequestOutcomeKind
+
+`type RequestOutcomeKind = RequestOutcome['kind'];` · [type source](../../ui/src/shared/requestOutcome.ts#L28)
 
 ### ResolvedIcon
 
@@ -910,6 +928,10 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 `type UploadStatus = { name: string; step: UploadStep; percent: number; receipt?: string; processing?: MediaProcessingStatus; updates?: UploadUpdates; };` · [type source](../../ui/src/shared/tusUpload.ts#L12)
 
+### UsePanelRequestOptions
+
+`interface UsePanelRequestOptions<T = unknown> extends PanelRequestControllerOptions<T> { editing?: boolean; }` · [type source](../../ui/src/react/hooks.ts#L15)
+
 ### UseTusUploadOptions
 
 `interface UseTusUploadOptions { endpoint?: string; client?: TusClient; target?: string; chunkSize?: number; metadata?: Record<string, string>; headers?: Record<string, string>; resumable?: boolean; onSession?: (session: TusUploadSession) => void | Promise<void>; onComplete?: (receipt: string) => void; onError?: (error: Error) => void; }` · [type source](../../ui/src/shared/tusController.ts#L12)
@@ -932,11 +954,11 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### WidgetCommit
 
-`interface WidgetCommit { widgetKey: string; actionKey: string; }` · [type source](../../ui/src/shared/widgetPage.ts#L25)
+`interface WidgetCommit { widgetKey: string; actionKey: string; }` · [type source](../../ui/src/shared/widgetPage.ts#L26)
 
 ### WidgetNode
 
-`interface WidgetNode { key: string; title: string; sourceTitle?: string; titles?: Localized; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L8)
+`interface WidgetNode { key: string; title: string; sourceTitle?: string; titles?: Localized; kind: Widget['kind'] | 'resource-list' | 'command' | 'grid' | 'group'; span: number; tooltip?: string; component?: string; url?: string; items?: WidgetNode[]; columns?: number; workspaceKey?: string; disabledTools?: string[]; headerActions?: WidgetNode[]; }` · [type source](../../ui/src/shared/widgetPage.ts#L9)
 
 ### WidgetPage
 
@@ -944,7 +966,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### WidgetPageController
 
-`interface WidgetPageController { refresh(key: string): Promise<void>; }` · [type source](../../ui/src/shared/widgetPage.ts#L30)
+`interface WidgetPageController { refresh(key: string): Promise<void>; }` · [type source](../../ui/src/shared/widgetPage.ts#L31)
 
 ### WidgetPageProps
 
@@ -952,7 +974,7 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### WritePayload
 
-`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L79)
+`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L84)
 
 ### WritePhase
 
@@ -960,19 +982,19 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### WriteReply
 
-`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L89)
+`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L94)
 
 ### WriteRunOptions
 
-`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L144)
+`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; retry?: boolean; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L146)
 
 ### WriteState
 
-`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L119)
+`interface WriteState<TConflict = unknown> { phase: WritePhase; outcome?: RequestOutcomeKind; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L120)
 
 ### WriteStateOptions
 
-`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L138)
+`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L140)
 
 ### beginProgress
 
@@ -990,6 +1012,10 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 `ensureLocale(language: Language): Promise<void>` · [value source](../../ui/src/shared/locale.ts#L79)
 
+### isPanelFetchError
+
+`isPanelFetchError(error: unknown): error is PanelFetchError` · [value source](../../ui/src/shared/panelFetch.ts#L27)
+
 ### mountFlint
 
 `mountFlint(options: FlintMountOptions = {})` · [value source](../../ui/src/react/mount.tsx#L10)
@@ -1004,13 +1030,13 @@ One insertion in the current native field. A rejected preview can be corrected a
 
 ### panelFetch
 
-`panelFetch(input: string | URL, options: PanelFetchOptions = {}): Promise<Response>` · [value source](../../ui/src/shared/panelFetch.ts#L99)
+`panelFetch(input: string | URL, options: PanelFetchOptions = {}): Promise<Response>` · [value source](../../ui/src/shared/panelFetch.ts#L157)
 
 Fetch an authorized panel or explicitly connected application URL without consuming the response.
 
 ### panelRequest
 
-`panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {})` · [value source](../../ui/src/shared/panelRequest.ts#L13)
+`panelRequest<T = unknown>(url: string, options: PanelRequestOptions = {})` · [value source](../../ui/src/shared/panelRequest.ts#L18)
 
 Send a JSON request to a server-provided panel URL. Check response.ok before using data.
 
@@ -1058,11 +1084,11 @@ Registers custom client-side commands into the Cmd/Ctrl+K search palette. Return
 
 ### useCommandEditor
 
-`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L110)
+`useCommandEditor(initial: Values, options: CommandEditorOptions)` · [value source](../../ui/src/react/hooks.ts#L117)
 
 ### useDraftGuard
 
-`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L92)
+`useDraftGuard(active: boolean, options: DraftGuardOptions = {}): DraftGuard` · [value source](../../ui/src/react/hooks.ts#L99)
 
 ### useLocale
 
@@ -1082,7 +1108,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### usePanelRequest
 
-`usePanelRequest<T = unknown>()` · [value source](../../ui/src/react/hooks.ts#L15)
+`usePanelRequest<T = unknown>(options?: UsePanelRequestOptions<T>)` · [value source](../../ui/src/react/hooks.ts#L19)
 
 ### useResourceList
 
@@ -1090,7 +1116,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useSectionEditor
 
-`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L54)
+`useSectionEditor(initial: SectionDescriptor, options?: StandaloneSectionOptions)` · [value source](../../ui/src/react/hooks.ts#L61)
 
 ### useTusUpload
 
@@ -1102,7 +1128,7 @@ The current shell's active and unread operation counts and link, or null when un
 
 ### useWriteState
 
-`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L27)
+`useWriteState<TConflict = unknown>(options?: WriteStateOptions)` · [value source](../../ui/src/react/hooks.ts#L34)
 
 ## @gratiflow/flint-react/build
 
@@ -1240,7 +1266,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.ClassifiedWriteOutcome
 
-`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L95)
+`type ClassifiedWriteOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'denied'; status: 401 | 403 | 404 | 419; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/writeState.ts#L100)
 
 ### controllers.CommandApplyRequest
 
@@ -1264,7 +1290,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.FocusTarget
 
-`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L51)
+`type FocusTarget = HTMLElement | null | undefined | (() => HTMLElement | null | undefined);` · [type source](../../ui/src/shared/writeState.ts#L56)
 
 ### controllers.GalleryDraftItem
 
@@ -1297,6 +1323,18 @@ Per-key renderers for visible columns and the actions supplied by each row.
 ### controllers.ProfileFormState
 
 `interface ProfileFormState { fields: ProfileField[]; sections?: ProfileSection[]; baseline: ProfileValues; draft: ProfileValues; hasChanges: boolean; write: WriteState; }` · [type source](../../ui/src/shared/profileForm.ts#L126)
+
+### controllers.RequestOutcome
+
+`type RequestOutcome<TData = WritePayload> = { kind: 'ok'; status: number; data: TData; } | { kind: 'local_refusal'; status: 0; dispatched: false; code: PanelFetchErrorCode; message: string; error: PanelFetchError; data: TData; notice?: Notification; } | { kind: 'aborted'; status: 0; data: TData; } | { kind: 'validation'; status: 422; data: TData; } | { kind: 'conflict'; status: 409; data: TData; } | { kind: 'session_changed'; status: 401 | 403 | 419; data: TData; notice?: Notification; } | { kind: 'denied'; status: 403 | 404; data: TData; notice?: Notification; } | { kind: 'error'; status: number; data: TData; notice?: Notification; } | { kind: 'unknown'; status: number; data: TData; notice?: Notification; };` · [type source](../../ui/src/shared/requestOutcome.ts#L17)
+
+### controllers.RequestOutcomeInput
+
+`interface RequestOutcomeInput<TData = WritePayload> { response?: Pick<Response, 'status' | 'headers'> & { type?: ResponseType; redirected?: boolean; }; status?: number; headers?: Headers; data?: TData; error?: unknown; signal?: AbortSignal; }` · [type source](../../ui/src/shared/requestOutcome.ts#L8)
+
+### controllers.RequestOutcomeKind
+
+`type RequestOutcomeKind = RequestOutcome['kind'];` · [type source](../../ui/src/shared/requestOutcome.ts#L28)
 
 ### controllers.ResolvedProfileSection
 
@@ -1344,11 +1382,11 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.WriteEngine
 
-`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L159)
+`interface WriteEngine<TConflict = unknown> { getState: () => WriteState<TConflict>; subscribe: (fn: () => void) => () => void; markDirty: (fieldKey?: string) => void; markClean: () => void; clearError: (fieldKey?: string) => void; setConfirmation: (token?: string) => void; isOverlapping: (ids?: Iterable<string>) => boolean; runPreview: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; runWrite: <TData extends WritePayload>(task: (signal: AbortSignal) => Promise<WriteReply<TData>>, options?: WriteRunOptions<TData, TConflict>) => Promise<ClassifiedWriteOutcome<TData> | undefined>; resolveConflict: (keepDraft: boolean, apply?: () => void) => void; acknowledge: () => void; reset: () => void; abort: () => void; }` · [type source](../../ui/src/shared/writeState.ts#L163)
 
 ### controllers.WritePayload
 
-`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L79)
+`interface WritePayload extends FailureDetails { code?: string; message?: string; params?: Parameters; errors?: Record<string, string>; errorCodes?: Record<string, string>; errorParams?: Record<string, Parameters>; notification?: unknown; }` · [type source](../../ui/src/shared/writeState.ts#L84)
 
 ### controllers.WritePhase
 
@@ -1356,19 +1394,19 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.WriteReply
 
-`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L89)
+`interface WriteReply<TData = WritePayload> { status: number; headers?: Headers; data?: TData; }` · [type source](../../ui/src/shared/writeState.ts#L94)
 
 ### controllers.WriteRunOptions
 
-`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L144)
+`interface WriteRunOptions<TData extends WritePayload, TConflict> { ids?: Iterable<string>; retry?: boolean; verify?: (data: TData) => boolean; previewError?: string; extractConflict?: (data: TData) => TConflict | undefined; notifySuccess?: boolean; onSuccess?: (data: TData, staleEdit: boolean) => void; onConflict?: (conflict: TConflict | undefined, data: TData) => void; onDenied?: (status: number, data: TData) => void; onValidation?: (data: TData, staleEdit: boolean) => void; onUnknown?: (data: TData) => void; }` · [type source](../../ui/src/shared/writeState.ts#L146)
 
 ### controllers.WriteState
 
-`interface WriteState<TConflict = unknown> { phase: WritePhase; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L119)
+`interface WriteState<TConflict = unknown> { phase: WritePhase; outcome?: RequestOutcomeKind; busy: boolean; dirty: boolean; stopped: boolean; epoch: number; editEpoch: number; message: string; code?: string; params?: Parameters; errors: Record<string, string>; errorCodes: Record<string, string>; errorParams: Record<string, Parameters>; conflict?: TConflict; confirmation?: string; validation: number; denied?: number; }` · [type source](../../ui/src/shared/writeState.ts#L120)
 
 ### controllers.WriteStateOptions
 
-`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L138)
+`interface WriteStateOptions { collectionUrl?: string; ids?: () => Iterable<string>; notifyOnOutcome?: boolean; }` · [type source](../../ui/src/shared/writeState.ts#L140)
 
 ### controllers.batchEditRowLabel
 
@@ -1382,9 +1420,15 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 `claimPendingWrite(collectionUrl: string, ids: Iterable<string>): () => void` · [value source](../../ui/src/shared/writeState.ts#L39)
 
+### controllers.classifyRequestOutcome
+
+`classifyRequestOutcome<TData extends WritePayload = WritePayload>(input: RequestOutcomeInput<TData>): RequestOutcome<TData>` · [value source](../../ui/src/shared/requestOutcome.ts#L33)
+
+Classify a raw response or a status-only reply without consuming its body.
+
 ### controllers.classifyWriteReply
 
-`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L103)
+`classifyWriteReply<TData extends WritePayload>(reply?: WriteReply<TData>): ClassifiedWriteOutcome<TData>` · [value source](../../ui/src/shared/writeState.ts#L116)
 
 ### controllers.createBatchEditor
 
@@ -1412,7 +1456,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.createWriteState
 
-`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L181)
+`createWriteState<TConflict = unknown>(options: WriteStateOptions = {}): WriteEngine<TConflict>` · [value source](../../ui/src/shared/writeState.ts#L185)
 
 ### controllers.diffProfileValues
 
@@ -1422,7 +1466,7 @@ Computes a sparse typed PATCH map from baseline -&#62; draft for editableKeys: -
 
 ### controllers.focusFirstInvalid
 
-`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L67)
+`focusFirstInvalid(container: HTMLElement | null | undefined, summarySelector = '[data-validation-summary], [role="alert"]'): boolean` · [value source](../../ui/src/shared/writeState.ts#L72)
 
 Focus the first invalid control inside container, or fallback to a summary/status target.
 
@@ -1448,7 +1492,7 @@ Focus the first invalid control inside container, or fallback to a summary/statu
 
 ### controllers.restoreFocus
 
-`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L59)
+`restoreFocus(primary?: FocusTarget, fallback?: FocusTarget): boolean` · [value source](../../ui/src/shared/writeState.ts#L64)
 
 Restore focus to primary if still connected and enabled, otherwise fallback.
 

@@ -7,7 +7,7 @@ See the [Go API guide](../docs/go-api.md) for common tasks and imports.
 
 | Package | Declarations | Methods | Fields |
 | --- | ---: | ---: | ---: |
-| [`flint`](go/flint.md) | 360 | 203 | 595 |
+| [`flint`](go/flint.md) | 361 | 204 | 595 |
 | [`flint/access`](go/access.md) | 60 | 33 | 79 |
 | [`flint/adminauth`](go/adminauth.md) | 41 | 58 | 54 |
 | [`flint/ai`](go/ai.md) | 14 | 4 | 18 |

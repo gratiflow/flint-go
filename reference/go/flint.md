@@ -237,6 +237,12 @@ ExtendResource creates a patch for the registered resource key. By default start
 
 FeatureScopeFor binds a typed scope resolver (such as auth.User&#91;User&#93;) to evaluate non-global Laravel feature flags across routes, navigation, dashboard widgets and record actions.
 
+### FetchTo
+
+`func FetchTo(r *web.Request, name string, params ...any) RouteTarget` · [Source](../../route_target.go#L65)
+
+FetchTo resolves a named application route opted into this panel's FetchRoutes. It returns an empty target unless exactly one route matches the same-origin URL and method. Laravel still enforces Where and access checks when the request arrives.
+
 ### FormAction
 
 `func FormAction[T, Input any](key string, label string) FormActionSpec[T, Input]` · [Source](../../actions.go#L64)
@@ -527,13 +533,13 @@ RelocateTitles overrides localized titles on a relocated navigation item.
 
 ### RenderForm
 
-`func RenderForm(r *web.Request, method string, target string, f form.Form) *web.Response` · [Source](../../standalone.go#L30)
+`func RenderForm(r *web.Request, method string, target string, f form.Form) *web.Response` · [Source](../../standalone.go#L31)
 
 RenderForm displays a form that sends flat JSON to a panel-relative endpoint. Title defaults to the current menu or child title and Submit defaults to Save. Return a successful JSON response or 204/205, or Laravel's JSON validation errors.
 
 ### RenderGrid
 
-`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L125)
+`func RenderGrid(r *web.Request, grid Grid) *web.Response` · [Source](../../standalone.go#L156)
 
 RenderGrid adds the panel prefix to links on a private copy of the page. Title defaults to the current destination. EmptyLabel has a localized default. It makes no model queries and registers no write endpoints.
 
@@ -659,7 +665,7 @@ StandardModules returns the baseline host-authenticated panel. Pass the result t
 
 ### To
 
-`func To(r *web.Request, name string, params ...any) RouteTarget` · [Source](../../route_target.go#L28)
+`func To(r *web.Request, name string, params ...any) RouteTarget` · [Source](../../route_target.go#L32)
 
 To resolves a route declared with Name, using the same parameters as Laravel's urls.Route. Only names registered by this panel are accepted. A missing route or invalid parameter produces an empty Path and URL.
 
@@ -803,7 +809,7 @@ WithSQLInspector enables the built-in SQL Inspector with flint.inspector.view an
 
 ### WithSiteSession
 
-`func WithSiteSession() FetchRouteOption` · [Source](../../panel_fetch.go#L24)
+`func WithSiteSession() FetchRouteOption` · [Source](../../panel_fetch.go#L25)
 
 WithSiteSession allows the browser to use the site's session on this route even when Flint has an independent login. The site may have a different user.
 
@@ -1378,7 +1384,7 @@ FeatureScope resolves the active scope for non-global go.laravel.com/feature fla
 
 ### FetchRouteOption
 
-`type FetchRouteOption struct` · [Source](../../panel_fetch.go#L20)
+`type FetchRouteOption struct` · [Source](../../panel_fetch.go#L21)
 
 FetchRouteOption configures access from panelFetch to an application route.
 
@@ -1558,28 +1564,28 @@ FormEffectActionSpec configures a side-effect action with a typed input form.
 
 ### Grid
 
-`type Grid struct` · [Source](../../standalone.go#L59)
+`type Grid struct` · [Source](../../standalone.go#L72)
 
-Grid is a page of authorized display data. All paths, including pagination links, are relative to the configured panel base.
+Grid is a page of authorized display data. Paths are relative to the configured panel base except for row commands created with FetchTo.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../standalone.go#L60) | `string` |
-| [`Title`](../../standalone.go#L61) | `string` |
-| [`Description`](../../standalone.go#L62) | `string` |
-| [`Columns`](../../standalone.go#L63) | `[]GridColumn` |
-| [`Rows`](../../standalone.go#L64) | `[]GridRow` |
-| [`Links`](../../standalone.go#L65) | `[]GridAction` |
-| [`EmptyLabel`](../../standalone.go#L66) | `string` |
-| [`Previous`](../../standalone.go#L67) | `string` |
-| [`Next`](../../standalone.go#L68) | `string` |
-| [`Searchable`](../../standalone.go#L69) | `bool` |
-| [`SummaryFields`](../../standalone.go#L72) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
-| [`Summaries`](../../standalone.go#L74) | `map[string][]datagrid.SummaryItem` Summaries supplies optional table footer aggregations keyed by column key. |
-| [`Filters`](../../standalone.go#L76) | `[]form.Field` Filters accepts form.Text, form.Date, form.Checkbox, form.Select and form.MultiSelect controls. The host applies them. |
-| [`PageSizes`](../../standalone.go#L78) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
-| [`Query`](../../standalone.go#L80) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
-| [`Navigation`](../../standalone.go#L82) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
+| [`Tooltip`](../../standalone.go#L73) | `string` |
+| [`Title`](../../standalone.go#L74) | `string` |
+| [`Description`](../../standalone.go#L75) | `string` |
+| [`Columns`](../../standalone.go#L76) | `[]GridColumn` |
+| [`Rows`](../../standalone.go#L77) | `[]GridRow` |
+| [`Links`](../../standalone.go#L78) | `[]GridAction` |
+| [`EmptyLabel`](../../standalone.go#L79) | `string` |
+| [`Previous`](../../standalone.go#L80) | `string` |
+| [`Next`](../../standalone.go#L81) | `string` |
+| [`Searchable`](../../standalone.go#L82) | `bool` |
+| [`SummaryFields`](../../standalone.go#L85) | `[]string` SummaryFields lists the columns shown before expanding a narrow row. By default every declared column is shown. Only declared keys are valid. |
+| [`Summaries`](../../standalone.go#L87) | `map[string][]datagrid.SummaryItem` Summaries supplies optional table footer aggregations keyed by column key. |
+| [`Filters`](../../standalone.go#L89) | `[]form.Field` Filters accepts form.Text, form.Date, form.Checkbox, form.Select and form.MultiSelect controls. The host applies them. |
+| [`PageSizes`](../../standalone.go#L91) | `[]int` PageSizes lists the allowed sizes. The first is the default. |
+| [`Query`](../../standalone.go#L93) | `datagrid.Query` Query is the current selection, supplied by the host or filled by ReadQuery. |
+| [`Navigation`](../../standalone.go#L95) | `datagrid.Navigation` Navigation accepts the native pager result, including numbered links. |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -1587,49 +1593,53 @@ Grid is a page of authorized display data. All paths, including pagination links
 
 ### GridAction
 
-`type GridAction struct` · [Source](../../standalone.go#L107)
+`type GridAction struct` · [Source](../../standalone.go#L120)
 
 GridAction navigates to Path unless Method names a write. The application authorizes each action again on receipt, including its row and Body. Writes expect a successful JSON response or 204/205, as in RenderForm.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../standalone.go#L108) | `string` |
-| [`Key`](../../standalone.go#L109) | `string` |
-| [`Label`](../../standalone.go#L110) | `string` |
-| [`Path`](../../standalone.go#L111) | `string` |
-| [`Icon`](../../standalone.go#L113) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
-| [`Overflow`](../../standalone.go#L115) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
-| [`Method`](../../standalone.go#L116) | `string` |
-| [`Body`](../../standalone.go#L117) | `map[string]string` |
-| [`Confirm`](../../standalone.go#L118) | `string` |
-| [`Success`](../../standalone.go#L119) | `string` |
+| [`Tooltip`](../../standalone.go#L121) | `string` |
+| [`Key`](../../standalone.go#L122) | `string` |
+| [`Label`](../../standalone.go#L123) | `string` |
+| [`Path`](../../standalone.go#L124) | `string` |
+| [`Icon`](../../standalone.go#L126) | `string` Icon is a panel icon name. Unrecognized custom actions keep their label in the row menu. |
+| [`Overflow`](../../standalone.go#L128) | `bool` Overflow moves an icon action into the row menu. It applies only to row actions. |
+| [`Method`](../../standalone.go#L129) | `string` |
+| [`Body`](../../standalone.go#L130) | `map[string]string` |
+| [`Confirm`](../../standalone.go#L131) | `string` |
+| [`Success`](../../standalone.go#L132) | `string` |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`MarshalJSON`](../../standalone.go#L142) | `MarshalJSON() ([]byte, error)` MarshalJSON includes the application scope only for an intact FetchTo binding. |
 
 ### GridColumn
 
-`type GridColumn struct` · [Source](../../standalone.go#L86)
+`type GridColumn struct` · [Source](../../standalone.go#L99)
 
 GridColumn names a visible column in the projected rows.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Tooltip`](../../standalone.go#L87) | `string` |
-| [`Key`](../../standalone.go#L88) | `string` |
-| [`Label`](../../standalone.go#L89) | `string` |
-| [`Sortable`](../../standalone.go#L90) | `bool` |
-| [`Format`](../../standalone.go#L93) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
+| [`Tooltip`](../../standalone.go#L100) | `string` |
+| [`Key`](../../standalone.go#L101) | `string` |
+| [`Label`](../../standalone.go#L102) | `string` |
+| [`Sortable`](../../standalone.go#L103) | `bool` |
+| [`Format`](../../standalone.go#L106) | `string` Format "datetime" localizes an RFC 3339 value in the reader's time zone. Use "timestamp" to include seconds, for example in an audit log. |
 
 ### GridRow
 
-`type GridRow struct` · [Source](../../standalone.go#L97)
+`type GridRow struct` · [Source](../../standalone.go#L110)
 
 GridRow contains only values and actions this reader may see.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`FieldTooltips`](../../standalone.go#L98) | `map[string]string` |
-| [`ID`](../../standalone.go#L99) | `string` |
-| [`Values`](../../standalone.go#L100) | `map[string]any` |
-| [`Actions`](../../standalone.go#L101) | `[]GridAction` |
+| [`FieldTooltips`](../../standalone.go#L111) | `map[string]string` |
+| [`ID`](../../standalone.go#L112) | `string` |
+| [`Values`](../../standalone.go#L113) | `map[string]any` |
+| [`Actions`](../../standalone.go#L114) | `[]GridAction` |
 
 ### Group
 
@@ -1892,7 +1902,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`Appearance`](../../operations.go#L169) | `Appearance() AppearanceService` Appearance returns the project appearance operations for this panel. |
 | [`Auth`](../../independent_auth.go#L218) | `Auth() adminauth.Service` Auth returns the independent authentication operations for this panel. |
 | [`BindResourceAccess`](../../resource_access.go#L16) | `BindResourceAccess(ctx context.Context) (context.Context, error)` BindResourceAccess obtains a fresh admission and RBAC decision for a verified principal in this installation. Use as api.Publication.BindAccess only when the publication explicitly requires the panel's staff and resource policies. |
-| [`FetchRoutes`](../../panel_fetch.go#L29) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
+| [`FetchRoutes`](../../panel_fetch.go#L30) | `FetchRoutes(options ...FetchRouteOption) web.Middleware` FetchRoutes opts an application route or group into the panelFetch SDK. Attach it with Laravel's Middleware. It does not authenticate a user, grant a permission, or replace the route's own middleware. |
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
@@ -2388,16 +2398,16 @@ Route declares a method and path relative to the panel.
 
 ### RouteTarget
 
-`type RouteTarget struct` · [Source](../../route_target.go#L19)
+`type RouteTarget struct` · [Source](../../route_target.go#L21)
 
-RouteTarget is a named panel endpoint resolved for the current request. It generates links, not permissions. Check access before offering a link and authorize the request independently in the application.
+RouteTarget is a named endpoint resolved for the current panel request. It generates links, not permissions. Check access before offering a link and authorize the request independently in the application.
 
 | Method | Signature and behavior |
 | --- | --- |
-| [`Action`](../../route_target.go#L77) | `Action(key string, label string) GridAction` Action uses the route's HTTP method for a grid link or row command. RenderGrid rejects unresolved targets and omits read-only writes. |
-| [`Path`](../../route_target.go#L59) | `Path() string` Path returns the panel-relative path, including any query string. Write targets are unavailable in a read-only request. |
-| [`RenderForm`](../../route_target.go#L86) | `RenderForm(f form.Form) *web.Response` RenderForm uses the named route's HTTP method and path for the form. |
-| [`URL`](../../route_target.go#L67) | `URL() string` URL returns a link under the current panel base for a custom page or redirect. |
+| [`Action`](../../route_target.go#L128) | `Action(key string, label string) GridAction` Action uses the route's HTTP method for a grid link or row command. FetchTo only supports row commands. RenderGrid rejects unresolved targets and application links, and omits read-only writes. |
+| [`Path`](../../route_target.go#L109) | `Path() string` Path returns the panel-relative path for To or the application path for FetchTo, including any query string. Write targets are unavailable in a read-only request. |
+| [`RenderForm`](../../route_target.go#L144) | `RenderForm(f form.Form) *web.Response` RenderForm uses the named route's HTTP method and path for the form. |
+| [`URL`](../../route_target.go#L117) | `URL() string` URL applies the current panel base to To targets only. |
 
 ### Routes
 
@@ -2687,13 +2697,13 @@ FilteredRows includes all pages of the active filtered list.
 
 ### FormPage
 
-`const FormPage = "Flint/Form"` · [Source](../../standalone.go#L22)
+`const FormPage = "Flint/Form"` · [Source](../../standalone.go#L23)
 
 FormPage renders an application form without a resource registration.
 
 ### GridPage
 
-`const GridPage = "Flint/Grid"` · [Source](../../standalone.go#L24)
+`const GridPage = "Flint/Grid"` · [Source](../../standalone.go#L25)
 
 GridPage renders a host-projected DataGrid without a resource registration.
 

@@ -19,7 +19,7 @@ test('each gallery link has one target and one example per client and Go', () =>
 })
 
 // Public UI components are the PascalCase runtime exports. Exclude type-only
-// declarations and helpers, and include the separate standalone grid entry.
+// declarations, error classes and helpers, and include the separate standalone grid entry.
 function publicComponents(path: string) {
   const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
@@ -34,7 +34,7 @@ function publicComponents(path: string) {
       names.push(node.name.text)
     }
   }
-  return names.filter(name => /^[A-Z]/.test(name))
+  return names.filter(name => /^[A-Z]/.test(name) && !name.endsWith('Error'))
 }
 
 test('each public component has its own runnable and copyable example for both clients', () => {
