@@ -15,12 +15,12 @@ export interface UseTusUploadResult extends TusUploadState {
 export function useTusUpload(options: UseTusUploadOptions): UseTusUploadResult {
   const optionsRef = useRef(options)
   const [controller] = useState(() => createTusUploadController(() => optionsRef.current))
+  useLayoutEffect(controller.mount, [controller])
   useLayoutEffect(() => {
     optionsRef.current = options
     controller.checkOwner()
   })
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState)
-  useLayoutEffect(() => controller.dispose, [controller])
   return {
     ...state,
     start: controller.start,

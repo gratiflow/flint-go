@@ -1082,6 +1082,68 @@ for (const mode of ['custom', 'client']) {
     } else assert.equal(controller.getState().status, null)
   })
 
+  test(`TUS ${mode}: layout replay can start a file before the store subscribes again`, async t => {
+    const { requests } = transport(t)
+    const controller = createTusUploadController(options())
+    const unmount = controller.mount()
+    const initial = controller.start(file)
+    unmount()
+    assert.equal(await controller.start(file), null)
+    const cleanup = controller.mount()
+    t.after(cleanup)
+    const replay = controller.start(file)
+    t.after(controller.subscribe(() => {}))
+    assert.equal(await initial, null)
+    assert.equal(await replay, result)
+    assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one'])
+  })
+
+  for (const action of ['pause', 'cancel', 'resume'] as const) {
+    test(`Vue TUS ${mode}: ${action} cannot act on a file started while checking ownership`, async t => {
+      const patch = deferred<void>()
+      const release = deferred<Reply>()
+      const { requests } = transport(t, method => {
+        if (method === 'PATCH' && !next) {
+          patch.resolve()
+          return release.promise
+        }
+      })
+      const scope = effectScope()
+      t.after(() => scope.stop())
+      const config = options()
+      config.ownerScope = 'first'
+      let next: Promise<string | null> | undefined
+      config.onSession = (session, signal) => {
+        if (session.target !== target) return
+        signal!.addEventListener('abort', () => {
+          config.target = 'latest'
+          next = upload.start(new File([file], 'new.mp4', { type: file.type }))
+          if (action === 'resume') upload.pause()
+        }, { once: true })
+      }
+      const upload = scope.run(() => useTusUpload(config))!
+      const first = upload.start(file)
+      await patch.promise
+      config.ownerScope = 'second'
+      const performed = upload[action]()
+      release.resolve({ status: 503 })
+      assert.equal(await first, null)
+      assert.ok(next)
+      if (action === 'resume') {
+        assert.equal(await performed, null)
+        assert.equal(await next, null)
+        assert.ok(upload.state.value.paused)
+        assert.equal(upload.state.value.status?.name, 'new.mp4')
+        assert.equal(await upload.resume(), result)
+      } else {
+        await performed
+        assert.equal(await next, result)
+      }
+      assert.equal(upload.state.value.receipt, result)
+      assert.deepEqual(requests, ['POST /admin/uploads', 'PATCH /admin/uploads/one', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    })
+  }
+
   for (const action of ['pause', 'reset', 'cancel', 'replace', 'dispose'] as const) {
     test(`TUS ${mode}: a new upload started from an abort handler respects ${action}`, async t => {
       const { requests } = transport(t)

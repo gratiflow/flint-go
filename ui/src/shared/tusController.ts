@@ -82,7 +82,10 @@ function snapshotOptions(source: UseTusUploadOptions): UseTusUploadOptions {
   }
 }
 
-export function createTusUploadController(source: UseTusUploadOptions | (() => UseTusUploadOptions)): TusUploadController & { checkOwner(): void } {
+export function createTusUploadController(source: UseTusUploadOptions | (() => UseTusUploadOptions)): TusUploadController & {
+  checkOwner(): void
+  mount(): () => void
+} {
   let state: TusUploadState = {
     status: null,
     uploading: false,
@@ -102,8 +105,12 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   const optionsSource = () => typeof source === 'function' ? source() : source
 
   function checkOwner() {
-    currentRun?.owner.current()
+    // Revocation runs application abort handlers synchronously. An action
+    // for the old file must not carry over to a replacement they start.
+    const request = currentRun
+    request?.owner.current()
     for (const owner of cancelling) owner.current()
+    return currentRun === request
   }
 
   function emit(patch?: Partial<TusUploadState>) {
@@ -340,8 +347,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
 
   function pause() {
-    checkOwner()
-    if (!activeAbort || !state.uploading) return
+    if (!checkOwner() || !activeAbort || !state.uploading) return
     const controller = activeAbort
     pauseRequested = true
     controller.abort(new DOMException('Paused', 'AbortError'))
@@ -349,13 +355,12 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
   }
 
   async function resume(): Promise<string | null> {
-    checkOwner()
-    if (!currentRun || !state.paused) return null
+    if (!checkOwner() || !currentRun || !state.paused) return null
     return run(currentRun)
   }
 
   async function cancel() {
-    checkOwner()
+    if (!checkOwner()) return
     const owner = currentRun?.owner
     // resumeFromPreviousUpload sets url before HEAD. Only a verified session
     // from this start (including an explicit pause/resume) can be terminated.
@@ -421,8 +426,12 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       return state
     },
     checkOwner,
-    subscribe(listener) {
+    mount() {
+      // React can replay layout effects before subscribing to this store.
       disposed = false
+      return dispose
+    },
+    subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
