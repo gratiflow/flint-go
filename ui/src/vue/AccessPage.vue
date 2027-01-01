@@ -256,6 +256,7 @@ function onSubmit(event: Event, build: (form: FormData) => ReturnType<typeof ass
                   </div>
                 </div>
                 <RolePermissions :permissions="state.data.permissions ?? []" :saved="editingRole?.permissions ?? []"
+                  :templates="state.data.permissionTemplates"
                   @select-template="editor.markDraft('roles')" />
                 <small v-if="permissionState.preserved.length > 0">
                   {{ t('Preserved permissions') }}: {{ permissionState.preserved.join(', ') }}

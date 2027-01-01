@@ -1,4 +1,3 @@
-// The wire catalogue contains exact permission keys, not descriptions or an entity directory.
 // Labels and groups are presentation only; never build a grant from a display label.
 import type { Parameters } from './locale.ts'
 
@@ -56,46 +55,30 @@ export function withChoices(selected: ReadonlySet<string>, keys: Iterable<string
 
 export type PermissionTemplate = { id: string; label: string; keys: string[] }
 
-const adminExcluded = new Set([
-  'access.manage',
-  'access.roles.manage',
-  'access.administrators.delete',
-  'flint.inspector.debug',
-])
-
-const teamAdminAccess = new Set([
-  'access.administrators.view',
-  'access.administrators.create',
-  'access.administrators.update',
-  'access.assignments.manage',
-  'access.roles.view',
-  'access.preview',
-])
-
-const teamAdminOps = new Set([
-  'flint.appearance.update',
-  'queues:view',
-  'workflows:view',
-  'audit.view',
-  'health:view',
-  'flint.inspector.view',
-])
-
-export function permissionTemplates(keys: readonly string[], t: Translate): PermissionTemplate[] {
-  const unique = Array.from(new Set(keys))
-  const readOnly = unique.filter(k => k.endsWith('.list'))
-  const editor = unique.filter(k =>
-    k.endsWith('.list') || k.endsWith('.create') || k.endsWith('.update') || k.endsWith('.export'))
-  const teamAdmin = unique.filter(k => {
-    if (adminExcluded.has(k)) return false
-    if (k.startsWith('access.')) return teamAdminAccess.has(k)
-    if (teamAdminOps.has(k)) return true
-    return k.endsWith('.list') || k.endsWith('.create') || k.endsWith('.update') ||
-      k.endsWith('.delete') || k.endsWith('.restore') || k.endsWith('.export') || k.endsWith('.import')
+// Only the server knows which keys come from compiled resource operations.
+// Older servers still support the manual picker.
+export function permissionTemplates(
+  assignable: readonly string[], supplied: readonly PermissionTemplate[] | null | undefined, t: Translate,
+): PermissionTemplate[] {
+  if (!supplied?.length || new Set(supplied.map(item => item.id)).size !== supplied.length) return []
+  const allowed = new Set(assignable)
+  return supplied.filter(({ id, label, keys }) =>
+    id.trim() && label.trim() && keys.length && new Set(keys).size === keys.length && keys.every(key => allowed.has(key)),
+  ).map(item => {
+    switch (item.id) {
+      case 'readonly': return { ...item, label: t('Read-only') }
+      case 'editor': return { ...item, label: t('Resource editor') }
+      case 'team-admin': return { ...item, label: t('Team administrator') }
+      default: return item
+    }
   })
-  const templates: PermissionTemplate[] = []
-  if (readOnly.length) templates.push({ id: 'readonly', label: t('Read-only'), keys: readOnly })
-  if (editor.length) templates.push({ id: 'editor', label: t('Resource editor'), keys: editor })
-  if (teamAdmin.length) templates.push({ id: 'team-admin', label: t('Team administrator'), keys: teamAdmin })
-  return templates
+}
+
+export function templateChanges(keys: readonly string[], selected: ReadonlySet<string>, t: Translate) {
+  const next = new Set(keys)
+  return [
+    { label: t('Permissions to add'), keys: keys.filter(key => !selected.has(key)) },
+    { label: t('Permissions to remove'), keys: Array.from(selected).filter(key => !next.has(key)) },
+    { label: t('Unchanged'), keys: keys.filter(key => selected.has(key)) },
+  ].filter(group => group.keys.length)
 }

@@ -2,15 +2,20 @@ import { openLanguageMenu } from './settings-navigation.js';
 import { expect } from '@playwright/test';
 import { fulfillModified } from './support.js';
 
-// The independent starter registers only access.manage and appearance.update. Exercise the
-// honest multi-action client view with a larger read fixture, without submitting mock rights.
+// Exercise the grouped picker with a larger read fixture, without submitting mock rights.
 async function checkGroupedPicker(page, roles, info) {
   await page.route('**/admin/access', async route => {
     const response = await route.fetch();
     const data = await response.json();
     const extra = ['list', 'create', 'update', 'delete'].map(action => 'resource.categories.' + action);
+    extra.push('reports.view');
+    const permissionTemplates = [
+      { id: 'editor', label: 'Resource editor', keys: extra.slice(0, 3) },
+      { id: 'review', label: 'Review categories', keys: ['resource.categories.list', 'resource.categories.update'] },
+      { id: 'support', label: 'Operations support', keys: ['appearance.update', 'reports.view'] },
+    ];
     await fulfillModified(route, response, { json: { ...data, permissions: [...data.permissions, ...extra],
-      registeredPermissions: [...data.registeredPermissions, ...extra] } });
+      registeredPermissions: [...data.registeredPermissions, ...extra], permissionTemplates } });
   }, { times: 1 });
   await page.getByRole('button', { name: 'Refresh', exact: true }).click();
   await roles.getByRole('button', { name: 'Create role', exact: true }).click();
@@ -59,8 +64,33 @@ async function checkGroupedPicker(page, roles, info) {
   await expect(list).toHaveCount(0);
   await search.fill('no-such-permission');
   await expect(roles.getByText('No matching permissions. Your selection is unchanged.')).toBeVisible();
-  expect(await roles.locator('form').evaluate(form => new FormData(form).getAll('permission').sort()))
-    .toEqual(['appearance.update', 'resource.categories.list']);
+  const submittedKeys = () => roles.locator('form').evaluate(form => new FormData(form).getAll('permission').sort());
+  expect(await submittedKeys()).toEqual(['appearance.update', 'resource.categories.list']);
+  const preview = picker.getByRole('group', { name: 'Review categories', exact: true });
+  const review = picker.getByRole('button', { name: 'Review categories', exact: true });
+  await review.click();
+  await expect(review).toHaveAttribute('aria-expanded', 'true');
+  await expect(preview.getByText('Permissions to add').locator('..')).toContainText('resource.categories.update');
+  await expect(preview.getByText('Permissions to remove').locator('..')).toContainText('appearance.update');
+  await expect(preview.getByText('Unchanged').locator('..')).toContainText('resource.categories.list');
+  await preview.getByRole('button', { name: 'Close', exact: true }).click();
+  expect(await submittedKeys()).toEqual(['appearance.update', 'resource.categories.list']);
+  const apply = picker.getByRole('button', { name: 'Apply template', exact: true });
+  await review.click();
+  await apply.click();
+  await expect(search).toHaveValue('');
+  await expect(list).toBeChecked();
+  expect(await submittedKeys()).toEqual(['resource.categories.list', 'resource.categories.update']);
+  await picker.getByRole('button', { name: 'Operations support' }).click();
+  await apply.click();
+  expect(await submittedKeys()).toEqual(['appearance.update', 'reports.view']);
+  await picker.getByRole('button', { name: 'Clear', exact: true }).click();
+  expect(await submittedKeys()).toEqual([]);
+  await picker.getByRole('button', { name: 'Resource editor' }).click();
+  await apply.click();
+  await list.uncheck();
+  expect(await submittedKeys()).toEqual(['resource.categories.create', 'resource.categories.update']);
+  await expect(roles.locator('form')).toHaveAttribute('data-submitted', 'no');
   await roles.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(roles.getByRole('button', { name: 'Create role', exact: true })).toBeFocused();
   await page.reload(); // after the fixture all mutations below go to the actual local catalogue

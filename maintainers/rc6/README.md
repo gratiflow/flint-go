@@ -9,7 +9,7 @@ only when present on main. Release verification and publication are separate.
 | --- | --- | --- | --- |
 | [09](stages/09-audit.md) | Compare CRUD and custom panels | RC.5 | Complete at `04d35c63` with follow-up consumer checks |
 | [10](stages/10-authhub.md) | Keep the host migration ledger isolated | 09 | [Merged in #45](https://github.com/gratiflow/flint-go/pull/45) |
-| [11](stages/11-architecture-access.md) | Reuse rules, verification cost and role templates | 10 | In progress |
+| [11](stages/11-architecture-access.md) | Reuse rules, verification cost and role templates | 10 | [Implemented](https://github.com/gratiflow/flint-go/pulls?q=is%3Apr+head%3Afeat%2Frc6-stage11) |
 | [12](stages/12-monitoring.md) | Readable tables, localization and source access | 11 | Open |
 | [13](stages/13-routing-sdk.md) | Reuse routes, classify requests and guard navigation | 11 | Open |
 | [14](stages/14-commands.md) | Confirm uncertain writes across reloads | 13 | Open |

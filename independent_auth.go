@@ -149,20 +149,13 @@ func (p *Panel) starterRoles() []rbac.Role {
 	if !p.setupUsesBuiltInAccess() || !p.config.access.SeedStarterRoles {
 		return nil
 	}
-	perms := p.accessService().AccessPermissions()
-	if len(perms) == 0 {
-		if saved := p.compiledPermissions.Load(); saved != nil {
-			perms = *saved
-		}
+	if ops := p.operations.Load(); ops != nil {
+		return ops.access.StarterRoles
 	}
-	if len(perms) == 0 {
-		return nil
+	if roles := p.compiledStarterRoles.Load(); roles != nil {
+		return *roles
 	}
-	registered := make(map[string]bool, len(perms))
-	for _, key := range perms {
-		registered[key] = true
-	}
-	return rbac.StarterRoles(registered)
+	return nil
 }
 
 func (p *Panel) seedStarterRoles(ctx context.Context, prefix string) uint64 {

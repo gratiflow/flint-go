@@ -452,13 +452,13 @@ func Model[T any](res Resource[T]) Registration {
 
 // Panel is a Laravel package that mounts a Flint administrative panel.
 type Panel struct {
-	config              panelConfig
-	modules             []Module
-	initErr             error
-	customProfile       bool
-	operations          atomic.Pointer[panelOperations]
-	compiledPermissions atomic.Pointer[[]string]
-	authMailReady       atomic.Bool
+	config               panelConfig
+	modules              []Module
+	initErr              error
+	customProfile        bool
+	operations           atomic.Pointer[panelOperations]
+	compiledStarterRoles atomic.Pointer[[]access.Role]
+	authMailReady        atomic.Bool
 }
 
 var _ laravel.Package = (*Panel)(nil)
@@ -590,6 +590,10 @@ func applyIndependentAuthFeature(resolved *panelConfig, feature modadminauth.Fea
 func cloneAccessConfig(cfg access.Config) *access.Config {
 	copied := cfg
 	copied.Permissions = slices.Clone(copied.Permissions)
+	copied.PermissionTemplates = slices.Clone(copied.PermissionTemplates)
+	for i := range copied.PermissionTemplates {
+		copied.PermissionTemplates[i].Keys = slices.Clone(copied.PermissionTemplates[i].Keys)
+	}
 	if copied.Policies != nil {
 		policies := *copied.Policies
 		policies.ByPermission = maps.Clone(policies.ByPermission)
@@ -632,9 +636,8 @@ func (p *Panel) Register(registrar *laravel.Registrar) error {
 	if err != nil {
 		return err
 	}
-	if perms := (&accessmod.Service{State: &handler.operations.access}).AccessPermissions(); len(perms) > 0 {
-		p.compiledPermissions.Store(&perms)
-	}
+	roles := handler.operations.access.StarterRoles
+	p.compiledStarterRoles.Store(&roles)
 
 	if p.config.independentAuth {
 		authmail.BindSMTPEnv(registrar.Config(), authmail.SMTPFromEnv(func(k string) string {

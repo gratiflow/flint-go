@@ -4,7 +4,9 @@ import test from 'node:test'
 import { assignmentChange, createAccessEditor, matchingRoles, principalKey, roleAssignments, roleChange, rolePermissionState, type AccessData } from '../src/shared/access.ts'
 import { matchingAdministrators } from '../src/shared/administrators.ts'
 
-import { groupSelection, permissionGroups, selectedChoices, visibleChoices, withChoices } from '../src/shared/accessPermissions.ts'
+import {
+  groupSelection, permissionGroups, permissionTemplates, selectedChoices, templateChanges, visibleChoices, withChoices,
+} from '../src/shared/accessPermissions.ts'
 import { ensureLocale, translate } from '../src/shared/locale.ts'
 
 const accessData: AccessData = {
@@ -14,6 +16,56 @@ const accessData: AccessData = {
   writable: true,
 }
 const change = { operation: 'add_member', principal: { Namespace: 'staff', Subject: '42' } } as const
+
+test('template preview compares the whole draft without mutating it or the catalogue', () => {
+  const t = (text: string) => text
+  const keys = ['resource.posts.list', 'posts.publish']
+  const selected = new Set(['resource.posts.list', 'tickets.list'])
+  assert.deepEqual(templateChanges(keys, selected, t), [
+    { label: 'Permissions to add', keys: ['posts.publish'] },
+    { label: 'Permissions to remove', keys: ['tickets.list'] },
+    { label: 'Unchanged', keys: ['resource.posts.list'] },
+  ])
+  assert.deepEqual([...selected], ['resource.posts.list', 'tickets.list'])
+  assert.deepEqual(keys, ['resource.posts.list', 'posts.publish'])
+  assert.deepEqual(templateChanges(keys, new Set(keys), t), [{ label: 'Unchanged', keys }])
+})
+
+test('templates fail closed on missing, empty, duplicate, unavailable or revoked selections', () => {
+  const t = (text: string) => 'localized ' + text
+  const editorial = { id: 'publish', label: 'Review articles', keys: ['resource.posts.list', 'posts.publish'] }
+  const operations = { id: 'support', label: 'Support', keys: ['tickets.list'] }
+  const builtin = { id: 'readonly', label: 'Read-only', keys: ['resource.posts.list'] }
+  const available = [...editorial.keys, ...operations.keys]
+  assert.deepEqual(permissionTemplates(available, undefined, t), [])
+  assert.deepEqual(permissionTemplates(available, [], t), [])
+  assert.deepEqual(permissionTemplates([], [editorial], t), [])
+  assert.deepEqual(permissionTemplates(available, [editorial, editorial], t), [])
+  for (const invalid of [
+    { id: '' }, { label: ' ' }, { keys: [] }, { keys: ['tickets.list', 'tickets.list'] }, { keys: ['tickets.list', 'unknown.key'] },
+  ]) {
+    assert.deepEqual(permissionTemplates(available, [{ ...editorial, ...invalid }], t), [])
+  }
+  assert.deepEqual(permissionTemplates(available, [editorial, operations, builtin], t), [
+    editorial, operations, { ...builtin, label: 'localized Read-only' },
+  ])
+  assert.deepEqual(permissionTemplates(['resource.posts.list', 'tickets.list'], [editorial, operations], t), [operations])
+})
+
+test('refresh replaces template data and drops it when the server omits it', async t => {
+  const template = { id: 'support', label: 'Support', keys: ['tickets.list'] }
+  const responses = [
+    { ...accessData, permissions: template.keys, permissionTemplates: [template] },
+    accessData,
+  ]
+  t.mock.method(globalThis, 'fetch', async () => Response.json(responses.shift()))
+  const editor = createAccessEditor(accessData)
+  await editor.refresh()
+  assert.deepEqual(editor.getState().data.permissionTemplates, [template])
+  await editor.refresh()
+  assert.equal(editor.getState().data.permissionTemplates, undefined)
+  assert.equal(editor.getState().version, 2)
+})
 
 test('role and administrator lookup filters only the provided lists without mutating them', () => {
   const roles = [{ name: 'Читатель', id: 'reader', permissions: null }, { name: 'Manager', id: 'ops', permissions: ['access.manage'] }]

@@ -118,6 +118,9 @@ type Config struct {
 	Source Source
 	// Permissions declares additional permission keys for host operations.
 	Permissions []string
+	// PermissionTemplates adds named selections to the role editor. Every key
+	// must be registered and assignable by the operator for a template to appear.
+	PermissionTemplates []PermissionTemplate
 	// Policies optionally replaces admission and business decisions.
 	Policies *Policies
 	// RefreshInterval defaults to 30 seconds. A zero MaxAge retains the last successful snapshot.
@@ -140,6 +143,7 @@ func ResourcePermission(key string, operation resource.Operation) string {
 type State struct {
 	// Current checks the registration again after admission, including after host middleware.
 	Current                       func() bool
+	StarterRoles                  []Role
 	mu                            sync.Mutex
 	access                        atomic.Pointer[Runtime]
 	permissions, ownerPermissions map[string]bool

@@ -83,6 +83,8 @@ type (
 	Service = accessmod.FacadeService
 	// Config configures Flint RBAC, optional headless mode and the local administrator directory.
 	Config = accessmod.Config
+	// PermissionTemplate names an exact selection of registered permissions in the role editor.
+	PermissionTemplate = accessmod.PermissionTemplate
 	// Policies opts in to independent panel admission and business policies.
 	Policies = accessmod.Policies
 	// BusinessPolicy provides the final grant for one operation.

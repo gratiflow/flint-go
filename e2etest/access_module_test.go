@@ -33,10 +33,13 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 		return flint.Principal{Namespace: "staff", Subject: subject}, true, nil
 	}
 
+	templates := []access.PermissionTemplate{{ID: "reports", Label: "Review reports", Keys: []string{"reports.view"}}}
 	panel := flint.New(cfg, access.Module(access.Config{
 		Permissions: []string{"reports.view"}, VerifyBootstrapTarget: bootstrapStaff("manager"),
-		Policies: &access.Policies{Admission: bootstrapStaffAdmission("manager")},
+		PermissionTemplates: templates,
+		Policies:            &access.Policies{Admission: bootstrapStaffAdmission("manager")},
 	}))
+	templates[0].Label, templates[0].Keys[0] = "Changed", access.Manage
 	client := laraveltest.New(t, appearanceAppOptions(t, panel, "rights_"))
 	client.Command("migrate --force").AssertSuccessful()
 	client.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
@@ -48,8 +51,10 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	}
 	t.Cleanup(panel.Access().Stop)
 	waitForAccess(t, panel)
-	client.Get(path).AssertOK().AssertInertia("Flint/Access").AssertProp("accessData.snapshot.generation", "1")
-	client.GetJSON(path).AssertOK().AssertJSONPath("writable", true)
+	client.Get(path).AssertOK().AssertInertia("Flint/Access").AssertProp("accessData.snapshot.generation", "1").
+		AssertProp("accessData.permissionTemplates.1.label", "Review reports")
+	client.GetJSON(path).AssertOK().AssertJSONPath("writable", true).
+		AssertJSONPath("permissionTemplates.1.keys", []string{"reports.view"})
 	client.WithHeader("X-Test-Subject", "outsider").GetJSON(path).AssertStatus(http.StatusForbidden)
 
 	change := access.Change{
@@ -81,6 +86,68 @@ func testAccessPage(t *testing.T, frontend flint.Client) {
 	}
 	client.PostJSON(path, remove).AssertStatus(http.StatusConflict).AssertJSONPath("code", "access_last_manager")
 	client.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "2")
+}
+
+// Exercise the registry, bootstrap and the authoritative SQL write lock together.
+func TestPresetPermissionTemplatesCannotDelegateRevokedGrants(t *testing.T) {
+	t.Parallel()
+	const path = "/admin/access"
+	cfg := flint.Config{ResolvePrincipal: func(r *web.Request) (flint.Principal, bool, error) {
+		subject := r.Header.Get("X-Test-Subject")
+		if subject == "" {
+			subject = "manager"
+		}
+		return flint.Principal{Namespace: "staff", Subject: subject}, true, nil
+	}}
+	panel := flint.New(cfg, flint.BaseModules(flint.WithAccess(access.Config{
+		SeedStarterRoles:      true,
+		VerifyBootstrapTarget: bootstrapStaff("manager"),
+		Policies:              &access.Policies{Admission: bootstrapStaffAdmission("manager")},
+		Permissions:           []string{"reports.list", "reports.update", "resource.ghost.update"},
+		PermissionTemplates: []access.PermissionTemplate{
+			{ID: "reports", Label: "Review reports", Keys: []string{"reports.list", "reports.update"}},
+		},
+	}))...)
+	app := laraveltest.New(t, appearanceAppOptions(t, panel, "templates_"))
+	app.Command("migrate --force").AssertSuccessful()
+	app.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
+	if err := panel.Access().Start(app.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(panel.Access().Stop)
+	waitForAccess(t, panel)
+	manager := app.WithHeader("X-Test-Subject", "manager")
+	delegate := app.WithHeader("X-Test-Subject", "delegate")
+	principal := flint.Principal{Namespace: "staff", Subject: "delegate"}
+	role := access.Role{
+		ID: "editor", Name: "Custom editor", Permissions: []string{access.RolesManage, "reports.list", "reports.update"},
+	}
+	manager.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "1").
+		AssertJSONCount("permissionTemplates", 2).AssertJSONPath("permissionTemplates.0.id", "team-admin").
+		AssertJSONPath("permissionTemplates.1.id", "reports")
+	manager.PostJSON(path, access.Change{ExpectedGeneration: 1, Operation: access.AddMember, Principal: principal}).AssertOK()
+	manager.PostJSON(path, access.Change{ExpectedGeneration: 2, Operation: access.PutRole, Role: role}).AssertOK()
+	manager.PostJSON(path, access.Change{
+		ExpectedGeneration: 3, Operation: access.AssignRole,
+		Assignment: access.Assignment{Principal: principal, RoleID: role.ID},
+	}).AssertOK()
+	// The host admission policy checks membership in the local snapshot.
+	waitAccessGeneration(t, panel, 4)
+	delegate.GetJSON(path).AssertOK().AssertJSONCount("permissionTemplates", 1).
+		AssertJSONPath("permissionTemplates.0.keys", []string{"reports.list", "reports.update"})
+	role.Permissions = []string{access.RolesManage, "reports.list"}
+	manager.PostJSON(path, access.Change{ExpectedGeneration: 4, Operation: access.PutRole, Role: role}).AssertOK()
+	delegate.GetJSON(path).AssertOK().AssertJSONMissingPath("permissionTemplates").
+		AssertJSONPath("permissions", []string{access.RolesManage, "reports.list"})
+	forged := access.Change{
+		ExpectedGeneration: 5, Operation: access.CreateRole,
+		Role: access.Role{ID: "forged", Name: "Forged", Permissions: []string{"reports.list", "reports.update"}},
+	}
+	delegate.PostJSON(path, forged).AssertStatus(http.StatusForbidden)
+	manager.GetJSON(path).AssertOK().AssertJSONPath("snapshot.generation", "5")
+	app.Command("flint:admin:access:bootstrap staff manager").AssertSuccessful()
+	delegate.GetJSON(path).AssertOK().AssertJSONMissingPath("permissionTemplates").
+		AssertJSONPath("snapshot.generation", "5").AssertJSONPath("permissions", []string{access.RolesManage, "reports.list"})
 }
 
 func TestAccessPageExposesReadOnlyCatalogueAndAssignablePermissions(t *testing.T) {

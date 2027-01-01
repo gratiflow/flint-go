@@ -222,6 +222,17 @@
   font-weight: 600;
   color: var(--flint-muted);
 }
+.flint-permission-templates button { white-space: normal; overflow-wrap: anywhere; }
+.flint-permission-preview {
+  display: grid;
+  gap: .55rem;
+  padding: .7rem;
+  border: 1px solid var(--flint-border);
+  border-radius: .65rem;
+  background: var(--flint-surface-muted);
+  overflow-wrap: anywhere;
+}
+.flint-permission-preview code { display: block; color: var(--flint-muted); font-size: .8rem; }
 .flint-role-members {
   font-size: .875rem;
   color: var(--flint-muted);

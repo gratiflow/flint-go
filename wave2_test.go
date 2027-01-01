@@ -48,7 +48,10 @@ func TestWave2GranularAccessConstantsAndStarterRoles(t *testing.T) {
 		"resource.orders.update":    true,
 		"resource.orders.delete":    true,
 	}
-	roles := rbac.StarterRoles(registered)
+	roles := rbac.StarterRoles(registered, map[string]resource.Operation{
+		"resource.orders.list": resource.List, "resource.orders.create": resource.Create,
+		"resource.orders.update": resource.Update, "resource.orders.delete": resource.Delete,
+	})
 	if len(roles) != 3 {
 		t.Fatalf("expected 3 starter roles, got %d", len(roles))
 	}

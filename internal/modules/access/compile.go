@@ -50,7 +50,7 @@ func (ops *State) Compile(cfg *Config, in CompileInput) error {
 	if cfg.RefreshInterval < 0 || cfg.MaxAge < 0 || (cfg.Bus != nil && cfg.RedisConnection != "") {
 		return errors.New("flint: invalid access refresh or bus configuration")
 	}
-	keys := collectAccessPermissions(in, cfg)
+	keys, operations := collectAccessPermissions(in, cfg)
 	for key := range keys {
 		if !rbac.ValidPermission(key) {
 			return fmt.Errorf("flint: invalid permission %q", key)
@@ -59,13 +59,18 @@ func (ops *State) Compile(cfg *Config, in CompileInput) error {
 	if err := cfg.validatePolicies(keys); err != nil {
 		return err
 	}
+	if err := validatePermissionTemplates(cfg.PermissionTemplates, keys); err != nil {
+		return err
+	}
 	ops.permissions = keys
 	ops.ownerPermissions = cfg.superuserPermissions(keys)
+	ops.StarterRoles = rbac.StarterRoles(keys, operations)
 	return nil
 }
 
-func collectAccessPermissions(in CompileInput, cfg *Config) map[string]bool {
+func collectAccessPermissions(in CompileInput, cfg *Config) (map[string]bool, map[string]resource.Operation) {
 	keys := map[string]bool{Manage: true}
+	operations := make(map[string]resource.Operation)
 	if cfg.Source == nil {
 		for _, perm := range rbac.AllGranularAccessPermissions {
 			keys[perm] = true
@@ -75,30 +80,35 @@ func collectAccessPermissions(in CompileInput, cfg *Config) map[string]bool {
 		keys[AppearanceUpdate] = true
 	}
 	for key, compiled := range in.Resources {
-		registerResourcePermissions(keys, key, compiled)
+		registerResourcePermissions(keys, operations, key, compiled)
 	}
 	for _, group := range [][]string{in.Routes, in.Widgets, in.Slots, in.Permissions, cfg.Permissions} {
 		for _, key := range group {
 			keys[key] = true
 		}
 	}
-	return keys
+	return keys, operations
 }
 
-func registerResourcePermissions(keys map[string]bool, key string, compiled laravelmodel.Compiled) {
+func registerResourcePermissions(
+	keys map[string]bool, operations map[string]resource.Operation, key string, compiled laravelmodel.Compiled,
+) {
+	ops := resourceOperations(compiled.Definition())
 	if imp, ok := compiled.(laravelmodel.Importable); ok && len(imp.ImportFormats()) != 0 {
-		keys[ResourcePermission(key, resource.Import)] = true
+		ops = append(ops, resource.Import)
 	}
 	if exp, ok := compiled.(laravelmodel.Exportable); ok && len(exp.ExportFormats()) != 0 {
-		keys[ResourcePermission(key, resource.Export)] = true
+		ops = append(ops, resource.Export)
 	}
 	if actions, ok := compiled.(laravelmodel.ActionExecutable); ok {
 		for _, permission := range actions.ActionPermissions() {
 			keys[permission] = true
 		}
 	}
-	for _, op := range resourceOperations(compiled.Definition()) {
-		keys[ResourcePermission(key, op)] = true
+	for _, op := range ops {
+		permission := ResourcePermission(key, op)
+		keys[permission] = true
+		operations[permission] = op
 	}
 }
 
