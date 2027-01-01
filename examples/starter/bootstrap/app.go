@@ -332,9 +332,13 @@ func backgroundModules(env *config.Env, editable bool, modules []flint.Module) (
 	if !background {
 		return modules, err
 	}
-	return append(modules, operations.Module(operations.Config{
+	cfg := operations.Config{
 		Connection: databaseDriver, Disk: "local", Retention: 24 * time.Hour,
-	})), nil
+	}
+	if env.Bool("FLINT_DEMO_PERSONAL_JOBS", false) {
+		cfg.ExternalSources = demoPersonalJobs()
+	}
+	return append(modules, operations.Module(cfg)), nil
 }
 
 func workspaceModules(env *config.Env, independent bool, surfaces demoResourceAvailability) []flint.Module {

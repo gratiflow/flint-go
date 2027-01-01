@@ -749,7 +749,7 @@ WithAppearancePolicy supplies an explicit authorization callback for ProjectAppe
 
 ### WithEmbeddedBackground
 
-`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L70)
+`func WithEmbeddedBackground(cfg EmbeddedBackgroundConfig) Module` · [Source](../../background.go#L80)
 
 WithEmbeddedBackground runs Laravel queue workers and recovery only during HTTP serving via &#91;Panel.Run&#93; or &#91;Panel.RunServerRuntime&#93;. Ordinary CLI commands such as migrate and flint:doctor do not start them.
 
@@ -1346,11 +1346,13 @@ EmbeddedBackgroundConfig configures queue workers, recovery and operations maint
 | Field | Type and behavior |
 | --- | --- |
 | [`Queues`](../../background.go#L33) | `[]EmbeddedQueueWorker` Queues configures optional in-process Laravel queue workers. |
-| [`RecoveryInterval`](../../background.go#L37) | `time.Duration` RecoveryInterval sets the ticker period for all enabled recovery and maintenance tasks. The ticker starts after the initial pass. Zero defaults to one minute. |
+| [`RecoveryInterval`](../../background.go#L37) | `time.Duration` RecoveryInterval sets the ticker period after the initial sequential pass. With IsolatedRecovery, each task waits this long after it returns. Zero defaults to one minute. |
 | [`InviteRecovery`](../../background.go#L40) | `*bool` InviteRecovery enables administrator invitation recovery at startup and on each tick. Nil defaults to true whenever administrator invitations are enabled on the panel. |
 | [`WorkflowRecovery`](../../background.go#L43) | `*bool` WorkflowRecovery enables Laravel workflow recovery at startup and on each tick. Nil defaults to true whenever a Laravel database workflow store is configured. |
 | [`OperationsMaintenance`](../../background.go#L49) | `bool` OperationsMaintenance enables operations maintenance at startup and on each tick (recovery of interrupted operations, expiration, file/receipt cleanup, acknowledgement retries, and notice dispatch). When true, operations.Module must be enabled and Queues must include a worker polling the operations connection and queue. |
 | [`DrainTimeout`](../../background.go#L53) | `time.Duration` DrainTimeout gives in-flight jobs and recovery tasks time to finish on shutdown before Flint cancels their context and waits for them to return. Zero defaults to 15 seconds. |
+| [`IsolatedRecovery`](../../background.go#L57) | `bool` IsolatedRecovery runs each enabled recovery or maintenance task in its own loop. A slow task never overlaps itself or holds up the other loops. The default is one sequential loop. |
+| [`RecoveryTaskTimeout`](../../background.go#L62) | `time.Duration` RecoveryTaskTimeout gives each recovery or maintenance invocation its own context deadline in either mode. Zero adds no deadline. Cancellation is cooperative. Flint waits for the task to return before running it again or closing the application. Queue jobs keep their own timeouts. |
 
 ### EmbeddedQueueWorker
 
@@ -1906,7 +1908,7 @@ Panel is a Laravel package that mounts a Flint administrative panel.
 | [`History`](../../history.go#L78) | `History() history.Service` History returns the record history and audit log operations for this panel. |
 | [`Inbox`](../../inbox.go#L37) | `Inbox() inbox.Service` Inbox returns the personal inbox and notification preference operations for this panel. |
 | [`InstallOptions`](../../runtime.go#L47) | `InstallOptions(options *go.laravel.com.Options)` InstallOptions attaches optional Laravel-level hooks required by enabled panel features (such as the SQL Inspector QueryListener and telemetry Observer). Panel.Run calls InstallOptions automatically; hosts that mount Flint via laravel.Options.Packages and RunServerRuntime should call it once before laravel.New. |
-| [`Operations`](../../background.go#L175) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
+| [`Operations`](../../background.go#L187) | `Operations() operations.Service` Operations returns the background operation center methods for this panel. |
 | [`Records`](../../operations.go#L203) | `Records() RecordService` Records returns the resource record operations for this panel. |
 | [`Register`](../../flint.go#L606) | `Register(registrar *go.laravel.com.Registrar) error` Register validates the configuration before installing the panel. |
 | [`Run`](../../runtime.go#L59) | `Run(options go.laravel.com.Options) error` Run registers the panel alongside the host's packages and runs Laravel's normal command dispatcher. Only an actual HTTP server starts the panel's services. It returns Laravel command errors (including console.ExitError) to the host and waits for services before closing the Laravel application. |

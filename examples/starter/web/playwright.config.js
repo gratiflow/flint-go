@@ -206,6 +206,7 @@ export default defineConfig({
       ...((proposals || remoteProposals) && { FLINT_DEMO_AUDIT: 'true' }),
       ...((mcp || remote) && { FLINT_DEMO_CATALOG: 'true', FLINT_STARTER_VIDEO: 'false' }),
       FLINT_BACKGROUND_OPERATIONS: operations ? 'auto' : 'false',
+      FLINT_DEMO_PERSONAL_JOBS: String(operations && !commands && !process.env.FLINT_TEST_TELEMETRY),
       ...(operations && {
         FLINT_TEST_OPERATIONS: '1', FLINT_STARTER_VIDEO: 'false',
         FLINT_DEMO_CATALOG: 'true', FLINT_DEMO_AUDIT: 'true', FILESYSTEM_DISK: 'local',

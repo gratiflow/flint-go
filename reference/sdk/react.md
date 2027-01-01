@@ -622,7 +622,7 @@ Replace the timeline read. Comparison and restoration still use panel endpoints.
 
 ### OperationSummary
 
-`interface OperationSummary { readonly url: string; readonly active: number; readonly unread: number; }` · [type source](../../ui/src/shared/panelSummary.ts#L6)
+`interface OperationSummary { readonly url: string; readonly active: number; readonly unread: number; readonly partial?: boolean; }` · [type source](../../ui/src/shared/panelSummary.ts#L6)
 
 ### PageHeader
 

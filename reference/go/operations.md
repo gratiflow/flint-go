@@ -11,25 +11,25 @@ Use the public package in application code. Types marked `internal` are implemen
 
 ### Export
 
-`func Export[T any]() *ExportOptions[T]` · [Source](../../operations/operations.go#L121)
+`func Export[T any]() *ExportOptions[T]` · [Source](../../operations/operations.go#L131)
 
 Export opts in to downloading a model-backed collection.
 
 ### Import
 
-`func Import[T any]() *ImportOptions[T]` · [Source](../../operations/operations.go#L118)
+`func Import[T any]() *ImportOptions[T]` · [Source](../../operations/operations.go#L128)
 
 Import opts in to an authorized spreadsheet preview.
 
 ### ImportMigrations
 
-`func ImportMigrations(prefix string) []db.Migration` · [Source](../../operations/operations.go#L126)
+`func ImportMigrations(prefix string) []db.Migration` · [Source](../../operations/operations.go#L136)
 
 ImportMigrations returns receipt and execution migrations for a resource with an explicit Connection and AllowApply. Run them once per business database, alongside the journal migrations.
 
 ### Module
 
-`func Module(cfg Config) flint.Module` · [Source](../../operations/operations.go#L115)
+`func Module(cfg Config) flint.Module` · [Source](../../operations/operations.go#L125)
 
 Module installs an optional personal operation centre.
 
@@ -37,7 +37,7 @@ Module installs an optional personal operation centre.
 
 ### BackgroundJob
 
-`type BackgroundJob struct` · [Source](../../operations/operations.go#L75)
+`type BackgroundJob struct` · [Source](../../operations/operations.go#L85)
 
 BackgroundJob contains only the operation identifier.
 
@@ -65,19 +65,20 @@ Config uses a durable Laravel queue and a private disk shared by web and workers
 | [`Retention`](../../internal/modules/operations/operations.go#L29) | `time.Duration` |
 | [`Scope`](../../internal/modules/operations/operations.go#L31) | `Scope` Scope is required when the application selects a partition outside the principal. |
 | [`Notify`](../../internal/modules/operations/operations.go#L33) | `func(context.Context, Notice) (notification.Messages, error)` Notify builds one native payload for the currently selected verified channel. |
+| [`ExternalSources`](../../internal/modules/operations/operations.go#L36) | `[]ExternalSource` ExternalSources adds personal host jobs to the web center only. List, Read, notifications, files and the queue worker continue to use native operations. |
 
 ### ExportDownload
 
-`type ExportDownload struct` · [Source](../../operations/operations.go#L83)
+`type ExportDownload struct` · [Source](../../operations/operations.go#L93)
 
 ExportDownload releases the stream on Close, keeping the stored file for later downloads.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ReadCloser`](../../internal/modules/operations/operations.go#L102) | `io.ReadCloser` |
-| [`Name`](../../internal/modules/operations/operations.go#L103) | `string` |
-| [`ContentType`](../../internal/modules/operations/operations.go#L103) | `string` |
-| [`Size`](../../internal/modules/operations/operations.go#L104) | `int64` |
+| [`ReadCloser`](../../internal/modules/operations/operations.go#L105) | `io.ReadCloser` |
+| [`Name`](../../internal/modules/operations/operations.go#L106) | `string` |
+| [`ContentType`](../../internal/modules/operations/operations.go#L106) | `string` |
+| [`Size`](../../internal/modules/operations/operations.go#L107) | `int64` |
 
 | Method | Signature and behavior |
 | --- | --- |
@@ -86,7 +87,7 @@ ExportDownload releases the stream on Close, keeping the stored file for later d
 
 ### ExportFile
 
-`type ExportFile struct` · [Source](../../operations/operations.go#L109)
+`type ExportFile struct` · [Source](../../operations/operations.go#L119)
 
 ExportFile is a read-only download. The caller must close it to release storage.
 
@@ -105,7 +106,7 @@ ExportFile is a read-only download. The caller must close it to release storage.
 
 ### ExportOptions
 
-`type ExportOptions[T any] struct` · [Source](../../operations/operations.go#L105)
+`type ExportOptions[T any] struct` · [Source](../../operations/operations.go#L115)
 
 ExportOptions declares the fields, formats, limits and policy of a model export.
 
@@ -120,7 +121,7 @@ ExportOptions declares the fields, formats, limits and policy of a model export.
 
 ### ExportRequest
 
-`type ExportRequest struct` · [Source](../../operations/operations.go#L107)
+`type ExportRequest struct` · [Source](../../operations/operations.go#L117)
 
 ExportRequest selects the records, fields, order and format for a download.
 
@@ -132,9 +133,83 @@ ExportRequest selects the records, fields, order and format for a download.
 | [`RecordIDs`](../../internal/exporting/export.go#L45) | `[]string` RecordIDs restricts the filtered result to these IDs in list order. Nil selects all matches. An explicit empty slice is invalid. |
 | [`Fields`](../../internal/exporting/export.go#L48) | `[]string` Fields lists unique public keys in file order. Nil uses the declaration. An explicit empty slice is invalid. |
 
+### ExternalActor
+
+`type ExternalActor struct` · [Source](../../operations/operations.go#L65)
+
+ExternalActor carries the verified principal and current host partition.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Principal`](../../internal/modules/operations/external.go#L21) | `flint.Principal` |
+| [`Partition`](../../internal/modules/operations/external.go#L22) | `string` |
+
+### ExternalOperation
+
+`type ExternalOperation struct` · [Source](../../operations/operations.go#L71)
+
+ExternalOperation is the safe projection of one host-owned job.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/operations/external.go#L79) | `string` |
+| [`Title`](../../internal/modules/operations/external.go#L79) | `string` |
+| [`Titles`](../../internal/modules/operations/external.go#L80) | `map[string]string` |
+| [`CreatedAt`](../../internal/modules/operations/external.go#L81) | `time.Time` |
+| [`Status`](../../internal/modules/operations/external.go#L82) | `string` |
+| [`Processed`](../../internal/modules/operations/external.go#L83) | `int` |
+| [`Total`](../../internal/modules/operations/external.go#L84) | `*int` |
+| [`Unread`](../../internal/modules/operations/external.go#L85) | `bool` |
+| [`DetailURL`](../../internal/modules/operations/external.go#L86) | `string` |
+| [`CanCancel`](../../internal/modules/operations/external.go#L87) | `bool` |
+| [`CanRetry`](../../internal/modules/operations/external.go#L87) | `bool` |
+
+### ExternalPage
+
+`type ExternalPage struct` · [Source](../../operations/operations.go#L69)
+
+ExternalPage reports authorized items and counts for the entire owner partition.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Items`](../../internal/modules/operations/external.go#L67) | `[]ExternalOperation` |
+| [`Active`](../../internal/modules/operations/external.go#L68) | `int` |
+| [`Unread`](../../internal/modules/operations/external.go#L68) | `int` |
+
+### ExternalQuery
+
+`type ExternalQuery struct` · [Source](../../operations/operations.go#L67)
+
+ExternalQuery selects a bounded window or requests only owner-wide counts.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`Before`](../../internal/modules/operations/external.go#L54) | `time.Time` |
+| [`BeforeID`](../../internal/modules/operations/external.go#L55) | `string` |
+| [`Limit`](../../internal/modules/operations/external.go#L56) | `int` |
+
+| Method | Signature and behavior |
+| --- | --- |
+| [`Includes`](../../internal/modules/operations/external.go#L60) | `Includes(createdAt time.Time, id string) bool` Includes checks the exclusive paging boundary for a host row. |
+
+### ExternalSource
+
+`type ExternalSource struct` · [Source](../../operations/operations.go#L63)
+
+ExternalSource contributes personal host jobs to the web operations center.
+
+| Field | Type and behavior |
+| --- | --- |
+| [`ID`](../../internal/modules/operations/external.go#L40) | `string` |
+| [`Authorize`](../../internal/modules/operations/external.go#L41) | `func(context.Context, ExternalActor) error` |
+| [`List`](../../internal/modules/operations/external.go#L42) | `func(context.Context, ExternalActor, ExternalQuery) (ExternalPage, error)` |
+| [`Read`](../../internal/modules/operations/external.go#L43) | `func(ctx context.Context, actor ExternalActor, id string) (ExternalOperation, error)` |
+| [`Cancel`](../../internal/modules/operations/external.go#L44) | `func(ctx context.Context, actor ExternalActor, id string) error` |
+| [`Retry`](../../internal/modules/operations/external.go#L45) | `func(ctx context.Context, actor ExternalActor, id string) error` |
+
 ### ImportApplyRequest
 
-`type ImportApplyRequest struct` · [Source](../../operations/operations.go#L98)
+`type ImportApplyRequest struct` · [Source](../../operations/operations.go#L108)
 
 ImportApplyRequest supplies the original source, column mapping and signed confirmation.
 
@@ -145,7 +220,7 @@ ImportApplyRequest supplies the original source, column mapping and signed confi
 
 ### ImportField
 
-`type ImportField struct` · [Source](../../operations/operations.go#L92)
+`type ImportField struct` · [Source](../../operations/operations.go#L102)
 
 ImportField describes an input offered for mapping.
 
@@ -157,7 +232,7 @@ ImportField describes an input offered for mapping.
 
 ### ImportOptions
 
-`type ImportOptions[T any] struct` · [Source](../../operations/operations.go#L86)
+`type ImportOptions[T any] struct` · [Source](../../operations/operations.go#L96)
 
 ImportOptions declares one resource's allowed inputs, matching rules and policy.
 
@@ -184,7 +259,7 @@ ImportOptions declares one resource's allowed inputs, matching rules and policy.
 
 ### ImportPreview
 
-`type ImportPreview struct` · [Source](../../operations/operations.go#L90)
+`type ImportPreview struct` · [Source](../../operations/operations.go#L100)
 
 ImportPreview reports complete counts and bounded samples.
 
@@ -211,7 +286,7 @@ ImportPreview reports complete counts and bounded samples.
 
 ### ImportProblem
 
-`type ImportProblem struct` · [Source](../../operations/operations.go#L96)
+`type ImportProblem struct` · [Source](../../operations/operations.go#L106)
 
 ImportProblem is a public row and field diagnostic.
 
@@ -225,7 +300,7 @@ ImportProblem is a public row and field diagnostic.
 
 ### ImportReport
 
-`type ImportReport struct` · [Source](../../operations/operations.go#L100)
+`type ImportReport struct` · [Source](../../operations/operations.go#L110)
 
 ImportReport contains the committed counts and one outcome per source record.
 
@@ -241,7 +316,7 @@ ImportReport contains the committed counts and one outcome per source record.
 
 ### ImportRequest
 
-`type ImportRequest struct` · [Source](../../operations/operations.go#L88)
+`type ImportRequest struct` · [Source](../../operations/operations.go#L98)
 
 ImportRequest supplies a caller-owned ReaderAt, actual size, format and optional mapping.
 
@@ -254,7 +329,7 @@ ImportRequest supplies a caller-owned ReaderAt, actual size, format and optional
 
 ### ImportResult
 
-`type ImportResult struct` · [Source](../../operations/operations.go#L102)
+`type ImportResult struct` · [Source](../../operations/operations.go#L112)
 
 ImportResult identifies a source record and its outcome without exposing stored fields.
 
@@ -265,7 +340,7 @@ ImportResult identifies a source record and its outcome without exposing stored 
 
 ### ImportRow
 
-`type ImportRow struct` · [Source](../../operations/operations.go#L94)
+`type ImportRow struct` · [Source](../../operations/operations.go#L104)
 
 ImportRow describes one numbered input and its predicted outcome.
 
@@ -277,7 +352,7 @@ ImportRow describes one numbered input and its predicted outcome.
 
 ### Notice
 
-`type Notice struct` · [Source](../../operations/operations.go#L71)
+`type Notice struct` · [Source](../../operations/operations.go#L81)
 
 Notice lets a host build one message for an authorized operation owner.
 
@@ -291,7 +366,7 @@ Notice lets a host build one message for an authorized operation owner.
 
 ### NoticeJob
 
-`type NoticeJob struct` · [Source](../../operations/operations.go#L73)
+`type NoticeJob struct` · [Source](../../operations/operations.go#L83)
 
 NoticeJob carries only the operation ID.
 
@@ -306,44 +381,44 @@ NoticeJob carries only the operation ID.
 
 ### Operation
 
-`type Operation struct` · [Source](../../operations/operations.go#L63)
+`type Operation struct` · [Source](../../operations/operations.go#L73)
 
 Operation never exposes the file key, source, filters, row IDs or credentials.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`ID`](../../internal/modules/operations/operations.go#L64) | `string` |
-| [`Kind`](../../internal/modules/operations/operations.go#L65) | `string` |
-| [`Resource`](../../internal/modules/operations/operations.go#L66) | `string` |
-| [`Format`](../../internal/modules/operations/operations.go#L67) | `string` |
-| [`Status`](../../internal/modules/operations/operations.go#L68) | `string` |
-| [`Code`](../../internal/modules/operations/operations.go#L69) | `string` |
-| [`Attempt`](../../internal/modules/operations/operations.go#L70) | `int` |
-| [`Processed`](../../internal/modules/operations/operations.go#L71) | `int` |
-| [`Total`](../../internal/modules/operations/operations.go#L72) | `*int` |
-| [`Rows`](../../internal/modules/operations/operations.go#L73) | `int` |
-| [`Skipped`](../../internal/modules/operations/operations.go#L74) | `int` |
-| [`CreatedAt`](../../internal/modules/operations/operations.go#L75) | `time.Time` |
-| [`ExpiresAt`](../../internal/modules/operations/operations.go#L76) | `*time.Time` |
-| [`Unread`](../../internal/modules/operations/operations.go#L77) | `bool` |
-| [`Superseded`](../../internal/modules/operations/operations.go#L78) | `bool` |
+| [`ID`](../../internal/modules/operations/operations.go#L67) | `string` |
+| [`Kind`](../../internal/modules/operations/operations.go#L68) | `string` |
+| [`Resource`](../../internal/modules/operations/operations.go#L69) | `string` |
+| [`Format`](../../internal/modules/operations/operations.go#L70) | `string` |
+| [`Status`](../../internal/modules/operations/operations.go#L71) | `string` |
+| [`Code`](../../internal/modules/operations/operations.go#L72) | `string` |
+| [`Attempt`](../../internal/modules/operations/operations.go#L73) | `int` |
+| [`Processed`](../../internal/modules/operations/operations.go#L74) | `int` |
+| [`Total`](../../internal/modules/operations/operations.go#L75) | `*int` |
+| [`Rows`](../../internal/modules/operations/operations.go#L76) | `int` |
+| [`Skipped`](../../internal/modules/operations/operations.go#L77) | `int` |
+| [`CreatedAt`](../../internal/modules/operations/operations.go#L78) | `time.Time` |
+| [`ExpiresAt`](../../internal/modules/operations/operations.go#L79) | `*time.Time` |
+| [`Unread`](../../internal/modules/operations/operations.go#L80) | `bool` |
+| [`Superseded`](../../internal/modules/operations/operations.go#L81) | `bool` |
 
 ### Page
 
-`type Page struct` · [Source](../../operations/operations.go#L67)
+`type Page struct` · [Source](../../operations/operations.go#L77)
 
 Page includes owner-wide counts independent of pagination.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`Items`](../../internal/modules/operations/operations.go#L89) | `[]Operation` |
-| [`Next`](../../internal/modules/operations/operations.go#L90) | `string` |
-| [`Unread`](../../internal/modules/operations/operations.go#L91) | `int` |
-| [`Active`](../../internal/modules/operations/operations.go#L91) | `int` |
+| [`Items`](../../internal/modules/operations/operations.go#L92) | `[]Operation` |
+| [`Next`](../../internal/modules/operations/operations.go#L93) | `string` |
+| [`Unread`](../../internal/modules/operations/operations.go#L94) | `int` |
+| [`Active`](../../internal/modules/operations/operations.go#L94) | `int` |
 
 ### Preview
 
-`type Preview struct` · [Source](../../operations/operations.go#L69)
+`type Preview struct` · [Source](../../operations/operations.go#L79)
 
 Preview keeps the confirmation proof on the server.
 
@@ -359,29 +434,29 @@ Preview keeps the confirmation proof on the server.
 
 ### Query
 
-`type Query struct` · [Source](../../operations/operations.go#L65)
+`type Query struct` · [Source](../../operations/operations.go#L75)
 
 Query selects a bounded page, newest first.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`After`](../../internal/modules/operations/operations.go#L83) | `string` |
-| [`Limit`](../../internal/modules/operations/operations.go#L84) | `int` |
+| [`After`](../../internal/modules/operations/operations.go#L86) | `string` |
+| [`Limit`](../../internal/modules/operations/operations.go#L87) | `int` |
 
 ### QueueExportRequest
 
-`type QueueExportRequest struct` · [Source](../../operations/operations.go#L77)
+`type QueueExportRequest struct` · [Source](../../operations/operations.go#L87)
 
 QueueExportRequest identifies a single command across transport retries.
 
 | Field | Type and behavior |
 | --- | --- |
-| [`IdempotencyKey`](../../internal/modules/operations/operations.go#L96) | `string` |
-| [`Request`](../../internal/modules/operations/operations.go#L97) | `ExportRequest` |
+| [`IdempotencyKey`](../../internal/modules/operations/operations.go#L99) | `string` |
+| [`Request`](../../internal/modules/operations/operations.go#L100) | `ExportRequest` |
 
 ### QueueImportApplyRequest
 
-`type QueueImportApplyRequest struct` · [Source](../../operations/operations.go#L81)
+`type QueueImportApplyRequest struct` · [Source](../../operations/operations.go#L91)
 
 QueueImportApplyRequest records explicit acceptance of one immutable preview.
 
@@ -392,7 +467,7 @@ QueueImportApplyRequest records explicit acceptance of one immutable preview.
 
 ### QueueImportPreviewRequest
 
-`type QueueImportPreviewRequest struct` · [Source](../../operations/operations.go#L79)
+`type QueueImportPreviewRequest struct` · [Source](../../operations/operations.go#L89)
 
 QueueImportPreviewRequest either supplies a fresh file or maps a previous preview's private source.
 
@@ -434,7 +509,7 @@ Service exposes queued export, import and personal operation tracking for a pane
 
 ### StandaloneExport
 
-`type StandaloneExport struct` · [Source](../../operations/operations.go#L111)
+`type StandaloneExport struct` · [Source](../../operations/operations.go#L121)
 
 StandaloneExport describes the host policy and row source for a list without CRUD.
 
