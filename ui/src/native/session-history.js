@@ -14,7 +14,10 @@
   async function rotateUploads() {
     const mount = encodeURIComponent(scope);
     const marker = 'flint:tus-session:' + mount;
-    const previous = localStorage.getItem(marker);
+    // The first upload can attach an owner suffix while the document hashes
+    // its login. Only a different login supersedes this rotation.
+    const storedLogin = () => localStorage.getItem(marker)?.split(':', 1)[0];
+    const previous = storedLogin();
     const token = binding || document.querySelector('meta[name="csrf-token"]')?.content;
     if (!token) return;
     const value = (binding ? 'panel:' : 'host:') + token;
@@ -22,7 +25,7 @@
     const session = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
     // The first transfer may still be hashing, or only watching processing.
     // Signal a login change even when no upload URL has been saved yet.
-    if (previous?.startsWith(session + ':') || localStorage.getItem(marker) !== previous) return;
+    if (previous === session || storedLogin() !== previous) return;
     try { localStorage.setItem(marker, session + ':'); }
     catch { localStorage.removeItem(marker); }
     const prefix = 'tus::flint-tus:' + mount + ':';

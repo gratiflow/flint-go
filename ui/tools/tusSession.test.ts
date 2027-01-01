@@ -128,7 +128,7 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
       t.mock.method(defaultOptions.urlStorage, method, store[method].bind(store))
     }
   }
-  async function reload(otherTab?: Map<string, string>) {
+  async function reload(otherTab?: Map<string, string>, resumeDigest?: Promise<void>) {
     const base = meta.get('flint-base-path')!
     const script = meta.has('flint-session-binding') ?
       { src: origin + base.replace(/\/$/, '') + '/csrf-native.js', hasAttribute: () => false } : null
@@ -145,6 +145,7 @@ function transport(t: TestContext, respond?: Respond, saved?: (key: string) => s
     const subtle = { async digest(algorithm: string, bytes: Uint8Array) {
       hashing = true
       const result = await crypto.subtle.digest(algorithm, bytes)
+      if (resumeDigest) await resumeDigest
       setImmediate(done.resolve)
       return result
     } }
@@ -189,6 +190,56 @@ for (const mode of ['unbound host', 'memory only', 'missing tab storage']) {
     assert.equal(await controller.resume(), null)
     assert.deepEqual(requests, ['POST /admin/uploads'])
   })
+}
+
+for (const auth of ['panel', 'host']) {
+  for (const change of ['same', 'next', 'third']) {
+    test(`TUS ${auth}: the first upload during document rotation preserves the ${change} login`, async t => {
+      const { meta, tab, local, requests, reload, webStorage } = transport(t)
+      await webStorage()
+      if (auth === 'host') meta.delete('flint-session-binding')
+      const key = auth === 'host' ? 'csrf-token' : 'flint-session-binding'
+      const marker = 'flint:tus-session:%2Fadmin%2F'
+      await reload()
+      const initial = local.get(marker)!
+      const next = new Map(meta)
+      if (change !== 'same') next.set(key, 'c'.repeat(64))
+      const gate = deferred<void>()
+      const rotating = reload(next, gate.promise)
+      const config = { endpoint, target, ownerScope: 'author' }
+      const old = createTusUploadController({ ...config, onSession() { old.pause() } })
+      t.after(old.dispose)
+      await old.start(file)
+      assert.equal(old.getState().paused, true)
+      const promoted = local.get(marker)!
+      assert.ok(promoted.startsWith(initial) && promoted !== initial)
+      const entries = () => [...local.keys()].filter(k => k.startsWith('tus::flint-tus:'))
+      assert.equal(entries().length, 1)
+      const latest = new Map(next)
+      if (change === 'third') {
+        latest.set(key, 'd'.repeat(64))
+        await reload(latest)
+      }
+      const before = local.get(marker)
+      gate.resolve()
+      await rotating
+      if (change === 'same') {
+        assert.equal(local.get(marker), promoted)
+        assert.equal(old.getState().paused, true)
+        assert.equal(entries().length, 1)
+        return
+      }
+      if (change === 'third') assert.equal(local.get(marker), before)
+      assert.equal(old.getState().status, null)
+      assert.equal(entries().length, 0)
+      meta.set(key, latest.get(key)!)
+      if (auth === 'panel') tab.set('flint:history-session:/admin/', latest.get(key)!)
+      const fresh = createTusUploadController(config)
+      t.after(fresh.dispose)
+      assert.equal(await fresh.start(file), location)
+      assert.deepEqual(requests, ['POST /admin/uploads', 'POST /admin/uploads', 'PATCH /admin/uploads/one'])
+    })
+  }
 }
 
 test('TUS: changing login during the first file hash retires the old transfer', async t => {
