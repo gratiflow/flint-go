@@ -14,6 +14,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   const mount = encodeURIComponent(initial.mount)
   const marker = 'flint:tus-session:' + mount
   const prefix = 'flint-tus:' + mount + ':'
+  let confirmedUrl: string | undefined
   let identity: string | undefined
   let session: string | undefined
   let login: string | undefined
@@ -130,11 +131,22 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
     async findAllUploads() { return memory && current() ? [memory.upload] : [] },
     async findUploadsByFingerprint(key) {
       check()
+      // Identical files can be created concurrently. A paused run owns its
+      // confirmed URL, even if a sibling's POST was persisted first.
+      if (memory?.fingerprint === key && !memory.saved) return [memory.upload]
       if (identity) {
         try {
           const uploads = await store.findUploadsByFingerprint(key)
           check()
-          if (uploads.length || memory?.saved) return uploads.filter(item => !item.parallelUploadUrls)
+          const candidates = uploads.filter(item => !item.parallelUploadUrls)
+          if (confirmedUrl) {
+            const own = candidates.filter(item => item.uploadUrl === confirmedUrl)
+            if (own.length) return own
+            // A replacement under our own key still needs HEAD verification.
+            // If that key disappeared, do not adopt a sibling's upload.
+            return candidates.filter(item => item.urlStorageKey === memory?.upload.urlStorageKey)
+          }
+          return candidates
         } catch { check() }
       }
       return memory?.fingerprint === key ? [memory.upload] : []
@@ -168,5 +180,9 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
       }
     },
   }
-  return { storage, signal, ready, fingerprint, current, check, dispose }
+  return {
+    storage, signal, ready, fingerprint, current, check, dispose,
+    confirm(url: string) { confirmedUrl = url },
+    get confirmedUrl() { return confirmedUrl },
+  }
 }

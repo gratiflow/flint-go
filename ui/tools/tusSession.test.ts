@@ -916,6 +916,57 @@ for (const mode of ['custom', 'client']) {
     assert.deepEqual(requests.map(request => request.split(' ')[0]), ['POST', 'POST', 'POST', 'POST', 'HEAD', 'POST', 'POST'])
   })
 
+  for (const record of ['saved', 'unavailable', 'removed']) {
+    test(`TUS ${mode}: concurrent identical starts resume and cancel their own URL (${record})`, async t => {
+      const firstPost = deferred<void>()
+      const release = deferred<void>()
+      let posts = 0
+      const { requests, webStorage, local } = transport(t, async method => {
+        if (method !== 'POST') return
+        const id = ++posts
+        if (id === 1) {
+          firstPost.resolve()
+          await release.promise
+        }
+        return { status: 201, headers: { Location: location + id } }
+      })
+      await webStorage()
+      const events: string[] = []
+      const a = createTusUploadController({ ...options(), onSession(session) {
+        events.push(session.uploadUrl)
+        a.pause()
+      } })
+      const b = createTusUploadController({ ...options(), onSession(session) {
+        if (session.kind === 'created') b.pause()
+      } })
+      t.after(a.dispose)
+      t.after(b.dispose)
+      const starting = a.start(file)
+      await firstPost.promise
+      await b.start(file)
+      assert.equal(b.getState().paused, true)
+      if (record === 'unavailable') t.mock.method(defaultOptions.urlStorage, 'addUpload', async () => { throw new Error('Full') })
+      release.resolve()
+      await starting
+      assert.equal(a.getState().paused, true)
+      const entries = () => [...local.keys()].filter(k => k.startsWith('tus::')).map(k => JSON.parse(local.get(k)!).uploadUrl)
+      assert.deepEqual(entries(), record === 'unavailable' ? [location + '2'] : [location + '2', location + '1'])
+      if (record === 'removed') {
+        for (const key of local.keys()) {
+          if (key.startsWith('tus::') && JSON.parse(local.get(key)!).uploadUrl === location + '1') local.delete(key)
+        }
+      }
+      await a.resume()
+      await a.cancel()
+      const resumed = record === 'removed' ? '3' : '1'
+      assert.deepEqual(events, [location + '1', location + resumed])
+      assert.equal(await b.resume(), mode === 'custom' ? location + '2' : 'receipt')
+      assert.deepEqual(requests, ['POST /admin/uploads', 'POST /admin/uploads',
+        record === 'removed' ? 'POST /admin/uploads' : 'HEAD /admin/uploads/one1',
+        ...(mode === 'custom' ? ['DELETE /admin/uploads/one' + resumed] : []), 'HEAD /admin/uploads/one2', 'PATCH /admin/uploads/one2'])
+    })
+  }
+
   test(`TUS ${mode}: storage failures keep only this run resumable`, async t => {
     const { requests } = transport(t)
     const unavailable = () => { throw new Error('private-storage') }

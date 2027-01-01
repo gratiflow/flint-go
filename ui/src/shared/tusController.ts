@@ -58,7 +58,7 @@ export interface TusUploadController {
 // when another controller looks up the same file, even after unmount.
 const terminatingUploads = new Set<Upload>()
 
-type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, owner: TusOwner, base: string, confirmedUrl?: string }
+type UploadRun = { file: File, processing: boolean, options: UseTusUploadOptions, owner: TusOwner, base: string }
 
 // A component may switch drafts while a file is being hashed or paused.
 function snapshotOptions(source: UseTusUploadOptions): UseTusUploadOptions {
@@ -150,7 +150,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
 
     const urlStorage = owner.storage
     let previousUpload: Awaited<ReturnType<typeof urlStorage.findUploadsByFingerprint>>[number] | undefined
-    if (options.resumable !== false || run.confirmedUrl) {
+    if (options.resumable !== false || owner.confirmedUrl) {
       // A lookup may return a snapshot taken before DELETE completed.
       const pending = new Set(terminatingUploads)
       const stored = await urlStorage.findUploadsByFingerprint(fp)
@@ -173,9 +173,6 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
       chunkSize: options.chunkSize ?? options.client?.chunkSize,
       metadata: { ...options.metadata, filename: file.name, filetype: file.type },
       fingerprint: async () => fp,
-      onUploadUrlAvailable() {
-        run.confirmedUrl = upload.url ?? undefined
-      },
       onProgress(bytesUploaded, bytesTotal) {
         if (!signal.aborted && isCurrent(controller) && state.uploading) {
           const percent = bytesTotal > 0 ? Math.floor((100 * bytesUploaded) / bytesTotal) : 0
@@ -370,7 +367,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     const owner = currentRun?.owner
     // resumeFromPreviousUpload sets url before HEAD. Only a verified session
     // from this start (including an explicit pause/resume) can be terminated.
-    const uploadToAbort = activeUpload?.url && activeUpload.url === currentRun?.confirmedUrl ? activeUpload : null
+    const uploadToAbort = activeUpload?.url && activeUpload.url === owner?.confirmedUrl ? activeUpload : null
     const targetUrl = uploadToAbort?.url
     const abortToCancel = activeAbort
     const fingerprintToClear = lastFingerprint

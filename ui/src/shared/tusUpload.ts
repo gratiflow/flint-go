@@ -155,7 +155,7 @@ export function tusSessionUploads(
         }
         signal.throwIfAborted()
         if (!kind) return
-        options.onUploadUrlAvailable?.()
+        owner.confirm(uploadUrl)
         if (!onSession || reported.has(uploadUrl)) return
         reported.add(uploadUrl)
         const failed = () => console.error('Flint upload session handler failed.')
