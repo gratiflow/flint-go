@@ -334,6 +334,7 @@ for (const [status, message, body] of [
   [200, /restored/], [403, /could not be restored/], [409, /changed/], [503, /Could not confirm/],
   [200, /Could not confirm/, { ok: 'false' }], [200, /Could not confirm/, { ok: {} }],
   [200, /Could not confirm/, null],
+  [202, /Could not confirm/, { ok: true, processing: 'pending' }], [304, /Could not confirm/, null],
 ] as const) {
   const outcome = body === undefined ? String(status) : status + ' with ' + (body ? JSON.stringify(body) : 'empty body')
   test('restore uses the preview revision, only checked fields and a single write on HTTP ' + outcome, async t => {

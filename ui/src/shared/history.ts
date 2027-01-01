@@ -284,8 +284,8 @@ export function createHistory(url: string, onRefresh?: () => void, loader: Histo
         page.restoreUrl, 'POST', { version, revision, fields }, undefined, controller.signal,
       )
       if (response.status === 409) notice = 'The record changed. Review the new version before restoring.'
-      else if (response.ok && data?.ok === true) notice = 'Selected fields restored.'
-      else if (!response.ok && response.status < 500) notice = 'The selected fields could not be restored.'
+      else if (response.status === 200 && data?.ok === true) notice = 'Selected fields restored.'
+      else if (response.status >= 400 && response.status < 500) notice = 'The selected fields could not be restored.'
     } catch {
       // The server may have committed. Re-read the record, never retry the mutation.
     }
