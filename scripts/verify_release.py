@@ -23,7 +23,7 @@ from release_policy import PINS, matches
 
 ROOT = gate.ROOT
 STEPS = ('ui-build', 'starter-web', 'assets', 'release-check', 'sqlite-quickstart',
-         'docs-check', 'docs-test-site', 'parity', 'real-media')
+         'docs-check', 'docs-test-site', 'parity', 'speech', 'real-media')
 FILES = ('report.json', 'rehearsal.json', 'real-media.json')
 
 
@@ -145,12 +145,15 @@ def verify(version, directory):
     source = Path(os.getenv('FLINT_TEST_MEDIA_RESIZER_SOURCE', ROOT.parent / 'media-resizer')).resolve()
     require(source.is_dir(), 'Set FLINT_TEST_MEDIA_RESIZER_SOURCE to the Media Resizer checkout')
     subprocess.run(['git', '-C', source, 'cat-file', '-e', real_media.REVISION + '^{commit}'], check=True)
+    speech_models = Path(os.getenv('FLINT_SPEECH_MODELS', ROOT.parent / 'speech/demo/public/models')).resolve()
+    require(speech_models.is_dir(), 'Set FLINT_SPEECH_MODELS to the prepared TinyASR model directory')
     env = fixture_environment('GO', 'NPM', 'GOLANGCI_LINT', 'FLINT_FIRST_LOGIN_TEMPLATE',
                               'FLINT_TEST_VIPS_IMAGE', 'FLINT_TEST_SERIAL', 'FLINT_CHECK_JOBS',
-                              'FLINT_INNER_WORKERS')
+                              'FLINT_INNER_WORKERS', 'FLINT_SPEECH_WAV', 'FLINT_SPEECH_ARCHIVE')
     env.setdefault('FLINT_CHECK_JOBS', '2')
     env.setdefault('FLINT_INNER_WORKERS', '2')
-    env.update(FLINT_REPORT_DIR=str(directory), FLINT_TEST_MEDIA_RESIZER_SOURCE=str(source))
+    env.update(FLINT_REPORT_DIR=str(directory), FLINT_TEST_MEDIA_RESIZER_SOURCE=str(source),
+               FLINT_SPEECH_MODELS=str(speech_models))
     summary = dict(commit=initial['commit'], version=version, passed=False, steps={})
     target = directory / 'verify.json'
     gate.write(target, summary)
@@ -173,14 +176,22 @@ def verify(version, directory):
     def command(name, *args):
         step(name, lambda: subprocess.run(args, env=env, check=True).returncode)
 
+    def speech_check():
+        # Reuse the already-built ui/sdk archives without writing client trees concurrently.
+        npm = env.get('NPM', 'npm')
+        subprocess.run([npm, '--prefix', 'ui/speech', 'test'], env=env, check=True)
+        subprocess.run(['node', 'ui/speech/test/package.mjs'], env=env, check=True)
+        subprocess.run(['sh', 'examples/starter/web/test-speech.sh'], env=env, check=True)
+
     def additional():
         command('sqlite-quickstart', 'make', 'test-sqlite-quickstart')
         command('docs-check', 'make', 'verify-docs')
         command('docs-test-site', 'make', 'docs-test-site')
+        step('speech', speech_check)
         step('parity', parity)
 
     try:
-        command('ui-build', 'make', 'ui-build')
+        command('ui-build', 'make', 'ui-build', 'speech-pack')
         command('starter-web', env.get('NPM', 'npm'), '--prefix', 'examples/starter/web', 'run', 'build')
         with tempfile.TemporaryDirectory() as tmp:
             step('assets', lambda: build_assets(Path(tmp) / 'assets'))
@@ -223,9 +234,9 @@ def main():
     os.environ.setdefault('FLINT_INNER_WORKERS', '2')
     if args.build_only:
         out = args.out or Path(tempfile.mkdtemp(prefix='flint-preview-')) / 'flint-assets'
-        subprocess.run(['make', 'ui-build'], check=True)
+        subprocess.run(['make', 'ui-build', 'speech-pack'], check=True)
         build_assets(out)
-        print('Staged', version, out, 'and four packages in ui/sdk')
+        print('Staged', version, out, 'and five packages in ui/sdk')
         return
     parent = Path(os.getenv('FLINT_REPORT_DIR', tempfile.gettempdir())).resolve()
     require(parent != ROOT and ROOT not in parent.parents, 'Choose a directory outside the checkout')

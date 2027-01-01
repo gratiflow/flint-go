@@ -103,7 +103,7 @@ help:
 	  'Fix or update Go files: fmt, lint-fix, tidy, generate' \
 	  'check: Go tests (including SQLite), vet, format, lint, UI and browser; check-all: also require external SQL fixtures (or check-all-docker via Docker)' \
 	  'Rebuild local UI dist and npm SDK packages after UI changes: ui-build' \
-	  'Stage flint-assets Go module and 4 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.5' \
+	  'Stage flint-assets Go module and 5 npm packages locally (no GitHub Actions needed): release-build VERSION=1.0.0-rc.5' \
 	  'Verify generated assets and SDK: ui-check-generated'
 
 minimal-react minimal-vue:
@@ -162,6 +162,7 @@ starter-react starter-vue:
 
 deps:
 	$(NPM) --prefix ui ci
+	$(NPM) --prefix ui/speech ci
 	$(NPM) --prefix examples/starter/web ci
 
 lint-install:
@@ -173,6 +174,9 @@ browser-install:
 ui-build:
 	$(NPM) --prefix ui run build
 	$(NPM) --prefix ui run pack-sdk
+
+speech-pack:
+	$(NPM) --prefix ui/speech run pack-sdk
 
 .PHONY: verify-release release-build release-publish
 verify-release:
@@ -273,9 +277,8 @@ check-action-form-sql-fixtures:
 test-browser-actions:
 	@$(PREPARE_BROWSER); $(BROWSER_ACTIONS)
 
-.PHONY: test-speech
-test-speech: ui-build
-	$(NPM) --prefix ui/speech ci
+.PHONY: test-speech speech-pack
+test-speech: ui-build speech-pack
 	$(NPM) --prefix ui/speech run check
 	sh examples/starter/web/test-speech.sh
 

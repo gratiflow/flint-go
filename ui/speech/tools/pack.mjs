@@ -12,9 +12,10 @@ const pkgDir = join(uiRoot, 'packages', 'flint-speech')
 const sdkOutput = join(uiRoot, 'sdk')
 
 const source = JSON.parse(await readFile(join(speechRoot, 'package.json'), 'utf8'))
+const override = process.env.FLINT_SDK_VERSION?.trim().replace(/^v/, '')
 const published = {
   name: source.name,
-  version: source.version,
+  version: override || source.version,
   description: source.description,
   license: source.license,
   repository: source.repository,

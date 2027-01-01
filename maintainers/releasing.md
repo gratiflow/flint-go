@@ -102,6 +102,8 @@ Install the prerequisites once with `make deps docs-deps`, `make lint-install`
 and `make browser-install`. Use Python 3.12+, FFmpeg and libvips. The default
 processor source is a sibling `../media-resizer` clone containing the pinned
 commit. Set `FLINT_TEST_MEDIA_RESIZER_SOURCE` for another local clone.
+The default TinyASR model tree for the optional speech check is
+`../speech/demo/public/models` (override with `FLINT_SPEECH_MODELS`).
 For isolated libvips use `FLINT_TEST_VIPS_IMAGE` with the immutable ID of
 a trusted local image, as described in the [fixture guide](../examples/starter/VIDEO.md#verify-a-real-media-resizer).
 
@@ -280,7 +282,7 @@ files directly under `docs/` are eligible for promotion. Code, migrations,
 locks, dependencies or built assets changed since the RC require a new
 candidate and a fresh acceptance run. The RC report must match the selected
 series, module tags, commit, tree and version pins. When the SDK version
-changes, compare normalized contents of all four archives and both manifests
+changes, compare normalized contents of all five archives and both manifests
 to the saved RC proof. The retained RC hashes remain authoritative for a
 reused baseline archive, even after the stable build replaces local files. For the
 published stable verification,
