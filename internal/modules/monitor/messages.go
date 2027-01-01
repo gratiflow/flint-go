@@ -48,15 +48,11 @@ func monitorText(ctx context.Context, key string, params ...string) string {
 	language := panelweb.ContextLocale(ctx)
 	text, ok := panelweb.TranslateMessage(ctx, language, key)
 	if !ok {
-		// Accept the original delay keys without treating application text
-		// as a printf format string. Named templates take precedence.
 		switch key {
 		case delayMinutes:
-			text, ok = panelweb.TranslateMessage(ctx, language, "In %d min")
-			text = strings.ReplaceAll(text, "%d", "{minutes}")
+			text, ok = legacyDelayTemplate(ctx, language, "In %d min", "{minutes}")
 		case delayHours:
-			text, ok = panelweb.TranslateMessage(ctx, language, "In %d h %02d min")
-			text = strings.NewReplacer("%d", "{hours}", "%02d", "{minutes}").Replace(text)
+			text, ok = legacyDelayTemplate(ctx, language, "In %d h %02d min", "{hours}", "{minutes}")
 		}
 	}
 	if !ok {
@@ -69,6 +65,36 @@ func monitorText(ctx context.Context, key string, params ...string) string {
 		return text
 	}
 	return strings.NewReplacer(params...).Replace(text)
+}
+
+// Legacy integer verbs identify fields by position. EligibilityDelay already
+// formats each value, so only translate %d, %02d and literal %%.
+func legacyDelayTemplate(ctx context.Context, language, key string, fields ...string) (string, bool) {
+	text, ok := panelweb.TranslateMessage(ctx, language, key)
+	if !ok {
+		return "", false
+	}
+	var template strings.Builder
+	for {
+		literal, rest, found := strings.Cut(text, "%")
+		_, _ = template.WriteString(literal)
+		if !found {
+			return template.String(), len(fields) == 0
+		}
+		if text, ok = strings.CutPrefix(rest, "%"); ok {
+			_ = template.WriteByte('%')
+			continue
+		}
+		text, ok = strings.CutPrefix(rest, "d")
+		if !ok {
+			text, ok = strings.CutPrefix(rest, "02d")
+		}
+		if !ok || len(fields) == 0 {
+			return "", false
+		}
+		_, _ = template.WriteString(fields[0])
+		fields = fields[1:]
+	}
 }
 
 func waitAge(ctx context.Context, age time.Duration) string {
