@@ -96,8 +96,30 @@ class RunnerTest(unittest.TestCase):
             filtered = run([line for line in drafts if 'restores one staff draft' in line])
             self.assertIn('Running 2 tests', filtered)
             accounts = logs['check-browser-ACCOUNTS']
+            standard = logs['check-browser-STANDARD']
+            main, separator, appearance = standard.partition('Browser profile appearance')
+            main_rows = [line for line in main.splitlines() if 'private.invalid' in line]
+
+            def main_run(rows):
+                return 'Browser profile main\n' + run(rows) + '\n' + separator + appearance
+
+            # Keep the overall count above the floor while removing Vue cases.
+            filtered_client = [line for line in main_rows if '[vue]' in line][:83]
+            filtered_client += [line for line in main_rows if '[react]' in line]
+            filtered_client += [line.replace('private.invalid', 'extra.invalid') for line in main_rows[:160]
+                                if '[react]' in line]
+            omitted = next(line for line in main.splitlines() if '[react] › tests/module-composition.' in line)
+            guest = next(line for line in accounts.splitlines() if '[react] › tests/accounts.' in line and 'guest MFA' in line)
+            (work / 'check-browser-STANDARD.log').write_text(standard.replace(omitted, guest))
+            (work / 'check-browser-ACCOUNTS.log').write_text(accounts.replace(guest, omitted))
+            with self.subTest(stage='exchanged skips'), self.assertRaisesRegex(SystemExit, 'skip profile'):
+                check_all.check_inventory(work, logs)
+            (work / 'check-browser-STANDARD.log').write_text(standard)
+            (work / 'check-browser-ACCOUNTS.log').write_text(accounts)
             for name, replacement in (
                     ('test', ''), ('test', logs['test'] * 2), ('test-ui', logs['test-ui'].replace('a.test', 'b.test')),
+                    ('check-browser-STANDARD', main_run(main_rows[:2])),
+                    ('check-browser-STANDARD', main_run(filtered_client)),
                     ('check-browser-POSTS', ''), ('check-browser-POSTS', logs['check-browser-POSTS'].replace('[vue]', '[react]')),
                     ('check-browser-WIZARD_DRAFTS', filtered),
                     ('check-browser-WIZARD', logs['check-browser-WIZARD'].replace('memory-only steps', 'other')),

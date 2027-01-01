@@ -198,6 +198,15 @@ def verify_browser_evidence(data, legacy=False):
             and data.get('skipReason') == ('Separate browser project or configuration' if names else None)
             and set(data) == {'passed', 'skipped', 'profiles', 'required', 'alternatePasses', 'optional', 'alternatives', 'skipReason'},
             'Incomplete alternative browser evidence')
+    verify_skip_profiles(names, pairs, expected)
+
+
+def skip_pairs(omissions, expected):
+    return [dict(skipped=browser_case(source, *name.split(' ', 2)), passed=expected[name])
+            for name, source in omissions]
+
+
+def verify_skip_profiles(names, pairs, expected):
     seen = set()
     for name, pair in zip(names, pairs):
         client, spec, title = name.split(' ', 2)
@@ -328,8 +337,7 @@ def browser(log, allow_optional=False):
             'Incomplete browser evidence or unexpected skip')
     result.update(required=required_cases(), alternatePasses=list(expected.values()),
                   optional=[name for name, _ in omissions],
-                  alternatives=[dict(skipped=browser_case(source, *name.split(' ', 2)), passed=expected[name])
-                                for name, source in omissions])
+                  alternatives=skip_pairs(omissions, expected))
     for case in result['required'] + result['alternatePasses']:
         key = (case['profile'], case['project'], case['spec'], case['title'])
         require(successful[key] == 1, 'Missing or duplicate browser profile pass')
@@ -495,6 +503,8 @@ def verify_full_browser(result):
 
 def verify_panel_profiles(profiles, extensions, section_passes):
     """Cross-check named cases and per-client counts for the shared browser stages."""
+    # RC.5 main runs 89 cases per client with five configuration-specific skips.
+    require(all(profiles['main'][client][0] >= 84 for client in CLIENTS), 'Incomplete main browser profile')
     require(isinstance(extensions, dict) and extensions.get('telemetry') == TELEMETRY
             and extensions.get('inspector') == {client: list(INSPECTOR) for client in CLIENTS}
             and extensions.get('modelFields') == {client: ['revocationOnBack'] for client in CLIENTS}

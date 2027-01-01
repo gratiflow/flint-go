@@ -32,6 +32,10 @@ Go package discovery uses the active build constraints. The local matrix
 checks fresh Go events against the SQLite and external-fixture inventory.
 Both UI suites check files observed by a second Node reporter in the same
 run. Only the fast suite may reuse a matching local success stamp.
+The common browser suite has a reviewed minimum of 453 passes, including
+at least 84 per client in the main profile. Check the named cases and
+allowed skips in their original profiles when changing the inventory.
+Clean consumer runs belong to the separate SQL and release checks.
 
 For comparison, use the same host, toolchain versions, cache state, job
 limits and stage selection. Keep the SHA and dirty flag with each result.

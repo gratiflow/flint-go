@@ -279,7 +279,8 @@ def check_inventory(work, stages):
     # separately in the SQL matrix and are never credited to make check.
     from release_evidence import (CONSUMER_SPECS, OPTIONAL, Invalid, alternatives, analytics_restart,
                                   panel_extensions, profile_inventory, profile_runs, publication_cases,
-                                  required_cases, section_counts, verify_panel_profiles, video_restarts)
+                                  required_cases, section_counts, skip_pairs, verify_panel_profiles,
+                                  verify_skip_profiles, video_restarts)
 
     ui = ui_tests(UI)
     passed = ui_count((work / 'test-ui.log').read_text(errors='replace'), ui)
@@ -293,8 +294,14 @@ def check_inventory(work, stages):
         cases, skipped, profiles = profile_runs(logs)
         expected = {name: clients for name, clients in profile_inventory().items() if name not in CONSUMER_SPECS}
         actual = {name: {client: len(runs) for client, runs in clients.items()} for name, clients in profiles.items()}
-        if actual != expected or Counter(name for name, _ in skipped) - Counter(OPTIONAL['browser']):
+        omitted = [name for name, _ in skipped]
+        if actual != expected or Counter(omitted) - Counter(OPTIONAL['browser']):
             raise SystemExit('Incomplete browser profiles or unexpected browser skips')
+        # The common RC.5 matrix has 453 passing cases, before clean consumers.
+        if sum(cases.values()) < 453:
+            raise SystemExit('Incomplete common browser suite')
+        alternate = alternatives()
+        verify_skip_profiles(omitted, skip_pairs(skipped, alternate), alternate)
         verify_panel_profiles(profiles, panel_extensions(logs), section_counts(logs[PREFIX + 'SECTIONS']))
         publication_cases(logs)
         analytics_restart(logs.get('test-analytics', ''))
@@ -302,7 +309,7 @@ def check_inventory(work, stages):
             video_restarts(logs[PREFIX + 'VIDEO'])
     except Invalid as error:
         raise SystemExit(str(error)) from error
-    local_alternatives = [case for case in alternatives().values() if case['profile'] in expected]
+    local_alternatives = [case for case in alternate.values() if case['profile'] in expected]
     for case in required_cases() + local_alternatives:
         if cases[case['profile'], case['project'], case['spec'], case['title']] != 1:
             raise SystemExit('Missing or duplicate browser case: ' + case['title'])
