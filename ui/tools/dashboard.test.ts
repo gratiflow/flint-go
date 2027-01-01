@@ -11,6 +11,34 @@ import { searchOptions } from '../src/shared/recordNavigation.ts'
 
 await ensureLocale('ru')
 
+test('table and attention cards preserve host severity, age, links and empty states', () => {
+  const table: Widget = {
+    key: 'delivery', title: 'Deliveries', kind: 'table', span: 6,
+    table: { columns: [{ key: 'state', label: 'State' }], rows: [{ state: { text: 'Late', tone: 'warning' } }] },
+  }
+  const url = '/staff/deliveries?filter.status=failed'
+  const alerts: Widget = {
+    key: 'attention', title: 'Needs attention', kind: 'list', span: 6,
+    emptyState: { text: 'No outstanding jobs.', translations: { ru: 'Нет незавершённых заданий.' } },
+    items: [
+      { label: 'Failed deliveries', labels: { ru: 'Не удалось доставить уведомления' }, tone: 'danger', value: 3,
+        detail: 'Critical · 3 · 17 min', details: { ru: 'Критично · 3 · 17 мин' }, url },
+      { label: 'Unconfirmed', tone: 'warning', value: 1, detail: 'Check · 1 · 5 min' },
+      { label: 'Normal', value: 0 },
+    ],
+  }
+  const [delivery, attention] = dashboardCards([table, alerts], { order: [], hidden: [] }, 'ru')
+  assert.equal(delivery.widget.kind, 'table')
+  assert.deepEqual(delivery.widget.table?.rows[0].state, { text: 'Late', tone: 'warning' })
+  assert.deepEqual(attention.rows[0], {
+    label: 'Не удалось доставить уведомления', detail: 'Критично · 3 · 17 мин', url, tone: 'danger', value: 3,
+  })
+  assert.equal(attention.rows[1].tone, 'warning')
+  assert.equal(attention.rows[1].url, undefined)
+  assert.equal(attention.rows[2].tone, undefined)
+  assert.equal(widgetEmptyText({ ...alerts, items: [] }, 'ru'), 'Нет незавершённых заданий.')
+})
+
 test('dashboard shortcuts use the same declared icons and badge overrides as navigation', () => {
   const url = '/staff/posts'
   const navigation = [{ id: 'posts', title: 'Posts', icon: 'document', url }]

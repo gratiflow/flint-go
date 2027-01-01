@@ -501,6 +501,9 @@ type WidgetItem struct {
 	Create      bool              `json:"-"`
 	// Link opens a resource list instead of a navigation Destination.
 	Link ResourceListLink `json:"-"`
+	// Tone highlights the label. Use neutral, info, success, warning or danger
+	// and include the severity in the text for readers who cannot see colour.
+	Tone string `json:"tone,omitempty"`
 }
 
 // NavigationBadge decorates a sidebar entry. Icon names come from Flint's

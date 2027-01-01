@@ -28,6 +28,7 @@ const expectedRootExports = [
   ...uploadAndSummaryExports,
   ...commandLookupTypes,
   'TextToolProps',
+  'Widget', 'DashboardWidget', 'CustomWidgetProps',
   'ResourceList', 'WidgetPage', 'WidgetPageProps', 'WidgetCommit', 'WidgetNode', 'WidgetPageController', 'useWidgetPage',
   'readGridWorkspace',
   'saveGridWorkspace',
@@ -159,7 +160,7 @@ for (const client of ['react', 'vue']) {
   test(`${client} public SDK retains root v2 exports and moves controllers to ./controllers`, () => {
     const rootPath = `${root}/src/${client}/index.${client === 'react' ? 'tsx' : 'ts'}`
     const rootNames = namedExportNames(rootPath)
-    assert.equal(rootNames.size, 258 + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
+    assert.equal(rootNames.size, 259 + listExports.length + uploadAndSummaryExports.length, `Unexpected root exports for ${client}`)
     for (const name of expectedRootExports) {
       assert.ok(rootNames.has(name), `Missing root export ${name}`)
     }

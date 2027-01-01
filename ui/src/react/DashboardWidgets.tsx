@@ -189,8 +189,9 @@ export function DashboardWidgets({ widgets, shell }: { widgets: Widget[], shell:
             </div> : rows.length ? <ul className="flint-widget-items">{rows.map((item, i) => (
               <li key={i} data-flint-tooltip={item.tooltip} tabIndex={item.tooltip && !item.url ? 0 : undefined}>
                 {item.url ? <Link href={item.url} className={widget.kind === 'actions' ? 'flint-button flint-button-secondary' : ''}>
-                  <span>{item.label}</span>{widget.kind === 'actions' && <Icon name="chevron" />}
-                </Link> : <span>{item.label}</span>}
+                  {item.tone ? <Badge tone={item.tone}>{item.label}</Badge> : <span>{item.label}</span>}
+                  {widget.kind === 'actions' && <Icon name="chevron" />}
+                </Link> : item.tone ? <Badge tone={item.tone}>{item.label}</Badge> : <span>{item.label}</span>}
                 {maximum !== undefined && <progress aria-label={item.label} value={item.value} max={maximum} />}
                 <small>{item.detail}</small>
               </li>

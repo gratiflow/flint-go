@@ -120,6 +120,11 @@ func loadWidget(r *web.Request, item panelweb.DashboardWidget, links map[string]
 			return loadedWidget{DashboardWidget: item, Failed: true}, true
 		}
 		if allow {
+			switch entry.Tone {
+			case "", "neutral", "info", "success", "warning", "danger":
+			default:
+				return loadedWidget{DashboardWidget: item, Failed: true}, true
+			}
 			widget.Items = append(widget.Items, widgetLink{WidgetItem: entry, URL: link})
 		}
 	}
