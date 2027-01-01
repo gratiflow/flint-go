@@ -1330,7 +1330,7 @@ Per-key renderers for visible columns and the actions supplied by each row.
 
 ### controllers.RequestOutcomeInput
 
-`interface RequestOutcomeInput<TData = WritePayload> { response?: Pick<Response, 'status' | 'headers'> & { type?: ResponseType; redirected?: boolean; }; status?: number; headers?: Headers; data?: TData; error?: unknown; signal?: AbortSignal; }` · [type source](../../ui/src/shared/requestOutcome.ts#L8)
+`interface RequestOutcomeInput<TData = WritePayload> { response?: Pick<Response, 'status' | 'headers'> & { type?: ResponseType; }; status?: number; headers?: Headers; data?: TData; error?: unknown; signal?: AbortSignal; }` · [type source](../../ui/src/shared/requestOutcome.ts#L8)
 
 ### controllers.RequestOutcomeKind
 
