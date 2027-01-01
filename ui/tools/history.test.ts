@@ -330,10 +330,13 @@ test('a refresh that switches the target must not reload the new page twice or o
   assert.equal(reader.getState().notice, undefined)
 })
 
-for (const [status, message] of [
+for (const [status, message, body] of [
   [200, /restored/], [403, /could not be restored/], [409, /changed/], [503, /Could not confirm/],
+  [200, /Could not confirm/, { ok: 'false' }], [200, /Could not confirm/, { ok: {} }],
+  [200, /Could not confirm/, null],
 ] as const) {
-  test('restore uses the preview revision, only checked fields and a single write on HTTP ' + status, async t => {
+  const outcome = body === undefined ? String(status) : status + ' with ' + (body ? JSON.stringify(body) : 'empty body')
+  test('restore uses the preview revision, only checked fields and a single write on HTTP ' + outcome, async t => {
     let refreshes = 0
     const reader = createHistory(url, () => refreshes++)
     const stop = reader.subscribe(() => {})
@@ -350,7 +353,8 @@ for (const [status, message] of [
       assert.equal(target, page.restoreUrl)
       assert.equal(init.method, 'POST')
       writes.push(JSON.parse(String(init.body)))
-      return Response.json({ ok: status === 200 }, { status })
+      if (body === null) return new Response(null, { status })
+      return Response.json(body ?? { ok: status === 200 }, { status })
     })
     await reader.load()
     await reader.preview(first.id)
