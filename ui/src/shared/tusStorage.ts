@@ -2,6 +2,7 @@ import { defaultOptions, type PreviousUpload, type UrlStorage } from 'tus-js-cli
 import { uploadContext, uploadHash } from './uploadLogin.ts'
 
 export type TusOwner = ReturnType<typeof tusOwner>
+export type TusCandidate = { fingerprint: string, upload: PreviousUpload }
 
 // One lifetime per selected file, including its pauses and post-transfer reads.
 // Only this run can resume in memory when the browser refuses storage.
@@ -20,7 +21,7 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   let login: string | undefined
   let prior: string | null | undefined
   try { prior = browser.localStorage.getItem(marker) } catch { /* Memory only. */ }
-  let memory: { fingerprint: string, upload: PreviousUpload, saved?: boolean } | undefined
+  let memory: (TusCandidate & { saved?: boolean }) | undefined
 
   function replacedBy(value: string | null) {
     if (login) return value !== login
@@ -186,7 +187,12 @@ export function tusOwner(readOwner: () => string | undefined = () => undefined, 
   }
   return {
     storage, signal, ready, fingerprint, current, check, dispose,
-    confirm(url: string) { confirmedUrl = url },
+    confirm(url: string, previous?: TusCandidate) {
+      confirmedUrl = url
+      // tus-js-client skips addUpload after resuming an existing key. Keep
+      // the verified candidate for a later pause if storage becomes blocked.
+      if (previous && previous.upload !== memory?.upload) memory = { ...previous, saved: true }
+    },
     get confirmedUrl() { return confirmedUrl },
   }
 }

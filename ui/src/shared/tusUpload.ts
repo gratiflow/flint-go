@@ -6,7 +6,7 @@ import { csrfOperation } from './csrf.ts'
 import { panelURL } from './panelPath.ts'
 import { receiptWake } from './tusWake.ts'
 import { watchUploadHints, type UploadUpdates } from './tusRealtime.ts'
-import { tusOwner, type TusOwner } from './tusStorage.ts'
+import { tusOwner, type TusCandidate, type TusOwner } from './tusStorage.ts'
 
 export type UploadStep = 'uploading' | 'finalizing' | 'ready' | 'failed'
 export type MediaProcessingStatus = { state: 'pending' | 'ready' | 'failed', copyUrl?: string, retryable?: boolean, updates?: UploadUpdates }
@@ -73,7 +73,7 @@ export function tusSessionUploads(
   file: File, base: URL, endpoint: URL, target: string, signal: AbortSignal, onSession: UseTusUploadOptions['onSession'], owner: TusOwner,
 ) {
   const reported = new Set<string>()
-  return (options: Upload['options']) => {
+  return (options: Upload['options'], previous?: TusCandidate) => {
     const chunkSize = options.chunkSize ?? defaultOptions.chunkSize ?? Infinity
     if (chunkSize !== Infinity && (!Number.isSafeInteger(chunkSize) || chunkSize <= 0)) {
       throw new UploadFailure('Invalid upload chunk size.')
@@ -155,7 +155,7 @@ export function tusSessionUploads(
         }
         signal.throwIfAborted()
         if (!kind) return
-        owner.confirm(uploadUrl)
+        owner.confirm(uploadUrl, kind === 'resumed' && previous?.upload.uploadUrl === upload.url ? previous : undefined)
         if (!onSession || reported.has(uploadUrl)) return
         reported.add(uploadUrl)
         const failed = () => console.error('Flint upload session handler failed.')
@@ -164,6 +164,7 @@ export function tusSessionUploads(
         } catch { failed() }
       },
     })
+    if (previous) upload.resumeFromPreviousUpload(previous.upload)
     return upload
   }
 }
@@ -292,20 +293,20 @@ async function transferTus(
   const urlStorage = owner.storage
   async function findPrevious(keys: string[]) {
     const stored = await Promise.all(keys.map(key => urlStorage.findUploadsByFingerprint(key)))
-    return stored.flatMap(uploads => {
+    return stored.flatMap((uploads, index) => {
       const found = uploads.find(upload => {
         if (!upload.uploadUrl) return false
         try { tusPath(base, upload.uploadUrl, config.endpoint); return true } catch { return false }
       })
-      return found ? [found] : []
+      return found ? [{ fingerprint: keys[index]!, upload: found }] : []
     })
   }
   const previous = await findPrevious(fingerprints)
   const [legacy] = previous.length ? [] : await findPrevious(legacyFingerprints)
-  const legacyURL = legacy?.uploadUrl ? tusPath(base, legacy.uploadUrl, config.endpoint).href : undefined
+  const legacyURL = legacy?.upload.uploadUrl ? tusPath(base, legacy.upload.uploadUrl, config.endpoint).href : undefined
   let tryNext = false
   const createUpload = tusSessionUploads(file, base, endpoint, target, signal, onSession, owner)
-  const createClient = (fallbackFrom?: (typeof previous)[number]) => createUpload({
+  const createClient = (candidate?: TusCandidate, hasNext = false) => createUpload({
     metadata: { ...choice.metadata, filename: file.name, filetype: file.type },
     chunkSize: config.chunkSize,
     fingerprint: async () => fingerprints[0]!,
@@ -322,10 +323,10 @@ async function transferTus(
     },
     async onAfterResponse(request, response) {
       const status = response.getStatus()
-      if (fallbackFrom && request.getMethod() === 'HEAD' && (status === 404 || status === 410)) {
+      if (candidate && hasNext && request.getMethod() === 'HEAD' && (status === 404 || status === 410)) {
         // tus-js-client otherwise creates a fresh upload after this HEAD.
         // Try the other stored strategy before starting from byte zero.
-        await urlStorage.removeUpload(fallbackFrom.urlStorageKey).catch(() => {})
+        await urlStorage.removeUpload(candidate.upload.urlStorageKey).catch(() => {})
         tryNext = true
         throw new Error('The saved upload is no longer available.')
       }
@@ -338,13 +339,12 @@ async function transferTus(
       throw new Error('The selected file does not match the saved upload.')
     },
     onShouldRetry: () => !tryNext,
-  })
+  }, candidate)
 
   async function send() {
     const candidates = previous.length ? previous : [legacy]
     for (const [index, candidate] of candidates.entries()) {
-      const client = createClient(index < candidates.length - 1 ? candidate : undefined)
-      if (candidate) client.resumeFromPreviousUpload(candidate)
+      const client = createClient(candidate, index < candidates.length - 1)
       try {
         await sendTusChunks(client, signal)
         return client

@@ -1019,6 +1019,50 @@ for (const mode of ['custom', 'client']) {
     })
   }
 
+  for (const change of ['blocked', 'deleted', 'owner']) {
+    test(`TUS ${mode}: pausing a verified reload keeps only its own offset (${change})`, async t => {
+      const { requests, chunks, webStorage, reload, browser, local, meta } = transport(t, method => {
+        if (method === 'HEAD') return { status: 200, headers: { 'Upload-Length': '5', 'Upload-Offset': '2' } }
+      })
+      await webStorage()
+      await reload()
+      const first = createTusUploadController({ ...options(), onSession() { first.pause() } })
+      await first.start(file)
+      assert.equal(first.getState().paused, true)
+      first.dispose()
+      await reload()
+      const events: string[] = []
+      const current = createTusUploadController({ ...options(), onSession(session) {
+        events.push(session.kind)
+        if (events.length === 1) current.pause()
+      } })
+      t.after(current.dispose)
+      await current.start(file)
+      assert.deepEqual(events, ['resumed'])
+      assert.equal(current.getState().paused, true)
+      if (change === 'deleted') {
+        for (const key of local.keys()) if (key.startsWith('tus::')) local.delete(key)
+      } else {
+        const blocked = () => { throw new DOMException('Unavailable', 'SecurityError') }
+        for (const key of ['getItem', 'setItem', 'removeItem', 'key'] as const) t.mock.method(browser.localStorage, key, blocked)
+        if (change === 'owner') meta.set('flint-session-binding', 'c'.repeat(64))
+      }
+      const original = ['POST /admin/uploads', 'HEAD /admin/uploads/one']
+      if (change === 'owner') {
+        assert.equal(await current.resume(), null)
+        assert.deepEqual(requests, original)
+        assert.equal(current.getState().status, null)
+        return
+      }
+      assert.equal(await current.resume(), result)
+      assert.deepEqual(events, ['resumed', change === 'blocked' ? 'resumed' : 'created'])
+      assert.deepEqual(requests, [...original, change === 'blocked' ? 'HEAD /admin/uploads/one' : 'POST /admin/uploads',
+        'PATCH /admin/uploads/one'])
+      assert.equal(chunks.length, 1)
+      assert.equal(await chunks[0]!.text(), change === 'blocked' ? 'deo' : 'video')
+    })
+  }
+
   test(`TUS ${mode}: storage failures keep only this run resumable`, async t => {
     const { requests } = transport(t)
     const unavailable = () => { throw new Error('private-storage') }

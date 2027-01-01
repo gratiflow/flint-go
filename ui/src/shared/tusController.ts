@@ -1,4 +1,4 @@
-import type { Upload } from 'tus-js-client'
+import type { PreviousUpload, Upload } from 'tus-js-client'
 import type { TusClient } from './contracts.ts'
 import { csrfOperation } from './csrf.ts'
 import { tusOwner, type TusOwner } from './tusStorage.ts'
@@ -149,7 +149,7 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
     if (isCurrent(controller)) lastFingerprint = fp
 
     const urlStorage = owner.storage
-    let previousUpload: Awaited<ReturnType<typeof urlStorage.findUploadsByFingerprint>>[number] | undefined
+    let previousUpload: PreviousUpload | undefined
     if (options.resumable !== false || owner.confirmedUrl) {
       // A lookup may return a snapshot taken before DELETE completed.
       const pending = new Set(terminatingUploads)
@@ -193,9 +193,8 @@ export function createTusUploadController(source: UseTusUploadOptions | (() => U
         }
         request.setHeader('X-Flint-Upload-Fingerprint', digest)
       },
-    })
+    }, previousUpload && { fingerprint: fp, upload: previousUpload })
     if (isCurrent(controller)) activeUpload = upload
-    if (previousUpload) upload.resumeFromPreviousUpload(previousUpload)
 
     await new Promise<void>((resolve, reject) => {
       function onAbort() {
