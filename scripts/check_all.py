@@ -35,6 +35,9 @@ PROFILES = """
 """.split()
 # Both Vite development servers use the same dependency optimizer cache.
 VITE = {'test-datagrid', 'test-panel-request'}
+# On a cache miss, go test and the linter can both compile the same large
+# test package before either process has populated the shared build cache.
+GO_TEST_BUILD = {'test', 'lint'}
 PORTS = ('FLINT_REACT_PORT', 'FLINT_VUE_PORT', 'FLINT_CUSTOM_VUE_PORT')
 # Weighted stage budget prevents nested-parallelism CPU/memory thrashing when
 # internally parallel stages (lint, integration DB, clean consumer, browsers)
@@ -178,8 +181,12 @@ def stage_env(base, name, work, allocated):
     return env
 
 
+def conflicts(name, running):
+    return any(name in group and group.intersection(running) for group in (VITE, GO_TEST_BUILD))
+
+
 def runnable(name, running, jobs=5):
-    if name in VITE and VITE.intersection(running):
+    if conflicts(name, running):
         return False
     # Enforce a weighted concurrency budget so heavy internally-parallel stages
     # do not oversubscribe CPU or push the host into swap.
@@ -220,7 +227,8 @@ def run_batch(names, env, work, report, start, allocated):
     failed = False
     try:
         while pending or running:
-            head_heavy = bool(pending) and stage_weight(pending[0]) >= 3
+            # Don't reserve slots for a job waiting on an incompatible peer.
+            head_heavy = bool(pending) and stage_weight(pending[0]) >= 3 and not conflicts(pending[0], running)
             for name in pending.copy():
                 if len(running) == report['jobs']:
                     break

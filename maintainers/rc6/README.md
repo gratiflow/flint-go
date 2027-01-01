@@ -42,9 +42,9 @@ flowchart LR
 
 1. Read [principles](principles.md), [decisions](decisions.md) and the
    stage checklist. Confirm the smallest failing case or missing workflow.
-2. Use a feature branch for each independently reviewable change. Parallel
-   waves (`12`, `13`, `18`, then `14`–`17`) may proceed when they own separate
-   concerns. Reconcile dependencies with main before merging and stay on
+2. Use a feature branch for each independently reviewable change. Stages
+   12, 13 and 18 can proceed in parallel. Start 14 and 15 after 13, 16 after
+   both 12 and 13, and 17 after 14. Reconcile dependencies with main before merging and stay on
    public Laravel Go APIs so a future Laravel Go 1.0 review remains clean.
    Pilot affected workflows as they become available.
 3. Follow [test selection](testing.md), [client parity](client-parity.md)

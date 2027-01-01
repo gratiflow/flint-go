@@ -25,9 +25,9 @@
 
 - **Go unit**: `flint:doctor` JSON output for version/fingerprint/capability/
   route mismatches and role-specific request authorization.
-- **Shared TS unit (`ui/tools/*.test.ts`)**: `bundleSizes.mjs` gzip/CSS/lazy
-  chunk budget tests, `api-contract.test.ts` and `i18n` catalog coverage in
-  `make check-fast`.
+- Run pure bundle budget rules and translation catalog tests in
+  `make check-fast`. Verify packaged SDKs with `api-contract.test.ts` in
+  `make check`, after building the archives.
 - **Consumer & docs verification**: `make docs-check`, `make docs-test-site`,
   `make check-api`, `make test-api-consumers`, existing `minimal.spec.js` and
   `generated-components.spec.js`, confirming warm `make check` stays within

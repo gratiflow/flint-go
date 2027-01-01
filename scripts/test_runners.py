@@ -242,6 +242,43 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(check_all.concurrency(dict(FLINT_TEST_SERIAL='1', FLINT_CHECK_JOBS='4')), 1)
         self.assertRaises(SystemExit, check_all.concurrency, dict(FLINT_CHECK_JOBS='0'))
 
+    def test_go_test_and_lint_do_not_compile_the_same_test_packages_in_parallel(self):
+        for jobs in range(1, 9):
+            self.assertFalse(check_all.runnable('lint', ['test'], jobs))
+            self.assertFalse(check_all.runnable('test', ['lint'], jobs))
+        for name in ('lint', 'test'):
+            self.assertTrue(check_all.runnable(name, [], 5))
+            self.assertTrue(check_all.runnable('test-ui', [name], 5))
+
+    def test_waiting_lint_keeps_independent_work_runnable(self):
+        ticks = {}
+        starts = {}
+
+        def launch(command, **kwargs):
+            name = command[-1]
+            starts[name] = set(ticks)
+            ticks[name] = 8 if name == 'check-local-matrix' else 1
+
+            def poll():
+                ticks[name] -= 1
+                if not ticks[name]:
+                    del ticks[name]
+                    return 0
+
+            return Mock(poll=poll, returncode=0)
+
+        # test-accessibility fills the remaining weight budget on the first pass.
+        # Its slot should be reused while lint waits for the Go test stage.
+        stages = ['test', 'lint', 'test-accessibility', 'test-components']
+        with tempfile.TemporaryDirectory() as tmp, patch('check_all.subprocess.Popen', launch), \
+                patch('check_all.stage_env', return_value={}), patch('check_all.time.sleep'), \
+                patch('sys.stdout', new=io.StringIO()):
+            report = dict(jobs=2, stages={})
+            self.assertTrue(check_all.run_batch(stages, {}, Path(tmp), report, 0, set()))
+        self.assertEqual(set(report['stages']), set(stages))
+        self.assertIn('check-local-matrix', starts['test-components'])
+        self.assertNotIn('check-local-matrix', starts['lint'])
+
     def test_browser_reports_keep_list_format_with_ci_and_colors(self):
         env = check_all.matrix_environment(dict(PATH=os.environ['PATH'], CI='true', FORCE_COLOR='1', PLAYWRIGHT_FORCE_TTY='1',
                                                 PLAYWRIGHT_REPORTER='dot', PW_TEST_REPORTER='stale'))

@@ -47,6 +47,9 @@ build, use the shell's `time make check` on both revisions. If no comparable
 baseline exists, record the measurement without a delta. Investigate an
 overrun or regression by comparing the longest stages and their overlap,
 checking for rebuilds and competing processes before changing scheduling.
+The runner keeps the Go test stage and lint apart. Both can compile the same
+large test packages on a cache miss. Other jobs still share the normal
+concurrency budget.
 
 Keep the separate `make check-common` and SQL matrix measurements in
 `check-common-timings.json` and `check-all-timings.json`, respectively.
