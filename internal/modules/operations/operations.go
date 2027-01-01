@@ -31,6 +31,9 @@ type Config struct {
 	Scope OperationScope
 	// Notify builds one native payload for the currently selected verified channel.
 	Notify func(context.Context, OperationNotice) (notification.Messages, error)
+	// ExternalSources adds personal host jobs to the web center only. List, Read,
+	// notifications, files and the queue worker continue to use native operations.
+	ExternalSources []ExternalSource
 }
 
 // OperationScope recovers trusted host context, never a browser-specified tenant.
@@ -106,6 +109,7 @@ type ExportDownload struct {
 
 // Module installs an optional personal operation centre.
 func Module(cfg Config) panelweb.Module {
+	cfg.ExternalSources = slices.Clone(cfg.ExternalSources)
 	if cfg.Retention == 0 {
 		cfg.Retention = 24 * time.Hour
 	}
