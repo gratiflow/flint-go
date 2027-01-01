@@ -41,6 +41,7 @@ func RenderQueues(ctx context.Context, rows []Queue, snapshots []Snapshot) *web.
 		Title:       cell{Key: QueuesTitle},
 		Description: "Queue depths at page load.",
 		Columns:     []string{"Queue", Pending, Delayed, Reserved, "Oldest pending dispatch"},
+		Empty:       "No queues available.",
 		Rows:        make([][]cell, 0, len(rows)),
 	}
 	for _, row := range rows {

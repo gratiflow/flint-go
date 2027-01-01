@@ -555,6 +555,7 @@ export const russianMessages: Record<string, string> = {
   'Unavailable': 'Недоступно',
   'No ready jobs': 'Нет готовых задач',
   'Queue depths at page load.': 'Состояние очередей на момент открытия страницы.',
+  'No queues available.': 'Нет доступных очередей.',
   'Pending': 'Ожидает',
   'Delayed': 'Отложено',
   'Reserved': 'Зарезервировано',

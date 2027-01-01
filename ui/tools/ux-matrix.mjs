@@ -684,6 +684,7 @@ const data = {
       ...job,
       title: { text: t('Queues', 'Очереди') },
       columns: [t('Queue', 'Очередь'), t('Status', 'Статус'), t('Start time', 'Время запуска')],
+      empty: 'No queues available.',
       rows: [[
         { text: t('Default', 'Основная'), url: '/admin/jobs' },
         { text: t('Active', 'Активна'), tone: 'success' },

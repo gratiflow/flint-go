@@ -123,7 +123,7 @@ func checkNativeQueueHealth(
 	counts, supported, err := native.Sizes(ctx, conn, queueName)
 	if err != nil {
 		res.Status = HealthFailed
-		res.Summary = monitorText(ctx, "Queue status unavailable")
+		res.Summary = checkFailure(ctx, err, "Queue status unavailable")
 		return res
 	}
 	if !supported {
