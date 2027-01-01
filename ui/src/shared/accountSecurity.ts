@@ -1,3 +1,13 @@
+import type { Localized, ShellProps } from './contracts.ts'
+
+export interface SecurityPageProps extends ShellProps {
+  accountSecurity: AccountSecurityView
+  accountSecurityMessages?: Localized
+  accountSection?: string
+  back?: string
+  backLabel?: string
+}
+
 export interface AccountSecurityView {
   action: string
   title?: string

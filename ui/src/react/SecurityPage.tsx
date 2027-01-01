@@ -1,16 +1,13 @@
 import { Fragment, useEffect, useRef } from 'react'
 
-import { mountSecurityDocument, type AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { Localized, ShellProps } from '../shared/contracts.ts'
+import { mountSecurityDocument, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
 import { useLocale } from './locale.ts'
 import { SettingsFrame } from './SettingsFrame.tsx'
 
-export function SecurityPage({ accountSecurity, accountSecurityMessages, accountSection, ...props }: ShellProps & {
-  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
-}) {
+export function SecurityPage({ accountSecurity, accountSecurityMessages, accountSection, ...props }: SecurityPageProps) {
   const { language } = useLocale()
   const message = localized(language, accountSecurity.message ?? '', accountSecurityMessages)
   const content = useRef<HTMLElement>(null)

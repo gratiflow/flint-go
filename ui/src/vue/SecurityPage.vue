@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watchPostEffect } from 'vue'
 
-import { mountSecurityDocument, type AccountSecurityView } from '../shared/accountSecurity.ts'
-import type { Localized, ShellProps } from '../shared/contracts.ts'
+import { mountSecurityDocument, type SecurityPageProps } from '../shared/accountSecurity.ts'
 import { csrfToken } from '../shared/csrf.ts'
 import { localized } from '../shared/locale.ts'
 import '../shared/security.css'
 import { useLocale } from './locale.ts'
 import SettingsFrame from './SettingsFrame.vue'
 
-const props = defineProps<ShellProps & {
-  accountSecurity: AccountSecurityView, accountSecurityMessages?: Localized, accountSection?: string
-}>()
+const props = defineProps<SecurityPageProps>()
 const { locale } = useLocale()
 const message = computed(() => localized(locale.value.language, props.accountSecurity.message ?? '', props.accountSecurityMessages))
 

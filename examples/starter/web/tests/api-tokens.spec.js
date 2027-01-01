@@ -50,6 +50,7 @@ async function checkHostSecurity(page, settings) {
     await fulfillModified(route, response, { json: data });
   });
   await expect(page.getByRole('heading', { name: 'Active devices', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Back to settings', exact: true })).toHaveAttribute('href', '/admin/settings');
   await expectTokenPrivacy(page, false);
   await test.info().attach('password-and-sessions', {
     body: await page.screenshot({ animations: 'disabled', fullPage: true }), contentType: 'image/png',
@@ -69,6 +70,7 @@ async function checkHostSecurity(page, settings) {
   await openLanguageMenu(page);
   await page.getByRole('button', { name: 'Русский', exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Пароль и сеансы' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Назад к настройкам', exact: true })).toHaveAttribute('href', '/admin/settings');
   await expect(page.getByRole('button', { name: 'Выйти на других устройствах' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Сменить пароль и отозвать все мои API-токены' })).toBeVisible();
   await checkLogoutLabels(page, 'Выйти на этом устройстве', 'Выйти у провайдера SSO');
