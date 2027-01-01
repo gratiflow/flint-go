@@ -524,10 +524,11 @@ receives the saved section after a successful write. The second receives
 the server section when the user resolves a conflict. Choosing “Keep my
 changes” leaves the draft in the editor until the next successful save.
 
-When a save conflicts, the editor compares the current server values
-with the draft before asking for a decision. The comparison updates as
-the user types. It shows differences for the declared visible scalar
-fields and omits manual password and hidden inputs.
+When a save conflicts, the editor compares the original values, current
+server values and live draft. It shows differences for the declared visible
+scalar fields and omits manual password and hidden inputs. See
+[independent drafts](resource-forms.md#independent-drafts-on-a-custom-page)
+for field resets and recovery when a save succeeds but reloading fails.
 
 For a page that supplies a custom field list, use the original
 `EditSection` API with the editor's `fields` prop. This is also the manual
@@ -588,6 +589,59 @@ Run `make test-consumer` to exercise both page implementations against the
 packaged SDKs. The [browser scenario](../examples/starter/web/tests/module-composition.spec.js)
 opens the title link in **Training sessions**, removes an instructor in
 another tab, saves the title and resolves two conflicting renames.
+
+## Show a secret once
+
+Import `OneTimeSecret` and `useOneTimeSecret` from `@gratiflow/flint-react`
+or `@gratiflow/flint-vue`. Keep the hook or composable mounted on the page.
+Have an authorized host action return the secret directly to the caller.
+Reserve a single-use ticket **before** sending the request.
+
+```ts
+const secret = useOneTimeSecret({
+  concealable: true, defaultConcealed: true, expiresInMs: 60_000,
+})
+
+async function createKey() {
+  const ticket = secret.begin()
+  const token = await issueKey()
+  secret.reveal(token, ticket)
+}
+```
+
+Here `issueKey()` is the host action. A new `begin()` or cleanup advances
+the monotonic `generation`. A late reply or a reused ticket makes
+`reveal` return `false`, even if the request was still pending when the
+user left. Omit the ticket only for synchronous values.
+
+Pass `state` to `OneTimeSecret` and bind `onCopy`, `onToggleConcealed` and
+`onClose` to `copy`, `toggleConcealed` and `close`. The
+[React](../ui/src/shared/examples/OneTimeSecret.tsx) and
+[Vue](../ui/src/shared/examples/OneTimeSecret.vue) examples use a
+`focusReturn` getter so **Close** can focus the trigger after it renders
+again. Copy reports success or prompts the user to copy manually.
+
+- Choose `kind?: 'api' | 'mcp' | 'service'` for preset wording. Override
+  any part with `title`, `hint`, `copyLabel`, `copiedLabel`, `fallbackLabel`,
+  `closeLabel`, `revealLabel`, `hideLabel` or `expiredMessage`.
+- Enable `concealable` and set `defaultConcealed` to hide the value from
+  the start. While concealed, no DOM text or attribute contains the
+  plaintext. The optional `expiresInMs` timer clears the displayed secret
+  after reveal. Keep the component mounted for `state.expired` to show the
+  expiry message. The host controls the key's actual lifetime.
+- Pass current `scope`, `target`, `owner` and `authorized` options (a getter
+  in Vue for changing values). Changing scope, target or owner, setting
+  `authorized: false` or detecting a rotated session binding immediately
+  clears the secret and invalidates pending tickets. The same happens on
+  close, unmount, Inertia `navigate`, `popstate`, `pagehide` and when Flint
+  dispatches `new CustomEvent('flint:history-change')`.
+
+For a framework-free controller, import `createOneTimeSecret` from the
+SDK's `./controllers` entry. Call `start(router)` on mount, `sync(options)`
+when the context changes and `dispose()` on teardown. The state returned
+by `getState()` omits the token from spreads and redacts it in `toJSON()`.
+Never copy plaintext into drafts, page props, snapshots, browser storage,
+history or diagnostics.
 
 ## Register the list and detail routes
 

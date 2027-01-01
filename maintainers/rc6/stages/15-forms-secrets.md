@@ -1,15 +1,15 @@
 # 15 · Preserve independent edits and protect secrets
 
-- [ ] Build on the already exported `useDraftGuard` and `SectionEditor` for
+- [x] Build on the already exported `useDraftGuard` and `SectionEditor` for
   ordinary settings and role forms. Add `changedFields`, `resetField(key)`
   and `reset()`, optional `isEqual`/`normalize` rules, and preserve edits made
   during an in-flight save.
-- [ ] Show the original, local and server values on revision conflict. Keep
+- [x] Show the original, local and server values on revision conflict. Keep
   independent sections intact and clearly distinguish a committed save whose
   follow-up reload failed (`committed` + `reloadFailed`) from an unconfirmed
   write. Leave host-specific deployment/apply status (such as saved vs applied
   daemon config) to host composition with `Badge`/`Alert`/`DescriptionList`.
-- [ ] Export the existing `OneTimeSecret` component, `useOneTimeSecret`
+- [x] Export the existing `OneTimeSecret` component, `useOneTimeSecret`
   hook/composable and `createOneTimeSecret` controller in both SDKs. Support
   both built-in presets and custom copy, copy feedback, concealment, optional
   expiry timer and immediate cleanup on close, navigation, target or scope
@@ -18,13 +18,20 @@
   values out of persisted drafts, page props, snapshots, diagnostics and
   history restoration.
 
-## Test allocation
+## Acceptance evidence
 
-- **Shared TS unit (`ui/tools/sectionEditor.test.ts`,
-  `ui/tools/oneTimeSecret.test.ts`)**: `reset`/`resetField`, custom
-  `isEqual`/`normalize`, edits during save, 3-way conflict, committed-vs-reload
-  failure, fake-clock expiry, concealment, exit/scope/user cleanup and stale
-  late-reply rejection.
-- **Playwright (extend existing paired specs)**: extend `sections.spec.js` and
-  `api-tokens.spec.js` to verify actual DOM clearance of one-time secrets and
-  focus return on both clients.
+- `ui/tools/sectionEditor.test.ts` and `ui/tools/writeState.test.ts` cover
+  field resets, normalized changes, three-way conflicts and edits during
+  save and reload. After a confirmed write, retrying a failed read must
+  preserve the draft and issue no second write.
+- `ui/tools/oneTimeSecret.test.ts` covers expiry, concealment, redaction,
+  cleanup on navigation and identity changes, and rejection of late replies.
+- `ui/tools/gallery-guide.test.ts` pairs public components with runnable
+  examples. `testdata/docs/check-gallery.mjs` exercises 68 live examples
+  per client at 1280 and 320 px, including keyboard reveal, concealment
+  without plaintext in the DOM, copy feedback and focus after close.
+- Paired React and Vue Playwright scenarios in `examples/starter/web/tests/`
+  check resource conflicts and sibling drafts in `sections.spec.js`,
+  standalone conflicts in `module-composition.spec.js` and
+  `catalog-package.spec.js`, and token clearance on navigation plus focus
+  return on explicit close in `api-tokens.spec.js`.

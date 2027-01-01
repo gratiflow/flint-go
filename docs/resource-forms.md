@@ -330,8 +330,9 @@ Keep a condition and its driver together if users need to change both in
 one step. For an external driver, the server checks its **stored** value.
 Save the driver first or use a full save to submit both changes together.
 
-If both editors change **Shipping**, the second sees the current values
-beside their draft. **Use current values** replaces only that section.
+If both editors change **Shipping**, the second sees **Original value**
+(last accepted version), **Current value** (on the server) and **Your change**
+(the draft). **Use current values** replaces only that section.
 **Keep my changes** keeps the edits for review. Press **Save Shipping**
 again to submit them. A second concurrent change can cause another
 conflict. An edit made while a request is in flight stays in draft.
@@ -357,9 +358,17 @@ Pass a `save` callback to use your own endpoint. The
 [component gallery](ui-components.md) shows a complete example in both clients.
 
 For a custom layout, create a separate `useSectionEditor` for each section.
-In both clients
-the default save sends `PATCH` with `{ snapshot, values }` to the
-descriptor’s `saveUrl`. Only changed fields travel in that request.
+`state.changedFields` lists the keys that differ from the last accepted
+server values. Use `resetField(key)` to restore one field or `reset()` to
+discard the section draft. Pass `resetLabel` to `SectionEditor` to show a
+reset button. Other sections keep their drafts.
+
+Both clients keep the raw input in `state.values` while you type. If you
+provide `normalize(key, value)`, the editor applies it to both sides before
+comparing them with the optional `isEqual(left, right, key)` or the default
+structural comparison. Requests use frozen copies of the normalized
+`values` and the subset of changed fields, `changes`. The default save sends
+only that subset as `values` in a `PATCH` with the snapshot to `saveUrl`.
 
 For a host endpoint, pass optional `load` and `save` handlers. Each
 receives the section key, opaque version (initially `snapshot`), immutable
@@ -382,16 +391,38 @@ Vue uses the same handlers with a reactive guard.
 useDraftGuard(() => [details, other].some(({ state }) => state.value.dirty || state.value.saving))
 ```
 
-Call `load()` explicitly on a clean section. A successful load or save
-and a 409 conflict must return the complete original field set in
-`data.values` and a nonempty string in `data.version`. New edits made
-while saving survive the response. On conflict, show the current values
-and call `resolveConflict(false)` to adopt them or `resolveConflict(true)`
-to keep local changes for another explicit save. Use `data.errors` for
-422 field messages. A denied or unconfirmed save stops further writes.
-Reopen the record or call `sync(freshDescriptor)` after checking the
-server state. This replaces the draft. Keep the page guard mounted for
-all unsaved sections, including hidden tabs.
+Call `load()` on a clean section. For a custom endpoint, return all original
+fields in `data.values` and a nonempty `data.version` string on load, save
+or a 409 conflict. Use `data.errors` for 422 field messages. Like resource
+sections, standalone `SectionEditor` shows **Original value**, **Current
+value** and **Your change** on conflict. It compares visible scalar fields
+where the server and draft differ. Call `resolveConflict(false)` to accept
+the server values or `resolveConflict(true)` to keep edits against that
+version for a separate save.
+
+### Recover after a save
+
+Supply a `load` callback and set `reloadAfterSave: true` to read fresh
+values after a full save response. If the server can only confirm the
+write, return `{ committed: true }` in `data` to trigger that read directly.
+Edits made during the save, follow-up read or retries stay in the draft,
+even if the user typed the original value again.
+
+- If `committed` and `reloadFailed` are true, the write succeeded. Saves
+  and resets stay blocked. When `canReload` is true, choose **Reload** or
+  call `load()` to retry only the read, even with a dirty draft. Never
+  repeat `save()`. If the loader is missing or access was denied,
+  `canReload` is false. Reopen the record.
+- An unconfirmed write sets `stopped` with `phase === 'unknown'`. Check the
+  stored result before editing again. Reopening or calling
+  `sync(freshDescriptor)` replaces the draft.
+
+Keep the page guard mounted for all unsaved sections, including hidden tabs.
+
+Only the host knows whether a running service has applied saved
+settings. Show the saved and active versions in a `DescriptionList`, mark
+the active version with a `Badge` and flag a mismatch with an `Alert`.
+This operational status belongs to the host page outside the form state.
 
 ## Saving on exit
 
