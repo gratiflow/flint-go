@@ -2,7 +2,7 @@
 
 ## 18.1 · Decouple `dashboard` from `mcp`
 
-- [ ] Replace the process-global `panelbridge.Current().CountResource` call in
+- [x] Replace the process-global `panelbridge.Current().CountResource` call in
   `dashboard/dashboard.go` with a request-context hook in `internal/panelweb`
   (matching `CountMetric`), removing `dashboard`'s import of
   `internal/panelbridge` and its transitive `mcp` dependency while preserving
@@ -12,8 +12,8 @@
 
 ## 18.2 · Isolated SSO stores and named Laravel connections
 
-- [ ] Add optional `Connection string` to `authhub.Config` using native
-  `db.From(ctx).Connection(name)` alongside `PostgresSchema`. Verify two
+- [x] Add optional `Connection string` to `authhub.Config` using native
+  `db.From(db.Connection(ctx, name)).Writer()` alongside `PostgresSchema`. Verify two
   isolated administrative SSO stores alongside legacy web sessions, lazy
   discovery, failure and retry, migration names, logout and separate
   providers. Preserve the Stage 10 PostgreSQL `search_path` fix and avoid
@@ -21,7 +21,7 @@
 
 ## 18.3 · Preset and extension examples (linked into Stage 19)
 
-- [ ] Refresh driver and provider examples for Laravel Go v0.7.0 (using only
+- [x] Refresh driver and provider examples for Laravel Go v0.7.0 (using only
   public Laravel Go APIs for clean future v1.0 upgrades). Show `Shell`,
   `BaseModules` and `FullModules`, explicit opt-outs, optional mail and
   invitations, and a reusable module with a route, settings, diagnostics and
@@ -73,10 +73,10 @@ recovery policy, session storage and notifications.
 
 ### Document host integration
 
-- [ ] Add runnable EN/RU examples for `auth.Attempt` and direct sign-in via
+- [x] Add runnable EN/RU examples for `auth.Attempt` and direct sign-in via
   `auth.LoginWithTwoFactor`, including after password reset. Show when to
   use browser sessions, scoped API tokens and separate revocation controls.
-- [ ] Explain in both languages how to set `ASSET_URL` at build time and
+- [x] Explain in both languages how to set `ASSET_URL` at build time and
   runtime for the host's Vite build. Show where the prebuilt panel loads
   `/vendor/flint/` assets through `vendorAsset` and how to verify both URLs.
 
@@ -100,3 +100,27 @@ recovery policy, session storage and notifications.
   Check the documented host and panel asset URLs on a rendered page.
 - **18.4 React and Vue** extend `accounts.spec.js` and `api-tokens.spec.js`
   for keyboard access, focus, EN/RU labels and secret removal on navigation.
+
+## Acceptance evidence
+
+- `dashboard/dashboard_test.go` checks missing, reused and independent request
+  contexts. `e2etest/dashboard_widgets_test.go` and `e2etest/role_preview_test.go`
+  exercise counts with the viewer's record scope and preview permissions.
+  `dashboard/dependencies_test.go` checks production imports via `go list`.
+- `integrations/authhub/named_store_sql_integration_test.go` runs in the existing
+  SQLite, PostgreSQL and MySQL cases. Two providers share a host with native
+  sessions. The fixture checks the first discovery failure, retry, migration
+  identities, separate cookies and local logout. The PostgreSQL cases also
+  exercise restoration of the migration connection's search path.
+- `TestPresetRouteParity` and `TestPresetInvitationPolicy` compare the mounted
+  routes and module IDs and check opt-ins. The [catalog example](../../../examples/starter/web/testdata/catalog/module.go)
+  adds a settings link and schema diagnostics to a reusable SDK extension.
+  `TestCatalogExtensionDiagnostics` exercises missing and partial schemas.
+  `TestConsumerModuleResources` checks data after disabling and restoring the
+  module. `catalog-package.spec.js` checks both installed SDK clients.
+- [Host login examples](../../../host_login_test.go) exercise password login
+  and reset with and without a second factor. A Laravel request verifies
+  that an outstanding challenge leaves the panel closed. A rendered Vite
+  manifest and panel document distinguish the CDN from the request origin.
+  `TestSharedSecurityPagePreservesRoutePolicies` registers independent owners
+  of one component and checks access to each route.
