@@ -20,13 +20,22 @@ API, протокол TUS или SDK сторонних сервисов. Все
 
 ## Установка согласованных версий
 
-Устанавливайте ядро, ассеты и только нужные адаптеры из одного канала релизов
-(предрелизный кандидат `v1.0.0-rc.6` для `flint-go` и `flint-go-assets`,
-`v0.1.0-rc.6` для всех адаптеров). В примере подключены OIDC и Locks.
+Установите ядро и готовые клиенты Flint `v1.0.0-rc.6`. Для адаптеров выполните
+только нужные команды. MediaResizer также зависит от GoUploads.
+
+В README модулей AuthHub, OIDC и Locks приведены примеры установки для RC.5.
+Для RC.6 используйте команды ниже с версией `v0.1.0-rc.6`, затем перейдите
+к настройке по инструкции соответствующего модуля.
 
 ```sh
 go get github.com/gratiflow/flint-go@v1.0.0-rc.6
 go get github.com/gratiflow/flint-go-assets@v1.0.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/mediaresizer@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/mcp@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/analytics@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/notifyhub@v0.1.0-rc.6
 go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.6
 go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.6
 ```

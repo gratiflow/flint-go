@@ -1,8 +1,9 @@
 # Клиентский SDK и автономные компоненты
 
-Flint публикует четыре скомпилированных npm-пакета (ESM + `.d.ts` + CSS, без
-исходников `.tsx`/`.vue` и без требования `allowImportingTsExtensions` в
-`tsconfig.json`):
+В RC.6 опубликованы пять npm-пакетов. Выберите SDK панели или автономные
+компоненты для своего фреймворка. Адаптер диктовки подключается отдельно.
+Четыре пакета интерфейса содержат ESM, `.d.ts` и CSS. Для их использования
+не нужны исходники `.tsx` или `.vue` и параметр `allowImportingTsExtensions`.
 
 | Пакет | Назначение |
 | --- | --- |
@@ -10,6 +11,7 @@ Flint публикует четыре скомпилированных npm-па�
 | `@gratiflow/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (100% паритет с React) |
 | `@gratiflow/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
 | `@gratiflow/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
+| `@gratiflow/flint-speech` | [Диктовка на устройстве](#как-включить-диктовку-на-устройстве) для собственных клиентов React и Vue |
 
 Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: ^18.2.0 || ^19.0.0`,
 `vue: ^3.5.0`.
@@ -102,14 +104,15 @@ SDK экспортирует тип `TextToolProps` с `label`, `locale` и `beg
 
 ### Как включить диктовку на устройстве
 
-Установите [адаптер диктовки](../../ui/speech/README.md#install-in-the-panel-client)
-в свой клиент React или Vue. Для RC.6 зафиксируйте версию `1.0.0-rc.6` у SDK и адаптера.
+Установите адаптер диктовки в свой клиент React или Vue. Для RC.6
+зафиксируйте версию `1.0.0-rc.6` у SDK и адаптера.
 В готовые клиенты диктовка не входит.
 
 ```sh
 npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.6
 ```
 
+[Зарегистрируйте слот](../../ui/speech/README.md#register-the-slot).
 Для Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
 Сохраните существующие параметры поиска компонентов и другие расширения.
 
