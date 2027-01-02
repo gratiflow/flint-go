@@ -1,8 +1,8 @@
 # Upgrading a host application
 
-These steps target Flint `v1.0.0-rc.6` (pre-release candidate on Go 1.27.5 and
-Laravel Go `v0.7.0`). Record your running versions and take a verified database
-backup before modifying dependencies.
+[Flint RC.6](https://github.com/gratiflow/flint-go/releases/tag/v1.0.0-rc.6)
+uses Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`. Record your running
+versions and verify a database backup before modifying dependencies.
 
 > **Version alignment**
 > Keep `go.laravel.com`, `flint-go`, `flint-go-assets`, optional `integrations/*`
@@ -20,20 +20,21 @@ backup before modifying dependencies.
 | RC.1 | `v1.0.0-rc.1` | `v1.0.0-rc.1` | `1.0.0-rc.1` | `v0.1.0-rc.1` | `v0.5.0` |
 | RC.2 | `v1.0.0-rc.2` | `v1.0.0-rc.2` | `1.0.0-rc.2` | `v0.1.0-rc.2` | `v0.7.0` |
 | RC.3 | `v1.0.0-rc.3` | `v1.0.0-rc.3` | `1.0.0-rc.3` | `v0.1.0-rc.3` | `v0.7.0` |
-| Previous RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
-| Current RC.5 | `v1.0.0-rc.5` | `v1.0.0-rc.5` | `1.0.0-rc.5` | `v0.1.0-rc.5` | `v0.7.0` |
-| Candidate RC.6 | `v1.0.0-rc.6` | `v1.0.0-rc.6` | `1.0.0-rc.6` | `v0.1.0-rc.6` | `v0.7.0` |
+| RC.4 | `v1.0.0-rc.4` | `v1.0.0-rc.4` | `1.0.0-rc.4` | `v0.1.0-rc.4` | `v0.7.0` |
+| Previous RC.5 | `v1.0.0-rc.5` | `v1.0.0-rc.5` | `1.0.0-rc.5` | `v0.1.0-rc.5` | `v0.7.0` |
+| Current RC.6 | `v1.0.0-rc.6` | `v1.0.0-rc.6` | `1.0.0-rc.6` | `v0.1.0-rc.6` | `v0.7.0` |
 
 ## Upgrading from RC.5
 
-The RC.6 commands below target the proposed versions. Use the candidate
-archives for a private rehearsal. Registry installs require published tags.
-Keep Go 1.27.5, Laravel Go `v0.7.0` and contract `9`.
+Update the [Go modules](#update-the-go-modules) and deploy matching clients.
+Use `v1.0.0-rc.6` for Flint and the prebuilt assets, and `v0.1.0-rc.6` for
+each adapter you use. For custom clients, pin npm packages to `1.0.0-rc.6`.
+The `next` tag can move to a later release.
 
 1. Save your deployed binary, workers, module graph, npm lockfile, complete
    assets and database backup together. Use named Go fields in extended
-   structs. Update only the adapters you use. Pin the optional speech package
-   and both SDK component packages you use to `1.0.0-rc.6`.
+   structs. Include the optional dictation and standalone component packages
+   in your update if you use them.
 2. Existing panels need no blanket schema conversion. Run registered
    migrations for newly enabled modules. For [AuthHub](admin-auth.md),
    check both qualified migration ledgers before retiring any workaround.
@@ -50,12 +51,10 @@ Keep Go 1.27.5, Laravel Go `v0.7.0` and contract `9`.
 
 ## Upgrading from RC.4
 
-RC.5 keeps Go 1.27.5, Laravel Go `v0.7.0` and client contract `9`. It adds
-no database migrations. Use the matching prebuilt assets or rebuild your
-custom client with SDK `1.0.0-rc.5`. Deploy the complete client build with
-the updated server. When the client refreshes the operation list, the server
-uses the new `X-Flint-Operation-Scope` header to detect a change of owner
-or partition.
+When moving directly to RC.6, also follow the [RC.5 upgrade steps](#upgrading-from-rc5).
+Deploy the complete client build with the updated server. Since RC.5, the
+client sends `X-Flint-Operation-Scope` when refreshing the operation list.
+The server uses this header to detect a change of owner or partition.
 
 - Switch positional Go struct literals to named fields for types that gained
   fields, including `flint.ActionEffect`.
@@ -81,8 +80,8 @@ or partition.
 
 Existing `Run` actions keep working. No new database migrations are required.
 To enable [record selection and confirmation plans](actions-and-data.md#select-records-and-calculate-the-effect-of-a-command),
-install the RC.5 prebuilt clients or rebuild your custom client with SDK
-`1.0.0-rc.5` and the `collectionActionPlans` capability.
+install the RC.6 prebuilt clients or rebuild your custom client with SDK
+`1.0.0-rc.6` and the `collectionActionPlans` capability.
 
 With `Selection`, declare `SelectionSource` if you replace the list handler
 or combine `ListScope` with `AllAccessibleRows`. Use `flint.ResourceSelection()`
@@ -97,7 +96,7 @@ by ID.
 ## Upgrading from RC.2
 
 Laravel Go stays at `v0.7.0`. Update the prebuilt clients or rebuild your
-custom client with SDK `1.0.0-rc.5` before using [custom CRUD routes](routing.md).
+custom client with SDK `1.0.0-rc.6` before using [custom CRUD routes](routing.md).
 Existing resources keep their default routes and action permissions unless
 you override them.
 
@@ -398,14 +397,12 @@ The source commit must be an ancestor of a newer candidate of the same series
 or stable `v1.0.0`. This rehearsal does not extend `upgradeFrom` guarantees
 or verify publication.
 
-Before publication, fetch the RC.5 tag and check out the clean RC.6 candidate
-in the Flint repository. Run the matrix from its root. The test archives the
-committed tree at `HEAD` and builds both SDK versions separately. Once RC.6 is
-published, fetch its tag and replace `HEAD` with `v1.0.0-rc.6`.
+Fetch both release tags in the Flint repository and run the following command
+from its root. The test builds each SDK from its own tag.
 
 ```sh
-FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=HEAD \
-  FLINT_CANDIDATE_RC=6 FLINT_SDK_VERSION=1.0.0-rc.6 make test-upgrade-matrix
+FLINT_TEST_UPGRADE_FROM=v1.0.0-rc.5 FLINT_TEST_UPGRADE_TO=v1.0.0-rc.6 \
+  make test-upgrade-matrix
 ```
 
 ## Verify before switching traffic

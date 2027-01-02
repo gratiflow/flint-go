@@ -60,7 +60,12 @@ and diagnostics.
 
 ## Prepare and build
 
-Use Node 24 in the host's Go module. For React, run the following.
+Use Node 24 in the host's Go module. With Flint `v1.0.0-rc.6`, the generated
+`package.json` pins `@gratiflow/flint-react` or `@gratiflow/flint-vue` to
+`1.0.0-rc.6`. If npm reports `ETARGET` with stale metadata, retry
+`npm install --prefer-online` in the generated directory.
+
+For React, run the following.
 
 ```sh
 go run . flint:prepare-ui
@@ -168,11 +173,11 @@ the field, the editor hides all text tools until the form is reopened.
 ### Enable on-device dictation
 
 Install the optional [dictation adapter](../ui/speech/README.md#install-in-the-panel-client)
-in your custom React or Vue panel with Flint SDK `1.0.0-rc.5` or later.
+in your custom React or Vue panel. For RC.6, pin the SDK and the adapter to `1.0.0-rc.6`.
 The prebuilt clients do not include dictation.
 
 ```sh
-npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.5
+npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.6
 ```
 
 For Vue, use `/vue`, `@gratiflow/flint-vue/build` and `flintBuild('vue', …)`.

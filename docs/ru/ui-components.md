@@ -94,10 +94,14 @@ statusField := fields.Select("status", "Статус", orderStatuses,
 
 ## Использование компонентов вне админки
 
-Установите автономный пакет без зависимости от Inertia (`@gratiflow/flint-react-components`
-или `@gratiflow/flint-vue-components`) и импортируйте только нужные точки входа:
+Выберите пакет для своего фреймворка. Автономным компонентам не нужна
+Inertia. Выполните команду в каталоге с `package.json` вашего приложения.
 
 ### React
+
+```sh
+npm install --save-exact @gratiflow/flint-react-components@1.0.0-rc.6
+```
 
 <!-- source: testdata/docs/ui/DraftList.tsx -->
 ```tsx
@@ -135,6 +139,10 @@ export default function DraftList() {
 ```
 
 ### Vue
+
+```sh
+npm install --save-exact @gratiflow/flint-vue-components@1.0.0-rc.6
+```
 
 <!-- source: testdata/docs/ui/DraftList.vue -->
 ```vue

@@ -4,7 +4,7 @@ All notable changes to Flint are documented in this file.
 
 ## Unreleased
 
-### RC.6 candidate
+## [v1.0.0-rc.6]
 
 Go 1.27.5, Laravel Go `v0.7.0` and client contract `9` stay in place.
 Follow the [upgrade and rollback guide](docs/upgrading.md) for the coordinated
@@ -15,7 +15,6 @@ core, assets, SDKs and adapter versions.
 - Show a user's external jobs alongside panel operations. Rebuild custom clients with `externalOperations` before connecting an external source. The host owns execution and retry policy.
 - Isolate AuthHub migrations and named stores. Review existing migration ledgers before changing connections. Optional settings cover factor recovery, sessions, API tokens and recent confirmation for sensitive actions.
 - Check installed versions, SDK fingerprint, client requirements, assets, host translations and route declarations with [`flint:doctor`](docs/cli.md#check-an-upgrade). See the [extension examples](docs/go-api.md#find-an-extension-by-task).
-
 - React and Vue show simple queue jobs as labeled values on narrow screens. Operators can switch to a scrollable table. Actions no longer cover the status. Standalone DataGrid supports optional column `priority` and `narrowBreakpoint="fit"`. Its default breakpoint remains 640 pixels. Rebuild custom clients for these layouts and the completed Russian labels.
 - Hosts can narrow access to individual [monitoring sources](docs/monitoring-and-observability.md#queue-monitor) with `monitor.QueueTarget.Policy` and optional `Authorize` callbacks on `monitor.ExternalQueueAdapter`, `monitor.QueueSnapshotSource` and `monitor.HealthSource`. Existing permissions still apply. Use named fields in Go struct literals. Built-in queue and health messages use the panel language. Custom summaries keep their original text.
 - Access now builds starter roles and permission templates from registered resource operations and explicit panel permissions. A custom permission ending in `.update` no longer makes it into the resource editor by accident. Existing roles keep their saved permissions. Review roles created with older templates and rebuild custom React and Vue clients to preview the changes before applying a template.

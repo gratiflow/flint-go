@@ -21,21 +21,21 @@ needs. Register it alongside the application's existing modules.
 
 ## Install matching versions
 
-Install [Flint core `v1.0.0-rc.5`](installation.md#install-the-go-module)
+Install [Flint core `v1.0.0-rc.6`](installation.md#install-the-go-module)
 in your application first. Each adapter is a separate Go module on the matching
-pre-release channel `v0.1.0-rc.5`. MediaResizer also depends on
+pre-release channel `v0.1.0-rc.6`. MediaResizer also depends on
 GoUploads. Use the versions on this page even if an adapter's README shows
 an earlier release. Run only the commands for the adapters you need.
 
 ```sh
-go get github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/mediaresizer@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/mcp@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/analytics@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/notifyhub@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.5
-go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.5
+go get github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/mediaresizer@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/mcp@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/analytics@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/authhub@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/notifyhub@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/oidc@v0.1.0-rc.6
+go get github.com/gratiflow/flint-go/integrations/locks@v0.1.0-rc.6
 ```
 
 Import the selected adapters in your bootstrap before running `go mod tidy`.
@@ -53,7 +53,7 @@ first check the nested module at its own version. For example, run the
 following for GoUploads.
 
 ```sh
-go mod download -json github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.5
+go mod download -json github.com/gratiflow/flint-go/integrations/gouploads@v0.1.0-rc.6
 ```
 
 Check the returned module path, version and checksums. If the module
