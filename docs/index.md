@@ -7,6 +7,7 @@ The embedded React and Vue clients can render the same pages from Go.
 | What are you building? | Start here |
 | --- | --- |
 | A new app in 5 minutes (SQLite, no external DB) | [5-minute Quickstart](installation.md#new-project-without-a-site-login) |
+| An upgrade from RC.5 | [Move to RC.6](upgrading.md#upgrading-from-rc5) and [check the installation](cli.md#check-an-upgrade) |
 | A back office for an existing Laravel Go site | [Mount a panel with your staff policy](host-application.md) |
 | Minimal single-process preview from this repo | [examples/minimal](../examples/minimal/README.md) (`make minimal-react` / `make minimal-vue`) |
 | Full showcase app and E2E test stand | [examples/starter](../examples/starter/README.md#run-the-example) |

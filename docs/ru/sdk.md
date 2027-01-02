@@ -1,8 +1,9 @@
 # Клиентский SDK и автономные компоненты
 
-Flint публикует четыре скомпилированных npm-пакета (ESM + `.d.ts` + CSS, без
-исходников `.tsx`/`.vue` и без требования `allowImportingTsExtensions` в
-`tsconfig.json`):
+В RC.6 опубликованы пять npm-пакетов. Выберите SDK панели или автономные
+компоненты для своего фреймворка. Адаптер диктовки подключается отдельно.
+Четыре пакета интерфейса содержат ESM, `.d.ts` и CSS. Для их использования
+не нужны исходники `.tsx` или `.vue` и параметр `allowImportingTsExtensions`.
 
 | Пакет | Назначение |
 | --- | --- |
@@ -10,6 +11,7 @@ Flint публикует четыре скомпилированных npm-па�
 | `@gratiflow/flint-vue` | Полный SDK для кастомного Vue 3.5 клиента панели (100% паритет с React) |
 | `@gratiflow/flint-react-components` | Автономные UI-примитивы, DataGrid и Form для обычных React-приложений без Inertia |
 | `@gratiflow/flint-vue-components` | Автономные UI-примитивы, DataGrid и Form для обычных Vue-приложений без Inertia |
+| `@gratiflow/flint-speech` | [Диктовка на устройстве](#как-включить-диктовку-на-устройстве) для собственных клиентов React и Vue |
 
 Peer-зависимости открыты по SemVer: `vite: ^8.0.0`, `react: ^18.2.0 || ^19.0.0`,
 `vue: ^3.5.0`.
@@ -102,14 +104,15 @@ SDK экспортирует тип `TextToolProps` с `label`, `locale` и `beg
 
 ### Как включить диктовку на устройстве
 
-Установите [адаптер диктовки](../../ui/speech/README.md#install-in-the-panel-client)
-в свой клиент React или Vue с Flint SDK версии `1.0.0-rc.5` или новее.
+Установите адаптер диктовки в свой клиент React или Vue. Для RC.6
+зафиксируйте версию `1.0.0-rc.6` у SDK и адаптера.
 В готовые клиенты диктовка не входит.
 
 ```sh
-npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.5
+npm install --save-exact @gratiflow/flint-speech@1.0.0-rc.6
 ```
 
+[Зарегистрируйте слот](../../ui/speech/README.md#register-the-slot).
 Для Vue используйте `/vue`, `@gratiflow/flint-vue/build` и `flintBuild('vue', …)`.
 Сохраните существующие параметры поиска компонентов и другие расширения.
 
@@ -579,18 +582,20 @@ RC.4 для новых возможностей соберите согласо�
 
 ## Обновление SDK
 
-Для Flint `v1.0.0-rc.5` зафиксируйте версию npm-пакета `1.0.0-rc.5`.
+Для Flint `v1.0.0-rc.6` зафиксируйте версию npm-пакета `1.0.0-rc.6`.
+Если npm возвращает `ETARGET` из-за устаревших данных в кеше, выполните
+`npm install --prefer-online` в каталоге клиента.
 Предрелизные версии выходят в канале `next`.
 
 ```sh
 go run . flint:upgrade --apply --client=react
 cd flint-ui/react
-npm install --save-exact @gratiflow/flint-react@1.0.0-rc.5
+npm install --save-exact @gratiflow/flint-react@1.0.0-rc.6
 npm run typecheck:extensions
 npm run build
 ```
 
-Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.5`.
+Для Vue укажите `--client=vue`, `flint-ui/vue` и `@gratiflow/flint-vue@1.0.0-rc.6`.
 
 Полный перечень экспортов доступен в справочниках
 [React SDK](../../reference/sdk/react.md) и [Vue SDK](../../reference/sdk/vue.md),
